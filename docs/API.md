@@ -1,0 +1,240 @@
+# Tenon Panel 命令与本机 HTTP API
+
+适用于 `tenon-panel 0.18.0` 与 `tenon-lean 0.18.x`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+
+[启动](#启动) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [错误处理](#错误处理)
+
+## 启动
+
+`tenon-panel`、`python -m tenon_panel` 和 `tenon monitor` 共享命令参数。面板按需安装到核心所在的 Python 环境，详见[安装说明](../README.md#手动安装)。
+
+1. 用 `tenon list --json` 查找运行。优先使用用户指明的运行 ID，或当前任务的 `tenon start --json` 输出中的 `id`。
+2. 只需查看进度时，已有服务可直接复用。新服务默认只读，按需加 `--edit-budget` 或 `--interactive`。
+3. 读取启动结果的 `url` 并交给用户。证明调度由核心管理，开关面板不会暂停或恢复证明。
+
+```sh
+tenon-panel --help
+tenon-panel --detach --json
+```
+
+```json
+{"url":"http://127.0.0.1:49152/","pid":12345}
+```
+
+端口和进程号为示例。指定 `--run` 时，`url` 还包含 `?run=…`。构造接口地址时取 URL 的协议、主机与端口，去掉路径和查询串。
+
+| 参数 | 行为 |
+| --- | --- |
+| `--home DIR` | 与核心使用同一个运行数据目录，省略时沿用 `TENON_HOME` 或核心默认目录 |
+| `--run ID` | 直接打开指定运行。省略后可从项目列表选择 |
+| `--port N` | 监听 `127.0.0.1`，默认 `0` 选择空闲端口 |
+| `--open` | 用默认浏览器打开返回的地址 |
+| `--detach` | 后台运行并让启动命令退出，`pid` 指向面板服务进程 |
+| `--json` | 将启动信息写成一行 JSON。前台运行时读取第一行即可，等待整个进程退出会阻塞 |
+| `--edit-budget` | 只读功能加预算修改 |
+| `--interactive` | 新建项目、Pilot、模型设置、运行控制、报告和导出，包含预算修改 |
+
+## 读取运行
+
+以下 Python 示例使用标准库，在独立目录创建暂停的基础 Lean 示例，启动只读面板，输出可访问的链接和运行状态。需已安装 Lean、Lake、核心与面板。示例保留运行目录和面板供浏览，不请求模型。
+
+```python
+import json
+import subprocess
+import tempfile
+from urllib.parse import quote, urlsplit
+from urllib.request import urlopen
+
+
+def command(*args):
+    return json.loads(subprocess.check_output([*args, "--json"], text=True))
+
+
+home = tempfile.mkdtemp(prefix="tenon-demo-")
+run_id = command(
+    "tenon", "start", "--home", home, "--system-env", "basic", "--paused",
+    "--problem", "证明任意自然数 n 满足 n + 0 = n。",
+)["id"]
+panel = command("tenon-panel", "--home", home, "--run", run_id, "--detach")
+url = urlsplit(panel["url"])
+origin = f"{url.scheme}://{url.netloc}"
+run_path = "/api/runs/" + quote(run_id, safe="")
+
+
+def get(path):
+    with urlopen(origin + path, timeout=15) as response:
+        return json.load(response)
+
+
+snapshot = get(run_path)
+print(panel["url"], panel["pid"], snapshot["state"], snapshot["event_count"])
+```
+
+处理已有运行时跳过 `tenon start`，沿用该运行的 `home` 与 `run_id`。HTTP 读取支持 `GET` 和 `HEAD`。缓存每个 URL 的 `ETag`，下次请求带上 `If-None-Match`，收到 `304` 时复用原响应。
+
+下表中 `{id}` 是运行 ID，`{goal}` 是命题在 `goals` 中的键，`{block}` 是声明索引的 24 位十六进制 ID。路径段分别做 URL 编码。界面显示的 `T01`、`L04` 等编号用于阅读和搜索。
+
+| GET 路径 | 响应及用途 |
+| --- | --- |
+| `/api/capabilities` | `interactive`、`connections`。交互模式另有 `workspace`、`choices`、`max_agents_limit` |
+| `/api/runs` | 按创建时间倒序排列的数组，每项含 `id`、`goal`、`statement`、`state`、`created`、`updated` 等 |
+| `/api/runs/{id}` | 运行快照，含题面、范围、目标、角色、任务、事件、预算和交付 |
+| `/api/runs/{id}/events/{before}` | 严格早于正整数 `before` 的一页 `events`，以及本页 `declarations` 映射 |
+| `/api/runs/{id}/library` | `blocks` 声明索引、`truncated` 截断标志和 `limits` 说明。沿 `refs[].id` 追踪引用 |
+| `/api/runs/{id}/library/{block}` | 单个声明详情，含可用源码和状态。读取前先检查是签名、草稿、条件证明、节点核验还是已验收 |
+| `/api/runs/{id}/library/goal/{goal}` | 当前登记文件中的 `name`、`file`、`code`，用于定位目标实现 |
+| `/api/runs/{id}/definitions/{goal}` | 从目标声明可达的命名定义，返回 `roots` 和 `nodes` |
+| `/api/runs/{id}/proof/{goal}` | 已完成且通过整体验收的运行中，与最终核验记录相符的 Lean 文件，返回 `file` 与整份 `code` |
+| `/api/runs/{id}/owner` | 交互模式下，本机所有者可查看受委托的 LLM Owner 的 `status`、消息 `ids`、回复预览 `text` 和 `last_reply` |
+
+### 如何解释快照
+
+- **任务范围。** `input` 是题面，`scope.items` 是已确定的交付项。确定范围前 `scope` 可以为空。用 `goals[key].children` 追踪直接依赖，反向建立引用索引。统计时按键去重，多个父节点可能共用同一引理。
+- **当前进度。** `state` 是运行状态，`progress.ready` 和 `progress.blocked` 给出可推进与受阻的目标。`agents` 列出角色，`jobs` 记录任务，`decisions` 中 `state == "pending"` 的条目等待决策。`budget.hit` 和 `budget.reason` 可解释用量限制。计量不可用时 `budget` 可以为空。
+- **最终验收。** 需要报告「整体验收通过」时，检查 `state == "completed"`、`integrity == null` 和 `delivery.accepted == true`，再按 `delivery.items` 对照目标。`all_answered` 可包含反驳。`integrity` 为 `missing` 或 `changed` 时分别表示记录不完整或工程已变化。运行中 `delivery` 可以为空。
+
+## 回放
+
+快照的 `events` 按 ID 升序返回最近至多 2,000 个事件。每个事件含 `id`、`time`、`kind`、`agent` 和 `data`。当 `events_truncated` 为真时，按窗口首条 ID 向前翻页。以下代码接续上一段，固定在取得快照的时刻。
+
+```python
+pages = [snapshot["events"]]
+before = pages[0][0]["id"] if pages[0] else 1
+while before > 1:
+    page = get(f"{run_path}/events/{before}")
+    events = page["events"]
+    if not events or events[-1]["id"] != before - 1:
+        raise RuntimeError("历史记录有缺口，请重新读取快照")
+    pages.append(events)
+    before = events[0]["id"]
+
+timeline = [event for page in reversed(pages) for event in page]
+if len(timeline) != snapshot["event_count"] or any(
+    event["id"] != i for i, event in enumerate(timeline, 1)
+):
+    raise RuntimeError("事件总数或顺序不一致")
+print(len(timeline))
+```
+
+- 实时跟踪可请求 `/api/runs/{id}?after={last_id}`。服务可能返回与已读记录重叠的 64 条尾部事件，也可能返回常规窗口。按事件 ID 去重，出现缺口时回到分页读取。
+- 重建历史视图时，把各页 `declarations` 中最早的登记事件合入相应目标的 `declared_event`。`task_prefix` 用于补齐尾部窗口里的活跃任务，合并完整时间线后无需再追加。
+- 直接打开面板的历史视图更简单。使用 `/?run={id}&event={event_id}&scene=tree&panel=node&node={goal}`，事件和命题取自同一运行。`view=map` 展示 DAG，`view=outline` 展示证明树。`focus={goal}&down=1&up=1` 聚焦一层依赖和一层调用方。回放重建当时的状态，源码查询读取当前工程。
+
+## 写入与控制
+
+面板网页通过同源 `POST` 操作本机服务。浏览器从面板自身发起请求，`Origin` 必须与服务地址完全一致。通常提交 UTF-8 JSON 对象，`Content-Type` 为 `application/json`。运行中的证明工具也可通过[核心 API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md) 调用。
+
+启动模式决定接口是否开放，项目权限与当前状态决定具体操作。读取最新快照中的 `manageable`、`actions`、`budget_editable`、`models.editable`。仅在用户要求的范围内执行会调用模型、改变预算或控制运行的操作。
+
+### 从本机程序读取交互报告
+
+接续前面的 Python 示例，读取项目摘要需要交互模式。用户选择打开交互面板后，在前面的启动命令里加入 `--interactive` 并用新服务的 `origin`。调用方使用本机服务实际公布的同源地址。下面只查询运行报告。
+
+```python
+from urllib.request import Request
+
+
+def post_json(path, body):
+    request = Request(
+        origin + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Origin": origin},
+    )
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
+    report = post_json("/api/projects/summary", {"id": run_id})
+    print(report["state"], report["accepted"], report["can_export"])
+```
+
+导出文件时用 `response.read()` 读取二进制数据。若服务返回 HTTP 错误，`urlopen` 抛出 `urllib.error.HTTPError`，可从 `code` 取得状态码，用 `read()` 读取响应体。
+
+### 准备项目
+
+交互模式的 `POST /api/projects` 会创建一个独立的暂停项目，返回 `{"id":"…"}`。下面是一个请求体示例。
+
+```json
+{
+  "problem": "证明任意自然数 n 满足 n + 0 = n。",
+  "system_env": "basic",
+  "strategy": "auto",
+  "mode": "economy",
+  "max_agents": 2,
+  "lean_slots": 0,
+  "request_id": "demo-lean-add-zero-01"
+}
+```
+
+每次新提交使用新的 `request_id`，由 16 至 80 个英文字母、数字、下划线或连字符组成。若请求超时，原样重发相同编号和内容会返回已有项目。更改内容后换新编号。
+
+- `system_env` 可选 `basic` 或 `mathlib`。使用现有 Lake 工程 `environment`、预设 `preset` 或复用已有运行 `reuse` 时，省略 `system_env`。
+- `strategy` 可选 `auto`、`solo`、`grouped`、`hierarchical`。`mode` 可选 `economy`（合并相关任务）或 `fast`（优先并行与备选路线）。
+- 文本附件放在 `files` 数组中，每项如 `{"name":"paper.tex","content":"…"}`。支持 TeX、Lean、Markdown 与纯文本，至多 8 个文件，单个不超过 10 MiB，合计不超过 20 MiB。PDF 原件由 `/api/documents` 或 `/api/references/pdf` 接收，使用 `application/pdf`，上限 32 MiB。
+
+### 调整预算、模型与调度
+
+| POST 路径 | 请求字段 | 约束 |
+| --- | --- | --- |
+| `/api/runs/{id}/budget` | `version` 取 `budget.version`，`changes` 如 `{"max_responses":20}` | 需要 `budget_editable`，成功返回新预算快照 |
+| `/api/runs/{id}/mode` | `version` 取 `mode_version`，`changes` 如 `{"mode":"fast"}` | 交互模式，返回 `mode` 和 `version` |
+| `/api/runs/{id}/models` | `version` 取 `models.version`，`changes` 以 `models.roles` 中的角色为键，值取 `models.choices` 或 `null` 恢复继承 | 可另传按角色设置的 `efforts`，成功返回角色模型配置 |
+| `/api/projects/update` | `{"id":"…","changes":{"lean_slots":2}}` | 每次只改一个字段。支持 `max_agents`、`lean_slots`、`verify_timeout`、`title`、`favorite`、`archived` |
+
+`max_agents` 为 1 到项目的 `max_agents_limit`，`lean_slots` 为 0 到 8，0 代表自动。预算中 `max_turns` 限模型请求次数，`max_responses` 限响应轮数，`max_tokens` 限 Token，`max_api_cents` 限自动派工的 API 预估费用（人民币分），`min_remaining_percent` 指订阅保留比例（1 到 100）。预算值为正整数，除 `max_turns` 外可用 `null` 取消对应限制。
+
+### 控制运行
+
+`POST /api/runs/{id}/action` 的 `action` 从最新 `actions` 中选择，带上本次读取的 `expected_state`。例如运行中请求在当前步骤结束后暂停。
+
+```json
+{"action":"drain","expected_state":"running"}
+```
+
+- `pause` 请求暂停，`drain` 等当前步骤完成后暂停，`resume` 继续，`stop` 终止。`recheck` 只重验已有成果，不派发新任务。收到 `{"ok":true}` 后重新读取状态，等待实际转换完成。
+- `approve`、`reject` 必须附上待决项的整数 `number`，取 `decisions[].id`，可加 `note`。先把原问题及选项交给用户确认。
+- `chat` 用 `message` 向受委托的 LLM Owner 发送消息。`queued:true` 表示已入队，可通过 `/owner` 跟踪。该调用可能消耗模型额度。
+
+## Pilot
+
+`POST /api/pilot` 使用 `action` 区分操作。`run` 指向运行，首页对话使用空字符串。下面的 `search` 请求只查询当前项目。
+
+```json
+{"action":"search","run":"<运行 ID>","scope":"project","query":"交换律","offset":0}
+```
+
+返回 `results` 和 `total`，每次最多 24 项。其他搜索范围有 `projects`、`presets`、`mathlib`。
+
+对话使用 `list` 获取线程，`send` 发送 `message`，续聊时附上 `thread`。同一消息重试沿用 `request_id`。以返回的 `thread.id` 请求 `read`。若响应有 `stream` 与 `offset`，下一次读取原样回传两者。收到 `delta` 时追加到预览，收到完整视图时替换当前视图。以 `status`、`messages` 和 `error` 判断结果。
+
+项目草案、预算调整和调度修改会涉及确认步骤。让用户核对面板中的提案及影响范围，按界面流程确认。以项目快照和操作回执判断结果。模型连接由 `/api/connections` 管理，密钥在本机设置中录入。预设、文献和委托修订分别使用 `/api/presets`、`/api/references`、`/api/revisions`。
+
+## 项目报告与导出
+
+交互模式下，下列 `POST` 接口按项目所有者权限工作。
+
+| 路径 | 请求体 | 用途 |
+| --- | --- | --- |
+| `/api/projects/doctor` | `{"id":"…"}` | 返回 `issues` 和 `warnings`，检查记录与工程结构，不启动 Lean |
+| `/api/projects/summary` | `{"id":"…"}` | 返回运行指标、`can_export` 与 `export_error` |
+| `/api/projects/export` | `{"id":"…","kind":"project"}` | 成功时返回二进制附件，文件名取 `Content-Disposition` |
+
+**比较运行。** 分别请求两个项目的摘要，核对 `question_key`、`environment_key` 与 `partial`。`active_s` 是运行时长，`elapsed_s` 为总跨度。`model_s`、`lean_s`、`lean_wait_s` 和 `verify_s` 是累计量，并发任务的时间可重叠。`targets` 统计委托项，`proved` 等统计当前依赖图中的命题，共享节点只计一次。
+
+**选择导出内容。** `report` 提供 Markdown 与 JSON 压缩包，`tex` 和 `pdf` 提供单文件报告。`can_export` 为真时还可选 `project`（Lean 工程）、`bundle`（工程与 Markdown、JSON 报告）或 `full`（工程与排版报告）。`tex`、`pdf`、`full` 均可追加 `-stats` 包含运行统计。
+
+## 错误处理
+
+| HTTP 状态 | 调用方处理 |
+| --- | --- |
+| `304` | 复用相同 URL 的缓存，无响应体 |
+| `400`、`413`、`415` | 读取 `error`，检查字段类型、内容长度和媒体类型 |
+| `403` | 核对本机地址、同源请求和项目权限 |
+| `404`、`501` | 核对 ID、资源状态和面板模式。只读服务收到 POST 时可返回 `501` 和 HTML |
+| `409` | 项目正在处理操作、运行状态或版本已变化。重新读取，比较用户意图和新状态后再决定是否提交 |
+| `503`、超时 | 读取可短暂退避后重试。写操作先复查状态和回执，避免重复创建、重复启动或重复发送消息 |
+
+默认只向用户返回所需字段。交互快照可能含对话和题面，项目摘要包含本机目录，导出文件包含数学内容。
+
+实现入口见 [HTTP 路由](../tenon_panel/server.py)、[快照与历史](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/monitor_data.py)、[操作校验](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/project_actions.py) 和 [Pilot 对话](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/pilot.py)。
