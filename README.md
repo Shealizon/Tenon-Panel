@@ -1,9 +1,33 @@
-# Tenon Panel 运行示例
+# Tenon Panel proof replay
 
-[从主界面开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [查看证明结果](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [面板代码](https://github.com/Shealizon/Tenon-Panel) · [独立 Lean 工程](https://github.com/Shealizon/Kakeya-Lean)
+[简体中文](README.zh-CN.md)
 
-从首次提问到项目创建，时间轴包含 24 个步骤。消息、选项和委托采用脱敏后的原始记录，输入、流式回复与确认动作按记录模拟。顶栏「文献库」随回放进度显示论文及关联命题，进入项目后可从「对话」回看 8 条消息。
+[Play from the first question](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [Explore the results](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [Panel source](https://github.com/Shealizon/Tenon-Panel) · [Lean project](https://github.com/Shealizon/Kakeya-Lean)
 
-在此分支根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，打开 [本地回放](http://127.0.0.1:8000/examples/kakeya/)。网页使用浏览器原生 gzip 解压，按需读取 Lean 库。启动数据由工程快照和 10 组事件文件组成，每组最多包含 12 页，按事件编号从后往前排列。
+This branch hosts the **read-only replay of the three-dimensional Kakeya proof**. The interface and conversation are in Chinese. Open the replay in a browser to follow the 24 steps from the first question to project creation. The timeline then continues into the proof.
 
-[面板](LICENSE)采用 MIT 许可证。[Lean 源码](examples/kakeya/data/LICENSE)采用 Apache 2.0 许可证。数学公式使用 [KaTeX](examples/kakeya/katex/LICENSE) 和 [KaTeX 字体](examples/kakeya/katex/fonts/OFL.txt)。
+Use **文献库** to follow papers to related claims. Once the project starts, **对话** opens the eight original messages. The [walkthrough](https://github.com/Shealizon/Tenon-Panel/tree/main/examples/kakeya) takes you to a refuted lemma, the revised argument and its verification.
+
+## Run the replay locally
+
+With Git and Python 3 installed, run these commands in a terminal.
+
+```sh
+git clone --branch gh-pages --single-branch --depth 1 https://github.com/Shealizon/Tenon-Panel.git Tenon-Replay
+cd Tenon-Replay
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open the [local replay](http://127.0.0.1:8000/examples/kakeya/) and select **从头回放** to start. Keep the terminal open while you browse. Press `Ctrl+C` to stop the server.
+
+## What the replay preserves
+
+- The messages, options, revisions and relative times come from the original run with private data removed. The player simulates typing, streaming and confirmation clicks. Long waits are compressed.
+- The timeline starts at the first message. The project log starts 15 minutes and 12 seconds later. Elapsed project time includes pauses, while active time excludes them.
+- The browser decompresses the [project snapshot and ten event archives](examples/kakeya/data/) with native gzip support. Each archive contains up to 12 pages, newest page first. The browser loads Lean code on demand from the snapshot saved at delivery.
+
+To build the proof, use the standalone Lean project. It groups the proofs by topic and provides a [lookup table for renamed declarations](https://github.com/Shealizon/Kakeya-Lean/blob/main/docs/Renames.md).
+
+## Licenses
+
+The [panel code](LICENSE) uses MIT and the [Lean source](examples/kakeya/data/LICENSE) uses Apache 2.0. Equations use [KaTeX](examples/kakeya/katex/LICENSE) and the [KaTeX fonts](examples/kakeya/katex/fonts/OFL.txt).
