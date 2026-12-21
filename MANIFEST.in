@@ -4,3 +4,4 @@ include scripts/*.mjs
 include tests/*.py tests/*.mjs
 include docs/proof-graph.png
 include docs/*.md
+include examples/kakeya/README.md

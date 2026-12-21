@@ -2,7 +2,13 @@
 
 **Tenon Panel 是 [Tenon](https://github.com/Shealizon/Tenon) 多智能体 Lean 证明框架的本地交互面板。** 从讨论题面到交付工程，研究者可以随时与研究助手 Pilot 对话，在证明图上核对引理关系，跟进多个智能体的分工、调度和核验结果。
 
-[项目总览](https://github.com/users/Shealizon/projects/1) · [让智能体安装](https://github.com/Shealizon/Tenon-Skill) · [手动安装](#手动安装) · [命令与 HTTP API](docs/API.md) · [架构](#架构)
+[仓库合集](https://github.com/stars/Shealizon/lists/tenon) · [在线示例](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [让智能体安装](https://github.com/Shealizon/Tenon-Skill) · [手动安装](#手动安装) · [命令与 HTTP API](docs/API.md) · [架构](#架构)
+
+## 在线示例 · 三维挂谷猜想
+
+[打开证明回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [从前置对话开始](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro) · [追踪一次改线](examples/kakeya/) · [独立 Lean 源码](https://github.com/Shealizon/Kakeya-Lean)
+
+从研究者第一次提问到七项结论通过核验，浏览器里可以查看论文选择、证明委托、分支调度和 Lean 代码。用 29 个关键事件速览全程，或沿时间轴检查 235,160 个事件。回放只读，无需安装或配置模型。
 
 ## 把这句话发给 Codex
 
@@ -38,10 +44,6 @@
 
 **复用已核验成果。** 把已有成果作为下一项研究的背景工程，或用 Curator 整理声明和依赖，核验后保存为带版本的 Lean 预设。阶段报告可导出为 TeX 或 PDF，完成整体验收后可打包 Lean 工程。
 
-## 三维挂谷猜想
-
-完整 Lean 证明将单独发布，届时可在此获取源码与复验说明。
-
 ## 手动安装
 
 在 macOS 或 Linux 上使用 Python 3.9 及以上版本。若已有 Tenon 0.18.x，激活它所在的虚拟环境，下载本仓库后在仓库目录运行 `python -m pip install .` 即可。
@@ -50,7 +52,7 @@
 
 ```sh
 git clone https://github.com/Shealizon/Tenon.git
-git clone https://github.com/Shealizon/Tenon-Panel.git
+git clone --single-branch https://github.com/Shealizon/Tenon-Panel.git
 cd Tenon-Panel
 python3 -m venv .venv
 . .venv/bin/activate
