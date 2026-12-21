@@ -1,0 +1,4808 @@
+import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
+import { chatMarkdown } from './markdown.js'
+import {
+  runModes,
+  stages,
+  project,
+  claimBucket,
+  proofIndex,
+  moments,
+  layout,
+  trim,
+  clean,
+  time,
+  runElapsed,
+  stateName,
+  statusName,
+  waitingStatus,
+  live,
+  isManager,
+  budgetStop,
+  quotaIssue,
+} from './model.js'
+import { catalog } from './entities.js'
+import {
+  flow,
+  flowSteps,
+  overviewLayout,
+  cardView,
+  taskOutcome,
+  stepOutcome,
+  taskDuration,
+  taskClock,
+} from './flow.js'
+import { installSplitter } from './splitter.js'
+import { fold, marker, matches, excerpt, words, followResult } from './search.js'
+import { libraryView, newFilters, results, libraryControls, libraryRows, stateText } from './library.js'
+const $ = (id) => document.getElementById(id)
+const esc = (s) =>
+  String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+const icons = {
+  chatHistory:
+    'M2.5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-5 4zM9 16v.5a2 2 0 0 0 2 2h6l4.5 3v-11a2 2 0 0 0-2-2',
+  chatNew: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3.5zM9 11h6m-3-3v6',
+  regenerate: 'M4 10a8 8 0 0 1 13.65-3.65L20 9m0-5v5h-5M20 14a8 8 0 0 1-13.65 3.65L4 15m0 5v-5h5',
+
+  history: 'M3 11a9 9 0 1 1 2.9 7.5M3 5v6h6m3-4v5l4 2',
+  pencil: 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+  star: 'M12 3l2.9 6 6.6.9-4.8 4.7 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.7L9.1 9Z',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
+  compare: 'M4 6h16m-4-4 4 4-4 4M20 18H4m4-4-4 4 4 4',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  economy:
+    'M5.4 18.6C1 12 5.1 5.8 12.2 5 16 4.6 18.4 4.3 20.7 2.9c.6 5.5.1 11.1-3.2 14.5-3.1 3.2-8 3.4-12.1 1.2ZM3 21l6.2-6.2c1.8-1.8 4-2.4 6.3-5.1',
+  fast: 'M14.4 2.3 5.3 13.4h6.1l-1.7 8.3 9.1-11.2h-6.1z',
+  diagnose:
+    'M3 4V3h2m6 0h2v4a5 5 0 0 1-10 0V4m5 8v3a5 5 0 0 0 10 0v-3m0-5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 1 1 0-5',
+  settings:
+    'M9.6 2h4.8l.55 2.6 1.9 1.1 2.55-.8 2.4 4.2-2 1.8v2.2l2 1.8-2.4 4.2-2.55-.8-1.9 1.1-.55 2.6H9.6l-.55-2.6-1.9-1.1-2.55.8-2.4-4.2 2-1.8v-2.2l-2-1.8 2.4-4.2 2.55.8 1.9-1.1ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  attach: 'M20.4 10.7 11 20.1a6 6 0 0 1-8.5-8.5L12 2.1a4 4 0 0 1 5.7 5.7l-9.5 9.5a2 2 0 0 1-2.9-2.8L14 5.8',
+  send: 'M12 20V4m-7 7 7-7 7 7',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
+  chat: 'M21 11.5c0 4.8-4 8.5-9 8.5a10 10 0 0 1-4-.8L3 21l1.3-5A8 8 0 0 1 3 11.5C3 6.7 7 3 12 3s9 3.7 9 8.5ZM8 12h.1M12 12h.1M16 12h.1',
+  gauge: 'M4 19a10 10 0 1 1 16 0ZM12 14l5-6M6 11h1M12 6v1M13.5 14a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  library: 'M3 4h4v16H3zM10 4v16m3-15 4-1 4 15-4 1zM3 8h4m-4 8h4',
+  dependencies: 'M4 14v2q0 3 3 3h10q3 0 3-3v-2M12 19V4m-3 3 3-3 3 3',
+  sort: 'M4 6h16M4 12h11M4 18h6',
+  expandRows: 'm8 7 4-4 4 4M4 12h16m-12 5 4 4 4-4',
+  foldRows: 'm8 3 4 4 4-4M4 12h16m-12 9 4-4 4 4',
+  widen: 'M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 4l5 5m11-5-5 5m-6 6-5 5m11-5 5 5',
+  narrow: 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5M4 4l5 5m11-5-5 5m-6 6-5 5m11-5 5 5',
+  external: 'M13 4h7v7M20 4 10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4',
+  route:
+    'M6 5v12m0-7c0 6 12 1 12 8M15 5h6M18 2v6M8.5 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm0 14a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  fork: 'M5 4h7a4 4 0 0 1 4 4v12M5 12h11M5 20h11M2 4h.1M2 12h.1M2 20h.1',
+  shield: 'M12 2 3.8 5v6c0 5 3 8 8.2 11 5.2-3 8.2-6 8.2-11V5zM8 12l2.5 2.5L16 9',
+  agent: 'M4 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM8 12v3m8-3v3M12 7V3H9',
+  branch: 'M6 3v10a5 5 0 0 0 5 5h8m-4-4 4 4-4 4M6 5h14m-4-3 4 3-4 3',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2',
+  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  eye: 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  entry: 'M3 5h18M3 12h12M3 19h16',
+  layers: 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
+  terminal: 'm5 6 6 6-6 6m8 0h7',
+  next: 'm9 5 7 7-7 7',
+  prev: 'm15 5-7 7 7 7',
+  down: 'm6 9 6 6 6-6',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  tick: 'm4.5 12 5 5 10-11',
+  close: 'm6 6 12 12M6 18 18 6',
+  plus: 'M4 12h16M12 4v16',
+  minus: 'M4 12h16',
+  fit: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M10 10h4v4h-4z',
+  tree: 'M9 3h6v5H9zM2 16h7v5H2zm13 0h7v5h-7zM12 8v4M5.5 16v-4h13v4',
+  journal: 'M4 5h.5M4 12h.5M4 19h.5M9 5h11M9 12h11M9 19h8',
+  copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+  lean: 'm8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16',
+  play: 'M6 4 20 12 6 20Z',
+  pause: 'M6 5h4v14H6zm8 0h4v14h-4z',
+  rewind: 'M3 12a9 9 0 1 0 2.7-6.4L3 8M3 3v5h5m2 0 6 4-6 4z',
+  person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 6 0 0 1 16 0',
+  target: 'M20 11a8.5 8.5 0 1 1-7-7m2 8a3.5 3.5 0 1 1-4-3.5m.5 3.5 6-6m0 0 1-4m-1 4 4-1',
+  file: 'M6 2.5h8L19 8v13.5H5v-19ZM14 3v5h4M9 12h6m-6 4h4',
+  search: 'M17 10.5A6.5 6.5 0 1 1 4 10.5a6.5 6.5 0 1 1 13 0Zm-2 5 5 5',
+  alert: 'M12 3 1.8 20h20.4zM12 9v4m0 3v.3',
+  shared: 'M4 3v5q0 4 4 4h4v8m8-17v5q0 4-4 4h-4M9 17l3 3 3-3',
+  quote: 'M10 6H4v7h5q0 4-4 5M20 6h-6v7h5q0 4-4 5',
+  link: 'm9 15 6-6m-3-2 2-2a4.2 4.2 0 1 1 6 6l-3 3m-5 3-2 2a4.2 4.2 0 0 1-6-6l3-3',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.3',
+  goal: 'M3 6h8l2 3h8v11H3z',
+  stop: 'M6 6h12v12H6Z',
+}
+const ic = (k, s = 18) =>
+  `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${['play', 'pause'].includes(k) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[k]}"/></svg>`
+const button = (action, icon, label, cls = '') =>
+  `<button class="icon ${cls}" data-action="${action}" title="${label}" aria-label="${label}">${ic(icon)}</button>`
+const pulse = () => '<span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>'
+function activityGlyph(running = true) {
+  return `<span class="activityGlyph${running ? ' moving' : ''}" aria-hidden="true"><span></span><span></span><span></span><span></span></span>`
+}
+const tag = (label, icon, cls = '') =>
+  `<span class="tag ${cls}">${icon ? ic(icon, 15) : ''}${esc(label)}</span>`
+function set(id, html) {
+  const el = $(id)
+  if (el._html === html) return
+  el._html = html
+  el.innerHTML = html
+}
+const readingPlaces = new Map()
+let params = new URL(location.href).searchParams
+// Preserve shared links from before the two proof views were unified.
+if (['local', 'trace'].includes(params.get('view')) && params.has('focus') && !params.has('panel')) {
+  params.set('panel', 'node')
+  params.set('node', params.get('focus'))
+}
+let entities,
+  board,
+  initialPanel = params.get('panel'),
+  panelKey = params.get('node')
+let initialTarget = params.get('target') || ''
+let selected = params.get('run') || '',
+  initialId = Number(params.get('event')),
+  initialPage = params.get('scene'),
+  autoplay = params.get('play') === '1'
+let run = null,
+  index = [],
+  f = null,
+  page = '',
+  override = '',
+  through = null,
+  target = '',
+  marks = [],
+  playing = false,
+  speed = 1,
+  timeout = 0
+let connected = false,
+  pollTimer = 0,
+  sequence = 0,
+  dialog = '',
+  keyInSheet = '',
+  copyString = '',
+  toastTimer = 0
+let clockTimer = 0,
+  deferredRender = false,
+  snapshotVersion = null,
+  projection = null
+let observedId = '',
+  goalUntil = 0,
+  goalTimer = 0
+let zoom = 1,
+  panX = 0,
+  panY = 0,
+  manual = false,
+  base = 1,
+  drag = null,
+  wasDragged = false,
+  oldPage = ''
+const stage = $('stage')
+let pilot,
+  presets,
+  references,
+  homeView =
+    !selected &&
+    !initialId &&
+    !autoplay &&
+    (!initialPage || initialPage === 'home') &&
+    (!initialPanel || ['presets', 'references'].includes(initialPanel))
+function spaceView() {
+  return {
+    run,
+    f,
+    dialog,
+    connected,
+    through,
+    index,
+    entities,
+    lib,
+    choices: capabilities?.choices,
+    connections: capabilities?.connections,
+    maxAgentsLimit: capabilities?.max_agents_limit || 4,
+    pilot,
+    presets,
+    references,
+  }
+}
+const shortText = (s, n = 92) => esc(trim(clean(s), n))
+const entityIcons = {
+  owner: 'person',
+  manager: 'tree',
+  prover: 'agent',
+  doctor: 'diagnose',
+  system: 'layers',
+  project: 'goal',
+  user: 'person',
+}
+const kindNames = {
+  theorem: '定理',
+  corollary: '推论',
+  lemma: '引理',
+  proposition: '命题',
+  definition: '定义',
+  group: '分组',
+  project: '项目',
+  owner: '委托负责人',
+  manager: '证明规划者',
+  prover: '证明者',
+  doctor: '故障诊断',
+  user: '用户',
+  system: '系统',
+}
+function entity(e, format = esc) {
+  const icon = entityIcons[e.kind],
+    type = kindNames[e.kind]
+  const hint = e.description?.startsWith(type)
+    ? e.description
+    : [type, e.description].filter(Boolean).join(' · ')
+  const mark = icon ? ic(icon, 16) : `<span class="serial">${format(e.id)}</span>`
+  const claim = ['theorem', 'lemma', 'corollary', 'proposition'].includes(e.kind)
+  const label =
+    hasMath(e.label) && e.label.endsWith('…') && e.fullLabel ? mathSummary(e.fullLabel, 22) : e.label
+  return `<span class="entity${claim ? ' isClaim' : ''}" data-kind="${esc(e.kind)}" title="${esc(hint)}">${mark}<span class="entityName">${mathText(label, format, true)}</span></span>`
+}
+const sectionTitle = (icon, text) => `<h3>${ic(icon, 17)}${esc(text)}</h3>`
+function nodeStatus(n) {
+  if (n.negativeCase && n.status !== 'refuted')
+    return (
+      {
+        blocked: '反例检验受阻',
+        awaiting_review: '反例待复核',
+        pending: '反例待检验',
+        rejected: '反例未通过',
+        paused: '检验暂停',
+        failed: '检验失败',
+        interrupted: '检验中断',
+      }[n.status] || '检验反例中'
+    )
+  if (n.verdict === 'conditional' && n.status === 'blocked') return '条件通过 · 依赖受阻'
+  if (n.verdict === 'conditional' && n.status !== n.verdict)
+    return (
+      '条件通过 · ' +
+      (n.status === 'applying'
+        ? '正式核验中'
+        : n.status === 'delivered'
+          ? '待正式核验'
+          : statusName[n.status])
+    )
+  if (n.definition && n.status === 'proving') return '正在实现'
+  if (n.manager?.status === 'revising' && n.status === 'planning') return '调整方案'
+  if (n.handoff) return '等待交接'
+  if (n.issues.length && n.status === 'pending') return '待调整'
+  if (n.status === 'pending' && ['waiting', 'blocked', 'abandoned'].includes(n.manager?.status))
+    return n.scopeStatus
+  if (n.definition && n.status === 'pending') return '待实现'
+  return statusName[n.status] || '待证明'
+}
+function reference(n, full = false) {
+  if (!n) return ''
+  const item = entities.claim(n.key)
+  const longer =
+    full === true && item.label.endsWith('…') && item.fullLabel?.startsWith(item.label.slice(0, -1))
+  return `<button class="ref" data-node="${esc(n.key)}" title="${esc(n.statement)}">${entity(longer ? { ...item, label: item.fullLabel } : item)}</button>`
+}
+// Most tree and library views do not need a reconstruction of every task.
+let pendingFlow
+function collaboration() {
+  return (board ??= flow(run, f, pendingFlow))
+}
+function relatedTasks(key, role = 'prover') {
+  return collaboration().tasks.filter(
+    (task) =>
+      !task.sharedTask &&
+      (isManager(role) ? isManager(task.role) : task.role === role) &&
+      (task.goal === key || task.goal === key + '-refutation' || task.groupGoals?.includes(key)),
+  )
+}
+function actorRef(task, cls = 'ref') {
+  return `<button class="${cls}" data-prover="${esc(task.verifier || task.id)}" title="定位到运行日志中的这次任务">${entity(entities.actor(task.agent, task.role, task.level))}${ic('next', 14)}</button>`
+}
+function mark(kind) {
+  // A folded manuscript becomes the check at delivery. The etched lines share
+  // a common centre, with no perpetual motion in the resting state.
+  const ok = kind === 'result',
+    warn = kind === 'warn'
+  const rays = Array.from(
+    { length: 40 },
+    (_, j) => `<ellipse cx="176" cy="60" rx="52" ry="27" transform="rotate(${j * 4.5} 176 60)"/>`,
+  ).join('')
+  const sheets = `<g stroke="#a7bffb" fill="#eef4ff"><rect x="152" y="26" width="49" height="65" rx="6" transform="rotate(-18 176 60)"/><rect x="152" y="26" width="49" height="65" rx="6" transform="rotate(14 176 60)"/></g>
+    <g transform="rotate(-4 176 60)"><path d="M157 24H188L202 38V88Q202 94 196 94H157Q151 94 151 88V30Q151 24 157 24Z" fill="url(#blue)"/>
+    <path d="M188 24V34Q188 38 193 38H202" fill="#a9c6ff"/><path d="M163 50h22m-22 8h27m-27 8h17" stroke="white" opacity=".95" stroke-linecap="round" stroke-width="2.6"/></g>`
+  return `<svg class="seal ${kind}" viewBox="${kind === 'source' ? '0 0 352 120' : '120 4 112 112'}" aria-hidden="true">
+    <defs><linearGradient id="blue" x2=".65" y2="1"><stop stop-color="#709cff"/><stop offset=".7" stop-color="#355afa"/><stop offset="1" stop-color="#1c3ed2"/></linearGradient></defs>
+    ${
+      ok || warn
+        ? `<g fill="none" stroke="currentColor" stroke-width=".52" opacity=".36">${rays}</g>
+      <circle cx="176" cy="60" r="31" fill="${ok ? 'url(#blue)' : 'currentColor'}" stroke="white" stroke-width="3"/>
+      <path class="draw" d="${warn ? 'M176 48v13m0 10v.1' : 'm164 60 8 8 16-17'}" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+        : sheets
+    }
+    </svg>`
+}
+function syntax(s) {
+  const escaped = esc(s)
+  return escaped.replace(
+    /\b(theorem|def|abbrev|structure|class|inductive|lemma|by|variable|import|open|section|public|module|notation|scoped|local|exact|apply|intro|unfold|have|simp|rw|fun|show|using|from)\b|[∀∃→↔∧∨≤≥¬]|[ℕℤℂℝ]|\b(Nat|Prop|Type|Int|Real)\b/g,
+    (s, kw, type) => `<span class="${kw ? 'kw' : type ? 'type' : 'op'}">${s}</span>`,
+  )
+}
+// Wrap only at whitespace between binders. Copy still returns the original.
+function typeset(s, narrow = false) {
+  if (s.length < 67 || s.includes('\n') || s.includes('"')) return s
+  const first = s.match(/^(?:theorem|def|lemma) [^\s]+ (?=[({[])/u)
+  if (!first) return s
+  const parts = []
+  let depth = 0,
+    from = first[0].length
+  for (let i = from; i < s.length; i++) {
+    if ('([{'.includes(s[i])) depth++
+    if (')]}'.includes(s[i])) depth--
+    if (depth === 0 && s[i] === ' ') {
+      if (s[i + 1] === ':') {
+        parts.push(s.slice(from, i + 2), s.slice(i + 3))
+        break
+      }
+      parts.push(s.slice(from, i))
+      from = i + 1
+    }
+  }
+  if (!parts.length || parts.join(' ') !== s.slice(first[0].length)) return s
+  const lines = [first[0].trimEnd()]
+  let line = ''
+  for (const part of parts) {
+    if (
+      line &&
+      (line.endsWith(':') || line.length + part.length > (narrow || stage.clientWidth <= 680 ? 33 : 66))
+    ) {
+      lines.push(line)
+      line = ''
+    }
+    line += (line ? ' ' : '') + part
+  }
+  return [...lines, line].join('\n    ')
+}
+function prose(text) {
+  return mathText(text, phrasesIn)
+}
+function phrasesIn(text) {
+  // Keep short inequalities on one line. Long expressions still have to fit
+  // a narrow reading pane. Split before escaping to preserve < and >.
+  const phrases = (s) =>
+    esc(s).replace(
+      /([\u4e00-\u9fff]{2,6}性|定理[一二三四五六七八九十]+|非零自由解|[A-Za-z]+\d*\.tex)/g,
+      '<span class="phrase">$1</span>',
+    )
+  const pieces = String(text).split(/([A-Za-zα-ωΑ-Ωℕℤℚℝℂ\d₀-₉⁰¹²³⁴-⁹_()^.*+×÷/−=≤≥<>≠∈∧∨→∑∞ \t-]+)/gu)
+  return pieces
+    .map((s, i) => {
+      if (i % 2 === 0) return phrases(s)
+      const expr = s.trim()
+      if (expr.length > 16 || !/[\p{L}\p{N})]\s*[+=<>≤≥≠×÷−∈∧∨→-]+\s*[\p{L}\p{N}(]/u.test(expr))
+        return phrases(s)
+      return s.replace(expr, () => `<span class="formula">${esc(expr)}</span>`)
+    })
+    .join('')
+}
+function blockLink(b, cls = 'ref') {
+  return `<button class="${cls}" data-block="${esc(b.id)}" title="${esc(b.name)}">${entity(b.label)}</button>`
+}
+function fullCode(attrs) {
+  return `<button class="icon readProof" ${attrs} aria-label="阅读完整代码" title="阅读完整代码">${ic('external', 16)}</button>`
+}
+function signature(n, s, which = 'copyHeader') {
+  const mod = which.startsWith('module'),
+    goal = which === 'copyNegative' ? n.key + '-refutation' : n.key
+  const b = mod ? lib?.byName.get(n.decl) : lib?.byGoal.get(goal)
+  const open = b
+    ? `data-block="${esc(b.id)}"`
+    : mod
+      ? `data-query="${esc(n.decl)}"`
+      : `data-proof="${esc(goal)}"`
+  const label = n.reader
+    ? sectionTitle('lean', 'Lean 声明')
+    : mod && b
+      ? entity(b.label)
+      : ic('lean', 16) + `<span>${esc(mod ? n.decl : n.file || 'Lean 声明')}</span>`
+  const pending = n.decl ? '缺少声明记录' : '待登记声明'
+  return `<div class="signature" data-inline data-reader="${esc(b?.id)}"><div class="codeTop">${label}
+    <div class="codeTools">${fullCode(open)}
+      <button class="icon" aria-label="复制声明" title="复制声明" data-action="${which}" data-key="${esc(n.key)}" ${s ? '' : 'disabled'}>${ic('copy', 16)}</button>
+    </div></div>
+    ${s ? `<pre dir="ltr"><code>${syntax(typeset(s, n.reader))}</code></pre>` : `<div class="pendingLine">${f.active ? pulse() : ic('lean')}${pending}</div>`}</div>`
+}
+
+const openDefinitions = new Set()
+const readableDef = (b) => b.kind === 'definition' && !!b.code
+let nextDefinition = 0
+function loadDefinitions() {
+  if (!lib) return
+  for (const panel of document.querySelectorAll('.signature[data-reader]')) {
+    const block = lib.byId.get(panel.dataset.reader)
+    const version = libVersion + '/' + block?.status + '/' + (block?.refs.length || 0)
+    const incoming = panel.hasAttribute('data-incoming')
+    if (!block || (!incoming && !panel.querySelector('pre code')) || panel.loadedFor === version) continue
+    if (panel.loadedFor != null) {
+      for (const el of panel.querySelectorAll(
+        ':scope > .defGroupToggle,:scope > .defGroup,:scope > .defBlock,.foldAll,.notation',
+      ))
+        el.remove()
+    }
+    panel.loadedFor = version
+    const place = panel.closest('#sheet') ? dialog : page
+    renderDefinitions(panel, block, place + (incoming ? '/incoming/' : '/') + block.id)
+  }
+}
+
+// Link only source identifiers resolved by the index. Preserve whitespace and
+// spelling in Lean, including qualified names and projections on the result.
+const leanToken =
+  /--[^\n]*|\/-[\s\S]*?-\/|"(?:\\.|[^"\\])*"|[\p{L}_][\p{L}\p{N}\p{M}_']*(?:\.[\p{L}_][\p{L}\p{N}\p{M}_']*)*/gu
+function linkCode(code, block, library, canExpand) {
+  const source = code.textContent,
+    names = new Map(),
+    found = new Map()
+  for (const { id, token, aliases = [] } of block.refs) {
+    const b = lib.byId.get(id)
+    if (!b) continue
+    // The full declaration also includes indexed dependencies with no
+    // unambiguous token (e.g. notation). A Claim only shows its signature.
+    if (library && readableDef(b) && canExpand(id)) found.set(id, b)
+    for (const key of [token, b.name, ...aliases]) {
+      if (key) names.set(key, names.has(key) && names.get(key) !== b ? null : b)
+    }
+  }
+  let html = '',
+    at = 0
+  for (const match of source.matchAll(leanToken)) {
+    let token = match[0]
+    if (/^[-/"]/.test(token)) continue
+    while (token.includes('.') && !names.has(token)) token = token.slice(0, token.lastIndexOf('.'))
+    const b = names.get(token)
+    if (!b) continue
+    const expandable = readableDef(b) && canExpand(b.id)
+    if (!expandable && (!library || b.kind === 'definition')) continue
+    const action = expandable
+      ? `data-definition="${esc(b.id)}" title="在下方查看 ${esc(b.name)}"`
+      : `data-block="${esc(b.id)}" title="在 Lean 库中查看 ${esc(b.name)}"`
+    html += syntax(source.slice(at, match.index))
+    html += `<button class="refToken" data-kind="${b.kind}" ${action}>${esc(token)}</button>`
+    at = match.index + token.length
+    if (expandable) found.set(b.id, b)
+  }
+  code.innerHTML = html + syntax(source.slice(at))
+  return [...found.values()]
+}
+
+// Definitions always expand locally. The library also links theorem references.
+function renderDefinitions(panel, root, scope) {
+  const library = !!panel.closest('#sheet.block,#sheet.proof')
+  const toolbar = panel.querySelector('.codeTop')
+  const scroller = panel.closest('#sheetBody,#stage')
+  const reset = document.createElement('button')
+  reset.className = 'foldAll'
+  reset.textContent = '全部收起'
+  reset.onclick = () => {
+    for (const key of openDefinitions) if (key.startsWith(scope + '/')) openDefinitions.delete(key)
+    panel.querySelectorAll('.defBody,.defGroup').forEach((body) => (body.hidden = true))
+    panel.querySelectorAll('[aria-expanded]').forEach((b) => b.setAttribute('aria-expanded', 'false'))
+    panel.querySelector('.defGroupToggle,.defHead')?.focus({ preventScroll: true })
+    const delta = panel.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    if (delta < 0) scroller.scrollTop += delta - 18
+  }
+  toolbar?.querySelector('.codeTools').prepend(reset)
+  function reveal(first, last) {
+    const view = scroller.getBoundingClientRect(),
+      start = view.top + (toolbar?.offsetHeight || 0) + 10
+    const top = first.getBoundingClientRect().top,
+      bottom = last.getBoundingClientRect().bottom
+    if (top < start) scroller.scrollTop += top - start
+    else if (bottom > view.bottom) scroller.scrollTop += Math.min(top - start, bottom - view.bottom + 12)
+  }
+  function disclosure(button, body, key, build, alias) {
+    const controls = alias ? [button, alias] : [button]
+    for (const control of controls) control.setAttribute('aria-controls', body.id)
+    function display(open) {
+      for (const control of controls) control.setAttribute('aria-expanded', String(open))
+      body.hidden = !open
+      if (open && build && !body.childElementCount) build()
+    }
+    display(openDefinitions.has(key))
+    function setOpen(open) {
+      if (page === 'goals' && !dialog && f.active && !override && through == null) {
+        releaseGoals()
+        override = page
+        updateURL()
+      }
+      if (open) openDefinitions.add(key)
+      else openDefinitions.delete(key)
+      display(open)
+    }
+    for (const control of controls)
+      control.onclick = (e) => {
+        setOpen(body.hidden)
+        if (!e.detail) reveal(button, body.hidden ? button : body.querySelector(':scope > pre') || body)
+      }
+    return setOpen
+  }
+  function level(box, block, path, notation) {
+    const pre = box.querySelector(':scope > pre')
+    const local = pre ? (block.notation || []).filter((line) => !notation.includes(line)) : []
+    if (local.length && !pre.hasAttribute('data-file'))
+      pre.insertAdjacentHTML('afterbegin', `<span class="notation">${esc(local.join('\n'))}</span>`)
+    const canExpand = (id) => path.length < 32 && !path.includes(id) && id !== root.id
+    const entries = pre
+      ? linkCode(pre.querySelector('code'), block, library, canExpand)
+      : (lib.incoming.get(block.id) || []).filter(readableDef)
+    if (!entries.length) return
+    let list = box,
+      expandGroup
+    if (entries.length > 1) {
+      const toggle = document.createElement('button')
+      list = document.createElement('div')
+      list.className = 'defGroup'
+      list.id = 'definitions-' + ++nextDefinition
+      toggle.className = 'defGroupToggle'
+      toggle.style.setProperty('--depth', path.length)
+      toggle.innerHTML = `${ic('layers', 16)}相关定义 <small>${entries.length} 项</small>${ic('down', 15)}`
+      box.append(toggle, list)
+      expandGroup = disclosure(toggle, list, scope + '/' + [...path, '@group'].join('/'))
+    }
+    for (const b of entries) {
+      const branch = [...path, b.id],
+        key = scope + '/' + branch.join('/')
+      const row = document.createElement('div')
+      row.className = 'defBlock'
+      row.style.setProperty('--depth', path.length)
+      row.innerHTML = `<div class="defLine">
+        <button class="defHead" title="展开或收起定义" aria-label="展开或收起 ${esc(b.label.label)}">${ic('next', 15)}</button>
+        <button class="ref" title="${esc(b.name)}">${entity(b.label)}</button><small>${esc(b.file)}:${b.line}</small>
+        <div class="codeTools">${fullCode(`data-block="${esc(b.id)}"`)}
+          <button class="icon copyDef" title="复制定义" aria-label="复制 ${esc(b.name)} 的定义">${ic('copy', 15)}</button>
+        </div></div><div class="defBody" id="definition-${++nextDefinition}" hidden></div>`
+      list.append(row)
+      const body = row.querySelector('.defBody')
+      row.querySelector('.copyDef').onclick = () => copy(b.code)
+      const head = row.querySelector('.defHead')
+      const expand = disclosure(
+        head,
+        body,
+        key,
+        () => {
+          const next = lib.byId.get(b.id) || b
+          body.innerHTML = `<pre dir="ltr"><code>${syntax(next.code)}</code></pre>`
+          level(body, next, branch, [...notation, ...local])
+        },
+        row.querySelector('.ref'),
+      )
+      // Bind only this level, so a repeated name cannot open an unrelated branch.
+      if (pre)
+        for (const token of pre.querySelectorAll(`[data-definition="${CSS.escape(b.id)}"]`)) {
+          token.setAttribute('aria-controls', body.id)
+          token.onclick = () => {
+            expandGroup?.(true)
+            expand(true)
+            head.focus({ preventScroll: true })
+            reveal(head, body.querySelector(':scope > pre'))
+          }
+        }
+    }
+  }
+  level(panel, root, [], [])
+}
+
+function cue(role, text, busy = false) {
+  if (!text) return ''
+  const task = collaboration().tasks.findLast((t) => (isManager(role) ? isManager(t.role) : t.role === role))
+  return `<button class="cue" ${task ? `data-focus-task="${task.id}"` : 'data-action="journal"'}>${entity(entities.actor(role, role, task?.level))}${busy ? pulse() : ''}<span class="message">${esc(text)}</span>${ic('next', 15)}</button>`
+}
+function interruption() {
+  const issue = quotaIssue(f.state, f.detail)
+  if (issue && projects && !f.historical && run.manageable) {
+    if (run.budget?.quota_fresh) return ''
+    return `<button class="attention" data-project="quota">${ic('gauge')}<strong>额度读取失败</strong><span>${esc(issue)}</span>重新读取 ${ic('next', 15)}</button>`
+  }
+  if (issue)
+    return `<button class="attention" data-action="journal">${ic('gauge')}<strong>额度读取失败</strong><span>${esc(issue)}</span>${ic('next', 15)}</button>`
+  if (!f.historical && run.budget && budgetStop(f.state, f.detail)) {
+    if (studio && run.interactive) return ''
+    return `<button class="attention" data-action="budget">${ic('gauge')}<strong>预算暂停</strong>${ic('next', 15)}</button>`
+  }
+  if (!f.historical && run.interactive) {
+    if (['waiting', 'pausing', 'stopping'].includes(f.state)) return ''
+    if (f.state === 'paused' && (f.request !== 'run' || !f.detail)) return ''
+  }
+  const msg = {
+    waiting: f.question || f.detail,
+    pausing: f.request === 'drain' ? '等待任务交接' : '保存进度中',
+    paused: f.detail,
+    failed: f.detail,
+    blocked: f.detail || f.tasks.find((t) => t.reason)?.reason,
+    interrupted: '后台进程已退出',
+  }[f.state]
+  if (
+    f.ready ||
+    !['waiting', 'pausing', 'stopping', 'stopped', 'paused', 'failed', 'blocked', 'interrupted'].includes(
+      f.state,
+    )
+  )
+    return ''
+  if (!f.historical && run.manageable && projects) {
+    const blocker = f.tasks.find((t) => t.status === 'blocked' || t.reason)
+    if ((f.state === 'blocked' || f.state === 'failed') && blocker)
+      return `<button class="attention" data-node="${esc(blocker.key)}">${ic('alert')}<strong>${esc(entities.claim(blocker.key).id)} 受阻</strong><span>${mathText(blocker.reason || msg, esc, true)}</span>${ic('next', 15)}</button>`
+    if (f.state === 'interrupted')
+      return `<button class="attention" data-project="doctor">${ic('diagnose')}<strong>运行中断</strong>检查工程 ${ic('next', 15)}</button>`
+  }
+  return `<button class="attention ${f.state === 'failed' ? 'bad' : ''}" data-action="journal">${ic(f.state === 'paused' ? 'pause' : 'info')}
+    <strong>${stateName[f.state]}</strong>${msg ? `<span>${esc(msg)}</span>` : ''}${ic('next', 15)}</button>`
+}
+function environments() {
+  const items = run.environments || []
+  const label = `<span class="fieldName">${ic('layers', 17)}环境</span>`
+  if (!items.length) {
+    const pending =
+      run.preset?.name ||
+      (run.system_env === 'mathlib' ? 'Mathlib' : run.system_env === 'basic' ? '基础 Lean' : '项目环境')
+    return `<div class="fieldLine">${label}${run.events[0]?.kind === 'setup' ? esc(pending) : '未记录'}</div>`
+  }
+  const name = run.preset
+    ? run.preset.name + ' · v' + run.preset.version
+    : items.length === 1
+      ? items[0].name
+      : items.length + ' 个工作区'
+  const lean = (v) => (v ? 'Lean ' + esc(v) : 'Lean 版本未记录')
+  const same = items.every((w) => w.version === items[0].version)
+  return `<details class="environment" data-reading="${esc(run.id)}">
+    <summary class="fieldLine">${label}<span class="fieldValue"><b>${esc(name)}</b>
+      ${same ? `<span>${lean(items[0].version)}</span>` : ''}</span>${ic('down', 16)}</summary>
+    <div class="envList">${items
+      .map(
+        (w) => `<div>
+      <b>${w.package ? 'Lake 工程' : '工作区'}　${esc(w.package || w.name)}</b>
+      ${items.length > 1 && w.package && w.package !== w.name ? `<span>工作区 ${esc(w.name)}</span>` : ''}
+      ${same ? '' : `<span>${lean(w.version)}</span>`}
+      <p>${!w.dependencies ? '未记录依赖清单' : w.dependencies.length ? '依赖　' + esc(w.dependencies.join('、')) : '无额外依赖'}</p>
+    </div>`,
+      )
+      .join('')}</div>
+  </details>`
+}
+const manage = () => !!(projects && run?.manageable && through == null)
+function material(file, line = 0, label = file) {
+  if (!manage() || !file || (!run.input?.files?.includes(file) && run.input?.kind !== 'paper'))
+    return esc(label)
+  return `<button class="pmSource" data-project="preview" data-file="${esc(file)}" data-line="${line || ''}">${esc(label)}</button>`
+}
+let rawRequest = '',
+  rawGoal = ''
+const renderText = chatMarkdown(new Map(), {}, esc)
+function revisionButton(cls = '') {
+  if (
+    !manage() ||
+    run.owner !== 'llm' ||
+    !['problem', 'paper'].includes(run.input?.kind) ||
+    !references ||
+    (run.can_edit && !(run.revision > 1))
+  )
+    return ''
+  const canRevise = ['paused', 'completed', 'stopped', 'failed', 'blocked'].includes(run.state)
+  if (!canRevise && !(run.revision > 1)) return ''
+  return `<button class="${cls}" data-action="revise" aria-label="${canRevise ? '修订委托' : '历史版本'}">${ic(canRevise ? 'pencil' : 'clock', 15)}${canRevise ? '修订委托' : '历史版本'}${run.revision > 1 ? ' · v' + run.revision : ''}</button>`
+}
+function requestBody(text) {
+  return '<div class="chatBody requestPreview" tabindex="0">' + renderText(text) + '</div>'
+}
+function source() {
+  const source = run.input || {},
+    file = source.file,
+    isTex = file?.endsWith('.tex')
+  const text = source.text || clean(run.statement) || run.goal
+  const renderable = hasMath(text),
+    preview = renderable && rawRequest !== run.id
+  const summary =
+    source.kind === 'case'
+      ? '预设案例'
+      : source.kind === 'plan'
+        ? '已有计划'
+        : source.kind === 'paper' &&
+            (!source.files?.length || source.files.some((name) => /\.tex$/i.test(name)))
+          ? '论文委托'
+          : '用户委托'
+  const place = source.source?.replace(file, '').trim()
+  const uploads = source.files?.length ? source.files : null
+  const settings = [
+    runModes[run.mode]?.label,
+    { auto: '自动选择', solo: '整组直证', grouped: '关联分组', hierarchical: '分层协作', direct: '逐项证明' }[
+      run.strategy
+    ],
+    '模型并发 ' + run.max_agents,
+    run.max_agents_limit > 4 ? 'Lean 并发 ' + (run.lean_slots || '自动') : '',
+    run.budget?.min_remaining_percent ? '订阅保留 ' + run.budget.min_remaining_percent + '%' : '',
+  ].filter(Boolean)
+  return `<article class="paper intro" data-request="${esc(run.id)}">
+    <div class="requestFrame" data-commission-target>
+      <div class="requestHead">
+        ${mark('request')}<label class="label" for="requestText">${summary}</label>${revisionButton('pmSource')}
+        ${f.state === 'preparing' ? '' : manage() ? `<button class="pmSource" aria-label="${run.can_edit ? '编辑委托' : '以此新建'}" data-project="${run.can_edit ? 'edit' : 'copy'}">${ic(run.can_edit ? 'pencil' : 'copy', 15)}${run.can_edit ? '编辑委托' : '以此新建'}</button>` : '<span>只读</span>'}${renderable ? button('toggleRequest', preview ? 'lean' : 'eye', preview ? '查看委托原文' : '预览公式') : ''}${button('copyRequest', 'copy', '复制委托内容')}
+      </div>
+      ${preview ? requestBody(text) : ''}<textarea id="requestText" ${preview ? 'hidden' : ''} readonly spellcheck="false" dir="auto">\n${esc(text)}</textarea>
+      <div class="requestMeta">
+        ${
+          uploads
+            ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}文件</span>
+          <div class="fieldValue">${uploads.map((name) => `<b>${material(name)}</b>`).join('')}</div></div>`
+            : file
+              ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}${source.kind === 'case' && isTex ? '原文' : '文件'}</span>
+          <div class="fieldValue"><b>${material(file)}</b>${place && place !== '用户问题' ? `<span>${esc(place)}</span>` : ''}</div></div>`
+              : ''
+        }
+        ${environments()}
+        ${
+          manage()
+            ? `<div class="fieldLine"><span class="fieldName">${ic('settings', 17)}运行</span>
+          <button data-action="budget" class="pmSource">${esc(settings.join(' · '))}${ic('next', 14)}</button></div>`
+            : ''
+        }
+      </div>
+    </div>
+    <div class="localCue" id="requestCue"></div></article>`
+}
+const setupLabels = {
+  files: '准备工程文件',
+  environment: '检查环境配置',
+  claim: '核对预热环境',
+  copy: '复制依赖',
+  import: '检查 Lean 导入',
+  ready: '环境就绪',
+  project: '写入工程文件',
+}
+function setupProgress(compact = false) {
+  const first = f.events[0]
+  if (first?.kind !== 'setup') return ''
+  const events = f.events.filter((e) => e.kind === 'setup')
+  const end = f.events.find((e) => e.kind === 'prepared' || e.kind === 'state' || e.kind === 'control')
+  const active = !end && f.state === 'preparing',
+    last = end || f.events.at(-1)
+  const elapsedMs = Math.max(0, Date.parse(last.time) - Date.parse(first.time))
+  const timer = taskTime({
+    id: 'setup',
+    start: first.id,
+    end: last.id,
+    active,
+    timing: active,
+    elapsedMs,
+    events,
+  })
+  const label = (e) => setupLabels[e.data.task] || '准备工程'
+  const stage = events.at(-1)
+  if (compact) {
+    const text = ['environment', 'claim', 'copy', 'import'].includes(stage.data.task)
+      ? '准备环境中'
+      : label(stage)
+    return `<button class="cue setupCue" data-action="journal">${pulse()}<span>${text}</span>${timer}${ic('next', 15)}</button>`
+  }
+  const ok = end?.kind === 'prepared'
+  const title = active ? '准备工程' : ok ? '工程就绪' : f.state === 'stopped' ? '已取消准备' : '准备失败'
+  const rows = events
+    .map((e, i) => {
+      const next = events[i + 1] || end
+      const span = next && e.data.task !== 'ready' ? duration(Date.parse(next.time) - Date.parse(e.time)) : ''
+      return `<li>${next ? ic(i === events.length - 1 && !ok ? 'alert' : 'tick', 14) : pulse()}${label(e)}<time>${esc(span)}</time></li>`
+    })
+    .join('')
+  const key = active ? 'setupActive' : 'setupDone'
+  return `<details class="setupLog" data-fold="${key}" ${(folds.get(key) ?? active) ? 'open' : ''}><summary>${active ? pulse() : ic(ok ? 'tick' : 'alert', 16)}
+    <strong>${title}</strong>${timer}${ic('down', 14)}</summary><ol>${rows}</ol></details>`
+}
+function requestCue() {
+  if (f.state === 'preparing') return setupProgress(true)
+  if (f.state === 'setup_failed')
+    return `<div class="setupIssue">${ic('alert', 16)}<span>${esc(f.detail || '工程准备失败')}</span>${manage() ? '<button class="pmSource" data-project="copy">修改并重试</button>' : ''}</div>`
+  if (f.pages.includes('goals'))
+    return `<button class="primary" data-page="goals">查看形式化目标 ${ic('arrow')}</button>`
+  if (f.active)
+    return cue(run.owner === 'llm' ? 'owner' : 'manager', run.owner === 'llm' ? '理解委托' : '读取目标', true)
+  return f.state === 'prepared' && !run.interactive ? tag('已收到委托', 'tick') : ''
+}
+function current() {
+  const issue =
+    page === 'result' &&
+    f.targets.find((key) => ['refuted', 'blocked', 'failed'].includes(f.nodes.get(key)?.status))
+  return f.nodes.get(target) || f.nodes.get(issue) || f.nodes.get(f.targets[0])
+}
+function goalState(n, full = false) {
+  const label = nodeStatus(n)
+  const [tone, icon] =
+    n.status === 'accepted'
+      ? ['done', 'tick']
+      : n.status === 'refuted'
+        ? ['refuted', 'alert']
+        : ['blocked', 'invalidated', 'failed', 'rejected'].includes(n.status) || n.issues.length
+          ? ['issue', 'alert']
+          : n.verdict === 'conditional'
+            ? ['held', 'dependencies']
+            : n.active
+              ? ['live', '']
+              : ['idle', 'clock']
+  return `<span class="goalState" data-tone="${tone}" title="${esc(label)}" aria-label="${esc(label)}">
+    ${icon ? ic(icon, 15) : '<i class="spinner"></i>'}${full ? esc(label) : ''}</span>`
+}
+function replanBranch(n) {
+  return through == null &&
+    run.planning?.replan &&
+    !run.budget?.hit?.length &&
+    !n.archived &&
+    !n.group &&
+    !n.countercheck &&
+    !n.negativeCase &&
+    !['accepted', 'refuted'].includes(n.status)
+    ? `<button class="subtle replanBranch" data-studio="replan" data-goal="${esc(n.key)}">${ic('branch', 15)}重新规划此分支</button>`
+    : ''
+}
+function goalProgress(n) {
+  const index = n.children.length && !n.archived ? (explorer?.indexFor(f) ?? proofIndex(f)) : null
+  const ids = index?.premises(n.key) ?? [],
+    done = ids.filter((k) => f.nodes.get(k).status === 'accepted').length
+  const counts = `直接依赖 · 已核验 ${done} · 未核验 ${ids.length - done}`
+  const leaves = index?.trace(n.key).leaves ?? []
+  const first = f.nodes.get(
+    leaves.find((k) => ['blocked', 'refuted', 'failed'].includes(f.nodes.get(k).status)) ?? leaves[0],
+  )
+  return `<div class="goalProgress">
+    <button data-node="${esc(n.key)}" title="查看目标详情">${goalState(n, true)}</button>
+    ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">直接依赖 ${done}/${ids.length}</button>` : ''}
+    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="所有未证明叶子依赖">依赖缺口 ${leaves.length}${ic('next', 13)}</button>` : ''}
+    ${
+      first
+        ? `<button class="goalGap" data-node="${esc(first.key)}" title="${esc(first.statement)}">
+      ${goalState(first)}${entity(entities.claim(first.key))}${ic('next', 13)}</button>`
+        : ''
+    }
+    ${replanBranch(n)}
+  </div>`
+}
+function switcher() {
+  if (f.targets.length < 2) return ''
+  const selected = current()?.key
+  return `<div class="targets" role="group" aria-label="切换委托目标">${f.targets
+    .map((key) => {
+      const n = f.nodes.get(key),
+        item = entities.claim(key)
+      const label = item.fullLabel.length <= 24 ? item.fullLabel : item.label
+      return `<button class="${key === selected ? 'current' : ''}" data-target="${esc(key)}" title="${esc(nodeStatus(n) + ' · ' + n.statement)}" aria-pressed="${key === selected}">${entity({ ...item, label })}${goalState(n)}</button>`
+    })
+    .join('')}</div>`
+}
+function origin(n) {
+  return run.input?.kind === 'paper' && run.input.file
+    ? n.source?.replace(/^paper\.tex/, () => run.input.file)
+    : n.source
+}
+function sourceLink(n) {
+  const source = origin(n)
+  if (!source) return ''
+  if (source === '用户问题') return '<button class="pmSource" data-page="source">提交委托</button>'
+  const lines = source.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
+  if (!lines) return material(source)
+  const ranges = run.input?.ranges || []
+  if (!ranges.length || !/^paper\.tex$/i.test(lines[1])) return material(lines[1], parseInt(lines[2]), source)
+  const links = []
+  for (const part of lines[2].split(/[、,，]/)) {
+    const [a, b = a] = part.split(/[–—-]/).map(Number)
+    for (const r of ranges) {
+      const start = Math.max(r.start, a),
+        end = Math.min(r.end, b)
+      if (start > end) continue
+      const first = start - r.start + 1
+      links.push(
+        material(r.name, first, `${r.name} 第 ${first}${end > start ? '–' + (end - r.start + 1) : ''} 行`),
+      )
+    }
+  }
+  return links.join('、') || esc(source)
+}
+function statementBody(text) {
+  // Keep unmarked legacy statements literal: e.g. * and _ in products
+  // and Lean names must not become emphasis.
+  if (hasMath(text) || /\*\*|^```|^[-#] /m.test(text)) return renderText(text)
+  return '<p>' + prose(goalMath(text)) + '</p>'
+}
+function goals() {
+  const n = current()
+  if (!n)
+    return `<article class="paper">${f.active ? cue('manager', '整理目标', true) : empty('暂无形式化目标')}</article>`
+  const raw = rawGoal === run.id + '/' + n.key
+  const assumptions = f.scope?.assumptions
+  return `<article class="paper goalView">
+    <div class="goalHead">
+      <div class="eyebrow">${ic('target')}<b>形式化目标</b>
+        ${button('toggleGoal', raw ? 'eye' : 'lean', raw ? '预览目标' : '查看目标原文')}</div>
+      ${
+        assumptions
+          ? `<details class="pmStatement" data-reading="${esc(run.id + '/assumptions')}">
+        <summary>${ic('shield', 16)}项目假设${ic('down', 15)}</summary>
+        <div class="chatBody" tabindex="0">${statementBody(assumptions)}</div></details>`
+          : ''
+      }
+    </div>
+    ${f.targets.length < 2 ? reference(n, true) : switcher()}
+    ${goalProgress(n)}
+    <div class="statement chatBody" data-quote-claim="${esc(n.key)}">${raw ? `<p class="goalRaw">${esc(n.statement)}</p>` : statementBody(n.statement)}</div>
+    ${signature(n, n.header)}
+    <div class="goalFoot">
+    ${origin(n) ? `<div class="pmOrigin">${ic('book', 16)}${sourceLink(n)}</div>` : ''}
+    ${n.modules.length ? `<button class="subtle" data-node="${esc(n.key)}">${ic('file')}${n.modules.length} 个辅助声明 ${ic('next', 14)}</button>` : ''}
+    <div class="localCue">${
+      f.pages.includes('tree')
+        ? `<button class="primary" data-page="tree">查看证明 ${ic('tree')}</button>`
+        : f.active
+          ? cue(
+              f.actor || (!n.header ? 'manager' : 'owner'),
+              !n.header ? '准备声明' : run.fixed?.includes(n.key) ? '沿用已有声明' : '声明已登记',
+              !!f.actor,
+            )
+          : ''
+    }</div></div></article>`
+}
+function result() {
+  const n = current(),
+    total = f.targets.length
+  if (f.integrity)
+    return `<article class="paper outcome">
+    ${mark('warn')}
+    <h1>${f.integrity === 'missing' ? '交付记录待重建' : '当前工程需要复核'}</h1>
+    <p class="warning">${f.integrity === 'missing' ? '缺少交付报告' : '工程与验收记录不一致'}</p>
+    ${manage() ? '' : `<code>tenon doctor --run ${esc(run.id)}</code>`}
+    <div class="actions">${f.pages.includes('tree') ? `<button class="secondary" data-page="tree">${ic('tree')}查看证明</button>` : ''}
+      ${
+        manage()
+          ? `<button class="secondary" data-project="report">${ic('download', 17)}导出报告</button>
+      <button class="primary" data-project="doctor">${ic('diagnose')}检查工程</button>`
+          : `<button class="primary" data-action="journal">查看运行日志 ${ic('next', 15)}</button>`
+      }</div>
+  </article>`
+  const message = f.final
+    ? '证明已通过 Lean 核验'
+    : f.refuted
+      ? total > 1
+        ? '存在已反驳的结论'
+        : '原结论已被反驳'
+      : f.targets.some((k) => f.nodes.get(k)?.status === 'accepted')
+        ? '已交付部分结果'
+        : '交付目标受阻'
+  const can = manage(),
+    done = f.final
+  const blocked =
+    !done &&
+    !f.refuted &&
+    (n?.reason ? n : f.tasks.find((t) => !t.archived && t.status === 'blocked' && t.reason))
+  const action = (op, icon, text, cls = '') =>
+    `<button class="${cls}" data-project="${op}">${ic(icon, 17)}${text}</button>`
+  return `<article class="paper outcome pmResult">
+    ${mark(f.final ? 'result' : 'warn')}
+    <h1>${esc(message)}</h1>${switcher()}
+    <div class="finding">${n && total === 1 ? reference(n, true) : ''}
+      <time title="运行时长">${ic('clock', 15)}${runElapsed(f)}</time></div>
+    ${
+      blocked
+        ? `<button class="pmBlocker" data-node="${esc(blocked.key)}">
+      <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} 受阻</b>
+      <span>${mathText(mathSummary(messageText(blocked.reason), 85), esc, true)}</span>${ic('next', 16)}</button>`
+        : !done && f.detail
+          ? `<p class="warning">${esc(f.detail)}</p>`
+          : ''
+    }
+    ${
+      can
+        ? `<div class="actions">
+      ${done ? action('workspace', 'goal', '打开 Lean 工程', 'primary') : `<button class="primary" data-page="tree">${ic('tree')}查看证明</button>`}
+      ${action('export', 'download', '导出', 'secondary')}</div>`
+        : ''
+    }
+    ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}整理为 Lean 预设</button>` : ''}
+    <div class="pmLinks">
+      <button data-action="report">${ic('shield', 16)}核验详情</button>
+      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}证明详情</button>` : ''}
+      ${can ? action('summary', 'gauge', '运行报告') : ''}
+      ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}查看证明</button>` : ''}
+      ${revisionButton()}${can ? action('copy', 'copy', '以此新建') : ''}
+    </div>
+  </article>`
+}
+
+// Older local monitors can serve only the original asset list.
+const explorerModule = await import('./explorer.js').catch(() => null)
+const explorer = explorerModule?.installExplorer({
+  stage,
+  ic,
+  esc,
+  entity,
+  nodeStatus,
+  activeClaims,
+  activityGlyph,
+  drawMap,
+  initial: params,
+  writeURL: updateURL,
+  mapCamera,
+  detailKey: () => (dialog === 'node' ? keyInSheet : ''),
+  showClaims: () => openSheet('claims', '', { link: true }),
+  show: (key, opts) => (key ? openSheet('node', key, opts) : closeSheet()),
+})
+let diagram = null
+function mapCamera() {
+  return { density, manual, zoom, panX, panY }
+}
+function edge(a, b) {
+  const p = diagram.coords.get(a),
+    q = diagram.coords.get(b)
+  if (diagram.dots && p && q) {
+    const x = p.x + p.w / 2,
+      y = p.y + p.h / 2,
+      z = q.x + q.w / 2,
+      t = q.y + q.h / 2
+    const mid = (y + t) / 2
+    return `M${x} ${y}C${x} ${mid} ${z} ${mid} ${z} ${t}`
+  }
+  if (!p || !q) return ''
+  const x = p.x + p.w / 2,
+    y = p.y + p.h,
+    z = q.x + q.w / 2
+  const top = q.y
+  let d = `M${x} ${y} C${x} ${(y + top) / 2 + 8} ${z} ${(y + top) / 2 - 8} ${z} ${top}`
+  if (diagram.fork) {
+    const trunk = q.x - diagram.fork,
+      dir = Math.sign(trunk - x),
+      bend = y + (diagram.shallow ? 12 : 21)
+    const r = diagram.compact ? 5 : 9,
+      end = top + q.h / 2
+    d = `M${x} ${y} V${bend - r} Q${x} ${bend} ${x + r * dir} ${bend} H${trunk - r * dir} Q${trunk} ${bend} ${trunk} ${bend + r} V${end - r} Q${trunk} ${end} ${trunk + r} ${end} H${q.x}`
+  } else if (diagram.straight) {
+    const margin = diagram.compact ? 6 : 19
+    const start = p.x + margin,
+      end = q.y + q.h / 2,
+      r = Math.max(0, Math.min(12, (q.x - start) / 2))
+    d = `M${start} ${y - 12} V${end - r} Q${start} ${end} ${start + r} ${end} H${q.x}`
+  }
+  return d
+}
+function updateBranch(b, n, { level, shared }) {
+  const root = level === 0,
+    ok = n.status === 'accepted',
+    hot = n.active
+  const held = n.verdict === 'conditional'
+  const queued =
+    Object.hasOwn(waitingStatus, n.status) ||
+    (n.status === 'pending' && !n.issues.length && n.manager?.status === 'waiting')
+  const caution =
+    !hot &&
+    !ok &&
+    !queued &&
+    !held &&
+    (n.status !== 'pending' || n.issues.length || ['blocked', 'abandoned'].includes(n.manager?.status))
+  const timed = !['proving', 'planning'].includes(n.status)
+  const indicator = ok
+    ? ic('tick', 15)
+    : hot
+      ? timed
+        ? ic(phaseIcon(n.status), 15)
+        : '<i class="spinner"></i>'
+      : held
+        ? ic('dependencies', 15)
+        : queued
+          ? ic('clock', 15)
+          : caution
+            ? ic('alert', 16)
+            : root
+              ? ic('target', 16)
+              : '<i class="dot"></i>'
+  const claim = entities.claim(n.key),
+    task = hot && relatedTasks(n.key, n.job ? 'prover' : 'manager').at(-1)
+  const state = nodeStatus(n)
+  const classes = `branch ${hot ? (timed ? 'hot handling' : 'hot') : ''} ${root ? 'root' : ''} ${ok ? 'ok' : ''} ${held ? 'conditional' : ''} ${caution ? 'caution' : ''}`
+  if (b.className !== classes) b.className = classes
+  mapAttr(b, 'aria-label', [claim.id, claim.label, state].join(' '))
+  const html = `${entity(claim)}
+      <span class="marks">${shared ? `<span class="reuse" title="多处复用">${ic('shared', 14)}</span>` : ''}
+      ${caution || queued || held ? `<span class="problem">${held && hot ? '条件通过' : state}</span>` : ''}<span class="symbol">${indicator}</span></span>`
+  if (html !== b._html) b.innerHTML = b._html = html
+  const worker = hot
+    ? `<button class="worker" ${task ? `data-prover="${esc(task.verifier || task.id)}"` : 'data-action="journal"'}>
+      <small>${held ? statusName[n.status] : state}</small>${timed ? '' : pulse()}${entity(entities.actor(task?.agent || n.job?.agent || (n.job ? 'prover' : 'manager'), task?.role, n.level))}</button>`
+    : ''
+  if (worker !== b._worker) {
+    b.nextElementSibling?.remove()
+    if (worker) b.insertAdjacentHTML('afterend', worker)
+    b._worker = worker
+  }
+}
+function activeClaims() {
+  const items = f.inFlight
+  if (!items.length) return ''
+  return `<div class="claimStrip" role="group" aria-label="正在处理的命题">
+    ${items
+      .map((n) => {
+        const label = entities.claim(n.key)
+        return `<button data-locate="${esc(n.key)}" aria-label="${esc(label.id + ' ' + label.label + ' · ' + nodeStatus(n))}">
+        <i></i></button>`
+      })
+      .join('')}</div><div id="claimPreview" hidden aria-hidden="true"></div>`
+}
+function previewClaim(el) {
+  const tip = $('claimPreview'),
+    n = f.nodes.get(el.dataset.locate)
+  if (!tip || !n) return
+  const who = n.job?.agent || (n.job ? 'prover' : 'manager')
+  tip.innerHTML = `${entity(entities.claim(n.key))}<small>${entity(entities.actor(who, n.job ? 'prover' : 'manager', n.level))}
+    <span>${esc(nodeStatus(n))}</span></small>`
+  tip.hidden = false
+  const r = el.getBoundingClientRect(),
+    canvas = tip.parentElement.getBoundingClientRect()
+  tip.style.top =
+    Math.max(
+      5,
+      Math.min(canvas.height - tip.offsetHeight - 5, r.top - canvas.top + (r.height - tip.offsetHeight) / 2),
+    ) + 'px'
+}
+for (const name of ['pointerover', 'focusin'])
+  stage.addEventListener(name, (e) => {
+    const el = e.target.closest('[data-locate]')
+    if (el) previewClaim(el)
+  })
+for (const name of ['pointerout', 'focusout'])
+  stage.addEventListener(name, (e) => {
+    if (e.target.closest('[data-locate]') && $('claimPreview')) $('claimPreview').hidden = true
+  })
+function locateClaim(key) {
+  if (!$('map')) return explorer?.locate(key)
+  if (key !== mapKey) explorer.locate(key)
+  const p = diagram.coords.get(key),
+    map = $('map')
+  if (!p || !map) return
+  const from = getComputedStyle(map).transform
+  manual = true
+  zoom = Math.max(zoom, 1)
+  panX = (diagram.width / 2 - p.x - p.w / 2) * zoom
+  panY = (diagram.height / 2 - p.y - p.h / 2) * zoom
+  position()
+  const branch = diagram.buttons.get(key)
+  branch?.focus({ preventScroll: true })
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  map.animate([{ transform: from }, { transform: map.style.transform }], {
+    duration: 320,
+    easing: 'cubic-bezier(.18,.74,.26,1)',
+  })
+  branch?.animate([{ boxShadow: '0 0 0 5px #537aff66' }, { boxShadow: '0 0 0 10px #537aff00' }], {
+    duration: 660,
+    delay: 180,
+  })
+}
+function graph() {
+  diagram = null
+  return explorer?.prepare(run, f, entities, target)
+    ? explorer.shell
+    : `<div class="pxEmpty">${f.targets.length ? '请刷新面板以加载证明图' : '正在整理证明目标'}</div>`
+}
+let density = '',
+  mapIndex = null,
+  mapKey = '',
+  mapTip,
+  hoverKey = '',
+  mapView,
+  hintTimer
+function mapAttr(el, name, value) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
+function updatePoint(b, n) {
+  const ref = entities.claim(n.key)
+  b.classList.toggle('hot', !!n.active)
+  mapAttr(b, 'aria-label', ref.id + ' ' + (ref.fullLabel || ref.label) + ' · ' + nodeStatus(n))
+  const label = diagram.labelled ? ref.id : ''
+  if (b.firstChild.textContent !== label) b.firstChild.textContent = label
+}
+// Keep the mesh and each claim's button alive across live frames. Recreating
+// a dimmed node starts its opacity transition from full contrast on every poll.
+function arrangeMap(map, box, width, height, stamp, active, viewData, focus) {
+  const compact = width <= 640,
+    shallow = compact && height < 300
+  const cards = { ...layout(viewData.frame, compact, shallow), compact, shallow }
+  const view = cardView(cards, width, height)
+  const previous = map._diagram
+  // A worker appearing or leaving must not flip the density at the 80% boundary.
+  const keepDensity =
+    previous?.stamp === stamp || (viewData.preview && previous && (previous.dots || cards.coords.size <= 32))
+  const dots = density ? density === 'dots' : keepDensity ? previous.dots : view.dense
+  const mesh = map.firstElementChild,
+    trace = mesh.nextElementSibling
+  if (!previous || dots !== !!previous.dots || run.id !== previous.run) {
+    resetView()
+    hoverKey = ''
+    map.replaceChildren(mesh, trace)
+  }
+  diagram = dots ? overviewLayout(cards, width, height) : cards
+  diagram.buttons = new Map()
+  diagram.reading = previous?.reading || null
+  diagram.stamp = stamp
+  diagram.active = active
+  diagram.filter = viewData.filter
+  diagram.preview = viewData.preview
+  diagram.usableHeight = height
+  diagram.usableWidth = width
+  diagram.density = density
+  diagram.view =
+    dots || density === 'cards'
+      ? { scale: 1, x: (width - diagram.width) / 2, y: Math.max(0, (height - diagram.height) / 2) }
+      : view
+  diagram.via = viewData.via
+  diagram.checks = viewData.index.checks
+  diagram.run = run.id
+  box.dataset.coverage = String(view.coverage)
+  map.dataset.display = dots ? 'dots' : 'cards'
+  map.classList.toggle('paired', !!diagram.paired)
+  map.classList.toggle('shallow', shallow)
+  map.classList.toggle('labelled', !!diagram.labelled)
+  map.style.width = diagram.width + 'px'
+  map.style.height = diagram.height + 'px'
+  map.style.setProperty('--point', (diagram.size || 0) + 'px')
+  const toggle = $('mapDensity')
+  set('mapDensity', ic(dots ? 'entry' : 'layers', 15) + (dots ? '卡片' : '节点'))
+  toggle.title = toggle.ariaLabel = dots ? '切换到卡片' : '切换到节点'
+  mapAttr(mesh, 'width', String(diagram.width))
+  mapAttr(mesh, 'height', String(diagram.height))
+  const plain = [],
+    via = [],
+    checks = []
+  for (const [a, b] of diagram.links)
+    (diagram.checks.get(a)?.includes(b) ? checks : diagram.via.get(a)?.has(b) ? via : plain).push(edge(a, b))
+  mapAttr(mesh.querySelector('.mapChecks'), 'd', checks.join(''))
+  mapAttr(mesh.firstElementChild, 'd', plain.join(''))
+  mapAttr(mesh.querySelector('.mapVia'), 'd', via.join(''))
+  // While the slider owns the pointer, batch dense points by verdict on
+  // the same SVG. Restore all interactive buttons on release or cancellation.
+  const batch = viewData.preview && dots && !diagram.labelled && diagram.coords.size > 160
+  if (batch || previous?.preview) {
+    const points = { accepted: [], conditional: [], refuted: [], pending: [] }
+    if (batch)
+      for (const [k, p] of diagram.coords) {
+        if (k === focus) continue
+        const verdict = f.nodes.get(k).verdict
+        const bucket = Object.hasOwn(points, verdict) ? points[verdict] : points.pending
+        bucket.push(`M${p.x + p.w / 2} ${p.y + p.h / 2}h0`)
+      }
+    for (const path of mesh.querySelectorAll('.mapPreview path'))
+      mapAttr(path, 'd', points[path.dataset.verdict].join(''))
+  }
+  // Remove discarded neighbours before ordering retained elements. Dropping
+  // a single early sibling should not detach the entire rest of a large graph.
+  if (previous && previous.dots === diagram.dots) {
+    for (const [k, b] of previous.buttons)
+      if (!diagram.coords.has(k) || (batch && k !== focus)) (dots ? b : b.parentNode).remove()
+  }
+  let after = trace
+  for (const [key, p] of diagram.coords) {
+    if (batch && key !== focus) continue
+    let b = previous?.buttons.get(key)
+    if (!b?.isConnected) {
+      b = document.createElement('button')
+      b.dataset.mapKey = key
+      if (dots) {
+        b.className = 'proofTopoDot'
+        b.append(document.createElement('span'))
+      } else {
+        b.dataset.node = key
+        const wrap = document.createElement('div')
+        wrap.className = 'branchWrap'
+        wrap.append(b)
+      }
+    }
+    const item = dots ? b : b.parentNode
+    if (after.nextElementSibling !== item) after.after(item)
+    after = item
+    const bounds = `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`
+    if (item._bounds !== bounds) item.style.cssText = item._bounds = bounds
+    diagram.buttons.set(key, b)
+  }
+  map._diagram = diagram
+}
+function drawMap(key, relations, tip, viewData = mapView, camera) {
+  const box = $('viewport'),
+    map = $('map')
+  const width = box.clientWidth,
+    height = mapHeight(box)
+  if (!width || !box.clientHeight || !viewData) return
+  const prior = map._diagram
+  // During a continuous divider gesture, stretch one existing layer. Lay
+  // out the full mesh just once on release, including cancellation/folding.
+  if (
+    prior?.dots &&
+    !prior.labelled &&
+    prior.coords.size > 160 &&
+    viewData === mapView &&
+    $('workspace').hasAttribute('data-sizing')
+  ) {
+    map.style.scale = `${width / prior.usableWidth} ${height / prior.usableHeight}`
+    return
+  }
+  map.style.scale = ''
+  const filtering =
+    prior &&
+    prior.run === run.id &&
+    (prior.filter !== viewData.filter || (prior.preview && !viewData.preview))
+  const resized = prior && (width !== prior.usableWidth || height !== prior.usableHeight)
+  const before = prior && new DOMMatrix(map.style.transform)
+  if (filtering) {
+    if (!prior.preview)
+      for (const effect of map.getAnimations({ subtree: true }))
+        if (effect.id === 'proof-filter') effect.cancel()
+  }
+  const animate = filtering && !viewData.preview && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!prior || prior.run !== run.id) {
+    density = ''
+    resetView()
+  }
+  if (filtering || !prior || resized) {
+    hoverKey = ''
+    clearTimeout(hintTimer)
+    $('mapHint').hidden = true
+  }
+  if (camera) density = camera.density
+  mapView = viewData
+  // Active cards can change row heights. Dot positions depend on topology only.
+  diagram = map._diagram
+  const sameFrame = prior && prior.frame === f && prior.entities === entities
+  const reuse =
+    sameFrame &&
+    mapIndex === relations &&
+    !resized &&
+    prior.density === density &&
+    prior.filter === viewData.filter &&
+    prior.preview === viewData.preview
+  let changed = false
+  if (!reuse) {
+    const stamp = JSON.stringify([
+      run.id,
+      width,
+      height,
+      density,
+      viewData.filter,
+      viewData.preview,
+      [...relations.children],
+      [...relations.checks],
+      [...viewData.via].map(([k, v]) => [k, ...v]),
+    ])
+    const active = JSON.stringify(f.inFlight.map((n) => n.key))
+    changed =
+      prior?.stamp !== stamp ||
+      (!prior.dots && prior.active !== active) ||
+      (viewData.preview && prior.frame !== f)
+    if (changed) arrangeMap(map, box, width, height, stamp, active, viewData, key)
+  }
+  const focusChanged = mapKey !== key || diagram.inspected !== viewData.inspected
+  diagram.inspected = viewData.inspected
+  mapIndex = relations
+  mapKey = key
+  mapTip = tip
+  const renderNode = diagram.dots ? updatePoint : updateBranch
+  const stableDots = sameFrame && diagram.dots && prior.dots && prior.labelled === diagram.labelled
+  if (!reuse)
+    for (const [k, b] of diagram.buttons) {
+      if (stableDots && prior.buttons.get(k) === b) continue
+      const n = f.nodes.get(k)
+      mapAttr(b, 'data-verdict', n.verdict)
+      renderNode(b, n, diagram.coords.get(k))
+    }
+  // Auto-fit is relative to the usable viewport, never to the old screen
+  // coordinates of a clicked point. Preserve deliberate zoom on resize.
+  const reading = dialog === 'node' && diagram.coords.has(keyInSheet) ? keyInSheet : diagram.inspected || key
+  const point = diagram.coords.get(reading),
+    anchor = prior?.coords.get(reading)
+  // Reversing the pane resize alone loses pan at clamped screen edges.
+  // Restore the original framing unless the user moved or filtered the map.
+  const full = map.fullView
+  if (filtering || camera || rail.hidden || prior?.density !== density) map.fullView = null
+  const returning =
+    rail.hidden &&
+    !filtering &&
+    !camera &&
+    full?.width === width &&
+    full.height === height &&
+    full.run === run.id
+  if (returning) ({ manual, zoom, panX, panY } = full.camera)
+  else if (camera) ({ manual, zoom, panX, panY } = camera)
+  else if (filtering || (resized && zoom === base)) resetView()
+  else if (manual && changed && prior?.dots === diagram.dots) {
+    const adjust = (pan, axis, size, extent, oldView, view) => {
+      if (!anchor || !point) return (pan * view) / oldView
+      const offset = (p, layout) => (p[axis] + p[size] / 2 - layout[extent] / 2) * zoom
+      const relative = (pan + offset(anchor, prior)) / oldView
+      const limit = Math.max(0, (view - point[size] * zoom) / 2 - 8)
+      return Math.max(-limit, Math.min(limit, relative * view)) - offset(point, diagram)
+    }
+    panX = adjust(panX, 'x', 'w', 'width', prior.usableWidth, width)
+    panY = adjust(panY, 'y', 'h', 'height', prior.usableHeight, height)
+  } else if (
+    point &&
+    manual &&
+    before &&
+    (focusChanged || (dialog === 'node' && prior.selected !== reading))
+  ) {
+    const x = before.e + (point.x + point.w / 2) * zoom,
+      y = before.f + (point.y + point.h / 2) * zoom
+    if (x < 0 || x > width || y < 0 || y > height) {
+      panX += width / 2 - x
+      panY += height / 2 - y
+    }
+  }
+  diagram.frame = f
+  diagram.entities = entities
+  diagram.selected = reading
+  markReading()
+  if (!returning && (resized || camera)) {
+    // A resize can leave an old pan beyond the content on either side.
+    const clamp = (v, extent) => Math.sign(v) * Math.min(Math.abs(v), Math.max(0, extent / 2))
+    panX = clamp(panX, diagram.width * zoom - width)
+    panY = clamp(panY, diagram.height * zoom - height)
+  }
+  position(true)
+  if (changed || focusChanged) highlight(diagram.buttons.get(hoverKey))
+  if (animate) {
+    const after = new DOMMatrix(map.style.transform)
+    const motion = { id: 'proof-filter', duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' }
+    // Animate only surviving visible items. A large fan-out costs one fade,
+    // not a compositor layer for every point in a thousand-node proof.
+    let moved = 0
+    for (const [k, p] of diagram.coords) {
+      const old = prior.coords.get(k)
+      if (moved >= 100) break
+      if (!old) continue
+      const x = (p.x + p.w / 2) * after.a + after.e,
+        y = (p.y + p.h / 2) * after.d + after.f
+      if (x < 0 || x > width || y < 0 || y > height) continue
+      const dx = ((old.x + old.w / 2) * before.a + before.e - x) / after.a
+      const dy = ((old.y + old.h / 2) * before.d + before.f - y) / after.d
+      const b = diagram.buttons.get(k)
+      const scale = Math.min(1.3, Math.max(0.45, (old.w * before.a) / (p.w * after.a)))
+      ;(b.closest('.branchWrap') || b).animate(
+        [{ transform: `translate(${dx}px,${dy}px) scale(${scale})` }, { transform: 'none' }],
+        motion,
+      )
+      moved++
+    }
+    map.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], motion)
+    map.animate([{ opacity: 0.55 }, { opacity: 1 }], motion)
+  }
+}
+function highlight(over) {
+  const map = $('map'),
+    tip = $('mapHint')
+  if (!map || !tip || !diagram?.buttons) return
+  hoverKey = over?.dataset.mapKey
+  const active = hoverKey || diagram.inspected || mapKey
+  const callers = new Set(mapIndex.parents.get(active)),
+    needs = new Set(mapIndex.children.get(active))
+  const related = new Set([mapKey, active, ...callers, ...needs])
+  map.classList.toggle('tracing', !!hoverKey)
+  // A hover normally affects just a handful of adjacent nodes. Let CSS dim
+  // the rest without touching thousands of buttons on each pointer move.
+  for (const k of new Set([...(map._related || []), ...related])) {
+    const b = diagram.buttons.get(k)
+    if (!b) continue
+    b.toggleAttribute('data-over', k === hoverKey)
+    const wrap = diagram.dots ? b : b.parentNode
+    wrap.classList.toggle('near', related.has(k))
+    wrap.classList.toggle('caller', callers.has(k))
+    wrap.classList.toggle('need', needs.has(k))
+    if (k === mapKey) mapAttr(b, 'aria-current', 'true')
+    else b.removeAttribute('aria-current')
+  }
+  map._related = related
+  const up = [[], []],
+    down = [[], []],
+    checks = []
+  function highlight(a, b, paths) {
+    const lines = diagram.checks.get(a)?.includes(b) ? checks : paths[diagram.via.get(a)?.has(b) ? 1 : 0]
+    lines.push(edge(a, b))
+  }
+  for (const a of callers) highlight(a, active, up)
+  for (const b of needs) highlight(active, b, down)
+  mapAttr(map.querySelector('.mapCheckTrace'), 'd', checks.join(''))
+  for (const [selector, paths] of [
+    ['.mapCallers', up],
+    ['.mapNeeds', down],
+  ]) {
+    mapAttr(map.querySelector(selector), 'd', paths[0].join(''))
+    mapAttr(map.querySelector(selector + 'Via'), 'd', paths[1].join(''))
+  }
+  clearTimeout(hintTimer)
+  tip.hidden = true
+  if (over)
+    hintTimer = setTimeout(() => {
+      if (over.isConnected && hoverKey === active && !drag && over !== diagram?.reading)
+        placeHint(over, tip, callers, needs)
+    }, 300)
+}
+function placeHint(over, tip, callers, needs) {
+  tip.hidden = false
+  set('mapHint', mapTip(hoverKey))
+  const area = tip.parentElement.getBoundingClientRect(),
+    r = over.getBoundingClientRect()
+  const w = tip.offsetWidth,
+    h = tip.offsetHeight
+  // Keep the highlighted neighbours visible, including near a screen edge.
+  const near = [...callers, ...needs]
+    .map((k) => diagram.buttons.get(k)?.getBoundingClientRect())
+    .filter(Boolean)
+  const cx = (r.left + r.right - w) / 2,
+    cy = (r.top + r.bottom - h) / 2
+  const sides = [
+    [r.right + 12, cy],
+    [r.left - w - 12, cy],
+    [cx, r.top - h - 12],
+    [cx, r.bottom + 12],
+  ]
+  if (near.length) {
+    sides.push(
+      [cx, Math.min(...near.map((b) => b.top)) - h - 12],
+      [cx, Math.max(...near.map((b) => b.bottom)) + 12],
+      [Math.min(...near.map((b) => b.left)) - w - 12, cy],
+      [Math.max(...near.map((b) => b.right)) + 12, cy],
+    )
+  }
+  let best = Infinity
+  for (const [left, top] of sides) {
+    const x = Math.max(area.left + 5, Math.min(left, area.right - w - 5))
+    const y = Math.max(area.top + 5, Math.min(top, area.bottom - h - 5))
+    const covers = (b) => x < b.right + 4 && x + w > b.left - 4 && y < b.bottom + 4 && y + h > b.top - 4
+    const score = (covers(r) ? near.length + 1 : 0) + near.filter(covers).length
+    if (score >= best) continue
+    best = score
+    tip.style.left = x - area.left + 'px'
+    tip.style.top = y - area.top + 'px'
+    if (!score) break
+  }
+}
+// A pane resize can slide a different claim under a stationary pointer.
+// Only actual movement or keyboard focus should start a new preview.
+for (const event of ['pointermove', 'focusin'])
+  stage.addEventListener(event, (e) => {
+    if (drag || e.pointerType === 'touch') return
+    const b = e.target.closest('[data-map-key]')
+    if (b && hoverKey !== b.dataset.mapKey && (event !== 'focusin' || b.matches(':focus-visible')))
+      highlight(b)
+  })
+for (const event of ['pointerout', 'focusout'])
+  stage.addEventListener(event, (e) => {
+    const b = e.target.closest('[data-map-key]')
+    if (!b || b.contains(e.relatedTarget) || (event === 'focusout' && b.matches(':hover'))) return
+    if (hoverKey === b.dataset.mapKey) highlight(null)
+  })
+function resetView() {
+  manual = false
+  zoom = 1
+  panX = panY = 0
+}
+function mapHeight(box) {
+  // Keep an identical camera when selection is dismissed, even while zoomed.
+  const space =
+    box.clientHeight < 300 ? Math.min(46, box.clientHeight * 0.4) : box.clientWidth < 650 ? 54 : 64
+  return Math.max(1, box.clientHeight - space)
+}
+function position(redraw = false) {
+  const map = $('map')
+  if (!map || !diagram) return
+  if (!redraw) map.fullView = null
+  const { width: w, height: h, usableWidth: bw, usableHeight: bh, view } = diagram
+  base = view.scale
+  if (!manual) {
+    zoom = base
+    panX = view.x - (bw - w * zoom) / 2
+    panY = view.y - (bh - h * zoom) / 2
+    const selected = diagram.coords.get(diagram.selected)
+    if (selected && (selected.y + selected.h) * zoom + view.y > bh)
+      panY = (h / 2 - selected.y - selected.h / 2) * zoom
+    if (selected && (selected.x * zoom + view.x < 0 || (selected.x + selected.w) * zoom + view.x > bw))
+      panX = (w / 2 - selected.x - selected.w / 2) * zoom
+  }
+  const clip = (v, span) => Math.max(-span, Math.min(v, span))
+  panX = clip(panX, Math.max((w * zoom) / 2, bw * 0.33))
+  panY = clip(panY, Math.max((h * zoom) / 2, bh * 0.32))
+  map.style.transform = `translate(${Math.round((bw - w * zoom) / 2 + panX)}px,${Math.round((bh - h * zoom) / 2 + panY)}px) scale(${zoom})`
+}
+function scaleBy(by) {
+  if (hoverKey) highlight(null)
+  const next = Math.min(diagram?.dots ? 5 : 2, Math.max(Math.min(0.44, base), zoom * by))
+  manual = true
+  panX *= next / zoom
+  panY *= next / zoom
+  zoom = next
+  position()
+}
+stage.addEventListener('pointerdown', (e) => {
+  wasDragged = false
+  if (!e.target.closest('#viewport') || e.button !== 0) return
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, a: panX, b: panY }
+})
+stage.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId || !$('viewport')) return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (!wasDragged && Math.hypot(dx, dy) < 5) return
+  if (!wasDragged) {
+    if (hoverKey) highlight(null)
+    $('viewport').setPointerCapture(e.pointerId)
+  }
+  wasDragged = manual = true
+  panX = drag.a + dx
+  panY = drag.b + dy
+  position()
+})
+for (const k of ['pointerup', 'pointercancel'])
+  window.addEventListener(k, () => {
+    drag = null
+  })
+function clearMap() {
+  if (!$('map')) return $('explorer') && explorer?.clearMap()
+  if (!mapKey) return
+  if (hoverKey) highlight(null)
+  if (document.activeElement?.matches('#map [data-map-key]')) $('viewport').focus({ preventScroll: true })
+  explorer.clearMap()
+}
+stage.addEventListener('click', (e) => {
+  if (!wasDragged && e.target.matches('#map,#viewport')) clearMap()
+})
+stage.addEventListener(
+  'wheel',
+  (e) => {
+    if (!e.target.closest('#viewport')) return
+    e.preventDefault()
+    if (hoverKey) highlight(null)
+    if (e.ctrlKey || e.metaKey) scaleBy(Math.exp(-0.008 * e.deltaY))
+    else {
+      manual = true
+      panX -= e.deltaX
+      panY -= e.deltaY
+      position()
+    }
+  },
+  { passive: false },
+)
+stage.addEventListener('keydown', (e) => {
+  if (!e.target.closest('#viewport')) return
+  const move = { ArrowLeft: [45, 0], ArrowRight: [-45, 0], ArrowUp: [0, 45], ArrowDown: [0, -45] }[e.key]
+  if (move) {
+    e.preventDefault()
+    manual = true
+    panX += move[0]
+    panY += move[1]
+    position()
+  }
+})
+stage.addEventListener('focusin', (e) => {
+  if (!e.target.matches('[data-map-key]:focus-visible')) return
+  const p = e.target.getBoundingClientRect(),
+    rect = $('viewport').getBoundingClientRect()
+  if (p.left >= rect.left && p.top >= rect.top && p.right <= rect.right && p.bottom <= rect.bottom) return
+  manual = true
+  panX += rect.left + (rect.width - p.width) / 2 - p.left
+  panY += rect.top + (rect.height - p.height) / 2 - p.top
+  position()
+})
+// Only the usable graph viewport counts. The sidebar, toolbar and dock
+// all alter the available area without changing the browser dimensions.
+new ResizeObserver(() => {
+  if (!run || page !== 'tree' || !$('map') || !mapIndex) return
+  drawMap(mapKey, mapIndex, mapTip)
+  updateSelection()
+}).observe(stage)
+
+// The trace follows the same prefix as the proof tree. Manually opened tasks
+// remain pinned when a task moves from the queue to execution or history.
+const folds = new Map(),
+  details = new Set(),
+  historyStack = []
+const rail = $('sheet'),
+  box = $('sheetBody')
+const splitter = installSplitter({
+  handle: $('splitter'),
+  pane: rail,
+  scroller: box,
+  dock: $('dock'),
+  onFold: updateSelection,
+  onResizeEnd() {
+    if ($('map')?.style.scale) drawMap(mapKey, mapIndex, mapTip)
+  },
+  onManual() {
+    if (wide) {
+      wide = false
+      rail.classList.remove('wide')
+      wideButton()
+    }
+  },
+})
+let following = true,
+  focusedTask = '',
+  focusBefore = null
+const empty = (text) => `<p class="quiet">${esc(text)}</p>`
+const jump = (e) =>
+  run.events_truncated
+    ? `<time>${time(e.time)}</time>`
+    : `<button class="jump" data-event="${e.id}" title="从此处回放" aria-label="回到 ${time(e.time)}">${time(e.time)} ${ic('rewind', 13)}</button>`
+const roleTaskKey = (t) => run.goals[t.goal]?.refutes || t.goal
+const isDone = (t) => ['completed', 'accepted'].includes(t.status)
+function eventIcon(e) {
+  if (e.data?.handoff) return 'branch'
+  if (e.kind === 'model_recovery')
+    return { doctor: 'diagnose', split: 'branch', pause: 'pause' }[e.data.stage] || 'route'
+  if (e.kind === 'task_deferred') return 'pause'
+  if (e.kind === 'model_retry') return 'route'
+  if (e.kind === 'model_result' && e.data.success === false) return 'alert'
+  if (e.phase) return { prepare: 'layers', verify: 'shield', publish: 'file' }[e.phase]
+  if (
+    e.modelSuccess === false ||
+    ['failed', 'denied'].includes(e.data?.outcome) ||
+    e.data?.ok === false ||
+    ['rejected', 'invalidated', 'refuted', 'decision', 'invalid_action', 'turn_interrupted'].includes(e.kind)
+  )
+    return 'alert'
+  return (
+    {
+      assigned: 'branch',
+      building: 'layers',
+      accepted: 'shield',
+      delivered: 'file',
+      applying: 'shield',
+      conditional_checking: 'dependencies',
+      conditional: 'dependencies',
+      replanned: 'route',
+      route: 'route',
+      manager_state: 'tree',
+      issue_opened: 'alert',
+      issue_resolved: 'tick',
+      proof_batch: 'layers',
+      batch_checked: 'terminal',
+      proof_handoff: 'branch',
+      partial_started: 'shield',
+      partial_unchanged: 'shield',
+      route_wait: 'clock',
+      route_resumed: 'route',
+      route_discarded: 'alert',
+      refutation_reconnected: 'branch',
+      branch_reopened: 'route',
+      doctor_requested: 'diagnose',
+      doctor_decision: 'diagnose',
+      task_ready: 'sort',
+      task_preparing: 'layers',
+      task_queued: 'clock',
+      dispatch_wait: 'clock',
+      model_request: 'agent',
+      commission: 'target',
+      reply: 'journal',
+      delivery_note: 'file',
+      tool_call: 'terminal',
+      split: 'tree',
+      declare: 'lean',
+      declare_bundle: 'lean',
+      verified: 'shield',
+      tenon: 'layers',
+    }[e.kind] || 'tick'
+  )
+}
+function duration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  if (ms < 1000) return ms ? ms + ' ms' : '<1 ms'
+  const seconds = Math.floor(ms / 1000)
+  if (seconds < 60) return (ms / 1000).toFixed(1).replace(/\.0$/, '') + ' 秒'
+  if (seconds < 3600) return Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒'
+  return Math.floor(seconds / 3600) + ' 小时 ' + Math.floor((seconds % 3600) / 60) + ' 分'
+}
+const pollPeriod = () => (run?.state === 'preparing' ? 400 : run && live(run.state) ? 1100 : 4000)
+const taskHint = (ms) =>
+  `任务耗时（${ms < 600000 ? '秒' : ms < 3600000 ? '分:秒' : '时:分:秒'}），含排队，扣除暂停及条件核验后的等待`
+let clocks = new Map(),
+  dockSecond = -1
+function taskTime(t) {
+  let ms = t.elapsedMs
+  if (!t.active && t.start != null && t.start === t.end && !ms) {
+    const point = t.events[0]
+    if (!Number.isFinite(point?.ms))
+      return point?.time ? `<time class="instant" title="发生时间">${time(point.time)}</time>` : ''
+    ms = point.ms
+  }
+  if (!Number.isFinite(ms) || ms < 0) return '<time title="计时记录不完整">—</time>'
+  const key = run.id + '/' + t.id,
+    tick = connected && !f.historical && (t.timing || clocks.has(key))
+  const attrs = tick ? ` data-clock="${esc(key)}" data-timer="${ms}"${t.timing ? ' data-ticking' : ''}` : ''
+  return `<time class="taskClock"${attrs} title="${taskHint(ms)}">${taskDuration(ms)}</time>`
+}
+function updateElapsed() {
+  const timer = $('runElapsed'),
+    value = runElapsed(f)
+  if (timer.textContent !== value) {
+    timer.textContent = value
+    timer.title = value === '--:--:--' ? '计时记录不完整' : '累计运行时长'
+  }
+}
+// Track just the rows on screen, including a preparation clock shared by
+// the source page and the journal. Never extrapolate a replay or offline view.
+function updateTimers() {
+  clearTimeout(clockTimer)
+  if (!connected || !run || !f || f.historical || document.hidden) return clocks.clear()
+  const now = Date.now(),
+    second = Math.floor(now / 1000)
+  if (f.active && second !== dockSecond) {
+    dockSecond = second
+    updateElapsed()
+  }
+  if (!clocks.size && !f.active && run.state !== 'preparing') return
+  const cue = page === 'source' && run.state === 'preparing' && $('requestCue')
+  clockTimer = setTimeout(updateTimers, cue || dialog === 'journal' ? 100 : 1000)
+  if (!cue && dialog !== 'journal') return clocks.clear()
+  const age = Math.max(0, now - Date.parse(f.events.at(-1)?.time)) || 0
+  const delay = pollPeriod(),
+    instant = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const next = new Map(),
+    stamp = performance.now()
+  for (const root of [cue, dialog === 'journal' && box]) {
+    if (!root) continue
+    for (const el of root.querySelectorAll('[data-timer]')) {
+      const key = el.dataset.clock,
+        ms = Number(el.dataset.timer),
+        live = el.hasAttribute('data-ticking')
+      const sample = taskClock(clocks.get(key), ms, live ? age : null, stamp, instant && !live ? 0 : delay)
+      const text = taskDuration(sample.value)
+      if (el.textContent !== text) {
+        el.textContent = text
+        el.title = taskHint(sample.value)
+      }
+      if (live || sample.value < ms) next.set(key, sample)
+      else el.removeAttribute('data-timer')
+    }
+  }
+  clocks = next
+}
+const longEvent = (e) => e.detail && (e.kind === 'assigned' || e.detail.length > 130)
+function eventLabel(e) {
+  const d = e.data
+  let title = e.label
+  if (e.kind === 'tool_call') {
+    title = title.replace(/未通过$/, '')
+    if (d.tool === 'proof.edit') title = d.revision != null ? '保存草稿 v' + d.revision : '保存草稿'
+  }
+  if (!longEvent(e)) return `<strong>${esc(title)}</strong>`
+  return `<button class="eventInfo" data-detail="${e.id}" aria-expanded="${details.has(e.id)}" title="展开或收起任务说明">
+    <strong>${esc(title)}</strong>${ic('next', 13)}</button>`
+}
+// Resolve names in hand-offs against this frame. A short name shared by
+// several declarations opens a filtered list instead of guessing a block.
+function mentionIndex() {
+  const claims = new Map(),
+    labels = new Set()
+  for (const n of f.nodes.values()) {
+    const item = entities.claim(n.key)
+    for (const name of [n.key, n.decl, n.decl?.split('.').at(-1), item.id, item.label]) {
+      if (!name) continue
+      claims.set(name, claims.has(name) && claims.get(name) !== n ? null : n)
+      if (/[\u4e00-\u9fff]/.test(name) && !name.endsWith('…')) labels.add(name)
+    }
+  }
+  for (const b of lib?.blocks || []) {
+    const label = b.label.label
+    if (/^[\u4e00-\u9fff]{2,}$/.test(label)) labels.add(label)
+  }
+  const chinese = [...labels]
+    .sort((a, b) => b.length - a.length)
+    .map((s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'))
+  const pattern =
+    /\x60([^\x60\n]+)\x60|\b(?:Prover[ -]?\d+|worker-\d+|Manager M\d+)\b|[a-zA-Z_][\w'₀-₉]*(?:\.[a-zA-Z_][\w'₀-₉]*)*/gu
+  return {
+    claims,
+    pattern: chinese.length ? new RegExp(pattern.source + '|' + chinese.join('|'), 'gu') : pattern,
+  }
+}
+let mentionCache
+function messageText(text) {
+  // The event already names the original claim and its negation. Avoid
+  // turning the generated suffix into a dangling fragment after a link.
+  return String(text)
+    .replace(/\[\[(?:(?:claim|block|role|def):)?([^\]\n]+)\]\]/g, '$1')
+    .replace(/原声明的否定 (\S+-refutation) 已通过正式核验/g, (line, key) =>
+      run.goals[key]?.refutes ? '原声明的否定已通过正式核验。' : line,
+    )
+}
+function mentions(text, atEvent = f.cut) {
+  return mathText(text, (s) => mentionLinks(s, atEvent))
+}
+function mentionLinks(text, atEvent) {
+  const { claims, pattern } = (mentionCache ??= mentionIndex())
+  text = messageText(text)
+  let html = '',
+    at = 0
+  for (const m of text.matchAll(pattern)) {
+    const token = m[1] || m[0]
+    const agent = token.match(/^(?:Prover[ -]?|worker-)(\d+)$/i)
+    const level = token.match(/^Manager M(\d+)$/i)
+    const actor = agent
+      ? 'worker-' + agent[1]
+      : level
+        ? 'manager'
+        : /^(Owner|Director|Manager|Prover|Doctor)$/i.test(token)
+          ? token.toLowerCase()
+          : ''
+    let link = ''
+    if (actor) {
+      const match = collaboration().tasks.filter((t) =>
+        isManager(actor)
+          ? isManager(t.role) && (!level || t.level === Number(level[1]))
+          : t.agent === actor || t.role === actor,
+      )
+      const parent = f.events.find((e) => e.id === atEvent)?.data.parent_task_id
+      const task =
+        (parent && match.find((t) => t.key === parent)) ||
+        match.find((t) => atEvent >= t.start && atEvent <= t.end) ||
+        match.findLast((t) => t.start <= atEvent) ||
+        match[0]
+      if (task) link = actorRef(task, 'ref inlineActor')
+      else if (actor === 'director') link = 'Manager'
+    } else if (token.length > 1 || m[1]) {
+      const claim = claims.get(token),
+        b = lib?.byName.get(token)
+      if (b === null || claim === null) {
+        link = `<button class="lookup" data-query="${esc(token)}" title="在 Lean 库中搜索">${esc(token)}${ic('search', 12)}</button>`
+      } else if (claim) link = reference(claim)
+      else if (b)
+        link =
+          b.goals.length && !run.goals[b.goals[0]]?.refutes
+            ? reference(f.nodes.get(b.goals[0]))
+            : blockLink(b)
+    }
+    if (!link && !m[1]) continue
+    html += esc(text.slice(at, m.index)) + (link || `<code>${esc(token)}</code>`)
+    at = m.index + m[0].length
+  }
+  return html + esc(text.slice(at))
+}
+const phaseIcon = (status) =>
+  ({
+    preparing: 'layers',
+    contested: 'clock',
+    applying: 'shield',
+    conditional_checking: 'dependencies',
+    checking: 'terminal',
+    building: 'layers',
+  })[status] || 'entry'
+const taskOpen = (t) => folds.get(t.id) ?? false
+function taskVerb(t, key) {
+  if (t.role === 'doctor') return '诊断'
+  if (t.role === 'prover') return f.nodes.get(key)?.definition ? '实现' : t.goal === key ? '证明' : '检验反例'
+  if (isManager(t.role) && key !== t.goal) return '规划反例检验'
+  if (t.key?.startsWith('replan:')) return '重新规划'
+  if (t.key?.startsWith('compose:')) return '安排合成'
+  return (
+    {
+      规划证明路线: '规划',
+      拆分目标: '拆分',
+      分配证明任务: '分派',
+      登记声明: '登记',
+      '登记 Lean 声明': '登记',
+      '登记 Lean 声明和辅助模块': '登记',
+      关联已有证明: '关联',
+      调整证明路线: '重新规划',
+      恢复任务: '恢复',
+      登记否定命题: '发起反例检验',
+    }[t.title] || t.title
+  )
+}
+function outstanding(n) {
+  return (n.job?.premises || n.children)
+    .map((k) => f.nodes.get(k))
+    .filter((c) => c && c.status !== 'accepted')
+}
+function eventLinks(e) {
+  const links = (label, keys = []) => {
+    const refs = keys.map((k) => reference(f.nodes.get(k))).join('')
+    return refs ? `<div class="references revision">${label} ${refs}</div>` : ''
+  }
+  if (e.kind === 'manager_state') return links('上级', e.data.parents || [e.data.parent])
+  if (e.kind === 'route_wait') return links('待交接', e.data.waiting_for)
+  if (e.kind === 'dispatch_wait' && e.data.owner && e.data.owner !== e.data.goal)
+    return links('相关命题', [e.data.owner])
+  if (e.kind === 'refutation_reconnected') return links('调用方', [e.data.parent])
+  if (e.kind === 'proof_batch') return links('同组', e.data.goals)
+  if (e.kind === 'model_recovery' && e.data.goals?.length > 1) return links('涉及', e.data.goals)
+  if (e.kind === 'batch_checked') return links('待修正', e.data.failed)
+  if (e.kind === 'proof_handoff') return links('交接', e.data.goals) + links('已送验', e.data.preserved)
+  if (e.kind === 'issue_opened' || e.kind === 'issue_resolved') return links('来自', [e.data.source])
+  if (e.kind === 'route')
+    return (
+      links('依赖', e.data.children) +
+      links('移出', e.data.removed) +
+      links('影响', e.data.affected) +
+      (e.data.reason ? `<p>调整原因　${mentions(e.data.reason, e.id)}</p>` : '')
+    )
+  if (e.kind === 'replanned') {
+    const { previous = [], children = [] } = e.data
+    return (
+      links(
+        '移出',
+        previous.filter((k) => !children.includes(k)),
+      ) +
+      links(
+        '加入',
+        children.filter((k) => !previous.includes(k)),
+      ) +
+      links(
+        '沿用',
+        children.filter((k) => previous.includes(k)),
+      )
+    )
+  }
+  if (e.kind === 'conditional') return links('依赖', e.data.premises)
+  if (e.kind === 'commission')
+    return links(
+      '目标',
+      f.scope?.items?.map((item) => item.goal),
+    )
+  if (e.kind === 'split' || (e.kind === 'tool_call' && e.data.tool === 'plan.split'))
+    return links('依赖', e.data.children)
+  return ''
+}
+function taskResult(t, phase, open) {
+  if (open && t.batch && (isDone(t) || (t.active && t.lease !== 'lean_wait'))) return ''
+  const { label, text, refs, compact } = taskOutcome(t, f)
+  const outcome = label || (t.active ? phase : '')
+  const summary = clean(!open && compact ? compact : text)
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\s+/g, ' ')
+  const keys = refs.filter((key) => f.nodes.has(key))
+  const short = keys
+    .slice(0, 3)
+    .map(
+      (k) => `<button class="ref" data-node="${esc(k)}" title="${esc(entities.claim(k).label)}">
+    <span class="entity" data-kind="${esc(entities.claim(k).kind)}"><span class="serial">${esc(entities.claim(k).id)}</span></span></button>`,
+    )
+    .join('')
+  const extra =
+    keys.length > 3
+      ? `<button class="moreTargets" data-more="${t.id}" aria-label="查看其余 ${keys.length - 3} 项">+${keys.length - 3}</button>`
+      : ''
+  if (!outcome && !summary && !short) return ''
+  return `<div class="taskResult" id="result-${t.id}"${t.dispatch?.detail ? ' title="' + esc(t.dispatch.detail) + '"' : ''}>
+    ${outcome && outcome !== t.title ? `<strong>${esc(outcome)}</strong>` : ''}
+    ${summary ? `<span class="resultText">${mentions(mathSummary(summary, open ? 210 : 100), t.end)}</span>` : ''}
+    ${t.audit && t.active && t.audit.total && t.audit.phase !== 'build' ? '<progress class="auditMeter" aria-label="下游调用检查" max="' + Number(t.audit.total) + '" value="' + Number(t.audit.done) + '"></progress>' : ''}
+    ${short && !open ? `<div class="revision resultRefs">${short}${extra}</div>` : ''}
+  </div>`
+}
+function stepRow(t, e, previous) {
+  const answer = stepOutcome(e)
+  const route = e.kind === 'model_request' && e.data.model
+  const model = route && (run.models?.labels?.[route] || route.replace(/^api:[^:]+:/, 'API · '))
+  const ms = e === t.dispatch ? '' : duration(e.ms)
+  const target = e.data.goal || e.data.task
+  const object =
+    ['tool_call', 'branch_reopened'].includes(e.kind) && target !== t.goal
+      ? reference(f.nodes.get(run.goals[target]?.refutes || target))
+      : ''
+  const icon = eventIcon(e)
+  const info = e.detail && previous?.detail !== e.detail && (!longEvent(e) || details.has(e.id))
+  const now = t.active && e.phase && e.phase === t.phase
+  return `<div class="entry step-${icon}" data-entry="${e.id}"${now ? ' aria-current="step"' : ''}>
+    <i>${ic(icon, 14)}</i>
+    <div class="eventTitle">
+      <div class="eventAction">${eventLabel(e)}${object}${answer ? `<span class="stepAnswer">${esc(answer)}</span>` : ''}</div>
+      <div class="eventTiming">${ms ? `<time title="步骤耗时">${esc(ms)}</time>` : ''}${jump(e)}</div>
+    </div>
+    ${model ? `<div class="cnNotice">${esc([model, e.data.effort].filter(Boolean).join(' · '))}</div>` : ''}
+    ${eventLinks(e)}
+    ${info ? `<p>${mentions(e.detail, e.id)}</p>` : ''}
+  </div>`
+}
+function taskRow(t) {
+  const key = roleTaskKey(t),
+    goal = f.nodes.get(key)
+  const queued = t.lease
+    ? t.lease.endsWith('_wait')
+    : Object.hasOwn(waitingStatus, t.status) || t.events[0]?.kind === 'route_wait'
+  const executing = t.busy || t.lease === 'lean'
+  const active = t.active,
+    done = isDone(t),
+    open = taskOpen(t),
+    held = t.status === 'conditional'
+  const label =
+    t.status === 'running' && isManager(t.role) && goal
+      ? '正在规划'
+      : goal?.definition && t.status === 'proving'
+        ? '正在实现'
+        : statusName[t.status] ||
+          stateName[t.status] ||
+          { running: '进行中', completed: '已完成', released: '已释放', superseded: '已替换' }[t.status] ||
+          ''
+  const decision = isManager(t.role) ? t.events.findLast((e) => e.kind === 'conflict_resolved') : undefined
+  const dispatch =
+    t.key?.startsWith('dispatch:') &&
+    t.events
+      .filter((e) => e.kind === 'tool_call' && e.data.tool === 'task.assign' && e.data.outcome === 'success')
+      .map((e) => e.data.task)
+  const keys = t.batch
+    ? open
+      ? t.batch
+      : []
+    : dispatch?.length
+      ? dispatch
+      : decision?.data.goals || [t.groupRoot || key]
+  const objects = [...new Set(keys.map((k) => f.nodes.get(run.goals[k]?.refutes || k)).filter(Boolean))]
+  const count = t.groupGoals?.length > 1 ? '等 ' + t.groupGoals.length + ' 项' : ''
+  const title =
+    count && t.mode
+      ? t.mode === 'solo'
+        ? '直证'
+        : '分组证明'
+      : dispatch?.length && objects.length
+        ? '分派'
+        : goal
+          ? taskVerb(t, key)
+          : t.title
+  const halted =
+    t.halt ||
+    t.status === 'paused' ||
+    (t.batch && t.status === 'interrupted') ||
+    t.title === '预算暂停' ||
+    t.title === '额度读取失败'
+  const transferred = t.status === 'rejected' && t.events.findLast((e) => e.kind === 'rejected')?.data.handoff
+  const state = queued
+    ? 'queued'
+    : held
+      ? 'conditional'
+      : active
+        ? executing
+          ? 'running'
+          : 'handling'
+        : done
+          ? 'done'
+          : halted
+            ? 'suspended'
+            : transferred
+              ? 'transferred'
+              : 'issue'
+  const marker = transferred
+    ? ic('branch', 14)
+    : held
+      ? ic('dependencies', 15)
+      : queued
+        ? ic(t.lease || t.dispatch ? 'clock' : waitingStatus[t.status] || 'clock', 14)
+        : active && !executing
+          ? ic(phaseIcon(t.status), 15)
+          : active
+            ? '<i class="spinner"></i>'
+            : ic(done ? 'tick' : halted ? 'pause' : 'alert', 12)
+  const parent = open && t.parent && collaboration().tasks.find((task) => task.id === t.parent)
+  const actor = entities.actor(t.agent, t.role, t.level)
+  const targets = objects.map((n) => entities.claim(n.key).id).join('、')
+  const result = taskResult(t, label, open)
+  const receipt = t.batch && t.events.at(-1)?.data
+  const waits =
+    open && t.batch
+      ? [
+          ['等待 Lean', receipt?.lean_queue_ms],
+          ['等待写入', receipt?.writer_wait_ms],
+        ]
+          .filter(([, ms]) => ms >= 100)
+          .map(([label, ms]) => `<span>${label} ${esc(duration(ms))}</span>`)
+          .join('')
+      : ''
+  return `<section class="task ${state}${t.lease === 'lean' ? ' lean' : ''}${focusedTask === t.id ? ' locate' : ''}" id="${t.id}">
+    <i class="taskPoint" aria-hidden="true">${marker}</i>
+    <div class="taskLead">
+      <div class="taskLine">
+        <button class="taskHeader" data-task="${t.id}" aria-expanded="${open}" aria-controls="events-${t.id}"
+          aria-label="${esc([actor.label, title, targets, count].filter(Boolean).join(' '))}" aria-describedby="time-${t.id}${result ? ' result-' + t.id : ''}">
+          ${entity(actor)} <b>${esc(title)}</b>
+        </button>
+        ${objects.length ? `<div class="taskGoal${objects.length > 1 ? ' several' : ''}">${objects.map((n) => reference(n, open)).join('')}${count ? `<span class="taskCount">${count}</span>` : ''}</div>` : ''}
+        <span class="taskMeta" id="time-${t.id}">${taskTime(t)}${ic('next', 14)}</span>
+      </div>
+      ${result}
+      ${
+        open && (!t.batch || waits)
+          ? `<div class="taskSteps">${t.batch ? '' : '<span>' + t.events.length + ' 个步骤</span>'}
+        ${t.queueMs ? `<span>等待模型 ${esc(duration(t.queueMs))}</span>` : waits}
+        ${parent ? `<button class="originTask" data-focus-task="${parent.id}">${ic('branch', 14)}来自${esc(parent.title)}${ic('next', 13)}</button>` : ''}
+      </div>`
+          : ''
+      }
+    </div>
+    <div id="events-${t.id}" class="events" ${open ? '' : 'hidden'}>
+      ${open ? t.events.map((e, i) => stepRow(t, e, t.events[i - 1])).join('') : ''}
+    </div>
+  </section>`
+}
+// Mount one page of task rows. Keep the anchor by task ID as new work arrives.
+const historySize = 50
+function historyRows(items) {
+  if (items.length <= historySize) return items.map(taskRow).join('')
+  const anchor = folds.get('historyAnchor')
+  let start = anchor
+    ? Math.max(
+        0,
+        items.findIndex((t) => t.id === anchor),
+      )
+    : 0
+  const focus = focusedTask ? items.findIndex((t) => t.id === focusedTask) : -1
+  if (focus >= 0 && (focus < start || focus >= start + historySize))
+    start = Math.floor(focus / historySize) * historySize
+  const end = Math.min(items.length, start + historySize)
+  folds.set('historyAnchor', start ? items[start].id : null)
+  const pager = `<div class="historyPager">
+    <button data-offset="${Math.max(0, start - historySize)}" ${start ? '' : 'disabled'}>${ic('prev', 14)}较新</button>
+    <span>${start + 1}–${end} / ${items.length}</span>
+    <button data-offset="${end}" ${end === items.length ? 'disabled' : ''}>更早${ic('next', 14)}</button>
+  </div>`
+  return pager + items.slice(start, end).map(taskRow).join('') + pager
+}
+function journal() {
+  const { queue, leanQueue, resources, ready, submitted, running, history, waiting, tasks } = collaboration()
+  const batch = focusedTask && tasks.find((t) => t.id === focusedTask)?.verifier
+  if (batch) {
+    focusedTask = batch
+    folds.set(batch, true)
+  }
+  // Opening a preview row should not also expand the entire list.
+  if (
+    focusedTask &&
+    history.some((t) => t.id === focusedTask) &&
+    (folds.has('history') || history[0]?.id !== focusedTask)
+  )
+    folds.set('history', true)
+  const heading = (
+    name,
+    icon,
+    title,
+    count,
+    open,
+  ) => `<button class="listToggle" data-list="${name}" aria-expanded="${open}" aria-controls="${name}List">
+    ${ic(icon, 15)}${title}<b>${count}</b>${ic('next', 14)}</button>`
+  const held = new Map(tasks.filter((t) => t.status === 'conditional').map((t) => [t.goal, t]))
+  if (focusedTask && [...held.values()].some((t) => t.id === focusedTask)) folds.set('waiting', true)
+  const past = folds.get('history') ?? !f.active,
+    deps = folds.get('waiting') ?? (held.size > 0 && waiting.length <= 3)
+  const setup = setupProgress()
+  const queues = []
+  function capacity(pool, name, items) {
+    const lean = pool === 'lean',
+      label = lean ? 'Lean ' : '模型'
+    const live = resources?.[pool]
+    if (lean && !live) {
+      // The supervisor may still be writing its first snapshot.
+      if (f.historical || !(run.max_agents_limit > 4)) return ''
+      return `<div class="resourceRow" data-pool="lean">
+        <span class="usage" title="等待 Lean 调度数据"><span></span>Lean 占用 <b>—</b></span>
+        <span>${ic('clock', 15)}等待 Lean <b>—</b></span>
+      </div>`
+    }
+    const limit = live?.limit ?? (Number(run.max_agents) || 4),
+      used = live?.running ?? f.occupied
+    const slots = Array.from(
+      { length: Math.min(limit, 16) },
+      (_, i) => `<i${i < used ? ' class="used"' : ''}></i>`,
+    ).join('')
+    // A journal event can precede the next pool snapshot by one refresh.
+    const count = Math.max(live?.waiting || 0, items.length)
+    const preview = live || (!f.historical && run.max_agents_limit > 4) ? 0 : 2
+    if (focusedTask && items.findIndex((t) => t.id === focusedTask) >= preview) folds.set(name, true)
+    const open = !!folds.get(name),
+      visible = open ? items : items.slice(0, preview)
+    if (items.length)
+      queues.push(
+        `<div id="${name}List" class="queueList" ${visible.length ? '' : 'hidden'}>${visible.map(taskRow).join('')}</div>`,
+      )
+    const hint = live
+      ? [
+          `${label}并发 · ${lean ? run.lean_slots || '自动' : run.max_agents}`,
+          `生效 ${limit} · 使用 ${used} · 等待 ${count}`,
+          live.reason || (used > limit ? '等待在途任务结束' : ''),
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '只有正在调用模型的任务占用并发名额'
+    const title = '等待' + (lean ? ' Lean' : '模型')
+    return `<div class="resourceRow" data-pool="${pool}"${used > limit ? ' data-shrinking' : ''}>
+      <span class="usage" role="group" tabindex="0" aria-label="${esc(hint)}" data-hint="${esc(hint)}">
+        <span class="slots" aria-hidden="true">${slots}</span>${label}占用 <b>${used} / ${limit}</b>
+      </span>
+      ${items.length > preview ? heading(name, 'clock', title, count, open) : `<span>${ic('clock', 15)}${title} <b>${count}</b></span>`}
+    </div>`
+  }
+  const meter =
+    f.active && f.state !== 'preparing'
+      ? `<div class="capacity" role="status">
+    ${capacity('model', 'queue', queue)}${capacity('lean', 'leanQueue', leanQueue)}
+  </div>`
+      : ''
+  const liveTasks = running.length
+    ? `<section class="parallel ongoing">
+    <div class="split">${ic('branch', 15)}正在推进<b>${running.length}</b></div>
+    ${running.map((t) => `<div class="lane">${taskRow(t)}</div>`).join('')}
+  </section>`
+    : ''
+  function backlog(name, items, status) {
+    if (!items.length) return ''
+    if (focusedTask && items.some((t) => t.id === focusedTask)) folds.set(name, true)
+    const open = folds.get(name) ?? (items.length <= 3 && items.some((t) => t.dispatch))
+    return `<section class="backlog">
+      ${heading(name, waitingStatus[status], statusName[status], items.length, open)}
+      <div id="${name}List" ${open ? '' : 'hidden'}>${open ? items.map(taskRow).join('') : ''}</div>
+    </section>`
+  }
+  const pending = waiting.length
+    ? `<section class="dependencyList">
+    ${heading('waiting', 'dependencies', waiting.some((n) => n.manager) ? '等待推进' : '等待依赖', waiting.length, deps)}
+    <div id="waitingList" ${deps ? '' : 'hidden'}>${
+      deps
+        ? waiting
+            .map((n) =>
+              n.status === 'conditional' && held.has(n.key)
+                ? taskRow(held.get(n.key))
+                : `<div>
+      ${reference(n)}${ic('dependencies', 14)}
+      <div class="references">${n.handoff ? '等待交接 ' + reference(f.nodes.get(n.handoff)) : outstanding(n).map(reference).join('') || esc(n.scopeStatus)}</div>
+    </div>`,
+            )
+            .join('')
+        : ''
+    }</div>
+  </section>`
+    : ''
+  const latest = !past && !folds.has('history') && history[0]
+  const older = run.historyDeferred
+    ? `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>
+    ${run.historyLoading ? '<i class="spinner"></i>读取中' : '读取完整记录'}</button>`
+    : ''
+  const log = history.length
+    ? `<section class="past">
+    ${heading('history', 'history', run.historyDeferred ? '近期记录' : '历史记录', history.length, past)}
+    ${latest ? taskRow(latest) : ''}
+    <div id="historyList" ${past ? '' : 'hidden'}>${past ? historyRows(history) + older : ''}</div>
+  </section>`
+    : older
+  return `<div class="timeline">${meter}${f.state === 'preparing' ? setup : ''}
+    ${queues.join('')}
+    ${liveTasks}${backlog('submitted', submitted, 'delivered')}${backlog('ready', ready, 'ready')}
+    ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup ? '' : empty('暂无运行日志')}
+  </div>`
+}
+function updateFollow() {
+  const el = $('follow')
+  el.hidden = dialog !== 'journal' || (!f?.active && !playing)
+  if (el.hidden) return
+  el.setAttribute('aria-pressed', String(following))
+  el.title = following ? '停止自动滚动' : '跟随最新任务'
+  set('follow', ic(following ? 'eye' : 'down', 14) + (following ? '跟随中' : '跟随进度'))
+}
+function focusTask(id) {
+  const el = $(id)
+  if (!el || !box.contains(el)) return
+  const y = el.getBoundingClientRect().top - box.getBoundingClientRect().top
+  box.scrollTop += y - 12 - (box.querySelector('.capacity')?.offsetHeight || 0)
+}
+function drawJournal() {
+  const html = journal()
+  if (box._html === html) return updateTimers()
+  const old = box.querySelector('.timeline')
+  const y = new Map([...box.querySelectorAll('.task')].map((t) => [t.id, t.getBoundingClientRect().top]))
+  const previous = Number(old?.dataset.latest || 0),
+    last = f.events.at(-1)?.id || 0
+  const wasFocused = document.activeElement
+  const anchor = wasFocused?.dataset.task,
+    list = wasFocused?.dataset.list,
+    pool = wasFocused?.parentNode?.dataset?.pool
+  const top = box.scrollTop
+  set('sheetBody', html)
+  const timeline = box.querySelector('.timeline')
+  if (!timeline) return
+  updateTimers()
+  timeline.dataset.latest = last
+  box.scrollTop = following ? 0 : top
+  if (!following) {
+    const area = box.getBoundingClientRect(),
+      visible = (v) => v >= area.top && v < area.bottom
+    const key = visible(y.get(focusedTask))
+      ? focusedTask
+      : last !== previous && top > 0
+        ? [...y].find(([key, v]) => visible(v) && $(key))?.[0]
+        : null
+    if (key && $(key)) box.scrollTop += $(key).getBoundingClientRect().top - y.get(key)
+  }
+  const toggle = list && box.querySelector(`[data-list="${list}"]`)
+  if (toggle) toggle.focus({ preventScroll: true })
+  else if (pool) box.querySelector(`[data-pool="${pool}"] .usage`)?.focus({ preventScroll: true })
+  if (anchor) $(anchor)?.querySelector('.taskHeader')?.focus({ preventScroll: true })
+  if (!old || last === previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const ease = { duration: 310, easing: 'cubic-bezier(.2,.75,.25,1)' }
+  for (const el of timeline.querySelectorAll('.task')) {
+    const before = y.get(el.id)
+    if (before == null)
+      el.animate(
+        [
+          { opacity: 0, transform: 'translateY(-5px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        ease,
+      )
+    else {
+      const dy = before - el.getBoundingClientRect().top
+      if (dy && Math.abs(dy) < box.clientHeight)
+        el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], ease)
+    }
+  }
+  for (const row of timeline.querySelectorAll('[data-entry]')) {
+    if (Number(row.dataset.entry) > previous) row.classList.add('arriving')
+  }
+}
+function report() {
+  const note = f.note || f.detail || ''
+  const render = chatMarkdown(
+    f.nodes,
+    { entities, lib, tasks: collaboration().tasks, reference, blockLink, actorRef },
+    esc,
+  )
+  const body = `<div class="chatBody">${render(note)}</div>`
+  return `${note ? sectionTitle('journal', '交付说明') + body : ''}
+    ${f.scope?.assumptions ? sectionTitle('book', '允许的假设') + `<p>${prose(f.scope.assumptions)}</p>` : ''}
+    ${sectionTitle('shield', '验收范围')}<p>${run.validation === 'lean' ? 'Lean 声明与实际引用 · 未复核原文语义' : 'Lean 核验、实际引用及原文复核'}</p>
+    ${sectionTitle('target', '委托的命题')}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
+}
+function info(n, assigned, planner) {
+  const original = origin(n)
+  const lines = original?.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
+  const fields = [
+    [n.definition ? '实现者' : '证明者', assigned.map((t) => actorRef(t)).join(' ')],
+    ['规划任务', planner && !n.manager ? actorRef(planner) : ''],
+    ['原文', manage() ? sourceLink(n) : esc(lines?.[1] || original)],
+    ['行号', manage() ? '' : esc(lines?.[2])],
+    ['Lean 文件', esc(n.file)],
+    ['声明名', esc(n.decl)],
+  ].filter(([, value]) => value)
+  if (!fields.length) return ''
+  return `<section class="sources">${sectionTitle('info', '信息')}<dl>
+    ${fields.map(([name, value]) => `<dt>${name}</dt><dd${name === '声明名' ? ' dir="ltr"' : ''}>${value}</dd>`).join('')}
+  </dl></section>`
+}
+function relation(icon, title, links) {
+  return links.length
+    ? `<section class="relation">${sectionTitle(icon, title)}<div class="references">${links.join('')}</div></section>`
+    : ''
+}
+function planView(n) {
+  if (!n.manager && !n.via && !n.issues.length) return ''
+  const steps = (list) =>
+    list?.length
+      ? `<ol class="planSteps">${list.map((s) => `<li><p>${mentions(s)}</p></li>`).join('')}</ol>`
+      : ''
+  const older = n.routes.length
+    ? `<details class="priorPlans" data-key="${esc(n.key)}">
+    <summary>历史方案 · ${n.routes.length} 版 ${ic('down', 14)}</summary>
+    ${[...n.routes]
+      .reverse()
+      .map(
+        (r) => `<section>
+      <strong>v${esc(r.version)}</strong>
+      <p>${mentions(r.via)}</p>${steps(r.steps)}
+      <div class="references">${r.children.map((k) => reference(f.nodes.get(k))).join('')}</div>
+      ${r.reason ? `<p class="reason">调整原因　${mentions(r.reason)}</p>` : ''}
+    </section>`,
+      )
+      .join('')}
+  </details>`
+    : ''
+  return `<section class="planView">
+    <div class="planHeading">
+      ${sectionTitle('route', n.definition ? '实现方案' : '证明路线')}
+      ${(n.version && n.manager) || n.routes.length ? `<span>v${esc(n.version)}</span>` : ''}
+      ${n.manager ? '<div class="scopeState" id="nodeManager"></div>' : ''}
+    </div>
+    ${n.issues
+      .map(
+        (issue) => `<div class="planIssue">
+      <div class="references">${ic('alert', 15)}问题反馈 ${reference(f.nodes.get(issue.source))}</div>
+      ${issue.detail ? `<p>${mentions(issue.detail)}</p>` : ''}
+    </div>`,
+      )
+      .join('')}
+    ${n.via ? `<p>${mentions(n.via)}</p>` : ''}
+    ${steps(n.steps)}${older}
+  </section>`
+}
+// Trace the unfiltered verification evidence. A graph filter must never turn a
+// hidden dependency into an accepted one. Only enumerate paths for the open leaf.
+let traceState = {}
+function conditionDetails(n) {
+  const sub = (explorer?.indexFor(f) ?? proofIndex(f)).trace(n.key)
+  if (n.verdict !== 'conditional' && !sub.direct.length) return ''
+  const { leaves } = sub
+  if (traceState.run !== run.id || traceState.key !== n.key) {
+    const old = params.get('view') === 'trace' && params.get('focus') === n.key
+    traceState = { run: run.id, key: n.key, open: old, leaf: (old && params.get('premise')) || '', limit: 6 }
+  }
+  const status =
+    n.status === 'applying'
+      ? 'Lean 正在核验完整证明。'
+      : n.status === 'blocked'
+        ? '依赖受阻'
+        : !sub.direct.length
+          ? '等待正式核验'
+          : sub.actual
+            ? '核验前提'
+            : '规划依赖'
+  const leaf = traceState.leaf
+  const row = (key) => {
+    const item = f.nodes.get(key)
+    if (!item) return ''
+    const active = key === leaf,
+      concluded = !leaves.includes(key)
+    let info = ''
+    if (active) {
+      const { paths, count } = sub.paths(key, traceState.limit)
+      const evidence = { mixed: '核验前提与规划依赖', recorded: '核验前提', planned: '规划依赖' }[
+        sub.source(key)
+      ]
+      info = concluded
+        ? `<div class="traceSummary">前提已通过或移出路线<button data-trace-update>更新</button></div>`
+        : `<div class="traceSummary">${evidence} · ${count === Number.MAX_SAFE_INTEGER ? '≥ ' : ''}${count} 条路径</div>
+        ${paths
+          .map(
+            (path) =>
+              `<div class="pxPath">${path
+                .map((k, i) => {
+                  const ref = entities.claim(k)
+                  return `<button data-node="${esc(k)}" data-path="${esc(path.slice(0, i + 1).join('/'))}" title="${esc(ref.fullLabel || ref.label)}">${esc(ref.id)}</button>`
+                })
+                .join(ic('next', 12))}</div>`,
+          )
+          .join('')}
+        ${count > paths.length ? '<button class="pxDetail" data-more-paths>更多路径</button>' : ''}`
+    }
+    return `<div><button class="traceLeaf" data-leaf="${esc(key)}" aria-expanded="${active}">${entity(entities.claim(key))}<small>${esc(nodeStatus(item))}</small>${ic('down', 13)}</button>
+      ${active ? `<div class="traceInfo">${info}<button class="pxDetail" data-node="${esc(key)}">命题详情 ${ic('next', 13)}</button></div>` : ''}</div>`
+  }
+  const resolved = leaf && f.nodes.has(leaf) && !leaves.includes(leaf)
+  return `<div class="conditionNote">
+    <p>${status}</p>
+    <div class="references">${sub.direct.map((k) => reference(f.nodes.get(k))).join('')}</div>
+    ${
+      leaves.length || resolved
+        ? `<details class="nodeTrace" data-key="${esc(n.key)}" ${traceState.open ? 'open' : ''}>
+      <summary>所有未证明叶子依赖 <span>${leaves.length}</span>${ic('down', 14)}</summary>
+      ${traceState.open ? (resolved ? row(leaf) : '') + leaves.map(row).join('') : ''}</details>`
+        : ''
+    }
+  </div>`
+}
+function nodeView(n) {
+  if (!n) return empty('该时刻暂无此命题')
+  const usedBy = f.tasks.filter((t) => t.children.includes(n.key))
+  const summary = `<section class="goalText">${sectionTitle('target', '目标')}
+    <div class="prose chatBody" data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
+  return `${summary}
+    ${n.archived ? '<p class="warning">旧方案 · 已移出当前证明树</p>' : ''}
+    ${n.reason ? `<p class="warning" data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
+    ${replanBranch(n)}
+    ${!n.archived && (n.verdict === 'conditional' || (page === 'goals' && n.children.length)) ? conditionDetails(n) : ''}
+    ${
+      !n.group
+        ? `<section class="statement">
+      ${signature({ ...n, reader: true }, n.header)}
+      ${n.modules.map((m, i) => signature({ ...m, key: n.key }, m.header, 'module' + i)).join('')}
+      ${n.negative ? sectionTitle('alert', '否定命题') + signature({ ...n, file: 'Lean 声明' }, n.negative, 'copyNegative') : ''}
+    </section>`
+        : ''
+    }
+    ${planView(n)}
+    <div class="relations">${relation(
+      'alert',
+      '反例检验',
+      (n.checks || []).map((c) => reference(f.nodes.get(c))),
+    )}${relation('alert', '检验对象', f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
+      ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? '本层依赖' : '依赖命题', n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? '使用此项' : '用于证明', usedBy.map(reference))}</div>
+    ${references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
+    <div id="nodeInfo"></div>`
+}
+// Actor links need the entire event prefix. Paint the statement and proof
+// first, then fill only the two link slots, even if the reader changed nodes.
+function nodeLinks(n) {
+  if (!n || !$('nodeInfo')) return
+  if (!board && f.events.length > 20000 && !pendingFlow) {
+    const steps = (pendingFlow = flowSteps(run, f, 4096))
+    function resume() {
+      if (steps !== pendingFlow) return
+      if (!f || dialog !== 'node') {
+        pendingFlow = undefined
+        return
+      }
+      if (!board) {
+        const result = steps.next()
+        if (!result.done) {
+          setTimeout(resume, 0)
+          return
+        }
+        board = result.value
+      }
+      pendingFlow = undefined
+      nodeLinks(f.nodes.get(keyInSheet))
+    }
+    requestAnimationFrame(() => setTimeout(resume, 0))
+  }
+  const ready = !!board || !pendingFlow
+  const planner = ready && relatedTasks(n.key, 'manager').at(-1)
+  if ($('nodeManager')) {
+    const actor = planner ? actorRef(planner) : entity(entities.actor('manager', 'manager', n.level))
+    set('nodeManager', actor + `<span>${esc(n.scopeStatus)}</span>`)
+  }
+  set('nodeInfo', info(n, ready ? relatedTasks(n.key) : [], planner))
+}
+const projectStates = {
+  preparing: ['activity', 'live'],
+  setup_failed: ['alert', 'error'],
+  prepared: ['clock', 'quiet'],
+  starting: ['play', 'live'],
+  running: ['activity', 'live', '运行中'],
+  pausing: ['pause', 'hold', '暂停中'],
+  paused: ['pause', 'hold'],
+  waiting: ['chat', 'hold', '待决定'],
+  stopping: ['stop', 'hold', '停止中'],
+  stopped: ['stop', 'quiet'],
+  completed: ['tick', 'done'],
+  review: ['alert', 'hold', '待复核'],
+  blocked: ['alert', 'hold', '受阻'],
+  failed: ['alert', 'error', '失败'],
+  interrupted: ['alert', 'error', '已中断'],
+}
+function projectStatus(project, format = esc) {
+  const current = project.id === run?.id
+  const state =
+    current && run?.integrity
+      ? 'review'
+      : (current ? f?.state === 'prepared' : project.prepared) && project.state === 'paused'
+        ? 'prepared'
+        : project.state
+  const [icon, tone, label = stateName[state]] = Object.hasOwn(projectStates, state)
+    ? projectStates[state]
+    : ['info', 'quiet', '未知']
+  const mark = icon === 'activity' ? activityGlyph() : ic(icon, 16)
+  return {
+    label,
+    html: `<em class="projectState" data-tone="${tone}" title="${label}" aria-label="${label}">${mark}<span>${format(label)}</span></em>`,
+  }
+}
+const projectName = (r) => r.title || catalog(r).project.fullLabel
+let filter = 'all',
+  searchTimer,
+  pendingPick = null
+// null means idle. The empty ID is the explicit “follow current run” choice.
+function showPendingPick(id = pendingPick) {
+  pendingPick = id
+  for (const row of document.querySelectorAll('[data-select][aria-busy=true]')) {
+    if (row.dataset.select === pendingPick) continue
+    row.removeAttribute('aria-busy')
+    row.querySelector('.pmLoading')?.remove()
+  }
+  if (pendingPick === null) return
+  for (const row of document.querySelectorAll(
+    `[data-select="${CSS.escape(pendingPick)}"]:not([aria-busy])`,
+  )) {
+    row.setAttribute('aria-busy', 'true')
+    row
+      .querySelector('svg')
+      ?.insertAdjacentHTML(
+        'beforebegin',
+        '<i class="spinner pmLoading" role="status" aria-label="正在打开项目"></i>',
+      )
+  }
+}
+function markCurrentProject() {
+  const choices = $('choices')
+  const current = run && choices.querySelector(`[data-select="${CSS.escape(run.id)}"]`)
+  const previous = choices.querySelector('[aria-pressed=true][data-select]')
+  if (current === previous) return
+  previous?.setAttribute('aria-pressed', 'false')
+  current?.setAttribute('aria-pressed', 'true')
+}
+function refreshChoices() {
+  const query = $('search').value.trim().toLowerCase(),
+    terms = words(query),
+    hl = marker(query, esc)
+  const rows = index
+    .map((r) => {
+      if (
+        filter === 'archive'
+          ? !r.archived
+          : r.archived ||
+            (filter === 'star' && !r.favorite) ||
+            (filter === 'live' && !live(r.state)) ||
+            (filter === 'held' &&
+              !['setup_failed', 'paused', 'blocked', 'failed', 'interrupted', 'waiting'].includes(r.state)) ||
+            (filter === 'done' && r.state !== 'completed')
+      )
+        return ''
+      const status = projectStatus(r, hl)
+      const project = catalog(r).project,
+        label = r.title || project.fullLabel
+      const mode = Object.hasOwn(runModes, r.mode) ? runModes[r.mode] : null
+      const fields = [
+        terms.includes(stateName[r.state]) ? stateName[r.state] : '',
+        status.label,
+        mode?.label,
+        r.id,
+        r.goal,
+        ...(r.files || []),
+        r.statement,
+      ]
+      const claim = projects?.match(r.id, query)
+      if (query && !claim && !matches(terms, label, ...fields)) return ''
+      const context =
+        query && !matches(terms, label, mode?.label, status.label)
+          ? claim
+            ? query.toUpperCase()
+            : fields.find((s) => s && terms.some((t) => matches([t], s) && !matches([t], label)))
+          : ''
+      const stamp = time(r.created, true),
+        [date, clock = ''] = stamp.split(/\s+(?=\d\d:)/)
+      return `<div class="pmItem"><button class="choice" data-select="${esc(r.id)}" aria-pressed="false">
+      <span class="choiceTitle">${entity({ ...project, label, description: label }, hl)}</span>
+      <small class="pmMeta">
+        <time datetime="${esc(r.created)}" title="${stamp}"><span>${date} </span>${clock}</time>
+        ${mode ? `<span class="pmMode ${r.mode}" role="img" aria-label="${mode.label}" title="${mode.label}">${ic(r.mode, 15)}</span>` : ''}
+        ${r.favorite ? `<span class="pmFavorite" role="img" aria-label="已收藏" title="已收藏">${ic('star', 14)}</span>` : ''}
+        ${r.archived ? `<span class="pmArchived" role="img" aria-label="已归档" title="已归档">${ic('archive', 15)}</span>` : ''}
+        ${status.html}
+      </small>${context ? `<small class="queryExcerpt">${hl(excerpt(context, terms, 50))}</small>` : ''}</button>
+      ${projects?.tools(r, label) || ''}</div>`
+    })
+    .join('')
+  const focused = document.activeElement
+  const noMatch = query
+    ? '未找到项目'
+    : {
+        all: '暂无项目',
+        star: '暂无收藏',
+        live: '暂无运行中的项目',
+        held: '暂无待处理项目',
+        done: '暂无已完成项目',
+        archive: '暂无归档项目',
+      }[filter]
+  const html =
+    rows || `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}</div>`
+  const liveNow = index.some((r) => live(r.state))
+  set('followRun', ic('target') + '跟随当前运行' + (!selected ? ic('tick') : ''))
+  if ($('choices')._html === html && $('followRun').hidden === !liveNow) return markCurrentProject()
+  const edge = Math.max(
+    box.getBoundingClientRect().top,
+    box.querySelector('.shelfControls').getBoundingClientRect().bottom,
+  )
+  const anchor =
+    box.scrollTop > 0 &&
+    [...$('choices').querySelectorAll('.choice')].find((el) => el.getBoundingClientRect().bottom > edge)
+  const before = anchor && anchor.getBoundingClientRect().top
+  $('followRun').hidden = !liveNow
+  set('choices', html)
+  markCurrentProject()
+  showPendingPick()
+  if (anchor) {
+    const next = $('choices').querySelector(`[data-select="${CSS.escape(anchor.dataset.select)}"]`)
+    if (next) box.scrollTop += next.getBoundingClientRect().top - before
+  }
+  projects?.syncMenu()
+  if (focused?.matches('.choice,.pmTools button') && !focused.isConnected) {
+    const { select, id, project } = focused.dataset
+    const next = $('choices').querySelector(
+      select
+        ? `[data-select="${CSS.escape(select)}"]`
+        : `[data-id="${CSS.escape(id)}"][data-project="${project}"]`,
+    )
+    ;(next || $('search')).focus({ preventScroll: true })
+  }
+}
+// The shelf and graph use the same frame. Never search later events during replay.
+let shelf
+const claimTabs = {
+  all: '全部',
+  blocked: '受阻',
+  accepted: '已证明',
+  conditional: '条件证明',
+  refuted: '已证伪',
+  pending: '未证明',
+  definition: '定义',
+}
+function showBlocked() {
+  if (!f.tasks.some((t) => t.status === 'blocked')) return openSheet('journal', '', { link: true })
+  if (page !== 'tree' && f.pages.includes('tree')) navigate('tree')
+  shelf = { run: run.id, query: '', tab: 'blocked', limit: 50, common: false }
+  openSheet('claims', '', { top: 0, link: true })
+}
+function showClaims() {
+  if (shelf?.run !== run.id) shelf = { run: run.id, query: '', tab: 'all', limit: 50, common: false }
+  const index = explorer?.indexFor(f) ?? proofIndex(f)
+  if (!$('proofQuery')) {
+    set(
+      'sheetBody',
+      `<div class="shelfControls"><label class="sheetSearch">${ic('search', 17)}
+      <input id="proofQuery" type="search" maxlength="256" autocomplete="off" aria-label="搜索命题" placeholder="编号、名称、陈述或声明">
+      <small id="claimCount" aria-live="polite"></small></label>
+      <div class="pmFilters" role="group" aria-label="命题筛选">${Object.entries(claimTabs)
+        .map(([key, text]) => `<button data-claim-tab="${key}">${text}</button>`)
+        .join('')}
+        <button id="claimShared" aria-label="共用依赖" title="共用依赖">${ic('shared', 16)}</button></div></div>
+      <div id="claimResults"></div>`,
+    )
+    const input = $('proofQuery')
+    input.value = shelf.query
+    const refresh = () => {
+      shelf.limit = 50
+      box.scrollTop = 0
+      showClaims()
+    }
+    input.oninput = (e) => {
+      if (!e.isComposing) {
+        shelf.query = input.value
+        refresh()
+      }
+    }
+    input.oncompositionend = () => {
+      if (shelf.query !== input.value) {
+        shelf.query = input.value
+        refresh()
+      }
+    }
+    box.querySelector('.pmFilters').onclick = (e) => {
+      const button = e.target.closest('button')
+      if (!button) return
+      if (button.id === 'claimShared') shelf.common = !shelf.common
+      else shelf.tab = button.dataset.claimTab
+      refresh()
+    }
+    $('claimResults').onclick = (e) => {
+      if (!e.target.closest('[data-more-claims]')) return
+      const before = shelf.limit
+      shelf.limit += 50
+      showClaims()
+      $('claimResults').children[before]?.focus({ preventScroll: true })
+    }
+  }
+  if ($('proofQuery').value !== shelf.query && !$('proofQuery').matches(':focus'))
+    $('proofQuery').value = shelf.query
+  const { query, tab, limit } = shelf,
+    tokens = words(query),
+    hl = marker(query, esc),
+    q = fold(query.trim())
+  for (const b of box.querySelectorAll('[data-claim-tab]'))
+    b.setAttribute('aria-pressed', String(b.dataset.claimTab === tab))
+  box.querySelector('[data-claim-tab="blocked"]').hidden =
+    tab !== 'blocked' && !f.tasks.some((t) => t.status === 'blocked')
+  $('claimShared').hidden = index.roots.length < 2
+  $('claimShared').setAttribute('aria-pressed', String(shelf.common))
+  const shared = shelf.common && !$('claimShared').hidden
+  const common = new Set()
+  if (shared) {
+    const seen = new Set()
+    for (const root of index.roots) {
+      const branch = new Set([root])
+      for (const key of branch) {
+        if (seen.has(key)) common.add(key)
+        seen.add(key)
+        for (const child of index.children.get(key) || []) branch.add(child)
+      }
+    }
+  }
+  const rows = []
+  for (const [key, n] of f.nodes) {
+    if (n.archived && (!q || tab !== 'all')) continue
+    if (n.group || (shared && !common.has(key))) continue
+    if (
+      tab === 'blocked'
+        ? n.status !== 'blocked'
+        : tab === 'all'
+          ? n.definition && !q
+          : tab !== (n.definition ? 'definition' : claimBucket(n))
+    )
+      continue
+    const ref = entities.claim(key),
+      label = ref.fullLabel || ref.label
+    if (q && !matches(tokens, ref.id, label, key, n.decl, n.statement)) continue
+    if (q && fold(ref.id) === q) rows.unshift(key)
+    else rows.push(key)
+  }
+  if (shared && !q) rows.sort((a, b) => index.parents.get(b).length - index.parents.get(a).length)
+  $('claimCount').textContent = rows.length + ' 项'
+  const html = rows
+    .slice(0, limit)
+    .map((key) => {
+      const n = f.nodes.get(key),
+        ref = entities.claim(key),
+        label = ref.fullLabel || ref.label
+      const detail = q && [n.decl, key, n.statement].find((s) => s && tokens.some((t) => matches([t], s)))
+      const description = detail
+        ? hl(excerpt(detail, tokens, 68))
+        : tab === 'blocked' && n.reason
+          ? shortText(n.reason, 80)
+          : shared
+            ? index.parents.get(key).length + ' 处引用'
+            : esc(n.decl || n.key)
+      const status = nodeStatus(n),
+        tone = n.active ? 'busy' : n.status === 'blocked' ? 'blocked' : claimBucket(n)
+      return `<button class="claimResult" data-node="${esc(key)}" title="${esc(n.statement)}">
+      <span>${entity({ ...ref, label }, hl)}<small>${n.archived ? '旧方案 · ' : n.countercheck ? '反例检验 · ' : ''}${description}</small></span>
+      <span class="claimStatus" data-tone="${tone}" title="${esc(status)}">${n.active ? '<i class="spinner"></i>' : ''}<span>${esc(status)}</span></span>
+      ${ic('next', 15)}</button>`
+    })
+    .join('')
+  set(
+    'claimResults',
+    html + (rows.length > limit ? '<button class="pxDetail" data-more-claims>显示更多</button>' : '') ||
+      empty(
+        q ? '无匹配命题' : tab === 'blocked' ? '暂无受阻项' : tab === 'definition' ? '暂无定义' : '暂无命题',
+      ),
+  )
+}
+function updateSelection() {
+  const open = !rail.hidden
+  $('references')?.setAttribute('aria-expanded', String(open && dialog === 'references'))
+  const inClaims = dialog === 'claims' || dialog === 'node'
+  $('claims').setAttribute('aria-expanded', String(open && inClaims))
+  $('journal').setAttribute('aria-expanded', String(open && dialog === 'journal'))
+  $('library').setAttribute('aria-expanded', String(open && (inLibrary() || dialog === 'presets')))
+  $('newProject').hidden = !studio || dialog !== 'pick'
+  $('ownerChat')?.setAttribute('aria-expanded', String(open && dialog === 'owner'))
+  $('pick').setAttribute('aria-expanded', String(open && dialog === 'pick'))
+  markReading()
+}
+function markReading() {
+  const reading = diagram?.buttons.get(!rail.hidden && dialog === 'node' ? keyInSheet : diagram.inspected)
+  if (diagram && diagram.reading !== reading) {
+    diagram.reading?.removeAttribute('aria-pressed')
+    if (reading) reading.setAttribute('aria-pressed', 'true')
+    diagram.reading = reading || null
+  }
+}
+const canWiden = () => inLibrary() || dialog === 'presets' || dialog === 'references'
+function wideButton() {
+  $('wide').hidden = !canWiden()
+  $('wide').title = wide ? '恢复分栏' : '放大阅读'
+  $('wide').setAttribute('aria-label', $('wide').title)
+  $('wide').setAttribute('aria-pressed', String(wide))
+  set('wide', ic(wide ? 'narrow' : 'widen', 16))
+}
+function refreshSheet() {
+  updateSelection()
+  if (
+    run &&
+    (inLibrary() ||
+      dialog === 'journal' ||
+      dialog === 'node' ||
+      dialog === 'report' ||
+      dialog === 'owner' ||
+      page === 'result' ||
+      page === 'goals')
+  )
+    fetchLibrary()
+  if (dialog) {
+    const n = f?.nodes.get(keyInSheet)
+    $('attachClaim').hidden = !(
+      dialog === 'node' &&
+      n &&
+      !n.group &&
+      studio?.canOpenOwner() &&
+      (pilot || run.owner === 'llm')
+    )
+    if (!$('attachClaim').hidden) set('attachClaim', ic('attach', 17))
+    const b = currentBlock()
+    const title = {
+      claims: ['layers', '命题库'],
+      references: ['book', '文献库'],
+      presets: ['library', 'Lean 库'],
+      owner: ['chat', pilot ? 'Pilot' : run?.owner === 'llm' ? 'Owner' : '待确认事项'],
+      journal: ['journal', '运行日志'],
+      node: ['target', '命题详情'],
+      library: ['library', 'Lean 库'],
+      block: ['lean', '声明详情'],
+      proof: ['lean', '完整代码'],
+      report: ['shield', '核验详情'],
+      pick: ['goal', '选择项目'],
+    }[dialog]
+    const state = n ? tag(nodeStatus(n), n.status === 'accepted' ? 'tick' : '', n.verdict) : ''
+    set(
+      'heading',
+      dialog === 'node' && n
+        ? entity(entities.claim(n.key)) + state
+        : b
+          ? entity(b.label)
+          : ic(title[0], 19) + title[1],
+    )
+    wideButton()
+    $('assistantTools').hidden = !pilot || dialog !== 'owner'
+    $('leanTabs').hidden = !presets || !run || !['library', 'presets'].includes(dialog)
+    if (!$('leanTabs').hidden)
+      set(
+        'leanTabs',
+        `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">本项目</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">预设</button>`,
+      )
+    $('back').hidden = !historyStack.length && dialog !== 'node' && (!inLibrary() || dialog === 'library')
+    $('back').title = historyStack.length ? '返回' : dialog === 'node' ? '返回命题库' : '返回 Lean 库'
+    $('back').innerHTML = ic('prev')
+    $('close').innerHTML = ic('close')
+    $('close').title = '关闭侧栏'
+    $('close').setAttribute('aria-label', '关闭侧栏')
+    updateFollow()
+    if (dialog === 'claims') showClaims()
+    if (dialog === 'journal') drawJournal()
+    if (dialog === 'owner') studio?.drawOwner()
+    if (dialog === 'presets') presets?.mount()
+    if (dialog === 'references') references?.mount(keyInSheet)
+    if (dialog === 'node') {
+      const previous = box.querySelector('.priorPlans[open]')?.dataset.key
+      set('sheetBody', nodeView(n))
+      nodeLinks(n)
+      const history = box.querySelector('.priorPlans')
+      if (history && history.dataset.key === previous) history.open = true
+    }
+    if (dialog === 'report') set('sheetBody', f?.ready ? report() : empty('暂无交付记录'))
+    if (dialog === 'library') showLibrary()
+    if (dialog === 'proof' || dialog === 'block') set('sheetBody', libraryWarning() + blockBody(b))
+  }
+  loadDefinitions()
+  if (restoreTop != null && (lib || dialog === 'claims') && !box.querySelector('.mutedLoad')) {
+    box.scrollTop = restoreTop
+    restoreTop = null
+  }
+}
+function openSheet(type, key = '', opts = {}) {
+  if (dialog === 'owner' && type !== 'owner') pilot?.watch?.()
+  if (type === 'pick' && run && through == null && dialog !== 'pick') {
+    rememberPlace()
+  }
+  const same = dialog === type && keyInSheet === key
+  if (type === 'node' && page === 'tree' && !opts.restore && !opts.initial) {
+    if (hoverKey === key) highlight(null)
+    explorer?.select(key, opts.path)
+  }
+  if (!dialog) focusBefore = document.activeElement
+  if (dialog === 'library') filters.top = box.scrollTop
+  if (!opts.back && !opts.keepTrail) {
+    if (opts.link && dialog && (!same || (opts.task && opts.task !== focusedTask))) {
+      historyStack.push({
+        type: dialog,
+        key: keyInSheet,
+        top: box.scrollTop,
+        task: focusedTask,
+        wide,
+        fileMode,
+        ownerTop: $('ownerList')?.scrollTop,
+        filters: dialog === 'library' ? { ...filters, folds: new Map(filters.folds) } : null,
+        expanded: [...box.querySelectorAll('details')].map((el) => el.open),
+      })
+      if (historyStack.length > 24) historyStack.shift()
+    } else if (!opts.link) historyStack.length = 0
+  }
+  dialog = type
+  keyInSheet = key
+  copyString = ''
+  if (opts.filters) filters = opts.filters
+  wide = canWiden() && (opts.wide ?? wide)
+  fileMode = !!opts.fileMode
+  restoreTop = opts.top ?? (dialog === 'library' ? filters.top : null)
+  if (rail.hidden && manual && $('map') && diagram) {
+    $('map').fullView = {
+      width: diagram.usableWidth,
+      height: diagram.usableHeight,
+      run: run.id,
+      camera: mapCamera(),
+    }
+  }
+  rail.className = type + (wide ? ' wide' : '')
+  splitter.show()
+  focusedTask = opts.task || ''
+  following = !focusedTask && !opts.back
+  if (focusedTask) {
+    folds.set(focusedTask, true)
+    if (collaboration().history.some((t) => t.id === focusedTask)) folds.set('history', true)
+  }
+  if (!same && type !== 'node') box.scrollTop = 0
+  if (type === 'pick') {
+    set(
+      'sheetBody',
+      `<div class="shelfControls"><label class="sheetSearch">${ic('search', 17)}
+        <input id="search" type="search" name="projects" autocomplete="off" placeholder="搜索项目、命题编号、文件…" aria-label="搜索项目">
+      </label>${
+        projects
+          ? `<div class="pmFilters">${Object.entries({
+              all: '最近',
+              star: '收藏',
+              live: '运行中',
+              held: '待处理',
+              done: '已完成',
+              archive: '归档',
+            })
+              .map(([k, v]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${v}</button>`)
+              .join('')}</div>`
+          : ''
+      }</div>
+      <button class="follow" id="followRun" data-select=""></button><div id="choices"></div>`,
+    )
+    $('search').value = ''
+    refreshChoices()
+    $('search').oninput = (e) => {
+      if (e?.isComposing) return
+      box.scrollTop = 0
+      refreshChoices()
+      clearTimeout(searchTimer)
+      const q = $('search').value.trim()
+      searchTimer = setTimeout(() => projects?.search(q), 260)
+    }
+    box.querySelector('.pmFilters')?.addEventListener('click', (e) => {
+      if (!e.target.dataset.filter) return
+      filter = e.target.dataset.filter
+      for (const b of e.currentTarget.children) b.setAttribute('aria-pressed', b.dataset.filter === filter)
+      refreshChoices()
+      box.scrollTop = 0
+    })
+  }
+  if (run && page === 'tree' && type === 'node' && $('explorer')) {
+    explorer.draw()
+    refreshSheet()
+  } else if (run && page === 'tree') render()
+  else refreshSheet()
+  if (opts.expanded?.length)
+    box.querySelectorAll('details').forEach((el, i) => (el.open = !!opts.expanded[i]))
+  if (opts.top != null && restoreTop == null) box.scrollTop = opts.top
+  else if (focusedTask && !opts.back) focusTask(focusedTask)
+  else if (!same && !opts.back && type !== 'library' && !(type === 'journal' && (playing || f?.active)))
+    box.scrollTop = 0
+  if (type === 'claims') $('proofQuery').focus({ preventScroll: true })
+  else if (type === 'pick') $('search').focus({ preventScroll: true })
+  else if (type === 'owner') {
+    studio?.focusChat(!opts.initial && !opts.back)
+    if (opts.ownerTop != null && $('ownerList')) $('ownerList').scrollTop = opts.ownerTop
+  } else if (!opts.initial)
+    (focusedTask ? $(focusedTask)?.querySelector('.taskHeader') : $('close'))?.focus({ preventScroll: true })
+  if (run || pilot) updateURL()
+}
+function closeSheet(reflow = true) {
+  if (!dialog) return
+  if (dialog === 'owner') pilot?.watch?.()
+  if (dialog === 'library') filters.top = box.scrollTop
+  wide = fileMode = false
+  restoreTop = null
+  dialog = keyInSheet = copyString = focusedTask = ''
+  historyStack.length = 0
+  splitter.hide()
+  rail.className = ''
+  set('sheetBody', '')
+  if (reflow && (run || pilot)) {
+    if (page === 'tree') render()
+    else refreshSheet()
+    updateURL()
+    if (focusBefore?.isConnected) focusBefore.focus({ preventScroll: true })
+  }
+}
+function togglePanel(type) {
+  if (dialog === type && rail.hidden) {
+    splitter.show()
+    updateSelection()
+  } else if (dialog === type) closeSheet()
+  else openSheet(type)
+}
+function toggleTask(id, open) {
+  const task = collaboration().tasks.find((t) => t.id === id)
+  if (!task) return
+  const top = $(id).getBoundingClientRect().top
+  following = false
+  const next = open ?? !taskOpen(task)
+  folds.set(id, next)
+  if (next || focusedTask === id) focusedTask = next ? id : ''
+  drawJournal()
+  updateFollow()
+  updateURL()
+  box.scrollTop += $(id).getBoundingClientRect().top - top
+}
+function stopFollowing() {
+  if (dialog === 'journal' && following) {
+    following = false
+    updateFollow()
+  }
+}
+box.addEventListener('wheel', stopFollowing, { passive: true })
+box.addEventListener('click', (e) => {
+  const button = e.target.closest(
+    '.nodeTrace summary,button[data-leaf],[data-more-paths],[data-trace-update]',
+  )
+  if (!button) return
+  e.preventDefault()
+  const { leaf } = button.dataset
+  if (leaf || button.hasAttribute('data-trace-update')) {
+    traceState.leaf = traceState.leaf === leaf ? '' : leaf || ''
+    traceState.limit = 6
+  } else if (button.hasAttribute('data-more-paths')) traceState.limit += 6
+  else traceState.open = !traceState.open
+  const top = box.scrollTop
+  refreshSheet()
+  box.scrollTop = top
+  const next = box.querySelector(leaf ? 'button[data-leaf="' + CSS.escape(leaf) + '"]' : '.nodeTrace summary')
+  next?.focus({ preventScroll: true })
+})
+box.addEventListener(
+  'toggle',
+  (e) => {
+    if (e.target.matches('details.setupLog')) folds.set(e.target.dataset.fold, e.target.open)
+  },
+  true,
+)
+box.addEventListener('touchmove', stopFollowing, { passive: true })
+document.addEventListener('keydown', (e) => {
+  if (
+    (e.metaKey || e.ctrlKey) &&
+    !e.altKey &&
+    !e.isComposing &&
+    !document.querySelector('dialog[open],:popover-open')
+  ) {
+    if (e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      if (dialog === 'pick') $('search').focus()
+      else openSheet('pick')
+    }
+    if (studio && e.shiftKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault()
+      studio.newProject()
+    }
+  }
+  if (e.key === 'Escape' && dialog && !document.querySelector('dialog[open],:popover-open')) {
+    if (!e.defaultPrevented && !splitter.cancel()) {
+      if (dialog === 'claims' && historyStack.length) actions.back()
+      else closeSheet()
+    }
+    e.preventDefault()
+  } else if (
+    e.key === 'Escape' &&
+    !e.defaultPrevented &&
+    !dialog &&
+    !document.querySelector('dialog[open],:popover-open') &&
+    !e.target.closest('input,textarea,[contenteditable]')
+  ) {
+    clearMap()
+  }
+  if (
+    rail.contains(e.target) &&
+    ['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)
+  )
+    stopFollowing()
+})
+// The browser holds metadata per run. Source bodies are fetched lazily and
+// discarded when the index changes, independently of the proof's polling loop.
+let inventory = null,
+  lib = null,
+  libVersion = 0,
+  libLoading = false,
+  libFailed = false,
+  libRequest = 0,
+  lastRead = 0
+let libValidator = {},
+  libRetry = 0,
+  libFailures = 0,
+  goalPreview = null
+let filters = newFilters(),
+  wide = false,
+  fileMode = false,
+  restoreTop = null
+const contents = new Map(),
+  failedBlocks = new Set()
+const libraryTools = { ic, esc, entity, marker, excerpt }
+const inLibrary = () => ['library', 'block', 'proof'].includes(dialog)
+const libraryPath = (id) => '/api/runs/' + id + '/library'
+function resetLibrary() {
+  libRequest++
+  libVersion++
+  clearTimeout(libRetry)
+  libFailures = 0
+  libValidator = {}
+  goalPreview = null
+  inventory = lib = null
+  libLoading = libFailed = wide = fileMode = false
+  filters = newFilters()
+  contents.clear()
+  failedBlocks.clear()
+  openDefinitions.clear()
+}
+const awaitingProject = () =>
+  run?.state === 'preparing' ||
+  run?.state === 'setup_failed' ||
+  (run?.state === 'stopped' &&
+    run.events[0]?.kind === 'setup' &&
+    !run.events.some((e) => e.kind === 'prepared'))
+async function fetchLibrary(force = false) {
+  if (
+    !run ||
+    awaitingProject() ||
+    libLoading ||
+    (!force && (libFailed ? libRetry || !inLibrary() : inventory))
+  )
+    return
+  clearTimeout(libRetry)
+  libLoading = true
+  const id = run.id,
+    request = ++libRequest
+  if (libFailed && inLibrary()) refreshSheet()
+  try {
+    const version = { ...libValidator }
+    const response = await read(libraryPath(id), version, 30000)
+    if (request !== libRequest || id !== run?.id) return
+    if (response !== null && !Array.isArray(response.blocks)) throw new Error('invalid inventory')
+    if (response === null && !libFailed) return
+    libValidator = version
+    libFailed = false
+    libFailures = 0
+    if (response !== null) {
+      inventory = response
+      libVersion++
+      contents.clear()
+      failedBlocks.clear()
+    }
+  } catch {
+    if (request !== libRequest || id !== run?.id) return
+    libFailed = true
+    libRetry = setTimeout(
+      () => {
+        libRetry = 0
+        if (!document.hidden && inLibrary()) fetchLibrary(true)
+      },
+      Math.min(30000, 2000 * 2 ** Math.min(libFailures++, 4)),
+    )
+  } finally {
+    if (request === libRequest) {
+      libLoading = false
+      lastRead = Date.now()
+    }
+  }
+  render()
+}
+function libraryWarning() {
+  if (!libFailed || (!inventory && !goalPreview?.source)) return ''
+  return `<div class="indexNotice" role="status">${ic('alert', 14)}${inventory ? '刷新失败，显示上次索引' : '索引暂不可用'}
+    <button data-action="reloadLibrary" ${libLoading ? 'disabled' : ''}>${libLoading ? '<i class="spinner"></i>重连中' : '重新读取'}</button></div>`
+}
+function libraryPlaceholder() {
+  if (awaitingProject())
+    return run.state === 'preparing'
+      ? '<div class="mutedLoad"><i class="spinner"></i>准备环境中</div>'
+      : empty('工程尚未就绪')
+  return libFailed && !libLoading
+    ? empty('Lean 库读取失败') +
+        `<button class="subtle" data-action="reloadLibrary">${ic('rewind', 15)}重新读取</button>`
+    : `<div class="mutedLoad"><i class="spinner"></i>正在读取 Lean 库…</div>`
+}
+function listBody() {
+  if (!inventory || !lib || !$('libraryScopes')) return
+  const { body, kinds } = libraryRows(lib, filters, libraryTools, inventory.truncated, inventory.limits)
+  for (const button of $('libraryScopes').children) {
+    const scope = button.dataset.scopeFilter
+    button.setAttribute('aria-pressed', String(scope === filters.scope))
+    button.title = `${button.textContent} · ${lib.scopes[scope].length} 项`
+  }
+  set('libraryKinds', kinds)
+  set('libraryList', libraryWarning() + body)
+}
+function showLibrary() {
+  if (!lib) {
+    set('sheetBody', libraryPlaceholder())
+    return
+  }
+  set('sheetBody', libraryControls(libraryTools))
+  const search = $('librarySearch'),
+    order = $('libraryOrder')
+  if (search.value !== filters.query) search.value = filters.query
+  order.value = filters.order
+  search.oninput = (e) => {
+    if (!e.isComposing) {
+      filters.query = search.value
+      refilter()
+    }
+  }
+  order.onchange = () => {
+    filters.order = order.value
+    refilter()
+  }
+  listBody()
+}
+function refilter() {
+  filters.folds.clear()
+  filters.page = filters.top = box.scrollTop = 0
+  listBody()
+  updateURL()
+}
+function readBlock(b) {
+  if (contents.has(b.id) || failedBlocks.has(b.id)) return
+  const key = b.id,
+    rev = libVersion
+  contents.set(key, null)
+  read(libraryPath(run.id) + '/' + encodeURIComponent(key), null, 30000)
+    .then((data) => {
+      if (rev !== libVersion) return
+      contents.set(key, data)
+      if (contents.size > 12) contents.delete(contents.keys().next().value)
+    })
+    .catch(() => {
+      if (rev === libVersion) {
+        contents.delete(key)
+        failedBlocks.add(key)
+      }
+    })
+    .finally(() => {
+      if (rev === libVersion && currentBlock()?.id === key) refreshSheet()
+    })
+}
+function currentBlock() {
+  if (dialog === 'block') return lib?.byId.get(keyInSheet)
+  if (dialog === 'proof') return lib?.byGoal.get(keyInSheet)
+}
+function previewGoal() {
+  if (dialog !== 'proof' || through != null || f.historical || awaitingProject()) return ''
+  const key = keyInSheet
+  if (goalPreview?.key !== key) {
+    const preview = (goalPreview = { key })
+    read(libraryPath(run.id) + '/goal/' + encodeURIComponent(key))
+      .then((data) => {
+        if (preview !== goalPreview || !data?.code) return
+        preview.source = data
+        if (dialog === 'proof' && keyInSheet === key) refreshSheet()
+      })
+      .catch(() => {}) // A saved draft or a signature only exists in the catalog.
+  }
+  const src = goalPreview.source
+  if (!src) return ''
+  copyString = src.code
+  return `<div class="blockIntro"><div class="blockLine"><code>${esc(src.name)}</code>
+    <span class="blockStatus">项目源码</span></div><div class="location">${esc(src.file)}</div></div>
+    <div class="signature"><div class="codeTop">${sectionTitle('lean', 'Lean 源码')}<div class="codeTools">${button('copyProof', 'copy', '复制代码')}</div></div>
+    <pre class="blockCode"><code>${syntax(src.code)}</code></pre></div>`
+}
+function blockLinks(icon, title, blocks, owner) {
+  // Outgoing definitions already appear below the code. Reverse references
+  // get their own disclosure tree so the two directions never share state.
+  const links = blocks.filter((b) => !readableDef(b)).map((b) => blockLink(b))
+  const definitions = owner && blocks.some(readableDef)
+  if (!links.length && !definitions) return ''
+  const all = links.length > 8
+  return `<section class="blockLinks">${sectionTitle(icon, title)}
+    <div class="references">${links.slice(0, 8).join('')}</div>
+    ${all ? `<details><summary>其余 ${links.length - 8} 项 ${ic('down', 14)}</summary><div class="references">${links.slice(8).join('')}</div></details>` : ''}
+    ${definitions ? `<div class="signature" data-inline data-incoming data-reader="${esc(owner.id)}"></div>` : ''}
+  </section>`
+}
+function blockBody(b) {
+  copyString = ''
+  if (!lib) return previewGoal() || libraryPlaceholder()
+  if (!b) {
+    const goal = run.goals[keyInSheet],
+      n = f.nodes.get(goal?.refutes || keyInSheet)
+    const header = goal?.refutes ? n?.negative : n?.header
+    if (dialog === 'proof' && n) {
+      copyString = header || ''
+      return `<div class="blockIntro">${reference(n)}</div>${
+        header
+          ? `<div class="signature"><div class="codeTop">${sectionTitle('lean', '仅声明')}<div class="codeTools">${button('copyProof', 'copy', '复制声明')}</div></div><pre class="blockCode"><code>${syntax(header)}</code></pre></div>`
+          : empty('暂无 Lean 声明')
+      }`
+    }
+    return empty('该时刻暂无此声明')
+  }
+  const neg = b.goals.some((k) => run.goals[k]?.refutes)
+  const bound = [...new Set(b.goals.map((k) => run.goals[k]?.refutes || k))]
+  const related = bound.length ? bound : (b.owners || []).map((k) => run.goals[k]?.refutes || k)
+  const reverse = related.map((k) => reference(f.nodes.get(k))).filter(Boolean)
+  const body = b.restricted ? b : contents.get(b.id)
+  const error = failedBlocks.has(b.id)
+  const status = lib.past ? b.status : body?.status || b.status
+  const checked = ['verified', 'accepted'].includes(status)
+  const statusLabel =
+    status === 'draft' && b.revision ? '草稿 v' + b.revision + ' · 未核验' : stateText[status]
+  const codeStatus = `<span class="blockStatus ${checked ? 'pass' : status === 'draft' ? 'issueLabel' : status === 'conditional' ? 'conditional' : ''}">${checked ? ic('shield', 15) : ic(status === 'draft' ? 'alert' : status === 'conditional' ? 'dependencies' : 'file', 14)}${esc(statusLabel)}</span>`
+  const intro = `<section class="blockIntro"><div class="blockLine"><code>${esc(b.name)}</code>${codeStatus}</div>
+    <div class="location">${esc(b.workspace + ' / ' + b.file)}${b.line && !b.restricted ? ' · ' + b.line + (b.end > b.line ? '–' + b.end : '') + ' 行' : ''}</div>
+    ${relation('target', neg ? '原命题' : bound.length ? (b.kind === 'definition' ? '对应任务' : '对应命题') : '所属命题', reverse)}</section>`
+  if (error && !body)
+    return intro + empty('源码读取失败') + '<button class="subtle" data-action="retryBlock">重试</button>'
+  if (!body) {
+    readBlock(b)
+    if (goalPreview?.key === keyInSheet && goalPreview.source && dialog === 'proof' && through == null)
+      return previewGoal()
+    return intro + `<div class="mutedLoad"><i class="spinner"></i>正在读取代码…</div>`
+  }
+  const context = !lib.past && body.file_code && body.file_code.trim() !== body.code.trim()
+  const file = context && fileMode
+  copyString = file ? body.file_code : body.code
+  let source = `<code>${syntax(body.code)}</code>`
+  if (file) {
+    // Only the selected declaration has a matching reference map. A comment
+    // or another namespace can contain exactly the same declaration text.
+    const text = copyString.replace(/\r\n?/g, '\n')
+    const at = text.split('\n', b.line - 1).reduce((n, line) => n + line.length + 1, 0)
+    source = text.startsWith(body.code, at)
+      ? syntax(text.slice(0, at)) + source + syntax(text.slice(at + body.code.length))
+      : syntax(text)
+  }
+  const notice = b.stale
+    ? '依赖已变更，仅显示声明'
+    : b.restricted
+      ? '回放仅显示声明'
+      : status === 'conditional'
+        ? '依赖通过后复核实际引用'
+        : lib.past && status === 'source'
+          ? '当前源码 · 无历史快照'
+          : ''
+  const refs = [...new Set(b.refs.map((r) => lib.byId.get(r.id)))].filter(Boolean)
+  const incoming = lib.incoming.get(b.id) || []
+  return (
+    intro +
+    `${notice ? `<p class="readerNote">${esc(notice)}</p>` : ''}
+    <div class="signature" data-inline data-reader="${esc(b.id)}"><div class="codeTop">
+      ${sectionTitle('lean', file ? '文件上下文' : status === 'signature' ? 'Lean 声明' : status === 'conditional' ? '条件核验代码' : '完整代码')}
+      <div class="codeTools">
+        ${context ? button('context', 'file', file ? '仅看当前声明' : '查看文件上下文', file ? 'on' : '') : ''}
+        ${button('copyProof', 'copy', file ? '复制文件' : '复制代码')}
+      </div></div>
+      <pre class="blockCode" dir="ltr" ${file ? 'data-file' : ''}>${source}</pre>
+    </div>
+    ${blockLinks('dependencies', '引用', refs)}
+    ${blockLinks('shared', '被引用', incoming, b)}`
+  )
+}
+
+async function copy(s) {
+  if (!s) return
+  try {
+    await navigator.clipboard.writeText(s)
+    toast('已复制')
+  } catch {
+    toast('浏览器禁止复制，可选中文本手动复制。')
+  }
+}
+function toast(text) {
+  const t = $('toast')
+  t.textContent = text
+  t.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (t.hidden = true), 2000)
+}
+function referenceButton() {
+  const b = $('references')
+  if (!b) return
+  b.hidden = !references || (!!run && !run.manageable) || through != null
+  const label = '文献库'
+  b.title = label
+  b.setAttribute('aria-label', label)
+  if (!b.hidden) set('references', ic('book', 18) + '<span>' + label + '</span>')
+}
+function controls() {
+  if ($('pilotLaunch') && (!run?.interactive || through != null)) set('pilotLaunch', '')
+  referenceButton()
+  const dock = $('dock')
+  dock.hidden = !run
+  if (!run) return
+  if (connected) updateElapsed()
+  const replay = through != null
+  const action =
+    override && override !== f.stage
+      ? `<button class="toNow" data-action="return">${ic('arrow', 15)}回到${f.active ? '当前进度' : stages[f.stage]}</button>`
+      : ''
+  const reason = run.historyLoading
+    ? '正在加载回放记录'
+    : run.historyDeferred
+      ? ''
+      : run.events_truncated
+        ? '部分事件未能读取，暂时无法回放'
+        : marks.length < 2
+          ? '还没有可回放的进展'
+          : ''
+  const footer = reason
+    ? `<span class="replayHint" tabindex="0" aria-label="${reason}" data-hint="${reason}">
+      <button class="icon replay" disabled aria-label="回放过程">${run.historyLoading ? '<i class="spinner"></i>' : ic('rewind', 17)}</button></span>`
+    : button('replay', 'rewind', '回放过程', 'replay')
+  if (!replay) {
+    if (studio && run.interactive) {
+      set('dockBody', studio.controls(action, footer, button('link', 'link', '复制当前页面链接')))
+      studio.sync()
+      return
+    }
+    set(
+      'dockBody',
+      `<div class="rest">${f.active ? `<span class="live">${pulse()}实时</span>` : ''}${action}${footer}
+      ${button('link', 'link', '复制当前页面链接')}</div>`,
+    )
+    return
+  }
+  const idx = Math.max(
+    0,
+    marks.findLastIndex((m) => m.id <= through),
+  )
+  const last = through >= marks.at(-1).id
+  const event = f.events.at(-1)
+  if (!$('seek')) {
+    set(
+      'dockBody',
+      `<div class="player">
+      <span class="mode">回放</span>${button('prev', 'prev', '上一时刻')}${button('play', 'play', '播放', 'play')}${button('next', 'next', '下一时刻')}
+      <div class="transport"><div><span id="moment"></span><time id="clock" title="事件时间"></time></div>
+      <input id="seek" type="range" min="0" step="1" aria-label="回放关键时刻"></div>
+      <button data-action="speed" id="speed" title="回放速度"></button>${button('link', 'link', '复制此刻链接')}${button('exit', 'close', '退出回放')}</div>`,
+    )
+    $('seek').oninput = (e) => seek(marks[Number(e.target.value)].id)
+  }
+  $('moment').textContent = marks[idx]?.id === through ? marks[idx].label : '事件 ' + through
+  $('clock').textContent = time(event?.time)
+  $('speed').textContent = speed + '×'
+  $('seek').max = Math.max(1, marks.length - 1)
+  $('seek').value = idx
+  $('seek').style.setProperty('--done', (100 * idx) / Number($('seek').max) + '%')
+  $('seek').setAttribute('aria-valuetext', $('moment').textContent + ' ' + $('clock').textContent)
+  const b = (k) => dock.querySelector('[data-action="' + k + '"]')
+  b('prev').disabled = through <= marks[0].id
+  b('next').disabled = last
+  b('play').innerHTML = ic(playing ? 'pause' : last ? 'rewind' : 'play')
+  b('play').title = playing ? '暂停回放' : last ? '重新播放' : '播放'
+  b('play').setAttribute('aria-label', b('play').title)
+}
+function releaseGoals() {
+  clearTimeout(goalTimer)
+  goalUntil = 0
+}
+// Older monitor processes can still serve the page while exposing no budget API.
+let budgetPanel, loadingBudget
+function refreshBudget() {
+  if (!run?.budget) {
+    budgetPanel?.update(null)
+    return
+  }
+  if (budgetPanel) {
+    budgetPanel.update(run, through != null, connected)
+    return
+  }
+  if (loadingBudget) return
+  const style = document.createElement('link')
+  style.href = '/budget.css'
+  style.rel = 'stylesheet'
+  document.head.append(style)
+  loadingBudget = import('./budget.js')
+    .then(({ installBudget }) => {
+      budgetPanel = installBudget({ ic, esc, poll, copy, budgetStop })
+      refreshBudget()
+      if (params.get('settings') === '1' && run?.budget) budgetPanel.open()
+      else if (params.get('budget') === '1' && run?.budget) budgetPanel.usage()
+    })
+    .catch(() => {
+      loadingBudget = null
+      style.remove()
+    })
+}
+function render() {
+  if (!run) return
+  if (document.hidden) {
+    deferredRender = true
+    return
+  }
+  deferredRender = false
+  const priorFrame = f
+  // A sheet resize or a different selection uses the same immutable frame.
+  const frameChanged = projection?.run !== run || projection.through !== through
+  const catalogChanged = projection?.run !== run || projection.inventory !== inventory
+  if (frameChanged) {
+    useMathMacros(run.input?.text)
+    f = project(run, through)
+    board = null
+    pendingFlow = undefined
+  }
+  if (catalogChanged) entities = catalog(run, index, inventory?.blocks)
+  if (frameChanged || catalogChanged) {
+    lib = inventory ? libraryView(run, f, inventory.blocks, entities) : null
+    mentionCache = null
+    projection = { run, through, inventory }
+  }
+  if (!f.pages.includes(override)) override = ''
+  // Commission and planning can land in the same poll. Leave the new declaration
+  // readable without stalling updates, hiding urgent states or delaying the run.
+  if (!f.active || f.state !== 'running' || override || through != null || observedId !== run.id)
+    releaseGoals()
+  else if (
+    priorFrame?.active &&
+    priorFrame.historical === false &&
+    f.scope &&
+    ((!priorFrame.scope && f.targets.length) ||
+      (page === 'goals' && f.targets.some((k) => !priorFrame.nodes.get(k)?.header && f.nodes.get(k)?.header)))
+  ) {
+    releaseGoals()
+    goalUntil = performance.now() + 5500
+    goalTimer = setTimeout(() => {
+      releaseGoals()
+      render()
+    }, 5550)
+  }
+  observedId = run.id
+  const hold = f.stage === 'tree' && f.pages.includes('goals') && performance.now() < goalUntil
+  const reading =
+    oldPage === 'tree' &&
+    observedId === run.id &&
+    through == null &&
+    explorer?.selecting() &&
+    f.pages.includes('tree')
+  if (!override && reading && priorFrame?.stage !== 'result' && f.stage === 'result') override = 'tree'
+  page = override || (hold ? 'goals' : f.stage)
+  const switched = oldPage !== page
+  if (switched) {
+    oldPage = page
+    resetView()
+  }
+  document.body.dataset.page = page
+  document.body.toggleAttribute('data-frozen', !connected || (through != null && !playing))
+  document.title =
+    (through != null ? '回放 · ' : '') + stages[page] + ' · ' + entities.project.label + ' | Tenon'
+  set(
+    'pick',
+    entity({
+      ...entities.project,
+      label: entities.project.fullLabel,
+      description: entities.project.fullLabel,
+    }) +
+      projectStatus(run).html +
+      ic('down', 15),
+  )
+  $('claims').hidden = $('journal').hidden = $('library').hidden = false
+  set('claims', ic('layers', 18) + '<span>命题库</span>')
+  set('library', ic('library', 18) + '<span>Lean 库</span>')
+  set('journal', ic('journal', 19) + '<span>运行日志</span>')
+  $('journal').setAttribute('aria-label', '运行日志')
+  set(
+    'nav',
+    f.pages
+      .map(
+        (k) =>
+          `<button data-page="${k}" aria-current="${k === page ? 'step' : 'false'}">${stages[k]}${k === f.stage && override && k !== page ? '<i></i>' : ''}</button>`,
+      )
+      .join(ic('next', 13)),
+  )
+  renderAlert()
+  const lastFocused = document.activeElement?.dataset?.node
+  controls()
+  const content = { source, goals, tree: graph, result }[page]()
+  if (stage._html !== content) {
+    const opened = switched
+      ? []
+      : [...stage.querySelectorAll('[data-reading][open]')].map((el) => el.dataset.reading)
+    const targetTop = switched ? 0 : stage.querySelector('.targets')?.scrollTop || 0
+    set('stage', content)
+    // A live refresh is not a page entrance.
+    if (!switched && stage.firstElementChild?.matches('.paper'))
+      stage.firstElementChild.style.animation = 'none'
+    if (opened.length)
+      for (const d of stage.querySelectorAll('[data-reading]')) d.open = opened.includes(d.dataset.reading)
+    const choice = stage.querySelector('.targets .current')
+    if (choice) {
+      const list = choice.parentElement
+      list.scrollTop = Math.max(
+        choice.offsetTop + choice.offsetHeight - list.clientHeight,
+        Math.min(targetTop, choice.offsetTop),
+      )
+    }
+  }
+  if (page === 'source') set('requestCue', requestCue())
+  if (page === 'tree') explorer?.draw()
+  if (switched) {
+    stage.scrollTop = 0
+  }
+  if (lastFocused && !dialog && document.activeElement === document.body) {
+    ;[...stage.querySelectorAll('[data-node]')]
+      .find((a) => a.dataset.node === lastFocused)
+      ?.focus({ preventScroll: true })
+  }
+  refreshSheet()
+}
+function renderAlert() {
+  refreshBudget()
+  const warning =
+    !connected && (run || $('pilotHome'))
+      ? `<button data-action="retry" class="attention bad">${ic('alert')}连接中断<span>重新连接</span></button>`
+      : f
+        ? interruption()
+        : ''
+  $('alert').hidden = !warning
+  set('alert', warning)
+}
+function updateURL() {
+  const u = new URL('/', location.href)
+  if (run && (selected || through != null || override || target || dialog)) u.searchParams.set('run', run.id)
+  else if (!run && pilot) u.searchParams.set('scene', 'home')
+  else if (pilot) u.searchParams.set('follow', '1')
+  if (dialog === 'presets') u.searchParams.set('panel', 'presets')
+  if (through != null) u.searchParams.set('event', through)
+  if (override) u.searchParams.set('scene', override)
+  if (['node', 'claims', 'journal', 'report', 'owner', 'references'].includes(dialog) || inLibrary())
+    u.searchParams.set('panel', dialog)
+  if (dialog === 'references' && keyInSheet) u.searchParams.set('reference', keyInSheet)
+  else u.searchParams.delete('reference')
+  if (dialog === 'library') {
+    if (filters.query) u.searchParams.set('q', filters.query)
+    if (filters.scope !== 'project' || filters.query) u.searchParams.set('scope', filters.scope)
+    if (filters.kind !== 'all') u.searchParams.set('kind', filters.kind)
+    if (filters.order !== 'module') u.searchParams.set('order', filters.order)
+    if (filters.page) u.searchParams.set('libpage', filters.page)
+  }
+  if (dialog === 'block') u.searchParams.set('block', keyInSheet)
+  if (dialog === 'proof') u.searchParams.set('goal', keyInSheet)
+  if (dialog === 'node') u.searchParams.set('node', keyInSheet)
+  if (dialog === 'journal' && focusedTask) u.searchParams.set('task', focusedTask)
+  if (target && f?.targets.includes(target)) u.searchParams.set('target', target)
+  if (page === 'tree' && run) explorer?.write(u.searchParams)
+  history.replaceState(history.state, '', u)
+}
+function pause() {
+  playing = false
+  clearTimeout(timeout)
+  if (through != null) document.body.setAttribute('data-frozen', '')
+  updateFollow()
+}
+function seek(id, advance = false) {
+  if (!advance) pause()
+  override = ''
+  through = id
+  target = ''
+  if (!advance) resetView()
+  if (id === null || id >= marks.at(-1)?.id) pause()
+  render()
+  updateURL()
+}
+function auto() {
+  if (!playing || !run || document.hidden) return
+  const next = marks.find((m) => m.id > through)
+  if (!next) {
+    pause()
+    controls()
+    return
+  }
+  const dwell = page === 'source' ? 2500 : page === 'goals' ? 5200 : f.inFlight.length ? 2600 : 1900
+  clearTimeout(timeout)
+  timeout = setTimeout(() => {
+    seek(next.id, true)
+    auto()
+  }, dwell / speed)
+}
+function togglePlay() {
+  if (run?.historyDeferred) return loadHistory(true)
+  if (marks.length < 2) return
+  if (dialog === 'owner') closeSheet(false)
+  if (playing) {
+    pause()
+    controls()
+    return
+  }
+  if (through == null || through >= marks.at(-1).id) {
+    focusedTask = ''
+    following = true
+    folds.clear()
+    details.clear()
+    seek(marks[0].id)
+  }
+  playing = true
+  render()
+  auto()
+}
+function rememberPlace() {
+  updateURL()
+  readingPlaces.set(run.id, { url: location.search, view: page === 'tree' ? explorer?.bookmark() : null })
+}
+function prepareSelection(id, open = '', keepPicker = false) {
+  if (pilot && run && through == null && dialog !== 'pick') {
+    rememberPlace()
+  }
+  homeView = false
+  pause()
+  if (!keepPicker) closeSheet(false)
+  snapshotVersion = null
+  selected = id
+  initialId = 0
+  override = ''
+  initialPage = ''
+  target = ''
+  through = null
+  releaseGoals()
+  if (id && id !== run?.id) {
+    const place = readingPlaces.get(id)
+    params = new URLSearchParams(place?.url || '')
+    initialPage = params.get('scene') || ''
+    initialTarget = params.get('target') || ''
+    initialPanel = keepPicker ? '' : params.get('panel') || ''
+    panelKey = params.get('node') || ''
+    explorer?.restoreView(params, place?.view)
+  }
+  if (open) initialPanel = open
+  history.replaceState(history.state, '', id ? '/?run=' + encodeURIComponent(id) : '/?follow=1')
+}
+function select(id, open = '') {
+  showPendingPick(null)
+  prepareSelection(id, open)
+  return poll()
+}
+const actions = {
+  attachClaim: () => {
+    if (dialog !== 'node' || !studio?.canOpenOwner() || (!pilot && run.owner !== 'llm')) return
+    studio.attachClaim(keyInSheet)
+    openSheet('owner', '', { link: true })
+  },
+  budget: () => budgetPanel?.open(),
+  newProject: () => studio?.newProject(),
+  toggleRequest: () => {
+    rawRequest = rawRequest === run.id ? '' : run.id
+    render()
+  },
+  toggleGoal: () => {
+    const key = run.id + '/' + current().key
+    rawGoal = rawGoal === key ? '' : key
+    render()
+    stage.querySelector('[data-action=toggleGoal]')?.focus({ preventScroll: true })
+  },
+  copyRequest: () => copy($('requestText').value),
+  claims: () => togglePanel('claims'),
+  pick: () => togglePanel('pick'),
+  journal: () => togglePanel('journal'),
+  report: () => togglePanel('report'),
+  back: () => {
+    if (
+      historyStack.at(-1)?.searchResult === history.state?.result &&
+      history.state?.result &&
+      !$('searchReturn').hidden
+    ) {
+      history.back()
+      return
+    }
+    const prev = historyStack.pop()
+    if (prev) openSheet(prev.type, prev.key, { ...prev, back: true })
+    else if (dialog === 'node') openSheet('claims')
+    else if (inLibrary()) openSheet('library')
+  },
+  revise: () => references?.amend(''),
+  references: () => togglePanel('references'),
+  library: () => {
+    if (dialog === 'presets' || dialog === 'library') return closeSheet()
+    if (!run && presets) return openSheet('presets')
+    togglePanel('library')
+    fetchLibrary(true)
+  },
+  projectLibrary: () => {
+    if (dialog !== 'library') openSheet('library')
+  },
+  presets: () => {
+    if (presets && dialog !== 'presets') openSheet('presets')
+  },
+  wide: () => {
+    wide = !wide
+    rail.classList.toggle('wide', wide)
+    splitter.show()
+    wideButton()
+  },
+  clearFilters: () => {
+    filters = newFilters({ scope: filters.scope, order: filters.order })
+    box.scrollTop = 0
+    showLibrary()
+    updateURL()
+    $('librarySearch').focus()
+  },
+  reloadLibrary: () => fetchLibrary(true),
+  retryBlock: () => {
+    failedBlocks.delete(currentBlock()?.id)
+    refreshSheet()
+  },
+  context: () => {
+    fileMode = !fileMode
+    refreshSheet()
+    box.scrollTop = 0
+  },
+  follow: () => {
+    following = !following
+    updateFollow()
+    if (following) {
+      focusedTask = ''
+      for (const key of ['queue', 'leanQueue', 'submitted', 'ready', 'history', 'historyAnchor'])
+        folds.delete(key)
+      drawJournal()
+      box.scrollTop = 0
+      updateURL()
+    }
+  },
+  close: () => closeSheet(),
+  retry: () => poll(),
+  minus: () => scaleBy(1 / 1.16),
+  plus: () => scaleBy(1.16),
+  fit: () => {
+    $('map').fullView = null
+    density = ''
+    resetView()
+    explorer.draw()
+  },
+  density: () => {
+    density = diagram.dots ? 'cards' : 'dots'
+    resetView()
+    explorer.draw()
+  },
+  loadHistory: () => loadHistory(false),
+  replay: togglePlay,
+  play: togglePlay,
+  exit: () => {
+    seek(null)
+    poll()
+  },
+  prev: () => seek(marks.findLast((m) => m.id < through)?.id || marks[0].id),
+  next: () => seek(marks.find((m) => m.id > through)?.id || marks.at(-1).id),
+  speed: () => {
+    speed = speed === 4 ? 1 : speed * 2
+    controls()
+    auto()
+  },
+  link: () => {
+    updateURL()
+    const u = new URL(location.href)
+    u.searchParams.set('run', run.id)
+    copy(u.href)
+  },
+  return: () => {
+    override = ''
+    render()
+    updateURL()
+  },
+  copyProof: () => copy(copyString),
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  if (wasDragged && b.closest('#viewport') && e.detail) {
+    wasDragged = false
+    return
+  }
+  const d = b.dataset,
+    a = d.action
+  if (d.locate) return locateClaim(d.locate)
+  if (run && explorer && page === 'tree') {
+    if (explorer.handle(b)) return
+    if (d.node) explorer.stopFollowing()
+    if (b.closest('#pxPopover') && a === 'journal') explorer.handle({ dataset: { px: 'dismiss' } })
+  }
+  if (Object.hasOwn(actions, a)) actions[a]()
+  if (d.select != null && pendingPick !== d.select) {
+    showPendingPick(d.select)
+    poll()
+  }
+  if (d.page) {
+    releaseGoals()
+    pause()
+    override = f.stage === d.page ? '' : d.page
+    render()
+    updateURL()
+  }
+  if (d.target) {
+    releaseGoals()
+    pause()
+    target = d.target
+    if (page !== f.stage && page === 'goals') override = 'goals'
+    render()
+    updateURL()
+    stage.querySelector('.targets .current')?.focus({ preventScroll: true })
+  }
+  const link = rail.contains(b)
+  if (d.query) openSheet('library', '', { filters: newFilters({ query: d.query, scope: 'all' }), link })
+  if (d.block) {
+    const id = d.block
+    if (dialog === 'library' && filters.query) {
+      const origin = run.id,
+        search = { ...filters, folds: new Map(filters.folds), top: box.scrollTop }
+      followResult(
+        async () => {
+          if (origin !== run?.id) await select(origin)
+          if (historyStack.at(-1)?.searchResult) historyStack.pop()
+          openSheet('library', '', { filters: { ...search }, top: search.top, back: true })
+          $('librarySearch')?.focus({ preventScroll: true })
+        },
+        async () => {
+          if (origin !== run?.id) await select(origin)
+          openSheet('block', id, { link })
+          if (historyStack.at(-1)?.type === 'library')
+            historyStack.at(-1).searchResult = history.state?.result
+        },
+      )
+    } else openSheet('block', id, { link })
+  }
+  if (d.scopeFilter) {
+    filters.scope = d.scopeFilter
+    refilter()
+    if (!b.isConnected) $('libraryScopes').querySelector('[aria-pressed=true]').focus({ preventScroll: true })
+  }
+  if (d.kindFilter) {
+    filters.kind = d.kindFilter
+    refilter()
+  }
+  if (d.libPage != null) {
+    const label = b.getAttribute('aria-label')
+    filters.page = Number(d.libPage)
+    listBody()
+    filters.top = box.scrollTop = 0
+    updateURL()
+    const controls = [...box.querySelectorAll('.libPages button:enabled')]
+    ;(controls.find((el) => el.getAttribute('aria-label') === label) || controls[0])?.focus({
+      preventScroll: true,
+    })
+  }
+  if (d.module) {
+    filters.folds.set(d.module, b.getAttribute('aria-expanded') !== 'true')
+    const offset = b.getBoundingClientRect().top
+    listBody()
+    const header = [...box.querySelectorAll('[data-module]')].find((el) => el.dataset.module === d.module)
+    if (header) {
+      box.scrollTop += header.getBoundingClientRect().top - offset
+      header.focus({ preventScroll: true })
+    }
+  }
+  if (d.expandGroups) {
+    for (const g of results(lib, filters).groups) filters.folds.set(g.key, d.expandGroups === 'true')
+    listBody()
+    box.scrollTop = 0
+  }
+  if (d.node) {
+    if (link && dialog === 'claims' && shelf.query) {
+      const search = { ...shelf },
+        top = box.scrollTop,
+        key = d.node
+      return followResult(
+        async () => {
+          if (search.run !== run?.id) await select(search.run)
+          if (historyStack.at(-1)?.searchResult) historyStack.pop()
+          shelf = { ...search }
+          openSheet('claims', '', { top, back: true })
+        },
+        async () => {
+          if (search.run !== run?.id) await select(search.run)
+          if (f.nodes.has(key)) openSheet('node', key, { link: true })
+          if (historyStack.at(-1)?.type === 'claims') historyStack.at(-1).searchResult = history.state?.result
+        },
+        '返回命题库',
+      )
+    }
+    if (d.gaps != null) traceState = { run: run.id, key: d.node, open: true, leaf: '', limit: 6 }
+    openSheet('node', d.node, { link, path: d.path?.split('/') })
+    if (d.gaps != null)
+      requestAnimationFrame(() =>
+        box.querySelector('.nodeTrace summary')?.scrollIntoView({ block: 'nearest' }),
+      )
+    if (b.classList.contains('pmBlocker'))
+      requestAnimationFrame(() => {
+        const reason = box.querySelector('[data-reason]')
+        reason?.focus({ preventScroll: true })
+        reason?.scrollIntoView({ block: 'start' })
+      })
+  }
+  if (d.proof) openSheet('proof', d.proof, { link })
+  if (d.prover || d.focusTask) openSheet('journal', '', { link, task: d.prover || d.focusTask })
+  if (d.offset != null) {
+    const start = Number(d.offset)
+    stopFollowing()
+    focusedTask = ''
+    folds.set('historyAnchor', start ? collaboration().history[start]?.id : null)
+    drawJournal()
+    updateURL()
+    const pager = $('historyList').querySelector('.historyPager')
+    if (pager) {
+      box.scrollTop +=
+        pager.getBoundingClientRect().top -
+        box.getBoundingClientRect().top -
+        (box.querySelector('.capacity')?.offsetHeight || 0)
+      pager.querySelector('button:enabled')?.focus({ preventScroll: true })
+    }
+  }
+  if (d.list) {
+    stopFollowing()
+    const next = b.getAttribute('aria-expanded') !== 'true'
+    folds.set(d.list, next)
+    if (!next && $(d.list + 'List')?.contains($(focusedTask))) {
+      focusedTask = ''
+      updateURL()
+    }
+    drawJournal()
+    if (d.list === 'queue' || d.list === 'leanQueue') box.scrollTop = 0
+  }
+  if (d.task) toggleTask(d.task)
+  if (d.more) toggleTask(d.more, true)
+  if (d.detail) {
+    const id = Number(d.detail)
+    if (details.has(id)) details.delete(id)
+    else details.add(id)
+    stopFollowing()
+    drawJournal()
+    box.querySelector(`[data-detail="${id}"]`)?.focus({ preventScroll: true })
+  }
+  if (d.event) {
+    seek(Number(d.event), playing)
+    auto()
+  }
+  if (a === 'copyHeader' || a === 'copyNegative' || a?.startsWith('module')) {
+    const n = f.nodes.get(d.key)
+    copy(
+      a === 'copyNegative'
+        ? n.negative
+        : a === 'copyHeader'
+          ? n.header
+          : n.modules[Number(a.slice(6))]?.header,
+    )
+  }
+})
+
+async function read(path, version, timeout = 6000) {
+  const ctrl = new AbortController(),
+    timer = setTimeout(() => ctrl.abort(), timeout)
+  try {
+    const headers = version?.etag ? { 'If-None-Match': version.etag } : {}
+    const res = await fetch(path, { cache: version ? 'no-store' : 'no-cache', headers, signal: ctrl.signal })
+    if (res.status === 304 && version?.etag) return null
+    if (!res.ok) throw Object.assign(new Error('request failed'), { status: res.status })
+    if (version) {
+      const tag = res.headers.get('ETag')
+      if (tag && tag === version.etag) return null
+      version.etag = tag
+      if (!tag) {
+        // A legacy server may return different messages or goals at the same event ID.
+        const text = await res.text()
+        if (text === version.text) return null
+        version.text = text
+        return JSON.parse(text)
+      }
+      delete version.text
+    }
+    return await res.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+let projects,
+  studio,
+  loadingStudio,
+  capabilities,
+  initialCreate = params.get('new') === '1'
+async function loadStudio() {
+  if (studio) return
+  if (!loadingStudio) {
+    const style = document.createElement('link')
+    style.href = '/studio.css'
+    style.rel = 'stylesheet'
+    document.head.append(style)
+    if (capabilities?.connections) {
+      const sheet = style.cloneNode()
+      sheet.href = '/connections.css'
+      document.head.append(sheet)
+    }
+    loadingStudio = Promise.all([import('./studio.js'), import('./projects.js').catch(() => null)])
+      .then(async ([{ installStudio, post }, pm]) => {
+        studio = installStudio({
+          $,
+          set,
+          ic,
+          esc,
+          toast,
+          select,
+          poll,
+          controls,
+          refreshSheet,
+          togglePanel,
+          showBlocked,
+          ownerRefs: () => ({
+            entities,
+            lib,
+            tasks: collaboration().tasks,
+            reference,
+            blockLink,
+            actorRef,
+            entity,
+          }),
+          openSettings: () => budgetPanel?.open(),
+          view: spaceView,
+        })
+        projects = pm?.installProjects({
+          $,
+          ic,
+          esc,
+          toast,
+          post,
+          poll,
+          studio,
+          projectName,
+          refreshChoices,
+          view: () => ({ run, index }),
+        })
+        if (capabilities?.workspace) {
+          const [{ installPilot }, { installPresets }] = await Promise.all([
+            import('./pilot.js'),
+            import('./presets.js'),
+          ])
+          const shared = {
+            $,
+            ic,
+            esc,
+            set,
+            post,
+            toast,
+            poll,
+            studio,
+            select,
+            openSheet,
+            closeSheet,
+            projectName,
+            projectStatus,
+            view: spaceView,
+          }
+          presets = installPresets({ ...shared, syntax, copy })
+          const refModule = await import('./references.js').catch(() => null)
+          references = refModule?.installReferences({ ...shared, refreshSheet })
+          pilot = installPilot({
+            ...shared,
+            navigate,
+            settings: (key) => budgetPanel?.open(key),
+            checkBudget: (values) => budgetPanel.check(values),
+          })
+          $('home').disabled = false
+          $('home').onclick = goHome
+        }
+        $('newProject').innerHTML = ic('plus', 16) + '新建项目'
+      })
+      .catch((err) => {
+        loadingStudio = null
+        style.remove()
+        throw err
+      })
+  }
+  await loadingStudio
+}
+function goHome() {
+  if (pendingPick !== null) {
+    showPendingPick(null)
+    ++sequence
+    if (!run) poll()
+  }
+  if (!run) {
+    closeSheet()
+    return pilot.start()
+  }
+  if (through == null && dialog !== 'pick') {
+    rememberPlace()
+  }
+  pause()
+  releaseGoals()
+  closeSheet(false)
+  ++sequence
+  clearTimeout(pollTimer)
+  resetLibrary()
+  selected = override = target = initialPage = initialPanel = initialTarget = ''
+  initialId = 0
+  through = null
+  params = new URLSearchParams()
+  run = f = projection = snapshotVersion = entities = null
+  budgetPanel?.update(null)
+  useMathMacros()
+  homeView = true
+  showHome(true)
+  updateURL()
+  poll()
+}
+function showHome(fresh = false) {
+  if (run) return
+  page = oldPage = 'home'
+  document.body.dataset.page = page
+  document.body.removeAttribute('data-frozen')
+  referenceButton()
+  set('pilotLaunch', '')
+  document.title = 'Tenon · Pilot'
+  $('dock').hidden = $('claims').hidden = $('journal').hidden = true
+  $('library').hidden = false
+  set('library', ic('library', 18) + '<span>Lean 库</span>')
+  set('nav', '')
+  set('pick', ic('goal', 17) + '项目' + ic('down', 15))
+  renderAlert()
+  pilot.home(fresh)
+  if (initialPanel === 'presets') {
+    initialPanel = ''
+    openSheet('presets')
+  }
+  if (initialPanel === 'references' && references) {
+    initialPanel = ''
+    openSheet('references', params.get('reference') || '')
+  }
+  offerCreate()
+}
+async function navigate(where, key = '', id = '') {
+  if (id && id !== run?.id) {
+    if (!index.some((item) => item.id === id)) return toast('项目已不可用')
+    await select(id)
+    if (run?.id !== id) return
+  }
+  if (where === 'home') return run ? goHome() : closeSheet()
+  if (where === 'library' && !run) where = 'presets'
+  if (where === 'references' && references && (!run || run.manageable))
+    return openSheet('references', '', { link: true })
+  if (where === 'pick' || where === 'presets') return openSheet(where, '', { link: true })
+  if (!run) return toast('请先选择项目')
+  if (where === 'settings') return budgetPanel?.open()
+  if (where === 'node' || where === 'locate') {
+    if (!f.nodes.has(key)) return toast('当前项目中未找到该命题')
+    if (where === 'node' || f.nodes.get(key).archived || !f.pages.includes('tree'))
+      return openSheet('node', key, { link: true })
+    releaseGoals()
+    override = 'tree'
+    render()
+    locateClaim(key)
+    updateURL()
+    return
+  }
+  if (where === 'library')
+    return openSheet('library', '', { filters: newFilters({ scope: 'all', query: key }), link: true })
+  if (['report', 'journal', 'block'].includes(where)) return openSheet(where, key, { link: true })
+  if (where === 'replay') return togglePlay()
+  if (!f.pages.includes(where)) return toast('当前阶段暂不可用')
+  releaseGoals()
+  override = where
+  render()
+  updateURL()
+}
+function offerCreate() {
+  if (studio && initialCreate) {
+    initialCreate = false
+    studio.newProject()
+  }
+}
+function blank(message, extra) {
+  if (run) {
+    pause()
+    closeSheet(false)
+  }
+  if (!run && dialog === 'pick' && connected && !index.length) return
+  run = f = projection = snapshotVersion = null
+  oldPage = ''
+  through = null
+  dialog = ''
+  override = ''
+  document.body.dataset.page = 'empty'
+  $('dock').hidden = $('claims').hidden = $('journal').hidden = $('library').hidden = true
+  set('nav', '')
+  set('pick', '选择项目' + ic('down', 15))
+  if (studio && connected && !index.length && !selected) {
+    set('stage', studio.empty())
+    renderAlert()
+    offerCreate()
+    return
+  }
+  set(
+    'stage',
+    `<article class="paper intro">${mark('source')}<h1>${esc(message)}</h1>${extra ? `<p class="aside">${esc(extra)}</p>` : ''}
+    ${!connected || !index.length ? '<button class="secondary" data-action="retry">重新读取</button>' : ''}
+    ${index.length ? '<button class="secondary" data-action="pick">选择项目</button>' : ''}</article>`,
+  )
+  renderAlert()
+}
+// The live endpoint has a sliding window. Preserve the immutable prefix on this
+// page, fetching only pages that precede the current cursor on first visit or
+// after a long disconnect. Polls can then cross the window edge during replay.
+async function fillHistory(data, code, progress) {
+  if (!data.events_truncated) return
+  const same = run?.id === data.id && run.created === data.created && !run.events_truncated
+  const cached = same ? run.events : []
+  const pages = [data.events]
+  let prefix = 0
+  const declared = (key, id) => {
+    const goal = Object.hasOwn(data.goals, key) && data.goals[key]
+    if (goal && id != null && (goal.declared_event == null || goal.declared_event > id))
+      data.goals[key] = { ...goal, declared_event: id }
+  }
+  let before = data.events[0]?.id
+  try {
+    while (before > 1) {
+      if (cached.length >= before - 1 && cached[before - 2]?.id === before - 1) {
+        prefix = before - 1
+        for (const [key, g] of Object.entries(run.goals)) declared(key, g.declared_event)
+        break
+      }
+      const page = await read('/api/runs/' + encodeURIComponent(data.id) + '/events/' + before)
+      if (code !== sequence || page.events?.at(-1)?.id !== before - 1 || !(page.events[0].id < before)) return
+      for (const [key, id] of Object.entries(page.declarations || {})) declared(key, id)
+      pages.push(page.events)
+      before = page.events[0].id
+      progress?.(Math.floor((100 * (data.event_count - before + 1)) / data.event_count))
+    }
+  } catch {
+    return
+  } // Still render live progress and retry on the next poll.
+  // Only a previously validated, immutable prefix may bypass the gap check.
+  const tail = pages.length === 1 ? data.events : pages.reverse().flat()
+  if (prefix + tail.length !== data.event_count || tail.some((e, i) => e.id !== prefix + i + 1)) return
+  data.events = prefix ? cached.slice(0, prefix).concat(tail) : tail
+  data.task_prefix = []
+  data.events_truncated = false
+}
+function focusEarlierTask(task) {
+  if (task && dialog === 'journal' && !focusedTask && collaboration().tasks.some((t) => t.id === task)) {
+    openSheet('journal', '', { initial: true, task })
+  }
+}
+async function loadHistory(play, task) {
+  if (!run?.historyDeferred || run.historyLoading) return
+  const current = run,
+    code = ++sequence
+  clearTimeout(pollTimer)
+  current.historyLoading = true
+  controls()
+  if (dialog === 'journal') drawJournal()
+  const data = { ...current, goals: { ...current.goals } }
+  await fillHistory(data, code, (percent) => {
+    const hint = document.querySelector('.replayHint')
+    if (hint) hint.dataset.hint = '正在加载回放记录 ' + percent + '%'
+    const button = box.querySelector('[data-action=loadHistory]')
+    if (button) button.textContent = '读取中 ' + percent + '%'
+  })
+  current.historyLoading = false
+  if (run !== current) return
+  if (code !== sequence) {
+    deferredRender = true
+    return
+  }
+  if (data.events_truncated) {
+    controls()
+    if (dialog === 'journal') drawJournal()
+    toast('记录读取失败，可重试')
+  } else {
+    run = { ...data, historyLoading: false, historyDeferred: false }
+    snapshotVersion = { joined: true }
+    marks = moments(run)
+    render()
+    focusEarlierTask(task)
+    if (play) togglePlay()
+  }
+  pollTimer = setTimeout(poll, pollPeriod())
+}
+async function poll() {
+  if (document.hidden) return
+  const code = ++sequence,
+    pick = pendingPick
+  clearTimeout(pollTimer)
+  try {
+    // A clicked row already carries its ID. Don't serialize its snapshot behind the catalog.
+    if (!pick) {
+      const pinnedProject = !!selected
+      const runs = read('/api/runs').catch((err) => {
+        if (!run && !pinnedProject) throw err
+        return index
+      })
+      const update = (rows) => {
+        if (code !== sequence) return
+        index = rows
+        if (dialog === 'pick') refreshChoices()
+      }
+      if (pinnedProject) runs.then(update)
+      else update(await runs)
+      if (code !== sequence) return
+    }
+    if (!capabilities) capabilities = await read('/api/capabilities').catch(() => ({}))
+    if (code !== sequence) return
+    if (capabilities.workspace && !studio) await loadStudio()
+    if (code !== sequence) return
+    if (pick === null && pilot && homeView && params.get('follow') !== '1') {
+      connected = true
+      showHome()
+      return
+    }
+    const recent = index.find((r) => live(r.state)) || index.find((r) => !r.archived) || index[0]
+    const pinned =
+      through != null ||
+      dialog ||
+      override ||
+      (page === 'tree' && explorer?.selecting()) ||
+      budgetPanel?.pinned() ||
+      studio?.pinned() ||
+      projects?.pinned()
+    // A busy journal can be absent from the catalog. Only its detail endpoint
+    // can confirm removal, even in follow mode.
+    const absent = run && !index.some((r) => r.id === run.id)
+    const id = pick !== null ? pick || recent?.id : selected || ((pinned || absent) && run?.id) || recent?.id
+    if (!id) {
+      if (pick !== null) throw new Error('Project unavailable')
+      if (!studio) {
+        capabilities ??= await read('/api/capabilities').catch(() => ({}))
+        if (capabilities.interactive) await loadStudio()
+        if (code !== sequence) return
+      }
+      connected = true
+      blank('暂无委托')
+      return
+    }
+    // One validator for the current snapshot. Never cache failed history assembly.
+    const version = pick === null && connected && run?.id === id ? { ...snapshotVersion } : {}
+    const cursor = version.joined ? '?after=' + run.events.length : ''
+    const data = await read('/api/runs/' + encodeURIComponent(id) + cursor, version, 15000).catch((err) => {
+      if (err.status === 404 && pick === null && code === sequence) {
+        connected = true
+        blank('未找到项目')
+        return null
+      }
+      throw err
+    })
+    if (code !== sequence) return
+    if (data === null && pick === null) {
+      if (inLibrary() && (libFailed ? !libRetry : Date.now() - lastRead > 3500)) fetchLibrary(true)
+      if (deferredRender) render()
+      return
+    }
+    if (data?.id !== id || !data.goals || !Array.isArray(data.events))
+      throw new Error('Unexpected project snapshot')
+    version.joined = data.events_truncated
+    // Live snapshots include open tasks. Opening a side panel never requires
+    // preloading hundreds of pages of history. Replay still needs a gap-free prefix.
+    const journalTask = initialPanel === 'journal' ? params.get('task') : null
+    const liveTail =
+      version.joined &&
+      Array.isArray(data.task_prefix) &&
+      !cursor &&
+      !initialId &&
+      !autoplay &&
+      through == null
+    const defer = liveTail && data.event_count > 10000 && (run?.id !== id || run.events_truncated)
+    const preview = liveTail && !defer && run?.id !== id
+    if (defer) {
+      data.historyDeferred = true
+      version.joined = false
+    } else if (version.joined && !preview) {
+      const loading = !run && stage.querySelector('.quiet')
+      await fillHistory(data, code, (percent) => {
+        if (loading) loading.textContent = '正在加载回放记录 ' + percent + '%'
+      })
+    }
+    if (data.interactive) await loadStudio()
+    if (code !== sequence) return
+    if (pick !== null) {
+      prepareSelection(pick, '', dialog === 'pick')
+      showPendingPick(null)
+    }
+    const changed = run?.id !== id || data.revision !== run?.revision
+    connected = true
+    if (changed) {
+      resetLibrary()
+      pause()
+      override = initialPage || ''
+      initialPage = ''
+      target = initialTarget
+      initialTarget = ''
+      oldPage = ''
+      through = null
+      folds.clear()
+      details.clear()
+      if (dialog !== 'pick') closeSheet(false)
+    }
+    if (
+      !changed &&
+      inventory &&
+      !libFailed &&
+      Date.now() - lastRead > (inLibrary() ? 3500 : 15000) &&
+      (inLibrary() ||
+        data.event_count !== run.event_count ||
+        data.updated !== run.updated ||
+        data.state !== run.state)
+    )
+      fetchLibrary(true)
+    snapshotVersion = data.events_truncated && !defer ? null : version
+    run = preview ? { ...data, goals: { ...data.goals }, historyLoading: true } : data
+    marks = moments(run)
+    if (!marks.length) {
+      pause()
+      through = null
+    }
+    if (changed && initialId) {
+      const event = run.events.find((e) => e.id === initialId)
+      if (marks.length && event) through = event.id
+      else toast('该时刻不在可回放的记录内，已显示当前进度。')
+      initialId = 0
+    }
+    render()
+    if (dialog === 'pick' && (pick !== null || changed)) refreshChoices()
+    if (initialPanel) {
+      if (initialPanel === 'owner' && through == null && studio?.canOpenOwner())
+        openSheet('owner', '', { initial: true })
+      if (initialPanel === 'references' && references && data.manageable)
+        openSheet('references', params.get('reference') || '')
+      if (initialPanel === 'presets' && presets) openSheet('presets')
+      if (initialPanel === 'library') {
+        const query = params.get('q') || ''
+        // Search links created before scope filters searched every declaration.
+        const scope = params.get('scope') || (query ? 'all' : 'project')
+        openSheet('library', '', {
+          initial: true,
+          filters: newFilters({
+            query,
+            scope,
+            kind: params.get('kind'),
+            order: params.get('order'),
+            page: params.get('libpage'),
+          }),
+        })
+      }
+      if (initialPanel === 'block' || initialPanel === 'proof')
+        openSheet(initialPanel, params.get(initialPanel === 'block' ? 'block' : 'goal') || '', {
+          initial: true,
+        })
+      if (
+        initialPanel === 'claims' ||
+        initialPanel === 'journal' ||
+        initialPanel === 'report' ||
+        (initialPanel === 'node' && f.nodes.has(panelKey))
+      ) {
+        const task = journalTask && collaboration().tasks.some((t) => t.id === journalTask) ? journalTask : ''
+        openSheet(initialPanel, initialPanel === 'node' ? panelKey : '', { initial: true, task })
+      }
+      initialPanel = ''
+    }
+    if (changed && page === 'source' && f.state === 'preparing')
+      $('requestCue')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    offerCreate()
+    if (autoplay && marks.length > 1) {
+      autoplay = false
+      togglePlay()
+    }
+    if (defer && journalTask && !focusedTask) return loadHistory(false, journalTask)
+    if (preview) {
+      await fillHistory(data, code)
+      if (code !== sequence) return
+      snapshotVersion = data.events_truncated ? null : version
+      run = data
+      marks = moments(run)
+      render()
+      focusEarlierTask(journalTask)
+    }
+  } catch (err) {
+    if (code !== sequence) return
+    if (pendingPick !== null) {
+      showPendingPick(null)
+      toast('项目加载失败，请重新点击')
+      return
+    }
+    connected = false
+    snapshotVersion = null
+    if (!run && $('pilotHome')) renderAlert()
+    else if (!run) blank('暂时无法读取委托', '正在重新连接…')
+    else {
+      pause()
+      renderAlert()
+      controls()
+      document.body.setAttribute('data-frozen', '')
+    }
+  } finally {
+    if (code === sequence && !document.hidden) {
+      updateTimers()
+      pollTimer = setTimeout(poll, pollPeriod())
+    }
+  }
+}
+function visibility() {
+  document.body.toggleAttribute('data-sleeping', document.hidden)
+  clearTimeout(clockTimer)
+  if (document.hidden) {
+    clocks.clear()
+    // Invalidate late GETs without touching commands already sent to the runner.
+    sequence++
+    clearTimeout(pollTimer)
+    clearTimeout(timeout)
+    if (goalUntil) {
+      releaseGoals()
+      deferredRender = true
+    }
+    return
+  }
+  poll()
+  auto()
+}
+document.addEventListener('visibilitychange', visibility)
+visibility()

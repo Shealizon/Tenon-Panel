@@ -1,0 +1,304 @@
+/* The toolbar stays still while the results inside it change. */
+#pilotModal.searchModal {
+  width: min(574px, calc(100% - 28px));
+  height: min(570px, 80dvh);
+}
+.searchModal .spaceBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 17px 18px 12px;
+}
+.searchModal .pilotFilter {
+  gap: 10px;
+  flex: none;
+}
+.searchModal .pilotFilter input,
+.searchModal .pilotFilter .tnChoice {
+  height: 40px;
+  line-height: 20px;
+}
+.searchModal .pilotFilter input:focus {
+  outline: none;
+  background: white;
+  box-shadow: 0 0 0 3px #4063ff12;
+  border-color: #809afa;
+}
+.searchModal .pilotFilter .tnChoice {
+  min-width: 106px;
+}
+.searchModal .queryInfo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px 4px 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--sub);
+}
+.queryInfo small {
+  font-weight: 400;
+  color: #71809a;
+}
+#threadList,
+#pilotResults,
+#psRuns,
+#projectDialog .pmList {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 6px;
+}
+#pilotResults {
+  background: none;
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 6px 0 0;
+  margin: 0;
+}
+#pilotResults[aria-busy='true'] {
+  opacity: 0.55;
+}
+#pilotResults button,
+#pilotResults summary,
+.queryActive {
+  border-radius: 10px;
+}
+#pilotResults > button {
+  gap: 12px;
+  padding: 12px 14px 12px 11px;
+  line-height: 1.55;
+  align-items: flex-start;
+}
+#pilotResults > button svg {
+  color: var(--sub);
+  margin-top: 3px;
+  flex: none;
+}
+#pilotResults > button:hover svg {
+  color: var(--blue);
+}
+#pilotResults > button small {
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#pilotResults > button.queryMore {
+  justify-content: center;
+  font-size: 13px;
+  color: var(--blue);
+}
+#pilotResults summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 12px 15px;
+  overflow-wrap: anywhere;
+}
+#pilotResults summary > :last-child {
+  margin-left: auto;
+}
+.queryEmpty {
+  height: 100%;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  flex-direction: column;
+  color: var(--sub);
+  font-size: 14px;
+}
+.queryActive:not(input),
+input.queryActive:checked {
+  background: #edf2ff !important;
+  outline: 1px solid #dbe4ff;
+  outline-offset: -1px;
+  color: var(--blue-dark);
+}
+label:has(> input.queryActive) {
+  background: #edf2ff;
+}
+#threadList .pilotThread span,
+#threadList .pilotThread small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#threadList .pilotThread:has(> svg) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 6px;
+}
+#threadList .pilotThread small {
+  margin-top: 4px;
+  grid-column: 1/-1;
+  font-weight: 400;
+}
+#threadList .pilotThread {
+  padding: 7px 6px;
+}
+#threadList > div {
+  padding-inline: 3px;
+}
+#pilotResults > button:is(.queryActive, :hover) {
+  color: var(--blue-dark);
+}
+mark {
+  background: #ffefb7;
+  color: inherit;
+  border-radius: 3px;
+}
+.libraryRow .matchExcerpt {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+#searchReturn {
+  flex: none;
+  font-size: 13px;
+  color: var(--blue);
+  font-weight: 550;
+  padding: 8px 10px;
+  gap: 6px;
+}
+#searchReturn:hover {
+  background: var(--soft);
+}
+.choice .queryExcerpt,
+.psRow .queryExcerpt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 400;
+}
+#projectDialog:has(.pmList),
+#savePreset:has(#psSourceQuery) {
+  height: min(540px, 80dvh);
+}
+#projectDialog:has(.pmList) .pmBody,
+#savePreset:has(#psSourceQuery) .spaceBody {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+#projectDialog .pmList,
+#psRuns {
+  margin-top: 10px;
+}
+#projectDialog:has(.pmList) .pmBody > input {
+  flex: none;
+}
+.webSources {
+  margin-top: 11px;
+  max-width: 100%;
+}
+.webSources summary,
+.webSources a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--sub);
+  padding: 7px 10px;
+  border-radius: 9px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.webSources summary {
+  width: fit-content;
+  margin-left: -7px;
+}
+.webSources summary:hover,
+.webSources a:hover {
+  background: var(--paper);
+  color: var(--blue);
+}
+.webSources[open] summary svg:last-child,
+#pilotResults details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.webSources a {
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.webSources a span {
+  min-width: 0;
+  flex: 1;
+}
+.webSources small {
+  display: block;
+  color: var(--sub);
+}
+#ownerList a.webRef {
+  display: inline-block;
+  vertical-align: super;
+  min-width: 17px;
+  padding: 0 4px;
+  margin: 0 2px;
+  background: var(--soft);
+  border-radius: 6px;
+  color: var(--blue-dark);
+  font-size: 11px;
+  text-decoration: none;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#ownerList a.webRef:hover {
+  background: var(--blue);
+  color: white;
+}
+@media (max-width: 1230px) {
+  #searchReturn span {
+    display: none;
+  }
+  #searchReturn {
+    padding-inline: 6px;
+  }
+}
+@container project-tools (max-width:700px) {
+  #searchReturn span {
+    display: none;
+  }
+  #searchReturn {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 520px) {
+  .searchModal .spaceBody {
+    padding: 13px 12px 8px;
+  }
+  .searchModal .pilotFilter {
+    gap: 7px;
+  }
+  .searchModal .pilotFilter .tnChoice {
+    min-width: 96px;
+  }
+  #pilotResults > button {
+    padding-inline: 7px 10px;
+    gap: 8px;
+  }
+  .queryInfo small {
+    display: none;
+  }
+}

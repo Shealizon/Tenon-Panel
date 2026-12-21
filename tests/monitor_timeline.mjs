@@ -1,0 +1,263 @@
+// Exercise the same projection as the browser, with no dependency on a local run.
+import assert from 'node:assert/strict'
+import {
+  project,
+  moments,
+  layout,
+  leanBlock,
+  runElapsed,
+  proofIndex,
+  relationScope,
+} from '../tenon_panel/web/model.js'
+
+const events = []
+function add(kind, data = {}, agent = null) {
+  const id = events.length + 1
+  events.push({ id, kind, data, agent, time: '2026-01-01T01:02:03.000Z' })
+  return id
+}
+const start = add('prepared')
+add('start')
+add('state', { state: 'running' })
+const intake = add('model_request', { task: 'intake' }, 'owner')
+const commission = add('commission', {}, 'owner')
+const planning = add('model_request', { task: 'plan' }, 'director')
+const first = add('tool_call', { tool: 'plan.split', outcome: 'success', task: 'root', children: ['a'] })
+const extend = add('tool_call', { tool: 'plan.split', outcome: 'success', task: 'root', children: ['b'] })
+const declared = add('declare', { goal: 'a' })
+add('assigned', { goal: 'a' }, 'worker-1')
+const build = add('tenon', { text: 'lake build Example' })
+const busy = add('model_request', { task: 'a', role: 'prover' }, 'worker-1')
+add('assigned', { goal: 'b' }, 'worker-2')
+const parallel = add('model_request', { task: 'b', role: 'prover' }, 'worker-2')
+const drain = add('control', { request: 'drain' })
+add('delivered', { goal: 'a' }, 'worker-1')
+const applying = add('applying', { goal: 'a' }, 'worker-1')
+const accepted = add('accepted', { goal: 'a' }, 'worker-1')
+const paused = add('state', { state: 'paused' })
+add('start')
+add('state', { state: 'running' })
+add('accepted', { goal: 'b' }, 'worker-2')
+const rootDecl = add('declare', { goal: 'root' })
+add('assigned', { goal: 'root' }, 'director')
+const returned = add('accepted', { goal: 'root' }, 'director')
+const check = add('acceptance_started')
+const verified = add('verified')
+const delivery = add('model_request', { task: 'delivery' }, 'owner')
+const note = add('delivery_note', { text: 'Final note' }, 'owner')
+const end = add('state', { state: 'completed' })
+const run = {
+  state: 'completed',
+  owner: 'llm',
+  events,
+  goal: 'root',
+  progress: {},
+  jobs: [],
+  agents: [],
+  decisions: [],
+  goals: {
+    root: {
+      statement: 'natural goal',
+      declared_event: rootDecl,
+      header: 'root header',
+      children: ['a', 'b'],
+      proof: 'main#root',
+    },
+    a: { statement: 'a', declared_event: declared, header: 'a header', proof: 'main#a' },
+    b: { statement: 'b', proof: 'main#b' },
+  },
+  scope: { event_id: commission, items: [{ goal: 'root', statement: 'natural goal' }] },
+  delivery: { accepted: true, items: [{ goal: 'root', status: 'proved' }], note: 'Final note' },
+}
+const at = (id) => project(run, id)
+{
+  const trace = events.slice(0, declared)
+  const next = (kind, data) => trace.push({ kind, data, id: trace.length + 1, time: events[0].time })
+  const view = () => project({ ...run, state: 'running', events: trace, delivery: null }).nodes.get('b')
+  next('assigned', { goal: 'a', job: 3 })
+  next('dispatch_wait', { goal: 'b', owner: 'a', pending_job: 3 })
+  assert.equal(view().handoff, 'a')
+  next('accepted', { goal: 'a', job: 3 })
+  assert.equal(view().handoff, undefined)
+  next('assigned', { goal: 'a', job: 4 })
+  assert.equal(view().handoff, undefined)
+  for (const status of ['waiting', 'released']) {
+    next('dispatch_wait', {
+      goal: 'b',
+      task_id: 'prove:b',
+      job: 5,
+      status,
+      conflict: 'decl',
+      owner: 'a',
+      pending_job: 4,
+    })
+    assert.equal(view().handoff, undefined)
+  }
+}
+{
+  // Initial preparation, the two seconds until resume, and later chat
+  // contribute no active time. Parallel work counts only once.
+  const origin = Date.parse('2026-01-01T23:59:59Z')
+  const stamp = (s) => new Date(origin + s * 1000).toISOString()
+  const history = events.map((e) => ({ ...e, time: stamp(e.id - 3) }))
+  history[0].time = stamp(-1000)
+  history.at(-1).time = stamp(90061)
+  const frame = (count, state) => project({ ...run, state, events: history.slice(0, count) })
+  assert.equal(runElapsed(frame(1, 'paused')), '00:00:00')
+  assert.equal(runElapsed(frame(parallel, 'running'), origin + 3599999), '00:59:59')
+  assert.equal(runElapsed(frame(parallel, 'running'), origin + 3600000), '01:00:00')
+  assert.equal(runElapsed(frame(paused, 'paused')), '00:00:16')
+  assert.equal(runElapsed(frame(returned, 'running'), origin + 360001000), '99:59:59')
+  assert.equal(runElapsed(frame(returned, 'running'), origin + 360002000), '100:00:00')
+  assert.equal(runElapsed(project({ ...run, events: history }, commission)), '00:00:02')
+  const chat = { kind: 'chat_request', id: end + 1, time: stamp(100000), data: {} }
+  assert.equal(runElapsed(project({ ...run, events: [...history, chat] })), '25:00:59')
+  const clipped = { ...run, events_truncated: true, started_at: stamp(0), events: history.slice(paused) }
+  assert.equal(runElapsed(project(clipped)), '--:--:--')
+  assert.equal(runElapsed(project({ ...clipped, run_clock: { ms: 90059000, since: null } })), '25:00:59')
+  const resumed = {
+    ...clipped,
+    state: 'running',
+    run_clock: { ms: 16000, since: stamp(18) },
+    events: history.slice(paused, returned),
+  }
+  assert.equal(runElapsed(project(resumed), origin + 25000), '00:00:23')
+  const final = { ...run, events: history, run_clock: { ms: 90059000, since: null } }
+  assert.equal(runElapsed(project(final, paused + 1)), '00:00:16')
+  assert.equal(runElapsed(project(final, paused + 3)), '00:00:17')
+  const blocked = history.slice(0, paused)
+  blocked[paused - 1] = { ...blocked.at(-1), data: { state: 'blocked' } }
+  assert.equal(
+    runElapsed(project({ ...run, events: blocked, state: 'blocked' }), origin + 999000),
+    '00:00:16',
+  )
+  assert.equal(
+    runElapsed(project({ ...run, events: history.slice(0, paused - 1), state: 'interrupted' })),
+    '--:--:--',
+  )
+  assert.equal(runElapsed(project({ ...run, events: history.filter((e) => e.id !== paused) })), '--:--:--')
+}
+assert.deepEqual(at(start).pages, ['source'])
+assert.equal(at(intake).nodes.size, 0)
+assert.equal(at(commission).stage, 'goals')
+assert.equal(at(commission).nodes.get('root').header, null)
+assert.equal(at(commission).nodes.get('root').type, 'Claim')
+assert.equal(at(commission).nodes.get('root').leanBlock, null)
+assert.equal(at(rootDecl).nodes.get('root').leanBlock.code, 'root header')
+const weak = leanBlock('definition', { name: 'X.Weak', code: 'def Weak := True' })
+assert.equal(weak.type, 'LeanBlock')
+assert.equal(weak.kind, 'definition')
+assert.equal(weak.status, undefined)
+assert.equal(at(planning).nodes.size, 1)
+assert.equal(at(first).stage, 'tree')
+assert.equal(at(first).nodes.size, 2)
+assert.equal(at(extend).nodes.size, 3)
+assert.equal(at(extend).nodes.get('a').header, null)
+assert.equal(at(declared).nodes.get('a').header, 'a header')
+assert.equal(at(build).nodes.get('a').status, 'building')
+assert.equal(at(busy).nodes.get('a').status, 'proving')
+assert.equal(at(parallel).inFlight.length, 2)
+assert.equal(at(drain).state, 'pausing')
+assert.equal(at(applying).nodes.get('a').status, 'applying')
+assert.equal(at(applying).done, 0)
+assert.equal(at(accepted).done, 1)
+assert.equal(at(paused).inFlight.length, 0)
+assert.equal(at(paused).nodes.get('b').status, 'paused')
+assert.equal(at(returned).done, 3)
+assert.equal(at(returned).stage, 'tree')
+assert.equal(at(check).verify, true)
+assert.equal(at(verified).certified, true)
+assert.equal(at(verified).note, '')
+assert.equal(at(delivery).delivering, true)
+assert.equal(at(note).note, 'Final note')
+assert.equal(at(end).stage, 'result')
+assert.equal(project(run).stage, 'result')
+assert.equal(moments(run)[0].label, '提交委托')
+assert.equal(moments(run).at(-1).id, end)
+assert.deepEqual(moments({ ...run, events_truncated: true }), [])
+const map = layout(at(parallel))
+assert.equal(map.links.length, 2)
+assert.equal(map.coords.get('b').y, map.coords.get('a').y)
+assert.ok(map.coords.get('b').y > map.coords.get('root').y)
+assert.ok(layout(at(parallel), true).width <= 360)
+const common = {
+  ...run,
+  goals: {
+    ...run.goals,
+    a: { children: ['shared'] },
+    b: { children: ['shared'] },
+    shared: { statement: 'shared' },
+  },
+}
+const dag = layout(project(common))
+assert.equal(dag.coords.size, 4)
+assert.equal(dag.links.length, 4)
+assert.equal(dag.coords.get('shared').shared, true)
+assert.equal(dag.coords.get('shared').level, 2)
+const mixed = {
+  ...run,
+  state: 'blocked',
+  delivery: { all_answered: true, items: [{ goal: 'root', status: 'refuted' }] },
+}
+assert.equal(project(mixed).refuted, 1)
+assert.equal(project(mixed).nodes.get('root').status, 'refuted')
+for (const state of ['interrupted', 'paused', 'failed', 'stopped', 'waiting']) {
+  const test = project({ ...run, state, events: events.slice(0, parallel), delivery: null })
+  assert.equal(test.active, false)
+  assert.equal(test.inFlight.length, 0)
+  assert.equal(test.nodes.get('a').status, state)
+}
+
+// Shared by the optional offline browser check.
+export { run, parallel }
+
+// A refutation can have its own plan. Display its auxiliaries without
+// accepting the negative proof as a certificate for the positive claim.
+{
+  const events = run.events.slice(0, commission)
+  const emit = (kind, goal, data = {}) =>
+    events.push({ id: events.length + 1, kind, data: { goal, ...data }, time: events[0].time })
+  const alt = 'a-refutation',
+    data = {
+      ...run,
+      state: 'running',
+      delivery: null,
+      events,
+      goals: {
+        root: { children: ['a', alt, 'common'] },
+        a: {},
+        common: {},
+        [alt]: { refutes: 'a', children: ['parent'] },
+        parent: { children: ['leaf', 'common'] },
+        leaf: {},
+      },
+    }
+  emit('split', 'root', { children: ['a', alt, 'common'] })
+  const before = emit('assigned', alt, { job: 10 })
+  emit('split', alt, { children: ['parent'] })
+  emit('conditional', alt, { job: 10, premises: ['parent'] })
+  const frame = project(data),
+    index = proofIndex(frame)
+  assert.equal(project(data, before).nodes.has('parent'), false)
+  assert.equal(frame.nodes.get('a').verdict, 'awaiting_review')
+  assert.equal(frame.nodes.get('common').countercheck, false)
+  assert.equal(frame.nodes.get('leaf').countercheck, true)
+  assert.deepEqual(index.path('leaf'), ['root', 'a', 'parent', 'leaf'])
+  assert.deepEqual(index.pending('a').direct, [])
+  assert.deepEqual(index.trace('root').leaves.sort(), ['a', 'common'])
+  const partial = relationScope(frame, index, 'a').view(1)
+  assert.deepEqual(partial.index.checks.get('a'), ['parent'])
+  assert.deepEqual(layout(partial.frame).links, [['a', 'parent']])
+  assert.equal(index.distribution.total, 5)
+  emit('refuted', 'a')
+  assert.equal(project(data).nodes.get('a').verdict, 'refuted')
+  emit('route', 'root', { previous: ['a', alt, 'common'], children: ['common'] })
+  data.goals.root.children = ['common']
+  const after = project(data)
+  assert.ok(after.nodes.get('leaf').archived)
+  assert.deepEqual(proofIndex(after).path('leaf'), [])
+  assert.deepEqual(
+    after.tasks.map((n) => n.key),
+    ['root', 'common'],
+  )
+}

@@ -1,0 +1,339 @@
+// In-memory responses only. Never open a project, save a credential or probe a model.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { readFileSync } from 'node:fs'
+import { run } from './monitor_timeline.mjs'
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const route = 'api:abcdef1234567890:ds-chat',
+  secret = 'mock-secret'
+const second = route.replace('ds-chat', 'ds-lite')
+const catalog = {
+  version: 0,
+  active: 'codex',
+  codex_login: 'local',
+  codex_choices: ['astra', 'astra-mini'],
+  codex_efforts: {
+    astra: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+    'astra-mini': ['low', 'medium'],
+  },
+  choices: ['astra', 'astra-mini'],
+  connections: [],
+  defaults: { roles: {}, efforts: {}, model: 'astra' },
+}
+const settings = { model: 'astra', model_override: null, access: 'confirm', calls: 0, tokens: 0 }
+const budget = {
+  version: 0,
+  turns: 7,
+  responses: 5,
+  tokens: 450,
+  token_complete: true,
+  max_turns: 60,
+  windows: [],
+  hit: [],
+  api_cents: 28,
+  has_api: true,
+  api_only: true,
+  api_incomplete: false,
+  max_api_cents: 200,
+}
+const models = {
+  editable: true,
+  version: 0,
+  default: second,
+  choices: [route, second],
+  roles: { manager: null, prover: null },
+  efforts: {},
+  labels: { [route]: 'DeepSeek · ds-chat', [second]: 'DeepSeek · ds-lite' },
+  capabilities: {
+    [second]: { model: 'ds-lite', base_url: 'https://api.deepseek.com', efforts: [] },
+    [route]: { model: 'ds-chat', base_url: 'https://api.deepseek.com', efforts: ['high', 'max'] },
+  },
+}
+const project = {
+  ...run,
+  id: 'sample',
+  state: 'paused',
+  event_count: run.events.length,
+  budget,
+  budget_editable: true,
+  models,
+  interactive: true,
+}
+const errors = [],
+  actions = []
+let logins = 0,
+  adoptions = 0
+const shot = async (p, k) => {
+  if (process.env.SCREENSHOTS)
+    await p.screenshot({ path: process.env.SCREENSHOTS + '/connections-' + k + '.png' })
+}
+try {
+  const p = await browser.newPage({ viewport: { width: 1120, height: 775 }, reducedMotion: 'reduce' })
+  p.setDefaultTimeout(4000)
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.route('**/*', (r) => {
+    const req = r.request(),
+      path = new URL(req.url()).pathname
+    const json = (data) => r.fulfill({ json: data })
+    if (path === '/api/capabilities')
+      return json({ workspace: true, interactive: true, connections: true, choices: catalog.choices })
+    if (path === '/api/runs') return json(req.frame().url().includes('sample') ? [project] : [])
+    if (path === '/api/runs/sample') return json(project)
+    if (path === '/api/runs/sample/models') {
+      const d = req.postDataJSON()
+      if (models.mismatch) {
+        assert.deepEqual(d, { adopt: catalog.version, changes: {}, version: models.version })
+        adoptions++
+        delete models.mismatch
+        models.default = second
+      }
+      Object.assign(models.roles, d.changes)
+      Object.assign(models.efforts, d.efforts)
+      models.version++
+      return json(models)
+    }
+    if (path === '/api/runs/sample/budget') {
+      Object.assign(budget, req.postDataJSON().changes)
+      budget.version++
+      return json(budget)
+    }
+    if (path === '/api/pilot') {
+      const d = req.postDataJSON()
+      if (d.action === 'settings' && d.model) Object.assign(settings, d)
+      return json({ thread: { id: 'new' }, messages: [], status: 'idle', settings, tasks: [] })
+    }
+    if (path === '/api/presets') return json({ presets: [], current: null })
+    if (path === '/api/connections') {
+      const { action, connection: c, defaults } = req.postDataJSON()
+      actions.push(action)
+      if (action === 'codex_login') return json({ ticket: 'mock' + ++logins, status: 'starting' })
+      if (action === 'codex_status') {
+        if (logins === 2) return json({ status: 'failed', error: '授权未完成' })
+        if (logins === 3) {
+          catalog.codex_login = 'managed'
+          catalog.version++
+          return json({ status: 'complete' })
+        }
+        return json({ status: 'waiting', code: 'ABCD-1234', url: 'https://auth.openai.com/test' })
+      }
+      if (action === 'codex_cancel') return json({ status: 'cancelled' })
+      if (action === 'test') return json({ models: [{ model: 'ds-chat', efforts: ['high', 'max'] }] })
+      if (action === 'probe') return json({ ok: true })
+      if (action === 'save') {
+        const { key, ...rest } = c
+        assert.equal(key, secret)
+        catalog.connections = [{ ...rest, has_key: true, id: 'abcdef1234567890' }]
+        catalog.connections[0].models.push({ model: 'ds-lite', efforts: [] })
+        catalog.version++
+      }
+      if (action === 'defaults') {
+        assert.ok(
+          [defaults.model, ...Object.values(defaults.roles)].every((v) => v === route || v === second),
+        )
+        catalog.defaults = defaults
+        catalog.active = catalog.connections[0].id
+        catalog.choices = [route, second]
+        catalog.version++
+      }
+      return json(catalog)
+    }
+    const file = path === '/' ? 'index.html' : path.slice(1)
+    if (!/^[\w./-]+$/.test(file) || file.includes('..')) return r.abort()
+    const type = {
+      html: 'text/html',
+      js: 'text/javascript',
+      css: 'text/css',
+      svg: 'image/svg+xml',
+      woff2: 'font/woff2',
+    }
+    try {
+      return r.fulfill({
+        contentType: type[file.split('.').at(-1)],
+        body: readFileSync(new URL('../tenon_panel/web/' + file, import.meta.url)),
+      })
+    } catch {
+      return r.fulfill({ status: 404, body: '' })
+    }
+  })
+  await p.goto('http://tenon.test/')
+  const action = (k) => p.click('[data-action="' + k + '"]')
+  const tab = (k) => p.click('[data-tab="' + k + '"]')
+  const home = () => p.click('[data-pilot=preferences]')
+  const message = () => p.innerText('#pilotModal .spaceFoot')
+  const fit = async () =>
+    assert.equal(await p.locator('.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  const picker = (sel) => p.locator('.tnChoice:has(+' + sel + ')')
+  const row = (label) => p.locator('#tnList [role=option]').filter({ hasText: label })
+  async function effort(sel, name, level) {
+    await picker(sel).click()
+    await row(name).click()
+    if (level) await row(level).click()
+  }
+  async function listFits() {
+    const r = await p.locator('#tnList').boundingBox()
+    const { width, height } = p.viewportSize()
+    assert.ok(
+      r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 1 && r.y + r.height <= height + 1,
+      JSON.stringify(r),
+    )
+  }
+  await home()
+  await picker('#pilotModel').waitFor({ state: 'visible' })
+  const initialBox = await p.locator('#pilotModal').boundingBox()
+  await picker('#pilotModel').click()
+  await p.keyboard.press('End')
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await row(/^中$/).count(), 1)
+  assert.equal(await row(/^最大$/).count(), 0)
+  await p.keyboard.press('ArrowLeft')
+  await p.keyboard.press('Enter')
+  await p.keyboard.press('Escape')
+  assert.ok(await p.locator('#tnList').isVisible())
+  await p.keyboard.press('Escape')
+  assert.equal(await p.inputValue('#pilotModel'), '')
+  await picker('#pilotModel').click()
+  await row(/^astra$/).click()
+  await listFits()
+  assert.ok(await p.locator('#tnList').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Escape')
+  await tab('connections')
+  assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  await action('account')
+  await action('device')
+  await p.waitForSelector('.cnLogin a')
+  await shot(p, 'login')
+  assert.match(await p.innerText('.cnLogin'), /ABCD-1234/)
+  assert.equal(await p.getAttribute('.cnLogin a', 'rel'), 'noopener noreferrer')
+  await action('cancel')
+  await p.waitForSelector('[data-action=new]')
+  assert.ok(actions.includes('codex_cancel'))
+  assert.ok(!(await p.evaluate(() => document.documentElement.outerHTML.includes('ABCD-1234'))))
+  await action('account')
+  await action('login')
+  await p.waitForFunction(() =>
+    document.querySelector('#pilotModal .spaceError').textContent.includes('授权未完成'),
+  )
+  await action('login')
+  await p.waitForSelector('[data-action=new]')
+  assert.match(await p.innerText('#pilotModal'), /已登录/)
+  assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  await action('new')
+  await picker('#cnProvider').click()
+  await row(/OpenCode Go/).click()
+  assert.equal(await p.inputValue('#cnName'), 'OpenCode Go')
+  assert.equal(await p.inputValue('#cnUrl'), 'https://opencode.ai/inference/go/openai/v1')
+  assert.ok(await p.evaluate(() => document.querySelector('#cnUrl').readOnly))
+  await shot(p, 'go')
+  await picker('#cnProvider').click()
+  await row(/^DeepSeek$/).click()
+  await p.fill('#cnKey', secret)
+  await shot(p, 'create')
+  await action('test')
+  await p.waitForSelector('[name=model][value="ds-chat"]')
+  await p.click('.cnModel summary')
+  await p.fill('[name=input_price]', '2.50')
+  await shot(p, 'editor')
+  await action('probe')
+  assert.ok(!actions.includes('probe'))
+  assert.match(await message(), /费用/)
+  await action('probe')
+  await p.waitForFunction(() => document.querySelector('.spaceFoot small').textContent === '测试通过')
+  await action('save')
+  await p.waitForSelector('[data-edit]')
+  assert.equal(catalog.connections[0].models[0].input_price, 2.5)
+  assert.ok(
+    !(await p.evaluate(
+      (s) =>
+        (
+          JSON.stringify(localStorage) +
+          JSON.stringify(sessionStorage) +
+          document.documentElement.outerHTML
+        ).includes(s),
+      secret,
+    )),
+  )
+  await p.click('[data-edit]')
+  assert.equal(await p.inputValue('#cnKey'), '')
+  assert.ok(await p.evaluate(() => document.querySelector('#cnUrl').readOnly))
+  await action('cancel')
+  await tab('defaults')
+  await picker('#cnActive').click()
+  await row(/^DeepSeek$/).click()
+  assert.equal(await p.locator('#cnDefault option[value=astra]').count(), 0)
+  await effort('[data-role=prover]', /^ds-chat$/, /^高$/)
+  assert.match(await message(), /api.deepseek.com/)
+  await shot(p, 'defaults')
+  assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  assert.ok(await p.locator('.cnScroll').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+  await p.setViewportSize({ width: 365, height: 620 })
+  await fit()
+  await shot(p, 'narrow')
+  await picker('[data-role=curator]').click()
+  await listFits()
+  await row(/^ds-chat$/).click()
+  await listFits()
+  await shot(p, 'levels')
+  await row(/^最大$/).click()
+  await action('defaults')
+  await p.waitForFunction(() => document.querySelector('.spaceFoot small').textContent === '已保存')
+  assert.equal(catalog.defaults.efforts.prover, 'high')
+  await tab('pilot')
+  assert.ok(await p.isHidden('#pilotFloor'))
+  await effort('#pilotModel', /^ds-chat$/, /^最大$/)
+  await shot(p, 'pilot')
+  assert.match(await message(), /api.deepseek.com/)
+  await p.click('[data-pilot=applyPrefs]')
+  await p.waitForSelector('#pilotModal', { state: 'hidden' })
+  assert.equal(settings.model, route)
+  assert.equal(settings.effort, 'max')
+  await p.setViewportSize({ width: 1050, height: 780 })
+  await p.click('[data-pilot=create]')
+  await p.waitForSelector('#intakeDestinations')
+  assert.match(await p.innerText('#intakeDestinations'), /api.deepseek.com/)
+  await p.click('#moreConfig')
+  await effort('select[name=manager]', /^ds-chat$/, /^高$/)
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage['tenon.intake.new']).efforts.manager), 'high')
+  await p.fill('#intake [name=max_api_cents]', '5.21')
+  assert.ok(await p.isHidden('#intake [name=min_remaining_percent]'))
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage['tenon.intake.new']).budget.max_api_cents), 521)
+  Object.assign(models, {
+    mismatch: true,
+    default: 'astra',
+    connection_version: catalog.version,
+    active_host: 'https://api.deepseek.com',
+    active_model: second,
+  })
+  await p.goto('http://tenon.test/?run=sample&settings=1')
+  await p.click('[data-pane=roles]')
+  await p.waitForSelector('.cnMismatch')
+  assert.match(await p.innerText('.cnMismatch'), /api.deepseek.com/)
+  assert.equal(adoptions, 0)
+  assert.equal(await p.locator('#rolePane select[data-role]').count(), 0)
+  await shot(p, 'adopt')
+  await p.click('[data-save-models]')
+  await p.waitForSelector('.cnMismatch', { state: 'detached' })
+  assert.equal(adoptions, 1)
+  await effort('[data-role=manager]', /^ds-chat$/, /^最大$/)
+  assert.match(await p.innerText('#rolePane .budgetFoot'), /api.deepseek.com/)
+  await shot(p, 'project')
+  await p.click('[data-save-models]')
+  await p.waitForSelector('[data-save-models]', { state: 'hidden' })
+  assert.equal(models.efforts.manager, 'max')
+  assert.equal(models.roles.manager, route)
+  await p.click('[data-pane=limits]')
+  await p.click('[data-limit=max_api_cents] .limitRow')
+  assert.ok(await p.isHidden('[data-limit=min_remaining_percent]'))
+  await p.fill('#budget-max_api_cents', '12.34')
+  await shot(p, 'budget')
+  assert.match(await p.innerText('#preview-max_api_cents'), /API 单价/)
+  await p.click('#limitPane [data-save]')
+  assert.equal(await p.innerText('#limitPane [data-save]'), '确认保存')
+  await p.click('#limitPane [data-save]')
+  await p.waitForSelector('#limitPane [data-save]', { state: 'hidden' })
+  assert.equal(budget.max_api_cents, 1234)
+  assert.deepEqual(errors, [])
+  console.log('Connections, secret handling, defaults, Pilot, project roles and CNY caps passed')
+} finally {
+  await browser.close()
+}

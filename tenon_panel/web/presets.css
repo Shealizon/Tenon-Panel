@@ -1,0 +1,802 @@
+/* The project and preset shelves share one reading pane. */
+#leanTabs,
+.psTabs {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+}
+#leanTabs {
+  flex: none;
+  padding-inline: clamp(18px, 5.5cqw, 30px);
+}
+#leanTabs button,
+.psTabs button {
+  position: relative;
+  padding: 10px 2px;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 560;
+}
+#leanTabs button::after,
+.psTabs button::after {
+  position: absolute;
+  content: '';
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  border-radius: 2px;
+  transition: transform 0.16s;
+}
+:is(#leanTabs, .psTabs) button:is(:hover, [aria-pressed='true']) {
+  color: var(--blue);
+}
+:is(#leanTabs, .psTabs) button[aria-pressed='true']::after {
+  transform: scaleX(1);
+}
+#sheet.presets #sheetBody:has(.shelfControls) {
+  padding-top: 0;
+  scroll-padding-top: 114px;
+}
+.psHead,
+.psVer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#psRoot .psHead .subtle:last-child,
+.psVer [data-ps='restore'] {
+  color: var(--blue);
+}
+.psShelfBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.psShelfBar .sheetSearch {
+  min-width: 0;
+  flex: 1;
+}
+.psShelfBar button {
+  flex: none;
+  color: var(--blue);
+  padding-inline: 5px;
+}
+#psRoot .psHead .subtle:last-child {
+  margin-right: -6px;
+}
+#psRoot [data-ps='browse'],
+#psRoot > [data-ps='blocks'] {
+  margin-left: -8px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+#psShelf h3 {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--sub);
+  margin: 18px 0 5px;
+}
+#psShelf h3:first-child {
+  padding-top: 13px;
+}
+.psRow,
+.psBlock {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 8px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.psRow:hover,
+.psBlock:hover {
+  background: var(--paper);
+  color: var(--blue);
+}
+.psBadge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--blue);
+  width: 34px;
+  height: 34px;
+}
+.psBadge + span,
+.psBlock > span,
+.psVer [data-ps='version'] > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.psRow strong,
+.psRow small,
+.psBlock small,
+.psVer small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.psRow small,
+.psBlock small,
+.psVer small,
+#savePreset small {
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 440;
+  line-height: 1.6;
+}
+.psRow small,
+.psVer small,
+.psBlock small {
+  margin-top: 3px;
+}
+.psRow > svg,
+.psVer svg {
+  color: var(--sub);
+}
+.psRow > small,
+.psRow > .psVersion {
+  margin-left: auto;
+  flex: none;
+}
+.psVersion {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 530;
+  font-variant-numeric: tabular-nums;
+}
+.psName {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  font-weight: 680;
+  font-size: 19px;
+  line-height: 1.5;
+  margin: 16px 0 6px;
+}
+#psRoot > p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--sub);
+  margin: 4px 0 16px;
+}
+.psTabs {
+  margin: 10px 0 14px;
+}
+.psTabs [data-ps='files'] {
+  margin-left: auto;
+  gap: 6px;
+  color: var(--blue);
+}
+#psContent,
+#psRuns {
+  margin-top: 10px;
+}
+.psBlock {
+  align-items: baseline;
+}
+.psBlock b,
+#psOptions b {
+  color: #7144b9;
+  font-variant-numeric: tabular-nums;
+}
+.psBlock.def b {
+  color: var(--green);
+}
+.psBlock > svg:last-child,
+.psRow > svg:last-child {
+  align-self: center;
+  color: var(--sub);
+  transition: transform 0.16s;
+}
+.psBlock:hover > svg:last-child,
+.psRow:hover > svg:last-child {
+  color: var(--blue);
+  transform: translateX(2px);
+}
+.psVer {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.psVer [data-ps='version'] {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 10px;
+}
+.psVer [aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--blue);
+}
+.psFold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  color: var(--sub);
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 10px 8px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 590;
+  overflow-wrap: anywhere;
+}
+.psFold > summary::-webkit-details-marker {
+  display: none;
+}
+.psFold > summary:hover {
+  color: var(--blue);
+  background: var(--paper);
+}
+.psFold > summary > svg {
+  transition: transform 0.16s;
+}
+.psFold[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.psLabel {
+  font-size: 14px;
+  line-height: 1.65;
+  padding: 4px 9px;
+  overflow-wrap: anywhere;
+}
+.psNested {
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.psNested > summary {
+  padding-inline: 14px;
+  color: var(--green);
+}
+#sheetBody .psNested > .signature {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#psRoot .codeTop > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.savePreset {
+  color: var(--blue);
+  margin-top: 12px;
+}
+.savePreset + .pmLinks {
+  margin-top: 16px;
+}
+#intakePreset {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 5px 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: white;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+#intakePreset:focus {
+  outline: 2px solid #829eff;
+  outline-offset: 1px;
+}
+
+/* Save dialog, including a bounded, keyboard-accessible dependency picker. */
+#savePreset .spaceBody {
+  overflow-wrap: anywhere;
+}
+#savePreset[data-state='save'] {
+  height: min(480px, 82dvh);
+}
+#savePreset[data-state='import'] {
+  height: min(385px, 82dvh);
+}
+#savePreset[data-state='audit'] {
+  height: min(456px, 82dvh);
+}
+#savePreset[data-state='install'] {
+  height: min(245px, 82dvh);
+}
+#savePreset:has([data-ps='confirmRestore']) {
+  height: min(248px, 82dvh);
+}
+#savePreset [data-ps='install'] {
+  min-width: 136px;
+}
+#psDoImport {
+  min-width: 108px;
+}
+#savePreset .spaceBody h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+#savePreset .sheetSearch input {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  border: 0;
+  height: auto;
+}
+#savePreset input:is([type='radio'], [type='checkbox']) {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--blue);
+  flex: none;
+}
+.psRadios,
+#savePreset label:has(input:is([type='radio'], [type='checkbox'])) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.psRadios {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 18px;
+}
+.psRadios label {
+  padding-block: 5px;
+  font-weight: 530;
+}
+.psRadios label:has(:checked) {
+  color: var(--blue);
+}
+#psPick {
+  margin: 12px 0 17px;
+}
+#psPick .psHead {
+  margin-bottom: 10px;
+}
+#psOptions {
+  max-height: clamp(90px, 24dvh, 265px);
+  scrollbar-gutter: stable;
+  overflow: auto;
+  margin-top: 6px;
+}
+#psOptions label {
+  padding: 8px 5px;
+  border-radius: 7px;
+}
+#psOptions label:hover,
+#psOptions label:has(.queryActive) {
+  background: var(--paper);
+}
+#psOptions label:has(:disabled) {
+  color: var(--sub);
+  cursor: default;
+}
+#psOptions label > span {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.5;
+}
+#psOptions .noResults {
+  padding-block: 12px;
+}
+#psPreview:not(:empty) {
+  margin-top: 12px;
+}
+#psName {
+  width: 100%;
+}
+#savePreset .spaceBody:has(#psPreview) .spaceField {
+  margin: 0 0 10px;
+}
+#psMethod {
+  margin-right: auto;
+}
+/* An immutable preview uses a single list and a single, selectable source. */
+#savePreset[data-state='files'] {
+  width: min(1050px, calc(100% - 28px));
+  height: min(82dvh, 780px);
+  overflow: hidden;
+}
+#savePreset[data-state='files'] .spaceBody {
+  display: flex;
+  flex: 1;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+#savePreset[data-state='files'] .spaceBody > :is(.mutedLoad, .noResults) {
+  margin: auto;
+}
+#psDirectory,
+#psReader {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+#psDirectory {
+  width: clamp(240px, 30%, 310px);
+  padding: 14px 0 0;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+#psDirectory .sheetSearch {
+  flex: none;
+  height: 36px;
+  margin: 0 14px 8px;
+  background: white;
+}
+#psPaths {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 12px;
+}
+#psPaths summary {
+  padding-inline: 10px;
+  font-size: 12px;
+}
+#psPaths [data-path] {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.55;
+  gap: 8px;
+  padding: 9px 10px;
+}
+#psPaths [data-path] svg {
+  margin-top: 2.5px;
+  color: var(--sub);
+}
+#psPaths [data-path] span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#psPaths [data-path]:hover,
+#psPaths summary:hover {
+  background: #eff3fd;
+}
+#psPaths [aria-pressed='true'],
+#psPaths [aria-pressed='true']:hover {
+  background: #e6edff;
+  font-weight: 570;
+  color: var(--blue-dark);
+}
+#psPaths [aria-pressed='true'] svg {
+  color: inherit;
+}
+#psReader {
+  flex: 1;
+}
+.psToolbar,
+#psFindBar {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.psToolbar strong {
+  margin: 0 auto 0 9px;
+  min-width: 0;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#psPath {
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font: 12px/1.6 var(--mono);
+  color: var(--sub);
+  user-select: all;
+}
+#psBack {
+  display: none;
+  color: var(--blue);
+  margin-left: auto;
+}
+#psFindBar {
+  gap: 0;
+  padding-block: 7px;
+}
+#psFindBar .sheetSearch {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+}
+#psFindBar small {
+  margin-inline: 10px 5px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+#psSource {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#psSource pre {
+  font: 13px/1.8 var(--mono);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 15px 0 35px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline-offset: -3px;
+}
+#psSource pre:focus-visible {
+  outline: 2px solid #829eff;
+}
+#psSource code {
+  display: block;
+  position: relative;
+  padding: 0 16px 0 5.2em;
+  min-height: 1.8em;
+}
+#psSource code::before {
+  content: attr(data-line);
+  position: absolute;
+  inset: 0 auto auto 0;
+  color: #7d8fae;
+  width: 3.8em;
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+#psSource .psTarget {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--blue);
+}
+#psSource .psMatch {
+  background: #ffefbf;
+  box-shadow: inset 3px 0 #d48329;
+}
+@media (max-width: 730px) {
+  #savePreset[data-state='files'] {
+    height: 92dvh;
+    max-height: 92dvh;
+    width: calc(100% - 16px);
+    border-radius: 14px;
+  }
+  #psDirectory {
+    display: none;
+    width: 100%;
+    border-right: 0;
+  }
+  #savePreset[data-state='files'] .spaceHead {
+    gap: 7px;
+  }
+  #psBack,
+  .showIndex #psDirectory {
+    display: flex;
+  }
+  .showIndex #psReader {
+    display: none;
+  }
+  .psToolbar,
+  #psFindBar {
+    padding: 7px 8px;
+    gap: 0;
+  }
+  .psToolbar strong {
+    margin-left: 9px;
+  }
+  #psSource code {
+    padding-inline: 3.8em 10px;
+  }
+  #psSource code::before {
+    width: 3em;
+  }
+  #psFindBar small {
+    margin-inline: 5px 0;
+  }
+}
+@container reader (max-width:360px) {
+  .psRow,
+  .psBlock,
+  .psVer,
+  .psVer [data-ps='version'] {
+    gap: 7px;
+    padding-inline: 3px;
+  }
+  .psBadge {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+  }
+  .psTabs {
+    gap: 15px;
+  }
+}
+@container reader (max-width:320px) {
+  .psTabs {
+    gap: 10px;
+  }
+  .psTabs button {
+    font-size: 13px;
+  }
+  .psTabs [data-ps='files'] svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .psFold > summary > svg,
+  .psRow > svg,
+  .psBlock > svg,
+  #leanTabs button::after,
+  .psTabs button::after {
+    transition: none;
+  }
+}
+
+/* Verification is scoped to a single immutable preset version. */
+.psSystemRow,
+.psActions,
+.psPath {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.psSystemRow .psRow {
+  flex: 1;
+  min-width: 0;
+}
+.psSystemRow > .icon {
+  color: var(--sub);
+  flex: none;
+}
+.psSystemRow > .icon:hover {
+  color: var(--blue);
+}
+#psRoot .psHead:has(.psActions) {
+  flex-wrap: wrap;
+}
+.psActions {
+  margin-left: auto;
+}
+.psActions button {
+  gap: 5px;
+  padding-inline: 7px;
+  white-space: nowrap;
+}
+#savePreset[data-state='import'] .psTabs {
+  margin: 0 0 18px;
+}
+.psImport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.psImport > [data-form] {
+  min-height: 42px;
+}
+.psImport input,
+#psTarget {
+  min-width: 0;
+  width: 100%;
+}
+.psPath .subtle {
+  flex: none;
+  color: var(--blue);
+}
+#psUpload {
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--paper);
+}
+#psUpload span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#savePreset:is([data-state='import'], [data-state='audit']) small,
+.psChecking {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#psScope .psRadios {
+  margin: 0 0 6px;
+}
+#psTarget {
+  margin-bottom: 8px;
+}
+#psAudit {
+  overflow-wrap: anywhere;
+}
+.psChecking {
+  text-align: center;
+}
+.psOutcome {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+}
+.psOutcome strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.psOutcome[data-ok='true'] strong {
+  color: var(--green);
+}
+@media (max-width: 460px) {
+  #savePreset[data-state='save'] .spaceBody {
+    padding-inline: 14px;
+  }
+  #savePreset[data-state='save'] .psRadios {
+    column-gap: 11px;
+  }
+  #savePreset[data-state='save'] .psRadios label {
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+.psOutcome strong + small {
+  margin-top: 5px;
+}
+#savePreset .psOutcome p {
+  font-size: 14px;
+  margin: 8px 0;
+  line-height: 1.65;
+}
+.psOutcome > .psFold {
+  margin-top: 4px;
+}
+.psOutcome .psFold > :is(button, div) {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  line-height: 1.6;
+  gap: 7px;
+  padding: 6px 9px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.psOutcome .psFold > :is(button, div) > svg {
+  flex: none;
+  align-self: center;
+}
+.psOutcome .psFold span {
+  min-width: 0;
+}
+.psOutcome .psFold > small {
+  padding: 0 8px 8px;
+}
+#psRoot > .psName,
+#savePreset[data-state='audit'] h3 {
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,1148 @@
+/* Keep both the shelf and the reader in the same project sheet. */
+#sheet.references {
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+#sheet.references #sheetBody {
+  padding-top: 0;
+  scroll-padding-top: 112px;
+  scrollbar-gutter: stable;
+}
+#refRoot small,
+.refCard small {
+  font-size: 12px;
+  color: var(--sub);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+#refRoot .shelfControls {
+  position: sticky;
+  top: 0;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.refBar,
+.refRow,
+.refTarget,
+.refTabs,
+.refTools,
+.refLinks,
+.refMath,
+.refPick,
+.refCard {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#refRoot .sheetSearch {
+  min-width: 0;
+  flex: 1;
+}
+.refBar .secondary {
+  min-height: 38px;
+  padding-inline: 13px;
+  color: var(--blue);
+}
+.refTools {
+  height: 38px;
+  margin-top: 6px;
+}
+.refTools > .tnChoice {
+  min-height: 30px;
+  font-size: 13px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--sub);
+  gap: 9px;
+}
+.refTools > small {
+  margin-right: auto;
+}
+.refTools .subtle {
+  padding-inline: 8px;
+}
+.refTools > .icon,
+.refCard > .icon {
+  width: 30px;
+  height: 30px;
+}
+.refCard > .icon path,
+.refBar > .icon path {
+  stroke-width: 3.4;
+}
+.refBar > .subtle:first-child {
+  margin-right: auto;
+}
+.refBar > .icon {
+  margin-left: 3px;
+}
+.refOption,
+.refEntry,
+.refLink {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+}
+.refOption,
+.refEntry {
+  padding: 11px 6px;
+  gap: 11px;
+  line-height: 1.55;
+}
+.refCard {
+  position: relative;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+}
+.refOpen {
+  flex: 1;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+  padding: 15px 4px;
+  gap: 10px;
+  line-height: 1.55;
+}
+.refDoc {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--blue);
+  height: 22px;
+  width: 17px;
+}
+.refOpen > span + span {
+  min-width: 0;
+  flex: 1;
+}
+.refOpen strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--ink);
+}
+.refOpen small,
+.refHit {
+  display: block;
+  margin-top: 5px;
+}
+.refCut {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.refCard > .icon {
+  margin-top: 11px;
+}
+.refCard::before {
+  content: '';
+  position: absolute;
+  inset: 4px -6px;
+  border-radius: 10px;
+  pointer-events: none;
+  transition: background-color 0.14s;
+}
+.refCard > button {
+  position: relative;
+}
+.refCard:has(.refOpen:hover)::before {
+  background: var(--paper);
+}
+.refCard[data-checked]::before {
+  background: var(--soft);
+}
+#refRoot[data-selecting] .refDoc svg,
+#refRoot[data-selecting] .refCard > .icon {
+  visibility: hidden;
+}
+#refRoot[data-selecting] .refDoc {
+  height: 16px;
+  width: 16px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px #aab7d0;
+  margin: 3px 1px 3px 0;
+}
+#refRoot[data-selecting] [data-checked] .refDoc {
+  background: var(--blue);
+  box-shadow: none;
+}
+#refRoot[data-selecting] [data-checked] .refDoc::before {
+  position: absolute;
+  content: '';
+  width: 4px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.refState {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 480;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.refState::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.refState:empty {
+  display: none;
+}
+.refOpen .refState {
+  margin-left: 5px;
+}
+#refDialog [data-state='done'] .refState {
+  color: var(--green);
+}
+#refRoot [data-state='partial'],
+#refDialog [data-state='review'] .refState {
+  color: var(--warn);
+}
+#refRoot [data-state='failed'],
+#refDialog [data-state='failed'] .refState {
+  color: #ba3b40;
+}
+.refState[data-state='busy'],
+[data-state='pending'] > .refState,
+[data-state='adding'] > .refState {
+  color: var(--blue);
+}
+:is(#refRoot, #refDialog) mark {
+  background: #fff0bb;
+  color: inherit;
+  border-radius: 2px;
+}
+.refHit,
+.refTarget {
+  margin-top: 8px;
+  background: var(--paper);
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.refTarget {
+  color: var(--blue);
+  justify-content: space-between;
+}
+#refMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: 176px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  max-height: 90dvh;
+  box-shadow:
+    0 12px 36px #192c4f1a,
+    0 2px 7px #1323490a;
+  background: white;
+}
+#refMenu button {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--ink);
+  gap: 10px;
+  padding: 9px 12px;
+}
+#refMenu button svg {
+  color: var(--sub);
+}
+#refMenu button:hover,
+#refMenu button:hover svg {
+  color: var(--blue);
+}
+#refMenu button[data-refs='remove'] {
+  color: #b93842;
+}
+#refMenu button[data-refs='remove']:hover {
+  background: #fff3f3;
+}
+
+/* Reading surface. Source and theorem jumps share a single line anchor. */
+.refBar {
+  padding: 9px 0;
+}
+.refTitle {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 610;
+  line-height: 1.55;
+  margin: 6px 0;
+}
+.refRow,
+.refLinks {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0;
+}
+.refRow > .refLink,
+.refRow > small:first-child {
+  flex: 1;
+  min-width: 90px;
+}
+.refRow > .subtle:last-child {
+  margin-left: auto;
+}
+.refRow > [aria-pressed='true'],
+#refLocation button,
+.refCites h3 button {
+  color: var(--blue);
+}
+.refRow > [aria-pressed='true'] {
+  background: var(--soft);
+}
+.refCites {
+  margin: 20px 0;
+}
+.refCites h3 button {
+  margin-left: auto;
+  font-weight: 450;
+}
+.refLink {
+  line-height: 1.6;
+  color: #3658ab;
+  font-size: 13px;
+  padding: 6px 2px;
+}
+#refRoot .refNav {
+  padding-bottom: 10px;
+}
+.refNav .sheetSearch {
+  margin-top: 9px;
+}
+#refRoot details {
+  padding: 9px 0;
+  font-size: 13px;
+}
+#refRoot summary {
+  cursor: pointer;
+  font-weight: 550;
+  line-height: 2;
+}
+.refEntry,
+.refLine {
+  display: grid;
+  grid-template-columns: minmax(4ch, auto) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.refEntry {
+  padding: 7px 4px;
+}
+.refLine {
+  grid-template-columns: 5ch minmax(0, 1fr);
+  padding: 2px 0;
+  font: 13px/1.75 var(--mono);
+  white-space: pre-wrap;
+  tab-size: 3;
+}
+.refLine button {
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 23px;
+  text-align: right;
+  justify-content: flex-end;
+}
+.refLine:hover,
+.refEntry:hover,
+.refOption:hover {
+  background: var(--paper);
+}
+.refOpen:hover strong,
+.refLine button:hover {
+  color: var(--blue);
+}
+.refMath,
+.refBib {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.refBib > .refOption {
+  display: block;
+}
+.refMath .refEntry {
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 8px;
+}
+.refMath .refEntry > span:first-child {
+  color: var(--blue-dark);
+  font-weight: 550;
+  max-width: 8em;
+}
+.refMath .refEntry small {
+  display: block;
+}
+#refRoot .refPilot {
+  color: var(--blue-dark);
+  font-size: 12px;
+}
+.refLinks {
+  gap: 10px;
+  margin: 4px 0;
+}
+.refLinks a,
+.refLinks button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--blue);
+  text-decoration: none;
+}
+.refLinks button {
+  margin-left: auto;
+}
+.refLinks a:hover {
+  text-decoration: underline;
+}
+#refRoot [data-doc='meta'] {
+  font-size: 14px;
+}
+#refRoot [data-doc='meta'] h3 {
+  margin: 20px 0 7px;
+}
+#refRoot [data-doc='meta'] .refRow button {
+  margin-left: 0;
+}
+.refMetrics {
+  margin: 10px 0;
+  padding-block: 4px;
+  border-block: 1px solid var(--line);
+}
+.refMetric {
+  width: 100%;
+  min-height: 38px;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.refMetric span:first-child {
+  margin-right: auto;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.refMetric span + span {
+  text-align: right;
+}
+.refMetric:is(:hover, :focus-visible) {
+  background: var(--paper);
+  color: var(--blue);
+}
+.refTabs {
+  background: #f0f3f9;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+.refTabs > * {
+  flex: 1;
+  cursor: pointer;
+  text-align: center;
+  padding: 7px 0;
+  color: #536581;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.refTabs input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.refTabs label:focus-within {
+  outline: 2px solid var(--blue);
+}
+.refTabs [aria-pressed='true'],
+.refTabs label:has(:checked) {
+  background: white;
+  color: var(--blue-dark);
+  box-shadow: 0 1px 4px #22386720;
+}
+#refChoices {
+  margin-top: 9px;
+}
+
+/* The viewport, tabs, picker and action bar are stable across async results. */
+#refDialog {
+  width: min(560px, calc(100% - 28px));
+  height: min(540px, 88dvh);
+}
+#refDialog[data-size='compact'] {
+  width: min(400px, calc(100% - 28px));
+  height: min(236px, 88dvh);
+}
+#refForm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+#refForm .spaceBody {
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+#refForm .spaceBody > label:not(.sheetSearch),
+#refNote label {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 13px;
+}
+#refForm textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 65px;
+  padding: 9px 11px;
+  border: 1px solid #d8e1ee;
+  border-radius: 9px;
+  color: inherit;
+  font: inherit;
+  background: var(--paper);
+}
+#refForm textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--soft);
+  border-color: #829eff;
+  background: white;
+}
+#refForm .spaceFoot {
+  min-height: 64px;
+}
+#refForm .spaceError {
+  margin: 0 auto 0 0;
+  line-height: 18px;
+  max-height: 36px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#refForm .spaceFoot .primary {
+  min-width: 106px;
+  justify-content: center;
+}
+#refForm .spaceFoot:not(:has(button)) {
+  padding: 0 20px;
+  min-height: 0;
+  border: none;
+}
+#refForm .spaceFoot:not(:has(button)) .spaceError {
+  padding-bottom: 7px;
+}
+#refForm[inert] .spaceFoot {
+  opacity: 0.7;
+}
+#refForm[data-import] .spaceBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-gutter: auto;
+}
+#refForm[data-import] .refRow {
+  margin: 0;
+  gap: 6px;
+}
+#refForm[data-import] .refRow button {
+  margin: 0;
+}
+#refForm[data-import] [data-page] {
+  min-height: 0;
+  overflow: auto;
+  flex: none;
+}
+#refForm [data-page='copy']:has(.refOption),
+#refForm [data-page='identify']:has(#refLookup:not([hidden]), #refNote:not([hidden])) {
+  flex: 1;
+}
+#refForm #refUpload:not(:has(#refDrop[hidden])) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+#refUpload .refPick {
+  flex: none;
+}
+#refUpload > strong {
+  margin-bottom: 8px;
+}
+#refImportTabs {
+  flex: none;
+}
+#refDrop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+  padding: 18px 6px;
+  margin-top: 12px;
+  border: 1px dashed #becbe0;
+  border-radius: 14px;
+  text-align: center;
+  background: var(--paper);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+#refDrop.drag {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+#refDrop svg {
+  color: var(--blue);
+}
+#refDrop strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+}
+#refDrop small {
+  text-wrap: balance;
+}
+.refPick .subtle {
+  color: var(--blue);
+  min-height: 34px;
+  background: var(--paper);
+}
+.refPick .subtle:hover {
+  background: var(--soft);
+}
+#refAuto,
+#refForm input[type='checkbox'] {
+  accent-color: var(--blue);
+  cursor: pointer;
+  flex: none;
+}
+#refAuto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  color: var(--sub);
+  font-size: 13px;
+}
+#refForm:has(.spaceError:not(:empty)) #refAuto {
+  display: none;
+}
+#refForm input[type='checkbox'] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+#refLookup,
+#refNote {
+  margin-top: 12px;
+}
+#refLookup textarea {
+  height: clamp(90px, 26dvh, 200px);
+}
+#refProjects:has(.refOption) {
+  max-height: 100%;
+}
+#refTray {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+#refSummary {
+  flex: 1;
+  color: var(--sub);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#refEntries {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding: 6px;
+}
+.refImportRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 5px;
+  border-top: 1px solid var(--line);
+  gap: 6px 10px;
+}
+.refImportRow > label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+.refImportRow > label > span {
+  min-width: 0;
+}
+.refImportRow > label strong {
+  display: block;
+  font-weight: 520;
+  color: var(--ink);
+  line-height: 1.45;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.refImportRow > label small {
+  display: block;
+  margin-top: 2px;
+}
+.refDecision {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#refForm .refDecision input,
+.refDecision .tnChoice {
+  width: 100%;
+  font-size: 13px;
+  max-width: 100%;
+}
+.refDecision .subtle {
+  font-size: 12px;
+  padding: 6px 9px;
+  color: var(--blue);
+}
+@container (max-width:400px) {
+  .refTabs > * {
+    font-size: 12px;
+  }
+  #refRoot .subtle {
+    padding-inline: 6px;
+  }
+  #refBatch {
+    gap: 3px;
+  }
+  #refBatch .icon {
+    width: 25px;
+  }
+  #refRoot .refMath {
+    font-size: 13px;
+  }
+}
+@media (max-width: 460px), (max-height: 650px) {
+  #refForm[data-import] .spaceBody {
+    padding: 12px;
+    gap: 8px;
+  }
+  #refForm .spaceFoot {
+    padding-inline: 13px;
+  }
+  #refDrop {
+    padding-top: 14px;
+  }
+}
+@media (max-height: 600px) {
+  #refDrop svg {
+    display: none;
+  }
+  #refForm .spaceFoot {
+    padding-block: 6px;
+    min-height: 50px;
+  }
+  #refDialog .spaceHead {
+    padding-block: 6px;
+  }
+  #refTray {
+    min-height: 96px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #refMenu:popover-open {
+    animation: refIn 0.14s ease-out;
+  }
+  .refState[data-state='busy']::before,
+  [data-state='pending'] > .refState::before,
+  [data-state='adding'] > .refState::before {
+    animation: refPulse 1s ease-in-out infinite alternate;
+  }
+  @keyframes refIn {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+  @keyframes refPulse {
+    to {
+      opacity: 0.22;
+    }
+  }
+}
+
+/* The global shelf adds one quiet project line to the existing reading list. */
+.refCard:has(.refMembership) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  gap: 0;
+  padding-bottom: 10px;
+}
+.refCard:has(.refMembership) .refOpen {
+  padding-bottom: 3px;
+}
+.refMembership {
+  justify-self: start;
+  max-width: calc(100% - 24px);
+  min-width: 0;
+  margin-left: 24px;
+  gap: 6px;
+  color: var(--sub);
+  font-size: 12px;
+  padding: 5px 7px;
+  line-height: 18px;
+}
+.refMembership:hover {
+  background: var(--soft);
+}
+#refRoot[data-selecting] .refMembership {
+  pointer-events: none;
+  opacity: 0.64;
+}
+.refTools:has(#refProject) > small,
+.refTools:has(#refProject) > .subtle,
+.refTools:has(#refProject) > .tnChoice:last-of-type {
+  flex: none;
+}
+.refTools:has(#refProject) > .tnChoice {
+  padding-inline: 6px 9px;
+  gap: 7px;
+}
+.refTools:has(#refProject) > small,
+.refTools:has(#refProject) > .subtle {
+  white-space: nowrap;
+}
+#refRoot .refLine > small {
+  font: 11px/23px var(--mono);
+  text-align: right;
+}
+#refForm:has(#refAssignments) .spaceBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-gutter: auto;
+}
+#refForm:has(#refAssignments) :is(.refCut, .sheetSearch) {
+  flex: none;
+}
+#refAssignments {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#refAssignments label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 9px;
+  cursor: pointer;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#refAssignments label:hover {
+  background: var(--paper);
+}
+#refAssignments label:has(:checked) {
+  color: var(--blue-dark);
+}
+#refAssignments label:has(:disabled) {
+  cursor: default;
+  color: var(--sub);
+}
+#refAssignments label > span {
+  flex: 1;
+}
+#refAssignments small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  margin-top: 1px;
+}
+#refAssignments input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #refAssignments label {
+    transition:
+      background-color 0.14s,
+      color 0.14s;
+  }
+  .refMembership svg:last-child {
+    transition: transform 0.14s;
+  }
+  .refMembership:hover svg:last-child {
+    transform: translateX(2px);
+  }
+}
+
+/* Full-height paper reader, using the existing library pane and splitter. */
+#sheet.references #sheetBody:has([data-pdf-reader]) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+#refRoot:has([data-pdf-reader]),
+[data-pdf-reader] {
+  height: 100%;
+  min-height: 0;
+}
+[data-pdf-reader] {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.pdfHeader,
+.pdfTools,
+.pdfSearch,
+.pdfFoot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  flex: none;
+}
+[data-pdf-reader] .icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  color: var(--sub);
+}
+[data-pdf-reader] .icon:is(:hover, [aria-pressed='true']) {
+  background: var(--soft);
+  color: var(--blue);
+}
+[data-pdf-reader] .icon:disabled {
+  opacity: 0.34;
+}
+.pdfHeader .pdfTitle {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  font-size: 14px;
+  padding: 6px 3px;
+  color: var(--ink);
+  font-weight: 560;
+}
+.pdfTitle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdfTools {
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.pdfTools i,
+.pdfFoot span {
+  flex: 1;
+}
+.pdfTools input,
+.pdfSearch input {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  background: var(--paper);
+  height: 28px;
+  padding: 2px 6px;
+}
+.pdfTools input {
+  width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pdfTools button[data-pdf='fit'] {
+  font-size: 12px;
+  color: var(--sub);
+  width: 48px;
+  padding: 4px 0;
+}
+.pdfTools button[data-pdf='fit']:hover,
+.pdfFoot button:hover {
+  color: var(--blue);
+  background: var(--soft);
+}
+.pdfSearch input {
+  flex: 1;
+}
+.pdfSearch {
+  padding-top: 0;
+}
+.pdfFoot {
+  font-size: 12px;
+  color: var(--sub);
+  min-height: 32px;
+}
+.pdfFoot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdfFoot button {
+  padding: 3px 6px;
+  color: var(--blue);
+  font-size: 12px;
+}
+.pdfScroll {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #edf1f8;
+  overflow-anchor: none;
+  border-block: 1px solid var(--line);
+  scrollbar-gutter: stable;
+}
+.pdfStack {
+  margin: 0 auto;
+  padding-block: 8px max(8px, calc(100cqh - var(--pdf-height) - 8px));
+  display: grid;
+  gap: 10px;
+}
+.pdfPage {
+  position: relative;
+  height: var(--pdf-height);
+  background: white;
+  box-shadow: 0 1px 4px #293b6024;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.pdfPage:empty:before {
+  content: attr(data-page);
+  color: var(--dim);
+  font-size: 12px;
+}
+.pdfPage canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  animation: paperIn 0.14s ease-out;
+}
+@keyframes paperIn {
+  from {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdfPage canvas {
+    animation: none;
+  }
+}
+@container (width < 365px) {
+  .pdfHeader,
+  .pdfTools,
+  .pdfSearch,
+  .pdfFoot {
+    padding-inline: 6px;
+    gap: 1px;
+  }
+  [data-pdf-reader] .icon {
+    width: 27px;
+    height: 27px;
+  }
+  .pdfTools input {
+    width: 39px;
+    padding: 0;
+  }
+  .pdfTools button[data-pdf='fit'] {
+    width: 39px;
+  }
+}
+@media (max-height: 580px) {
+  .pdfHeader,
+  .pdfTools,
+  .pdfFoot {
+    padding-block: 1px;
+  }
+}
+/* Text layer geometry adapted from PDF.js 6.5.438 (Apache 2.0, pdfjs/LICENSE). */
+.pdfTextLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  transform-origin: 0 0;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.pdfTextLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+  -webkit-user-select: text;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.pdfTextLayer .markedContent {
+  display: contents;
+}
+.pdfTextLayer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdfTextLayer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdfTextLayer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.pdfTextLayer ::selection {
+  background: #5886ff55;
+  color: transparent;
+}
+.pdfTextLayer ::highlight(tenon-pdf) {
+  background-color: #ffce337a;
+  color: transparent;
+}
+.pdf-hit {
+  position: absolute;
+  background: #ffce337a;
+  pointer-events: none;
+}

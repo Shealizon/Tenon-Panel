@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tenon · 证明空间</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/panel.css">
+  <link rel="stylesheet" href="/library.css">
+  <link rel="stylesheet" href="/explorer.css">
+  <link rel="stylesheet" href="/outline.css">
+  <link rel="stylesheet" href="/ranges.css">
+  <link rel="stylesheet" href="/projects.css">
+  <link rel="stylesheet" href="/katex/katex.min.css">
+  <link rel="stylesheet" href="/math.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/presets.css">
+  <link rel="stylesheet" href="/search.css">
+  <link rel="stylesheet" href="/controls.css">
+  <script type="module" src="/controls.js"></script>
+  <script defer src="/katex/katex.min.js"></script>
+  <script type="module" src="/panel.js"></script>
+</head>
+<body>
+  <header>
+    <button class="identity" id="home" aria-label="Tenon 首页" title="返回首页" disabled>
+      <img src="/mark.svg" width="32" height="32" alt=""><b>Tenon</b>
+    </button>
+    <nav aria-label="已展开的阶段" id="nav"></nav>
+    <div class="tools">
+      <div id="pilotToolbar" class="pilotActions" role="group" aria-label="助手工具"></div>
+      <div class="panelLinks">
+        <button id="journal" class="panelLink" data-action="journal" aria-label="运行日志" title="运行日志" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="claims" class="panelLink" data-action="claims" aria-label="命题库" title="命题库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="references" class="panelLink" data-action="references" aria-label="文献库" title="文献库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="library" class="panelLink" data-action="library" aria-label="Lean 库" title="Lean 库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <div id="pilotLaunch"></div>
+      </div>
+      <button id="pick" data-action="pick" aria-label="选择项目" aria-expanded="false" aria-controls="sheet">选择项目</button>
+    </div>
+  </header>
+  <div id="workspace">
+    <div id="notices">
+      <div id="alert" role="status" hidden></div>
+      <div id="budgetWarning" role="status" hidden></div>
+    </div>
+    <main id="stage"><div class="quiet">正在读取本机委托…</div></main>
+    <footer id="dock" hidden>
+      <div id="dockFrame">
+        <div id="dockBody"></div>
+        <div id="dockPrefs">
+          <button id="modeShortcut" aria-haspopup="dialog" aria-controls="budgetPanel" hidden></button>
+          <button id="budget" aria-label="用量" aria-expanded="false" hidden></button>
+          <time id="runElapsed" role="timer" aria-label="运行时长" title="累计运行时长">00:00:00</time>
+          <button id="settings" aria-label="项目设置" aria-expanded="false" aria-haspopup="dialog" aria-controls="budgetPanel" hidden></button>
+        </div>
+      </div>
+    </footer>
+    <aside id="sheet" aria-labelledby="heading" hidden>
+      <div class="bar">
+        <button class="icon" id="back" data-action="back" title="返回" aria-label="返回" hidden></button>
+        <h2 id="heading"></h2>
+        <button class="icon" id="attachClaim" data-action="attachClaim" title="附到对话" aria-label="附到对话" hidden></button>
+        <div id="assistantTools" hidden></div>
+        <button id="newProject" data-action="newProject" hidden>新建项目</button>
+        <button id="wide" class="icon" data-action="wide" hidden></button>
+        <button id="follow" data-action="follow" hidden></button>
+        <button class="icon" data-action="close" id="close" title="关闭侧栏" aria-label="关闭侧栏"></button>
+      </div>
+      <div id="leanTabs" role="group" aria-label="Lean 库范围" hidden></div>
+      <div id="sheetBody"></div>
+    </aside>
+    <div id="splitter" role="separator" tabindex="0" aria-controls="sheet" aria-labelledby="heading"
+         aria-orientation="vertical" aria-valuemin="0" aria-valuenow="480" hidden></div>
+  </div>
+  <dialog id="budgetPanel" aria-labelledby="budgetTitle"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

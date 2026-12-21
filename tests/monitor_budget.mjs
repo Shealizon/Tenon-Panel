@@ -1,0 +1,240 @@
+// Client-side budget drafts, live updates, validation and read-only playback.
+import { chromium } from 'playwright'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { run } from './monitor_timeline.mjs'
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const b = {
+  version: 0,
+  tokens: 72000,
+  turns: 33,
+  responses: 30,
+  max_turns: 60,
+  max_tokens: 100000,
+  max_responses: null,
+  min_remaining_percent: 15,
+  quota_fresh: true,
+  token_complete: true,
+  in_flight: 1,
+  hit: [],
+  windows: [
+    { name: 'primary', remaining: 28, minutes: 300 },
+    { name: 'secondary', remaining: 67, minutes: 10080 },
+  ],
+}
+const view = {
+  ...run,
+  id: 'demo',
+  state: 'paused',
+  event_count: run.events.length,
+  budget: b,
+  budget_editable: true,
+}
+const writes = [],
+  errors = []
+try {
+  const p = await browser.newPage({ reducedMotion: 'reduce' })
+  p.setDefaultTimeout(4000)
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.route('**/*', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/runs') return route.fulfill({ json: [view] })
+    if (path === '/api/runs/demo') return route.fulfill({ json: view })
+    if (path === '/api/runs/demo/budget') {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      if (body.version !== b.version) return route.fulfill({ status: 409, json: { error: '预算已更新' } })
+      Object.assign(b, body.changes, { version: b.version + 1 })
+      return route.fulfill({ json: b })
+    }
+    const file = path === '/' ? 'index.html' : path.slice(1)
+    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
+    const mime = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml' }
+    return route.fulfill({
+      contentType: mime[file.split('.').at(-1)] + '; charset=utf-8',
+      body: readFileSync(new URL('../tenon_panel/web/' + file, import.meta.url)),
+    })
+  })
+  const url = 'http://localhost/?run=demo&settings=1'
+  const choose = (k) => p.click('[data-limit="' + k + '"] .limitRow')
+  const input = (k) => p.locator('#budget-' + k)
+  const poll = async () => {
+    await Promise.all([
+      p.waitForResponse('**/api/runs/demo'),
+      p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+    ])
+    await p.waitForTimeout(100)
+  }
+  // Locator.click() would silently chase a moving target. Reuse the first
+  // point to reproduce a user increasing the limit several times in a row.
+  const panel = p.locator('#budgetPanel')
+  const rowPositions = () =>
+    p.locator('.limitRow').evaluateAll((rows) =>
+      rows.map((row) => {
+        const { x, y } = row.getBoundingClientRect()
+        return [x, y]
+      }),
+    )
+  async function addAtRest(k, n, expected) {
+    const preset = p.locator(`[data-limit="${k}"] [data-add="${n}"]`)
+    const before = await panel.boundingBox(),
+      box = await preset.boundingBox()
+    for (const amount of expected) {
+      await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      assert.equal(await input(k).inputValue(), amount)
+      assert.deepEqual(await preset.boundingBox(), box)
+      assert.deepEqual(await panel.boundingBox(), before)
+    }
+    await p.click('#limitPane [data-reset]')
+    assert.deepEqual(await preset.boundingBox(), box)
+  }
+  view.budget = {
+    ...b,
+    turns: 1060,
+    max_turns: 1060,
+    hit: ['max_turns'],
+    max_tokens: null,
+    min_remaining_percent: null,
+  }
+  for (const [width, height] of [
+    [1280, 800],
+    [320, 568],
+    [768, 380],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await p.goto(url)
+    await p.waitForSelector('#budget-max_turns:visible')
+    await addAtRest('max_turns', 100, ['1,160', '1,260', '1,360'])
+    if (height < 500) continue // short windows scroll to expose the editor
+    const positions = await rowPositions()
+    await choose('max_turns')
+    assert.deepEqual(await rowPositions(), positions)
+    for (const [key, step, total] of [
+      ['max_tokens', 50000, '122,000'],
+      ['max_responses', 10, '40'],
+      ['min_remaining_percent', 20, '20'],
+      ['max_turns', 20, '1,080'],
+    ]) {
+      await choose(key)
+      assert.deepEqual(await rowPositions(), positions)
+      await addAtRest(key, step, [total])
+      if (key === 'min_remaining_percent') {
+        const preset = p.locator('[data-limit="min_remaining_percent"] [data-add="20"]')
+        const box = await preset.boundingBox()
+        view.budget.windows = []
+        await poll()
+        assert.equal(await p.innerText('.windows'), '')
+        assert.deepEqual(await preset.boundingBox(), box)
+        view.budget.windows = b.windows
+        await poll()
+        assert.deepEqual(await preset.boundingBox(), box)
+      }
+    }
+  }
+  assert.equal(writes.length, 0)
+  view.budget = b
+  await p.setViewportSize({ width: 1280, height: 720 })
+  await p.goto('http://localhost/?run=demo&budget=1')
+  await p.waitForSelector('#usageTip:visible')
+  assert.equal(await p.innerText('#budget'), '')
+  assert.equal((await p.locator('#budget svg').boundingBox()).width, 16)
+  assert.ok(await p.isHidden('#budgetPanel'))
+  assert.match(await p.innerText('#usageTip'), /订阅剩余 28%/)
+  assert.equal(await p.locator('#usageTip :is(button,input)').count(), 0)
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#usageTip', { state: 'hidden' })
+  await p.hover('#budget')
+  await p.waitForSelector('#usageTip:visible')
+  await p.hover('#settings')
+  await p.waitForSelector('#usageTip', { state: 'hidden' })
+  await p.focus('#settings')
+  await p.keyboard.press('Shift+Tab')
+  await p.waitForSelector('#usageTip:visible')
+  await p.keyboard.press('Tab')
+  await p.waitForSelector('#usageTip', { state: 'hidden' })
+  await p.click('#budget')
+  await p.waitForSelector('#usageTip:visible')
+  await p.click('#settings')
+  await p.waitForSelector('#budgetPanel:visible')
+  assert.ok(await p.isHidden('#usageTip'))
+  assert.match(await p.innerText('.budgetBar'), /项目设置/)
+  assert.equal(await p.locator('#budgetPanel fieldset:visible').count(), 0)
+  assert.equal(await p.locator('.budgetFoot:visible').count(), 0)
+  await choose('max_tokens')
+  await input('max_tokens').fill('99,000')
+  assert.match(await p.innerText('#preview-max_tokens'), /27,000/)
+  b.tokens = 78000
+  await poll()
+  assert.equal(await input('max_tokens').inputValue(), '99,000')
+  assert.match(await p.innerText('#preview-max_tokens'), /21,000/)
+  await choose('min_remaining_percent')
+  assert.match(await p.innerText('.windows'), /5 小时/)
+  assert.match(await p.innerText('.windows'), /7 天/)
+  await input('min_remaining_percent').fill('101')
+  assert.ok(await p.isDisabled('[data-save]'))
+  await p.click('[data-add="30"]:visible')
+  await p.click('[data-save]')
+  assert.equal(writes.length, 0)
+  assert.equal(await p.innerText('[data-save]'), '确认保存')
+  await p.click('[data-save]')
+  await p.waitForSelector('.budgetFoot[data-ok]', { state: 'attached' })
+  assert.deepEqual(writes, [{ version: 0, changes: { max_tokens: 99000, min_remaining_percent: 30 } }])
+  await choose('max_responses')
+  await p.click('[data-add="10"]')
+  assert.equal(await input('max_responses').inputValue(), '40')
+  b.version++
+  b.max_responses = 50
+  await poll()
+  assert.ok(await p.isHidden('[data-save]'))
+  await p.click('[data-reset]')
+  assert.equal(await input('max_responses').inputValue(), '50')
+  await p.click('[data-off]:visible')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#budgetPanel', { state: 'hidden' })
+  await p.click('#settings')
+  await p.click('[data-save]')
+  await p.waitForSelector('.budgetFoot[data-ok]', { state: 'attached' })
+  assert.deepEqual(writes[1], { version: 2, changes: { max_responses: null } })
+  await choose('min_remaining_percent')
+  for (const width of [320, 390, 600, 825, 970, 1040, 1140, 1440]) {
+    await p.setViewportSize({ width, height: 640 })
+    await p.waitForTimeout(60)
+    assert.ok(
+      await p.evaluate(() =>
+        ['header', '.tools', '#budgetPanel', '.budgetScroll'].every((s) => {
+          const e = document.querySelector(s),
+            r = e.getBoundingClientRect()
+          return (
+            r.x >= -1 &&
+            r.right <= innerWidth + 1 &&
+            e.scrollWidth <= e.clientWidth + 1 &&
+            r.bottom <= innerHeight + 1
+          )
+        }),
+      ),
+      'Overflow at ' + width,
+    )
+  }
+  await p.goto(url + '&event=4')
+  await choose('max_tokens')
+  assert.ok(await input('max_tokens').isHidden())
+  assert.match(await p.innerText('.budgetBar'), /回放/)
+  view.budget_editable = false
+  await p.goto(url)
+  await choose('min_remaining_percent')
+  assert.equal((await p.innerText('.limitEditor:visible')).match(/28%/g)?.length, 1)
+  await choose('max_turns')
+  assert.ok(await input('max_turns').isHidden())
+  Object.assign(b, { tokens: null, token_complete: false, windows: [], quota_fresh: false, max_tokens: null })
+  await poll()
+  await p.keyboard.press('Escape')
+  await p.click('#budget')
+  await p.waitForSelector('#usageTip:visible')
+  assert.doesNotMatch(await p.innerText('#usageTip'), /Token|未设置|记录不完整/)
+  assert.match(await p.innerText('#usageTip'), /请求已用 55%/)
+  assert.equal(writes.length, 2)
+  assert.deepEqual(errors, [])
+  console.log('Budget editor and responsive playback passed')
+} finally {
+  await browser.close()
+}

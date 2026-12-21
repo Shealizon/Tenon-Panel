@@ -1,0 +1,442 @@
+.cnNotice {
+  font-size: 12px;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+#intakeDestinations {
+  padding: 9px var(--gut);
+  background: var(--paper);
+  max-height: 14dvh;
+  overflow: auto;
+}
+/* One fixed shell for Pilot and local model settings. The scroll area owns
+   every expanding field; confirmations never move the selected action. */
+#pilotModal:has(.cnTabs) {
+  --pad: 20px;
+  width: min(522px, 100% - 26px);
+  height: min(612px, 88dvh);
+}
+#pilotModal:has(.cnTabs) .spaceBody {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.cnTabs {
+  flex: none;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin: 0 var(--pad) 4px;
+  background: #eff2f8;
+  border-radius: 12px;
+}
+.cnTabs button {
+  flex: 1;
+  min-height: 34px;
+  color: #596781;
+  font-size: 14px;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.cnTabs button[aria-pressed='true'] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 3px #1c346021;
+}
+.cnTabs button:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+.cnScroll {
+  scroll-padding: 18px;
+  padding: 15px var(--pad) 18px;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.cnScroll input {
+  accent-color: var(--blue);
+}
+.cnScroll .spaceField :is(input, .tnChoice) {
+  width: 65%;
+  max-width: 65%;
+}
+.cnScroll .spaceField #pilotFloor {
+  width: 65%;
+}
+.cnScroll:has(#cnDefault) {
+  padding-block: 11px 12px;
+  --label: 99px;
+}
+.cnScroll:has(#cnDefault) .spaceField {
+  margin-bottom: 8px;
+}
+.cnScroll:has(#cnDefault) .spaceField .tnChoice {
+  max-width: none;
+  width: calc(100% - var(--label));
+}
+.cnScroll:has(#cnDefault) .cnSection {
+  margin-top: 11px;
+  padding-top: 4px;
+  min-height: 32px;
+}
+.cnScroll:has(#cnDefault) .roleLine {
+  min-height: 45px;
+}
+.cnScroll .spaceField .tnChoice > small {
+  color: var(--sub);
+}
+.cnScroll input:read-only:not([type='checkbox']) {
+  color: var(--sub);
+}
+.cnScroll :is(input, button, summary):focus-visible {
+  outline: 2px solid #809afa;
+  outline-offset: 1px;
+}
+.cnScroll .spaceField {
+  gap: 5px;
+}
+.cnScroll label[for],
+.cnScroll input[type='checkbox'] {
+  cursor: pointer;
+}
+.cnScroll input[type='number'] {
+  appearance: textfield;
+}
+.cnScroll input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#pilotModal:has(.cnTabs) .spaceFoot {
+  gap: 6px;
+}
+#pilotModal:has(.cnTabs) .spaceFoot small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#pilotModal:has(.cnTabs) .primary {
+  padding-inline: 15px;
+}
+#pilotModal [data-action='delete'] {
+  color: #b83942;
+}
+.cnConnection {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 12px;
+  min-height: 62px;
+  padding: 8px;
+  color: var(--sub);
+}
+.cnConnection span {
+  display: grid;
+  flex: 1;
+  color: var(--ink);
+  line-height: 1.7;
+  font-weight: 530;
+  overflow-wrap: anywhere;
+}
+.cnConnection small {
+  font-weight: 400;
+}
+.cnConnection .cnActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: #087760;
+  font-size: 12px;
+}
+.cnActive:before {
+  content: '';
+  background: #0a9b78;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+.cnIdentity,
+.cnActions,
+.cnLogin a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cnIdentity {
+  min-height: 42px;
+  color: var(--ink);
+}
+.cnIdentity small {
+  margin-left: auto;
+  color: var(--sub);
+}
+.cnAccount {
+  padding: 0 5px;
+}
+.cnAccount p,
+.cnMismatch p {
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 9px 0 18px;
+  overflow-wrap: anywhere;
+}
+.cnActions {
+  flex-wrap: wrap;
+}
+.cnLogin:not(:empty) {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 14px;
+  background: var(--paper);
+  color: var(--sub);
+  font-size: 14px;
+  border-radius: 12px;
+}
+.cnLogin strong {
+  font:
+    600 21px/1.5 ui-monospace,
+    monospace;
+  color: var(--ink);
+  letter-spacing: 0.1em;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.cnLogin a {
+  padding: 8px 14px;
+  border-radius: 9px;
+  color: var(--blue);
+  background: #e9eeff;
+  text-decoration: none;
+}
+.cnLogin a:hover {
+  background: #dce5ff;
+}
+.cnLogin a:focus-visible {
+  outline: 2px solid #809afa;
+  outline-offset: 2px;
+}
+.cnMismatch {
+  padding: 15px 0;
+  font-size: 15px;
+}
+button.cnConnection:hover {
+  color: var(--blue);
+  background: #f3f6fc;
+}
+button.cnConnection:hover span {
+  color: inherit;
+}
+.cnSection {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.cnSection button:first-child {
+  margin-left: auto;
+}
+.cnPair,
+.cnPair label,
+.cnModel > div,
+.cnModel details > div,
+.cnModel summary,
+.cnEfforts label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cnPair,
+.cnModel summary {
+  justify-content: space-between;
+}
+.cnPair #cnLimit {
+  width: 65px;
+}
+.cnModel > div > input,
+.cnModel details > div:not(.cnPair, .cnEfforts) label {
+  flex: 1;
+  min-width: 0;
+}
+.cnModel {
+  padding: 8px 0;
+}
+.cnModel summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--sub);
+  padding: 7px 8px;
+  border-radius: 7px;
+  margin-top: 2px;
+}
+.cnModel summary::-webkit-details-marker {
+  display: none;
+}
+.cnModel summary:hover,
+.cnModel details[open] summary {
+  background: var(--paper);
+  color: var(--blue);
+}
+.cnModel details[open] summary svg {
+  transform: rotate(180deg);
+}
+.cnModel details {
+  font-size: 13px;
+}
+.cnModel details > div {
+  margin: 8px 0 10px;
+}
+.cnModel details input[type='number'] {
+  width: 100%;
+  margin-top: 4px;
+}
+.cnModel .cnEfforts {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cnEfforts label {
+  gap: 4px;
+}
+.cnScroll .roleLine {
+  display: grid;
+  grid-template-columns: 17px 66px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-weight: 520;
+  min-height: 50px;
+}
+.cnScroll .roleLine > svg {
+  color: var(--sub);
+}
+.modelRoute {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.roleLine .modelRoute .tnChoice {
+  font-size: 13px;
+  gap: 7px;
+  padding-inline: 10px 12px;
+}
+.roleLine .modelRoute .tnChoice:disabled {
+  gap: 0;
+}
+.roleLine .modelRoute .tnChoice:disabled:after {
+  display: none;
+}
+#rolePane .budgetFoot p {
+  flex: 1;
+  line-height: 1.45;
+}
+@media (max-width: 445px) {
+  #pilotModal:has(.cnTabs) {
+    --pad: 12px;
+  }
+  .cnTabs svg,
+  .roleLine > svg {
+    display: none;
+  }
+  .cnScroll .roleLine,
+  #rolePane .roleLine {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 6px;
+    font-size: 13px;
+  }
+  .cnScroll:has(#cnDefault) {
+    --label: 66px;
+  }
+  .cnTabs button,
+  #pilotModal .cnScroll {
+    font-size: 13px;
+  }
+  #pilotModal:has(.cnTabs) .spaceFoot {
+    flex-wrap: wrap;
+    padding: 9px 12px;
+  }
+  #pilotModal:has(.cnTabs) .spaceFoot small:not(:empty) {
+    flex-basis: 100%;
+  }
+  .roleLine .modelRoute .tnChoice {
+    padding-inline: 7px 10px;
+  }
+}
+.cnFeed {
+  padding: 0 2px 9px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.cnFeed label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 43px;
+  cursor: pointer;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.cnFeed label small {
+  font-weight: 400;
+  white-space: normal;
+  line-height: 1.4;
+}
+.cnFeed [role='switch'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-radius: 16px;
+  width: 34px;
+  height: 20px;
+  background: #c6cede;
+}
+.cnFeed [role='switch']:checked {
+  background: var(--blue);
+}
+.cnFeed [role='switch']:before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 14px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #23355933;
+}
+.cnFeed [role='switch']:checked:before {
+  transform: translateX(14px);
+}
+@media (max-width: 445px), (max-height: 680px) {
+  .cnScroll:has(.cnFeed) {
+    padding-block: 9px 7px;
+  }
+  .cnFeed {
+    padding-bottom: 5px;
+    margin-bottom: 9px;
+  }
+  .cnFeed label {
+    min-height: 39px;
+    gap: 8px;
+  }
+  .cnScroll:has(.cnFeed) .spaceField {
+    margin-bottom: 7px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cnFeed [role='switch'] {
+    transition: background-color 0.16s;
+  }
+  .cnFeed [role='switch']:before {
+    transition: transform 0.16s ease-out;
+  }
+}
