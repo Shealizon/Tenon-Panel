@@ -6,9 +6,11 @@
 
 ## 在线示例 · 三维挂谷猜想
 
-[打开证明回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [从前置对话开始](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro) · [追踪一次改线](examples/kakeya/) · [独立 Lean 源码](https://github.com/Shealizon/Kakeya-Lean)
+[从主界面开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [查看证明结果](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [追踪一次改线](examples/kakeya/) · [独立 Lean 源码](https://github.com/Shealizon/Kakeya-Lean)
 
-从研究者第一次提问到七项结论通过核验，浏览器里可以查看论文选择、证明委托、分支调度和 Lean 代码。用 29 个关键事件速览全程，或沿时间轴检查 235,160 个事件。回放只读，无需安装或配置模型。
+研究者在主界面输入「搜索挂谷猜想的证明情况」，选择三维版本，核对委托并确认运行。回放沿同一条时间轴进入证明图，直到七项结论通过 Lean 核验。顶栏「文献库」按进度显示论文与关联命题，「对话」可回看原始问答。
+
+示例在浏览器中只读运行，无需安装或配置模型。可速览 29 个关键事件，或按编号定位全部 235,160 个项目事件。
 
 ## 把这句话发给 Codex
 
