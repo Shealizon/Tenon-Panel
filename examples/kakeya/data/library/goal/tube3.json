@@ -1,0 +1,1 @@
+{"name":"Kakeya.IsTube","file":"Main/Block001e26640d1119f2.lean","code":"def Kakeya.IsTube (δ : ℝ) (T : Set (EuclideanSpace ℝ (Fin 3))) : Prop := by\n  exact ∃ x v : EuclideanSpace ℝ (Fin 3), ‖v‖ = 1 ∧ T = Metric.thickening δ ((fun t : ℝ => x + t • v) '' Set.Icc (0 : ℝ) 1)"}

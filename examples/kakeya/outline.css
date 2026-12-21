@@ -1,0 +1,321 @@
+/* Shared rows keep one margin relative to the whole page. Narrow panes
+   and long unary chains stay readable without a horizontal scroll. */
+.proofOutline {
+  --step: clamp(24px, 3.1cqw, 34px);
+  --levels: 8;
+  --turn: 14px;
+  --level: 0;
+  --wire: #c6d3e8;
+  flex: 1;
+  min-height: 0;
+  scroll-padding-block: 18px 100px;
+  padding: clamp(16px, 3cqw, 38px) var(--pad) 106px;
+  scrollbar-gutter: stable;
+}
+.proofOutline :is(.otSection, .otFocus) {
+  max-width: 960px;
+  margin: auto;
+}
+.proofOutline ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#explorer .otSection h3 {
+  margin: 0 0 12px 6px;
+  font-size: 13px;
+  line-height: 24px;
+  gap: 7px;
+}
+.otSection[data-direction='up'] {
+  --tone: var(--px-up);
+}
+.otSection[data-direction='down'] {
+  --tone: var(--px-down);
+}
+#explorer .otSection:not([data-direction='all']) h3,
+#explorer .otSection:not([data-direction='all']) h3 svg {
+  color: var(--tone);
+}
+.otSection[data-direction='up'] h3 svg {
+  transform: rotate(-90deg);
+}
+.otSection[data-direction='down'] h3 svg {
+  transform: rotate(90deg);
+}
+.otSection[data-direction='all'] > ul > .otBranch + .otBranch {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.otBranch {
+  position: relative;
+  --indent: calc(min(var(--level), var(--levels)) * var(--step));
+}
+.otRow {
+  margin-left: var(--indent, 0);
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 9px;
+  scroll-margin-block: 8px;
+  font-size: 14.5px;
+}
+.otRoot {
+  font-size: 16px;
+  min-height: 50px;
+}
+#explorer .otRoot .entityName {
+  font-weight: 640;
+}
+.otName {
+  min-height: inherit;
+  flex: 1;
+  align-self: stretch;
+  justify-content: start;
+  text-align: left;
+  gap: 14px;
+  padding: 9px 12px 9px 6px;
+}
+.otLabel {
+  min-width: 0;
+  flex: 1;
+}
+.otLabel .entity {
+  display: flex;
+}
+#explorer .otLabel .entityName {
+  min-width: 0;
+}
+#explorer .otRoute {
+  font-size: 13.5px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.7;
+  margin-top: 5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.otName .pxState {
+  max-width: 38%;
+  white-space: normal;
+  text-align: right;
+  flex: none;
+}
+.otShared {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.otToggle,
+.otDot {
+  width: calc(2 * var(--turn));
+  height: 30px;
+  flex: none;
+  color: #8194b3;
+  display: grid;
+  place-items: center;
+}
+.otDot:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: #b6c6dd;
+  border-radius: 100%;
+}
+#explorer .otToggle svg {
+  color: inherit;
+}
+#explorer .otToggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+#explorer [data-direction='up'] .otToggle[aria-expanded='true'] svg {
+  transform: rotate(-90deg);
+}
+.otSection .otMore {
+  margin-block: 5px;
+  padding-inline: 10px;
+  margin-left: var(--step);
+}
+.otSection .otMore:hover {
+  background: var(--soft);
+}
+.otSection[data-direction='up'] .otMore svg {
+  transform: rotate(180deg);
+}
+.otFocus + .otSection,
+.otSection + .otFocus {
+  margin-top: 18px;
+}
+.otFocus .otDot:before {
+  width: 7px;
+  height: 7px;
+  background: var(--blue);
+  box-shadow: 0 0 0 4px #dce5ff;
+}
+.proofOutline [data-rel='down'] {
+  --link: var(--px-down);
+}
+.proofOutline [data-rel='up'] {
+  --link: var(--px-up);
+}
+.otRow[data-rel] {
+  background: color-mix(in srgb, var(--link) 5%, white);
+}
+#explorer .otRow[data-rel] .entityName {
+  color: color-mix(in srgb, var(--link) 80%, var(--ink));
+}
+.otRow:is(:hover, :focus-within) {
+  background: #f4f7fd;
+}
+.otRow.isReading:not(.isCurrent) {
+  background: #f4f7ff;
+  box-shadow: inset 3px 0 var(--blue);
+}
+.otRow.isCurrent {
+  background: #edf2ff;
+  box-shadow: inset 0 0 0 1px #d7e2ff;
+}
+#explorer .otRow.isCurrent .entityName,
+#explorer .otRow .otName:hover .entityName {
+  color: var(--blue-dark);
+}
+
+/* The elbow and the vertical run have a wider hit area than their stroke.
+   Callers grow upward with the same geometry mirrored at the focus row. */
+.otEdge,
+.otStem {
+  position: absolute;
+  color: var(--wire);
+  display: flex;
+}
+.otEdge[data-rel],
+.otStem[data-rel] {
+  color: var(--link);
+}
+.otEdge {
+  left: calc(-1 * var(--step));
+  top: 0;
+  width: var(--step);
+  height: 50%;
+  padding-left: var(--turn);
+}
+.otEdge:before {
+  content: '';
+  flex: 1;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 9px;
+}
+.otEdge.otVia:before {
+  border-style: dashed;
+}
+.otEdge.otCheck:before {
+  border-color: #a36399;
+}
+.otStem {
+  left: calc(var(--indent) - var(--step) + var(--turn) - 4px);
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  padding-left: 4px;
+  opacity: clamp(0, calc(var(--levels) - var(--level)), 1);
+}
+.otStem:before {
+  content: '';
+  border-left: 1.5px solid currentColor;
+}
+.otRow:is(:hover, :focus-within, .isCurrent):before {
+  content: attr(data-level);
+  position: absolute;
+  right: calc(100% + var(--step));
+  pointer-events: none;
+  font: 11px var(--mono);
+  color: var(--sub);
+  opacity: clamp(0, calc(var(--level) - var(--levels)), 1);
+}
+[data-direction='up'] .otEdge {
+  top: auto;
+  bottom: 0;
+  transform: scaleY(-1);
+}
+[data-direction='up'] .otBranch:first-child > .otStem,
+:is([data-direction='down'], [data-direction='all']) .otBranch:last-child > .otStem {
+  display: none;
+}
+.otEdge[data-rel]:before {
+  border-left-width: 2px;
+  border-bottom-width: 2px;
+}
+.otStem[data-rel]:before {
+  border-left-width: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .otEdge,
+  .otStem,
+  .otLabel .entityName {
+    transition: color 0.1s ease;
+  }
+  .otRow {
+    transition:
+      background-color 0.11s ease,
+      box-shadow 0.13s ease;
+  }
+}
+@container proof (max-width:760px) {
+  .proofOutline {
+    --levels: 5;
+    --turn: 13px;
+    padding-inline: 16px;
+  }
+  .otName {
+    gap: 9px;
+  }
+  .otShared span {
+    display: none;
+  }
+}
+@container proof (max-width:560px) {
+  .proofOutline {
+    --levels: 3;
+    --step: 22px;
+    --turn: 12px;
+    padding: 14px 9px 94px;
+  }
+  .otRow {
+    font-size: 14px;
+  }
+  .otRoot {
+    font-size: 15px;
+  }
+  .otName {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px 6px;
+    gap: 3px 6px;
+  }
+  .otName .pxState {
+    grid-column: 1/-1;
+    max-width: none;
+    font-size: 12px;
+    line-height: 16px;
+    text-align: left;
+  }
+  .otLabel .entity {
+    gap: 5px;
+  }
+  #explorer .otRoute {
+    font-size: 13px;
+    margin-top: 3px;
+  }
+}
+@container proof (max-width:360px) {
+  .proofOutline {
+    --levels: 2;
+  }
+}

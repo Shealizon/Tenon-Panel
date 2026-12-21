@@ -1,0 +1,1 @@
+{"name":"Kakeya.maxDensity","file":"Main/Block22d822ba67cc18ba.lean","code":"noncomputable def Kakeya.maxDensity (F : Finset (Set (EuclideanSpace ℝ (Fin 3)))) : ℝ := by\n  exact sSup {d : ℝ | ∃ K : Set (EuclideanSpace ℝ (Fin 3)), Convex ℝ K ∧ d = Kakeya.density F K}"}

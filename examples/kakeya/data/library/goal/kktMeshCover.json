@@ -1,0 +1,1 @@
+{"name":"Kakeya.MeshCover","file":"Main/Block0b4404941ca59b70.lean","code":"noncomputable def Kakeya.MeshCover (r M : ℝ) (H : Finset (Set (EuclideanSpace ℝ (Fin 3)))) : Prop := by\n  exact ∃ J : Finset (Set (EuclideanSpace ℝ (Fin 3))),\n    (∀ L ∈ J, Kakeya.IsTube r L) ∧\n    Kakeya.maxDensity J ≤ M ∧\n    ∀ V ∈ H, ∃ L ∈ J, V ⊆ L"}

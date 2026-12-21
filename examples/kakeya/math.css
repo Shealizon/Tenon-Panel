@@ -1,0 +1,206 @@
+.mdMath,
+.mathCompact {
+  letter-spacing: normal;
+  word-break: normal;
+  text-indent: 0;
+  text-align: initial;
+  white-space: normal;
+  font-variant-numeric: normal;
+}
+.mathUnit {
+  display: inline-flex;
+  align-items: last baseline;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.mdMath[role='button'] {
+  cursor: zoom-in;
+  border-radius: 4px;
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.mdMath[role='button']:is(:hover, :focus-visible) {
+  background: #6882fe12;
+  color: var(--blue-dark, #17357d);
+}
+.mdMath .katex,
+.mathCompact .katex,
+.chatBody .mdMath .katex {
+  font-size: 1.07em;
+  line-height: 1.45;
+}
+.mdMath .katex-display {
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+}
+.mdMath.mdDisplay {
+  display: block;
+  max-width: 100%;
+  margin: 0.55em auto;
+  padding-block: 0.4em;
+  overflow: auto;
+  text-align: center;
+}
+.mdMath.mdDisplay .katex {
+  font-size: 1.14em;
+}
+.mdMath .texRaw,
+.chatBody .mdMath .texRaw {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.88em/1.6 var(--mono);
+  background: transparent;
+}
+.mathZoom {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: white;
+  border-radius: 18px;
+  max-width: min(900px, 94vw);
+  width: fit-content;
+  min-width: min(340px, 94vw);
+  padding: 20px;
+  max-height: 86dvh;
+  box-shadow: 0 20px 90px #15264526;
+}
+.mathZoom::backdrop {
+  background: #21365721;
+  backdrop-filter: blur(7px);
+}
+.mathZoom .formulaPreview {
+  font-size: clamp(19px, 3vw, 26px);
+  max-height: 45dvh;
+  overflow: auto;
+}
+.mathZoom .mdMath {
+  cursor: text;
+}
+.mathZoom pre {
+  background: #f6f8fc;
+  padding: 12px;
+  border-radius: 9px;
+  margin: 14px 0;
+  max-height: 20dvh;
+  overflow: auto;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 var(--mono);
+}
+.mathZoom footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mathZoom footer button {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 540;
+  padding: 7px 10px;
+}
+.mathZoom footer button:hover {
+  background: #f1f4fb;
+}
+.mathZoom footer button:last-child {
+  color: var(--sub);
+}
+.chatBody .mdMath[role='button'] {
+  font-size: inherit;
+}
+.chatBody .mdTable {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.chatBody .mdTable table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.94em;
+}
+.chatBody .mdTable :is(th, td) {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.chatBody .mdTable .md-center {
+  text-align: center;
+}
+.chatBody .mdTable .md-right {
+  text-align: right;
+}
+.requestPreview {
+  height: 220px;
+  overflow: auto;
+  padding: 8px var(--pad) 9px;
+  font-size: 16px;
+  line-height: 1.81;
+  overflow-wrap: anywhere;
+}
+.requestPreview p {
+  white-space: pre-line;
+}
+.requestPreview pre {
+  overflow: auto;
+}
+#draftPreview {
+  height: clamp(102px, 19dvh, 160px);
+  padding: 0;
+  line-height: 1.7;
+}
+#requestText[hidden],
+#commissionText[hidden],
+#draftPreview[hidden] {
+  display: none;
+}
+@media (max-width: 580px) {
+  .requestPreview {
+    height: 162px;
+  }
+  .requestHead:has([data-action='toggleRequest']) {
+    gap: 2px;
+  }
+}
+@media (max-height: 620px) {
+  .requestPreview {
+    height: 133px;
+  }
+}
+.pmDownloads button small,
+.pmDownloads summary svg {
+  margin-left: auto;
+}
+.pmDownloads label,
+.pmDownloads summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  color: var(--sub);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pmDownloads label {
+  padding-block: 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pmDownloads input[type='checkbox'] {
+  margin: 0;
+  width: 14px;
+  accent-color: var(--blue);
+}
+.pmDownloads details[open] summary svg {
+  transform: rotate(180deg);
+}
+.pmDownloads summary:hover {
+  color: var(--blue);
+  background: #f1f4fb;
+  border-radius: 10px;
+}
+.pmDownloads details button {
+  width: 100%;
+}

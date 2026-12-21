@@ -1,0 +1,1 @@
+{"name":"Kakeya.IsBesicovitch","file":"Main/Blockad357dd95a8369e3.lean","code":"def Kakeya.IsBesicovitch (K : Set (EuclideanSpace ℝ (Fin 3))) : Prop := by\n  exact IsCompact K ∧ ∀ v : EuclideanSpace ℝ (Fin 3), ‖v‖ = 1 → ∃ x : EuclideanSpace ℝ (Fin 3), ∀ t ∈ Set.Icc (0 : ℝ) 1, x + t • v ∈ K"}

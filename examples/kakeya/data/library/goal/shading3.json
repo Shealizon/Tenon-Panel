@@ -1,0 +1,1 @@
+{"name":"Kakeya.IsShading","file":"Main/Block25e9081ac68f40e2.lean","code":"def Kakeya.IsShading (F : Finset (Set (EuclideanSpace ℝ (Fin 3)))) (Y : Set (EuclideanSpace ℝ (Fin 3)) → Set (EuclideanSpace ℝ (Fin 3))) : Prop := by\n  exact ∀ T ∈ F, NullMeasurableSet (Y T) volume ∧ Y T ⊆ T"}

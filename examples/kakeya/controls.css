@@ -1,0 +1,359 @@
+/* The select is a form value only. The single visible/focusable control and
+   its popover share one state and spacing rhythm in every host panel. */
+select.tnSource {
+  position: absolute !important;
+  pointer-events: none;
+  opacity: 0;
+  width: 1px !important;
+  height: 1px !important;
+  min-width: 0 !important;
+  overflow: hidden;
+  padding: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+  clip-path: inset(50%);
+}
+select.tnSource + svg {
+  display: none;
+}
+button.tnChoice {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: space-between;
+  gap: 13px;
+  text-align: left;
+  line-height: 1.45;
+  min-height: 38px;
+  padding: 8px 14px 8px 11px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #d8e1ee;
+  border-radius: 9px;
+  transition:
+    background-color 0.14s,
+    border-color 0.14s,
+    box-shadow 0.14s,
+    color 0.14s;
+}
+.tnChoice > small {
+  flex: none;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-weight: 480;
+  padding-left: 9px;
+  border-left: 1px solid var(--line);
+  color: var(--sub);
+  margin-left: auto;
+}
+button.tnChoice:has(> small) {
+  gap: 9px;
+}
+button.tnChoice:is(:hover, [aria-expanded='true']) > small {
+  color: var(--blue);
+}
+.tnChoice > span {
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.tnChoice:after {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: solid var(--sub);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.16s ease-out;
+}
+.tnChoice[aria-expanded='true']:after {
+  transform: translateY(2px) rotate(225deg);
+  border-color: var(--blue);
+}
+button.tnChoice:not(:disabled):hover {
+  background: #f6f8ff;
+  border-color: #acbdef;
+  color: var(--blue-dark);
+}
+button.tnChoice:is([aria-expanded='true'], :focus-visible) {
+  background: white;
+  color: var(--blue-dark);
+  outline: none;
+  border-color: #809afa;
+  box-shadow: 0 0 0 3px #4063ff12;
+}
+button.tnChoice:disabled {
+  cursor: default;
+  color: var(--sub);
+  opacity: 0.8;
+}
+.tnChoice:disabled:after {
+  visibility: hidden;
+}
+#tnList {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: max-content;
+  border: 1px solid #dce3ef;
+  border-radius: 13px;
+  box-shadow:
+    0 12px 36px #192c4f1a,
+    0 2px 7px #1323490a;
+  font:
+    14px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  color: var(--ink);
+  background: #fff;
+  scrollbar-width: thin;
+  scrollbar-color: #c7d2e7 transparent;
+  scroll-padding-block: 5px;
+  -webkit-font-smoothing: antialiased;
+}
+#tnList:popover-open {
+  animation: tnReveal 0.14s ease-out;
+}
+#tnList[data-above] {
+  --slide: 3px;
+}
+#tnList [role='option'] {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  min-height: 37px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+#tnList[data-editable] [role='option'] {
+  display: block;
+}
+#tnList [role='option']:after {
+  content: '';
+  width: 5px;
+  height: 10px;
+  flex: none;
+  margin: -3px 3px 0 auto;
+  transform: rotate(45deg);
+  border: solid transparent;
+  border-width: 0 1.8px 1.8px 0;
+}
+#tnList [aria-selected='true'] {
+  color: var(--blue-dark);
+  font-weight: 550;
+}
+#tnList [aria-selected='true']:after {
+  border-color: var(--blue);
+}
+#tnList [data-active] {
+  background: #eff3fe;
+  color: var(--blue-dark);
+}
+#tnList [data-next]:after {
+  width: 6px;
+  height: 6px;
+  margin-block: 0;
+  border-color: var(--sub);
+  transform: rotate(-45deg);
+}
+#tnList [data-next][aria-selected='true']:after {
+  border-color: var(--blue);
+}
+#tnList [data-next][aria-selected='true']:before {
+  content: '';
+  background: var(--blue);
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  flex: none;
+}
+#tnList [data-back] {
+  position: sticky;
+  top: -5px;
+  z-index: 1;
+  background: white;
+  font-size: 13px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+  border-radius: 7px 7px 0 0;
+  margin-bottom: 3px;
+}
+#tnList [data-back]:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 0 0 1.5px;
+  flex: none;
+  transform: rotate(-45deg);
+}
+#tnList [data-back]:after {
+  display: none;
+}
+#tnList [data-back][data-active] {
+  background: #eff3fe;
+  color: var(--blue-dark);
+}
+#tnList[data-nested] {
+  scroll-padding-top: 49px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tnList[data-nested] [role='option'] {
+    animation: tnLevel 0.15s ease-out;
+  }
+  @keyframes tnLevel {
+    from {
+      opacity: 0.55;
+      transform: translateX(3px);
+    }
+  }
+}
+#tnList [aria-disabled] {
+  cursor: default;
+  color: #8693aa;
+}
+#tnList[data-editable] {
+  font-size: 13px;
+}
+#tnList[data-editable] [role='option']:after {
+  display: none;
+}
+@keyframes tnReveal {
+  from {
+    opacity: 0;
+    transform: translateY(var(--slide, -3px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tnList:popover-open {
+    animation: none;
+  }
+  #tnList [role='option'],
+  .tnChoice:after,
+  button.tnChoice {
+    transition: none;
+  }
+}
+@media (pointer: coarse) {
+  #tnList [role='option'] {
+    min-height: 44px;
+  }
+}
+
+/* Fixed scope width keeps the keyword field still when switching collections. */
+.pilotFilter .tnChoice {
+  width: 7.6em;
+  align-self: stretch;
+}
+.spaceField .tnChoice {
+  max-width: 63%;
+}
+.roleLine .tnChoice,
+.intakeGrid .tnChoice,
+.pathField .tnChoice {
+  width: 100%;
+  background: white;
+}
+.roleLine .tnChoice {
+  font: inherit;
+  font-weight: 450;
+}
+.roleLine[data-edited] .tnChoice {
+  border-color: #91a5ef;
+  color: var(--blue);
+}
+#pmLimit .tnChoice {
+  min-width: 72px;
+}
+.intakeGrid .tnChoice {
+  margin-top: 4px;
+}
+.pathField button.tnChoice {
+  margin: 5px 0;
+  font-size: 13px;
+}
+.order .tnChoice,
+.intakeConfig .tnChoice {
+  border-color: transparent;
+  background: transparent;
+  min-height: 32px;
+  gap: 8px;
+  padding: 5px 10px 5px 7px;
+  font-size: inherit;
+  color: inherit;
+}
+.order .tnChoice:after,
+.intakeConfig .tnChoice:after {
+  width: 5px;
+  height: 5px;
+}
+.order > svg:first-child {
+  position: static;
+}
+.order {
+  gap: 0;
+}
+.intakeConfig label {
+  padding-block: 1px;
+}
+.intakeConfig .tnChoice {
+  padding-left: 3px;
+  color: var(--ink);
+}
+.intakeConfig label:hover .tnChoice {
+  background: transparent;
+  border-color: transparent;
+  color: var(--blue);
+}
+@container (max-width:390px) {
+  .order .tnChoice {
+    padding-left: 3px;
+  }
+}
+@media (max-width: 425px) {
+  .intakeConfig {
+    flex-wrap: wrap;
+  }
+  .intakeConfig label {
+    gap: 1px;
+    padding-inline: 1px;
+  }
+}
+
+/* Leave a consistent inset around trailing disclosure and navigation icons,
+   including their small forward translation on hover. */
+.moduleName,
+.libraryRow,
+.limitRow,
+.psRow,
+.psBlock,
+.psFold > summary,
+.pilotHits button {
+  padding-inline-end: 12px;
+}
+#intake .intakeLine {
+  padding-inline-end: 12px;
+}
+:is(.environment, .pmStatement, .priorPlans, .blockLinks) summary,
+.pmDownloads summary {
+  padding-inline-end: 11px;
+}

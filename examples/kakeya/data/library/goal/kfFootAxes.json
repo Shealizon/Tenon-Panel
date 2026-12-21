@@ -1,0 +1,1 @@
+{"name":"Kakeya.FootAxes","file":"Main/Block8b490652b66a3780.lean","code":"noncomputable def Kakeya.FootAxes (x : ℝ) (F : Finset (Set (EuclideanSpace ℝ (Fin 3)))) : Prop := by\n  exact ∀ T ∈ F, ∃ m v : EuclideanSpace ℝ (Fin 3),\n    ‖v‖ = 1 ∧ inner ℝ m v = 0 ∧\n    T = Metric.thickening x ((fun t : ℝ => m + t • v) '' Set.Icc (-(1 : ℝ) / 2) (1 / 2))"}

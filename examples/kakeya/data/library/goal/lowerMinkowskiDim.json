@@ -1,0 +1,1 @@
+{"name":"Kakeya.lowerMinkowskiDim","file":"Main/Block546218448dfb4588.lean","code":"noncomputable def Kakeya.lowerMinkowskiDim (K : Set (EuclideanSpace ℝ (Fin 3))) : ℝ≥0∞ := by\n  exact Filter.liminf (fun r : ℝ≥0 => ENNReal.ofReal (Real.log ((Metric.coveringNumber r K).toNat : ℝ) / (-Real.log (r : ℝ)))) (𝓝[>] (0 : ℝ≥0))"}

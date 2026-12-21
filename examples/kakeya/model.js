@@ -1,0 +1,1372 @@
+export const runModes = {
+  economy: { label: '经济', goal: '节省额度', summary: '合并相关任务，减少重复试证' },
+  fast: { label: '效率', goal: '缩短用时', summary: '优先并行推进，尝试备选路线' },
+}
+export function concurrencyOptions(limit, lean = false) {
+  return (
+    (lean ? '<option value="0">自动</option>' : '') +
+    Array.from({ length: limit }, (_, i) => `<option>${i + 1}</option>`).join('')
+  )
+}
+// The archive keeps only a pause category, never the original allowance.
+export const budgetStop = (state, detail, category) =>
+  state === 'blocked' &&
+  (category === 'budget' ||
+    /^(本轮已用完 .+ 次模型调用|已收到 .+ 轮响应|Token 用量记录不完整|Token 已用 |订阅剩余 |无法读取有效的订阅剩余额度)/.test(
+      detail,
+    ))
+export function quotaIssue(state, detail) {
+  if (state !== 'blocked' || !detail?.startsWith('无法读取有效的订阅剩余额度')) return ''
+  // Older records contain no diagnosis, only a generic login suggestion.
+  return detail.match(/^无法读取有效的订阅剩余额度（([^）]+)）/)?.[1] || '继续时将重新查询订阅额度'
+}
+// All views, including replay, consume the same event-prefix projection.
+export const stages = { source: '提交委托', goals: '形式化目标', tree: '证明', result: '交付' }
+export const stateName = {
+  preparing: '准备中',
+  setup_failed: '准备失败',
+  prepared: '待启动',
+  starting: '启动中',
+  running: '进行中',
+  pausing: '正在暂停',
+  paused: '已暂停',
+  waiting: '等待你的决定',
+  blocked: '证明受阻',
+  failed: '运行失败',
+  stopping: '正在停止',
+  stopped: '已停止',
+  interrupted: '运行中断',
+  completed: '已完成',
+}
+export const live = (state) => ['preparing', 'starting', 'running', 'pausing', 'stopping'].includes(state)
+export const isManager = (role) => /^(manager|director)(?:$|:)/.test(role)
+export const managerState = {
+  planning: '规划中',
+  checking: '检查本层方案',
+  waiting: '等待依赖',
+  revising: '调整方案',
+  verifying: '正式核验中',
+  done: '已完成',
+  blocked: '受阻',
+  abandoned: '已放弃',
+}
+export const statusName = {
+  pending: '待证明',
+  assigned: '已派工',
+  ready: '待派工',
+  preparing: '准备上下文',
+  queued: '模型排队中',
+  planning: '正在规划',
+  processing: '处理中',
+  interrupting: '正在中断',
+  building: '构建 Lean 依赖',
+  proving: '正在证明',
+  checking: 'Lean 试编译',
+  delivered: '等待核验',
+  contested: '等待声明裁决',
+  conditional_checking: '条件核验中',
+  conditional: '条件核验通过',
+  invalidated: '条件核验失效',
+  applying: 'Lean 正式核验',
+  accepted: '核验通过',
+  rejected: '需要重试',
+  awaiting_review: '待复核',
+  blocked: '受阻',
+  refuted: '已证伪',
+  paused: '已暂停',
+  failed: '失败',
+  interrupted: '已中断',
+  waiting: '待决定',
+  stopped: '已停止',
+}
+const outcomes = { proved: 'accepted', refuted: 'refuted', blocked: 'blocked' }
+const jobKinds = new Set([
+  'assigned',
+  'delivered',
+  'applying',
+  'conditional_checking',
+  'conditional',
+  'invalidated',
+  'accepted',
+  'rejected',
+  'awaiting_review',
+  'released',
+  'superseded',
+])
+const promoting = (state) => state === 'applying' || state === 'delivered'
+const matchingJob = (job, id) => (job?.id != null && id != null && job.id !== id ? undefined : job)
+const working = new Set([
+  'assigned',
+  'preparing',
+  'building',
+  'proving',
+  'applying',
+  'conditional_checking',
+  'processing',
+  'checking',
+  'planning',
+  'contested',
+  'interrupting',
+])
+export const waitingStatus = { queued: 'clock', ready: 'sort', delivered: 'shield' }
+// Only a task_queued receipt means a request entered model admission.
+export const taskPhase = { task_ready: 'ready', task_preparing: 'preparing', task_queued: 'queued' }
+// proof.edit emits a start event only when it also runs a draft check.
+export const draftCheck = (tool) => tool === 'lean.check' || tool === 'proof.edit'
+export const trim = (str, n) => (String(str || '').length > n ? str.slice(0, n - 1) + '…' : str || '')
+export const clean = (text) => (text || '').replace(/^用户委托范围\s*·\s*/, '').trim()
+// All dates in this archive are offsets from a fixed UTC epoch. Hours keep
+// increasing across midnight, independently of the reader's time zone.
+const replayEpoch = Date.UTC(2000, 0, 1)
+const hms = (s) =>
+  [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':')
+export const time = (date) => {
+  const seconds = Math.floor((new Date(date) - replayEpoch) / 1000)
+  return Number.isFinite(seconds) && seconds >= 0 ? hms(seconds) : ''
+}
+// Replays stop at the selected event. A live snapshot supplies the closed
+// intervals and current start independently of the visible event window.
+export function runElapsed(frame, now = Date.now()) {
+  const clock = frame.clock
+  if (!clock || !Number.isFinite(clock.ms) || (clock.since && !frame.active)) return '--:--:--'
+  const end = frame.historical ? Date.parse(frame.events.at(-1)?.time) : now
+  const s = Math.floor((clock.ms + (clock.since ? end - Date.parse(clock.since) : 0)) / 1000)
+  if (!Number.isFinite(s) || s < 0) return '--:--:--'
+  return hms(s)
+}
+export function title(run) {
+  const text = clean(run.statement) || run.goal
+  return (
+    text.match(/^(?:请)?(?:证明|形式化)?((?:定理|命题|引理)[一二三四五六七八九十0-9]+)/)?.[1] ||
+    text.match(/论文 (.+?\.tex)/)?.[1] ||
+    trim(text.replace(/[.。]$/, ''), 20)
+  )
+}
+export const alternativeGoal = (d) =>
+  typeof d.task_id === 'string' && d.task_id.startsWith('alternative:')
+    ? d.task_id.slice('alternative:'.length)
+    : null
+const isPlan = (e) =>
+  e.kind === 'model_request' &&
+  isManager(e.data.role || e.agent) &&
+  e.data.task === 'plan' &&
+  !alternativeGoal(e.data)
+const isDeclare = (e) => ['declare', 'declare_bundle'].includes(e.kind)
+const isVerify = (e) =>
+  e.kind === 'acceptance_started' ||
+  e.kind === 'partial_started' ||
+  (e.kind === 'tool_started' && e.data.tool === 'verify.run')
+const isSplit = (e) =>
+  e.kind === 'split' ||
+  (e.kind === 'tool_call' && e.data.tool === 'plan.split' && e.data.outcome === 'success')
+const targetOf = (e) => e.data.goal || e.data.task
+export const recoverySteps = {
+  split: '拆分证明组',
+  doctor: '交由 Doctor 诊断',
+  retry: '重新派工',
+  pause: '等待恢复',
+}
+export const branchEvents = {
+  route_wait: '等待旧路线交接',
+  route_resumed: '已切换路线',
+  route_discarded: '换线方案已撤回',
+  refutation_reconnected: '恢复反例检验',
+  branch_reopened: '恢复分支',
+  partial_unchanged: '无需重复核验',
+}
+
+// Select meaningful moments; omit transport and repeated tool chatter. Keep exact IDs,
+// including several transitions that can share the same wall-clock millisecond.
+export function moments(run) {
+  if (run.events_truncated || !run.events.length) return []
+  const all = run.events,
+    marks = []
+  const mark = (e, label) => {
+    if (marks.at(-1)?.id !== e.id) marks.push({ id: e.id, label, time: e.time })
+  }
+  mark(all[0], stages.source)
+  let plan = false,
+    scope = false
+  for (const e of all) {
+    const k = e.kind,
+      d = e.data
+    if (alternativeGoal(d)) {
+      if (k === 'model_request') mark(e, '备选证明')
+      continue
+    }
+    if (k === 'setup' && ['environment', 'project'].includes(d.task))
+      mark(e, d.task === 'project' ? '准备工程文件' : '准备环境中')
+    if (k === 'model_request' && d.task === 'intake' && !scope) mark(e, '理解委托')
+    if (k === 'commission') {
+      mark(e, '确认形式化目标')
+      scope = true
+    }
+    if (isPlan(e) && (!plan || e.data.goal)) {
+      mark(e, scope ? '规划证明' : '解析目标')
+      plan = true
+    }
+    if (Object.hasOwn(taskPhase, k)) {
+      const label = k === 'task_queued' ? '任务入队' : statusName[taskPhase[k]]
+      if (marks.at(-1)?.label === label) marks.pop()
+      mark(e, label)
+    }
+    if (k === 'tool_started' && draftCheck(d.tool)) mark(e, 'Lean 试编译')
+    if ((k === 'split' && marks.at(-1)?.label !== '展开子目标') || (isSplit(e) && d.children?.length))
+      mark(e, '展开子目标')
+    if (isDeclare(e)) mark(e, '登记 Lean 声明')
+    if (k === 'assigned' && !d.handoff && marks.at(-1)?.label !== '派发任务') mark(e, '派发任务')
+    if (k === 'proof_batch') mark(e, d.mode === 'solo' ? '整组直证' : '分组证明')
+    if (k === 'batch_checking') mark(e, '联合试编译')
+    if (k === 'proof_handoff' && d.reason !== 'invalid_output')
+      mark(e, d.to === 'grouped' ? '拆分证明组' : '移交规划')
+    if (k === 'model_recovery' && Object.hasOwn(recoverySteps, d.stage)) mark(e, recoverySteps[d.stage])
+    if (Object.hasOwn(branchEvents, k)) {
+      if (k === 'branch_reopened' && marks.at(-1)?.label === branchEvents[k]) marks.pop()
+      mark(e, branchEvents[k])
+    }
+    if (k === 'doctor_requested' || k === 'doctor_decision')
+      mark(e, k === 'doctor_requested' ? '请求诊断' : '诊断结果')
+    if (k === 'tenon' && d.text?.startsWith('lake build') && marks.at(-1)?.label === '派发任务')
+      mark(e, '构建依赖')
+    if (k === 'applying' && (!d.checkpoint || d.promoting == null)) mark(e, '核验候选')
+    if (k === 'checkpoint_started') mark(e, d.goals?.length > 1 ? '联合核验' : '核验候选')
+    if (k === 'checkpoint_verified' && d.goals?.length > 1)
+      mark(e, d.outcome === 'success' ? '联合核验通过' : '联合核验未通过')
+    if (['conditional_checking', 'conditional', 'invalidated', 'refuted'].includes(k)) mark(e, statusName[k])
+    if (k === 'replanned') mark(e, '调整证明路线')
+    if (k === 'route') mark(e, d.version > 1 ? '调整方案' : '确定方案')
+    if (k === 'issue_opened' || k === 'issue_resolved')
+      mark(e, k === 'issue_opened' ? '反馈问题' : '解决问题')
+    if (k === 'manager_state' && ['waiting', 'revising', 'abandoned'].includes(d.status))
+      mark(e, managerState[d.status])
+    if (k === 'model_request' && d.task === 'conflict' && isManager(d.role)) mark(e, '裁决声明冲突')
+    if (k === 'conflict_resolved') mark(e, '裁决结果')
+    if (k === 'model_request' && (d.role === 'prover' || e.agent?.startsWith('worker-'))) mark(e, '执行证明')
+    if (k === 'accepted') mark(e, '节点通过')
+    if (k === 'rejected' && !d.handoff) mark(e, '需要重试')
+    if (k === 'acceptance_started') mark(e, '整体验收')
+    if (k === 'partial_started') mark(e, '重验已有成果')
+    if (
+      k === 'tool_started' &&
+      d.tool === 'verify.run' &&
+      !['整体验收', '重验已有成果'].includes(marks.at(-1)?.label)
+    )
+      mark(e, '核验已交回的证明')
+    if (k === 'verified' || k === 'partial_verified') mark(e, '核验结果')
+    if (k === 'model_request' && d.task === 'delivery') mark(e, '整理交付')
+    if (k === 'decision' || k === 'control') mark(e, k === 'decision' ? '请求决定' : '控制请求')
+    if (k === 'state' && !live(d.state))
+      mark(
+        e,
+        quotaIssue(d.state, d.detail)
+          ? '额度读取失败'
+          : budgetStop(d.state, d.detail, d.category)
+            ? '预算暂停'
+            : stateName[d.state] || d.state,
+      )
+    if (k === 'start' && marks.length > 1) mark(e, d.recheck ? '请求重验' : '恢复运行')
+  }
+  if (live(run.state)) mark(all.at(-1), '最新进度')
+  return marks
+}
+
+// Only materialize code visible at the current frame. A LeanBlock can stand on
+// its own (definition) or provide the formal statement attached to a Claim.
+export function leanBlock(kind, source) {
+  return {
+    type: 'LeanBlock',
+    kind,
+    name: source.name || source.decl,
+    file: source.file,
+    code: source.code || source.header,
+    line: source.line,
+    refs: source.refs || [],
+    notation: source.notation || [],
+  }
+}
+class Claim {
+  constructor(fields, block) {
+    Object.assign(this, fields)
+    this.type = fields.group ? 'Group' : 'Claim'
+    this.leanBlock = block
+  }
+  get decl() {
+    return this.leanBlock?.name ?? null
+  }
+  get file() {
+    return this.leanBlock?.file ?? null
+  }
+  get header() {
+    return this.leanBlock?.code ?? null
+  }
+}
+
+// Only a complete, immutable journal is indexed. Its event IDs are consecutive.
+// Keep sparse checkpoints of reducer state, never complete rendered graphs.
+const replayIndexes = new WeakMap()
+const interval = 16384
+function replayIndex(run) {
+  const events = run.events
+  if (run.events_truncated || events.length < interval) return null
+  let index = replayIndexes.get(events)
+  if (index?.goals === run.goals && index?.length === events.length) return index
+  if (!events.every((e, i) => e.id === i + 1)) return null
+  index = {
+    goals: run.goals,
+    length: events.length,
+    routes: events.filter((e) => isSplit(e) || e.kind === 'replanned' || e.kind === 'route'),
+    checkpoints: new Map(),
+  }
+  replayIndexes.set(events, index)
+  return index
+}
+
+// Event payloads are immutable. Only clone collections and records that the
+// next event (or projection into a frame) may update in place.
+function copyCheckpoint(source) {
+  function copyEntries(map, copy) {
+    const result = new Map()
+    for (const [k, value] of map) result.set(k, copy(value))
+    return result
+  }
+  const record = (obj) => ({ ...obj })
+  const list = (array) => array.slice()
+  return {
+    ...source,
+    goals: record(source.goals),
+    jobs: copyEntries(source.jobs, record),
+    joint: new Map(source.joint),
+    splits: copyEntries(source.splits, (set) => new Set(set)),
+    blocks: new Set(source.blocks),
+    decisions: new Map(source.decisions),
+    activity: copyEntries(source.activity, list),
+    models: new Map(source.models),
+    plans: copyEntries(source.plans, record),
+    revised: new Map(source.revised),
+    retired: new Set(source.retired),
+    refuted: new Map(source.refuted),
+    managers: new Map(source.managers),
+    issues: copyEntries(source.issues, (map) => new Map(map)),
+    versions: copyEntries(source.versions, list),
+    handoffs: new Map(source.handoffs),
+    clock: source.clock && record(source.clock),
+  }
+}
+
+export function project(run, through = null) {
+  const historical = through != null
+  const index = historical && Number.isInteger(through) ? replayIndex(run) : null
+  const events = index
+    ? run.events.slice(0, Math.max(through, 0))
+    : historical
+      ? run.events.filter((e) => e.id <= through)
+      : run.events_truncated && run.task_prefix
+        ? [...run.task_prefix, ...run.events]
+        : run.events
+  const cut = historical ? through : Infinity
+  const scope = run.scope?.event_id <= cut ? run.scope : null
+  // A frame before the commission must never borrow its later scope.
+  const checkpoints = (!run.scope || scope) && index?.checkpoints
+  let start = checkpoints ? Math.floor(events.length / interval) * interval : 0
+  while (start && !checkpoints.has(start)) start -= interval
+  const restored = start ? copyCheckpoint(checkpoints.get(start)) : {}
+  const {
+    goals = { ...run.goals },
+    jobs = new Map(),
+    joint = new Map(),
+    splits = new Map(),
+    blocks = new Set(),
+    decisions = new Map(),
+    activity = new Map(),
+    models = new Map(),
+    plans = new Map(),
+    revised = new Map(),
+    retired = new Set(),
+    refuted = new Map(),
+    managers = new Map(),
+    issues = new Map(),
+    versions = new Map(),
+    handoffs = new Map(),
+  } = restored
+  const replayClock = historical || run.run_clock === undefined
+  let {
+    partial = false,
+    accepting = false,
+    rechecking = false,
+    state = 'prepared',
+    detail = '',
+    request = '',
+    verify = false,
+    certified = false,
+    delivering = false,
+    note = '',
+    planned = false,
+    plan = false,
+    started = false,
+    announced = false,
+    inventoried = false,
+    latestAssignment = null,
+    clock = replayClock ? (run.events_truncated ? null : { ms: 0, since: null }) : run.run_clock,
+  } = restored
+  const dynamic = new Set(),
+    initial = new Map(),
+    later = new Set()
+  // A replan replaces the edge set. For a preloaded tree with no earlier
+  // split event, its first 'previous' list is the original visible branch.
+  for (const e of index?.routes ?? run.events) {
+    if (!isSplit(e) && e.kind !== 'replanned' && e.kind !== 'route') continue
+    const key = targetOf(e)
+    if (['replanned', 'route'].includes(e.kind)) {
+      if (!dynamic.has(key)) {
+        const v = e.data.version || 1
+        const prior = run.goals[key]?.routes?.[v - 2]
+        initial.set(key, e.data.previous || prior?.children || [])
+        if (!start && historical && prior) versions.set(key, goals[key].routes.slice(0, v - 1))
+      }
+      if (e.id > cut) later.add(key)
+    }
+    dynamic.add(key)
+  }
+  for (let i = start; i < events.length; ++i) {
+    if (checkpoints && i && i % interval === 0 && !checkpoints.has(i)) {
+      checkpoints.set(
+        i,
+        copyCheckpoint({
+          goals,
+          jobs,
+          joint,
+          splits,
+          blocks,
+          decisions,
+          activity,
+          models,
+          plans,
+          revised,
+          retired,
+          refuted,
+          managers,
+          issues,
+          versions,
+          handoffs,
+          partial,
+          accepting,
+          rechecking,
+          state,
+          detail,
+          request,
+          verify,
+          certified,
+          delivering,
+          note,
+          planned,
+          plan,
+          started,
+          announced,
+          inventoried,
+          latestAssignment,
+          clock,
+        }),
+      )
+    }
+    const e = events[i]
+    const k = e.kind,
+      d = e.data,
+      key = targetOf(e),
+      id = d.task_id || e.agent
+    if (k === 'setup') state = 'preparing'
+    if (k === 'prepared' && state === 'preparing') state = 'prepared'
+    if (replayClock && clock) {
+      if (k === 'start' && clock.since) clock = null
+      if (k === 'state') {
+        if (d.state === 'running') clock.since ??= e.time
+        else if (clock.since) {
+          const ms = Date.parse(e.time) - Date.parse(clock.since)
+          if (ms >= 0) {
+            clock.ms += ms
+            clock.since = null
+          } else clock = null
+        }
+      }
+    }
+    // The speculative Manager borrows a real model slot but never owns the
+    // proof job or enters the normal planning queue.
+    if (alternativeGoal(d)) {
+      if (k === 'model_request') models.set(id, { task: 'alternative' })
+      if (['model_result', 'alternative_ready', 'alternative_skipped'].includes(k)) models.delete(id)
+      continue
+    }
+    if (k === 'start' || (k === 'state' && d.state === 'running')) {
+      started = true
+      state = k === 'start' ? 'starting' : 'running'
+      detail = ''
+      request = ''
+      partial = accepting = rechecking = verify = certified = delivering = false
+      note = ''
+      models.clear()
+      plans.clear()
+      if (k === 'start') joint.clear()
+      if (k === 'start')
+        for (const job of jobs.values()) {
+          if (
+            job.task_id &&
+            [
+              'assigned',
+              'preparing',
+              'queued',
+              'building',
+              'proving',
+              'processing',
+              'checking',
+              'interrupting',
+              'interrupted',
+              'paused',
+            ].includes(job.state)
+          )
+            job.state = 'ready'
+        }
+    }
+    if (k === 'control') {
+      request = d.request
+      state = live(state)
+        ? request === 'stop'
+          ? 'stopping'
+          : 'pausing'
+        : request === 'stop'
+          ? 'stopped'
+          : 'paused'
+    }
+    if (k === 'state') {
+      state = d.state
+      detail = d.detail || ''
+      if (!live(state)) {
+        verify = false
+        models.clear()
+      }
+    }
+    if (k === 'decision') decisions.set(d.number, d.question)
+    if (k === 'decision_resolved') decisions.delete(d.number)
+    if (k === 'scope_materialized') inventoried = true
+    if (k === 'commission' || isDeclare(e)) announced = true
+    if (
+      !planned &&
+      isPlan(e) &&
+      (scope?.items?.length > 1 ||
+        Object.values(goals).some((g) => g.declared_event != null && g.declared_event <= e.id))
+    )
+      planned = true
+    if (isPlan(e) || isSplit(e) || k === 'assigned' || k === 'manager_state') plan = true
+    if (isSplit(e)) {
+      if (!splits.has(key)) splits.set(key, new Set())
+      for (const child of d.children || []) splits.get(key).add(child)
+    }
+    if (k === 'manager_state') managers.set(key, d)
+    // Only legacy holds precede assignment. Job-scoped waits belong to the
+    // Prover's own timeline, never to a later pending goal of the same name.
+    if (k === 'dispatch_wait' && d.job == null && !d.status) handoffs.set(key, d)
+    if (k === 'assigned' || k === 'route') handoffs.delete(key)
+    if (k === 'start') handoffs.clear()
+    if (k === 'issue_opened' || k === 'issue_resolved') {
+      if (!issues.has(key)) issues.set(key, new Map())
+      if (k === 'issue_opened') issues.get(key).set(d.source, d)
+      else issues.get(key).delete(d.source)
+    }
+    if (k === 'route') {
+      // A later edit can remove or replace a child. At a replay cut, use
+      // exactly the description and dependency set that the parent received.
+      for (const c of d.children_info || []) {
+        if (historical || !Object.hasOwn(goals, c.id)) goals[c.id] = { ...goals[c.id], ...c }
+      }
+      const old = versions.get(key) || []
+      if (old.length) old[old.length - 1] = { ...old.at(-1), reason: d.reason }
+      old.push(d)
+      versions.set(key, old)
+      for (const child of d.removed || []) retired.add(child)
+    }
+    if (k === 'replanned' || k === 'route') {
+      plan = true
+      for (const child of d.previous || []) retired.add(child)
+      splits.set(key, new Set(d.children || []))
+      revised.set(key, e)
+      blocks.delete(key)
+    }
+    if (k === 'refuted') refuted.set(key, d.detail || '')
+    if (k === 'branch_reopened' || k === 'refutation_reconnected') blocks.delete(key)
+    const job = jobs.get(key)
+    if (k === 'task_preparing' && job && d.role === 'prover') {
+      if (d.group) joint.set(key, d.group)
+      else joint.delete(key)
+    }
+    if (k === 'proof_batch') for (const goal of d.goals || []) joint.set(goal, key)
+    if (k === 'proof_handoff') for (const goal of d.goals || []) joint.delete(goal)
+    if (k === 'batch_checking' && job) job.state = 'checking'
+    if (k === 'batch_checked' && job?.state === 'checking') job.state = 'processing'
+    if (Object.hasOwn(taskPhase, k)) {
+      if (d.task_id && isManager(d.role) && d.task === 'plan' && d.goal)
+        plans.set(id, { goal: d.goal, state: taskPhase[k] })
+      if (d.role === 'prover' && job) job.state = taskPhase[k]
+    }
+    if (k === 'task_finished') plans.delete(id)
+    if (k === 'conflict_detected' || k === 'conflict_resolved')
+      for (const goal of d.goals || []) {
+        const candidate = jobs.get(goal)
+        if (candidate?.state === 'delivered' && k === 'conflict_detected') candidate.state = 'contested'
+        if (candidate?.state === 'contested' && k === 'conflict_resolved') candidate.state = 'delivered'
+      }
+    if (k === 'model_request' || k === 'chat_request') {
+      const role = d.role || e.agent
+      models.set(id, { role, task: d.task, goal: key })
+      if (plans.has(id)) plans.get(id).state = 'planning'
+      if (job && (role === 'prover' || e.agent?.startsWith('worker-') || !d.task_id)) job.state = 'proving'
+      if (d.task === 'delivery' && e.agent === 'owner') delivering = true
+    }
+    if (k === 'turn_interrupted' && d.task_id && job) job.state = 'interrupting'
+    if (k === 'task_deferred' && d.category === 'invalid_output') {
+      if (plans.has(id)) plans.get(id).state = 'paused'
+      if (d.role === 'prover' && job?.state === 'interrupted') {
+        job.state = 'paused'
+        for (const [goal, lead] of joint) if (lead === key && jobs.has(goal)) jobs.get(goal).state = 'paused'
+      }
+    }
+    if (k === 'model_result' || (k === 'turn_interrupted' && !d.task_id)) {
+      const current = models.get(id)
+      if (current?.role === 'prover' && ['proving', 'interrupting'].includes(jobs.get(current.goal)?.state))
+        jobs.get(current.goal).state = d.success === false ? 'interrupted' : 'processing'
+      if (plans.has(id)) plans.get(id).state = 'processing'
+      models.delete(id)
+    }
+    if (draftCheck(d.tool) && job && d.role === 'prover') {
+      if (k === 'tool_started') job.state = 'checking'
+      if (k === 'tool_call' && job.state === 'checking') job.state = 'processing'
+    }
+    if (k === 'tool_call' && d.outcome === 'success') {
+      if (['task.refute', 'task.block'].includes(d.tool)) blocks.add(key)
+      if (d.tool === 'task.resume') blocks.delete(key)
+      if (d.tool === 'proof.declare') announced = true
+    }
+    if ((jobKinds.has(k) || (k === 'condition_closed' && !job)) && key) {
+      joint.delete(key)
+      const prev = matchingJob(job, d.job)
+      // Formal verification changes the phase, but the same candidate still
+      // has a conditional proof. A new attempt must earn its own verdict.
+      const phase = k === 'condition_closed' ? 'conditional' : k
+      // Older journals signal a changed interface in the handoff reason.
+      const stale = k === 'delivered' && /^(依赖声明已变化|接口已变化|前提已更新|前提记录缺失)/.test(d.detail)
+      // A mixed batch may promote a parked conditional proof and check a
+      // completely new candidate together. Only older checkpoints imply it.
+      const checkpoint = k === 'applying' && !!d.checkpoint
+      const carry = promoting(k) && !stale && prev?.conditional && !(checkpoint && d.promoting === false)
+      if (k === 'assigned') latestAssignment = key
+      jobs.set(key, {
+        ...(k !== 'assigned' && prev),
+        goal: key,
+        id: d.job ?? prev?.id,
+        agent: e.agent || prev?.agent,
+        task_id: d.task_id || prev?.task_id,
+        state: k === 'assigned' && d.task_id ? 'ready' : phase,
+        detail: d.detail || '',
+        time: e.time,
+        instruction: d.instruction || prev?.instruction || '',
+        joint: k === 'delivered' && !!d.joint,
+        handoff: k === 'rejected' && !!d.handoff,
+        conditional:
+          phase === 'conditional' ||
+          !!carry ||
+          (checkpoint && (d.promoting ?? (d.reason !== 'ready' && !(d.joint ?? prev?.joint)))),
+        premises: phase === 'conditional' ? d.premises : carry ? prev.premises : undefined,
+      })
+    }
+    if (k === 'tenon' && d.text?.startsWith('lake build')) {
+      const j = jobs.get(key || latestAssignment)
+      if (j?.state === 'assigned' || (key && ['ready', 'preparing'].includes(j?.state))) j.state = 'building'
+    }
+    if (
+      key &&
+      (jobKinds.has(k) ||
+        Object.hasOwn(branchEvents, k) ||
+        isDeclare(e) ||
+        k === 'split' ||
+        k === 'model_request' ||
+        k === 'replanned' ||
+        k === 'refuted' ||
+        k === 'route' ||
+        (k === 'tool_call' && ['lean.check', 'proof.submit', 'task.refute'].includes(d.tool)))
+    ) {
+      if (!activity.has(key)) activity.set(key, [])
+      activity.get(key).push(e)
+    }
+    if (isVerify(e) || k === 'verification_progress') verify = true
+    if (k === 'partial_started' || (k === 'verification_progress' && d.partial)) rechecking = true
+    if (k === 'acceptance_started') {
+      accepting = true
+      rechecking = false
+    }
+    if (k === 'partial_verified') partial = true
+    if (k === 'verified' || k === 'partial_verified') {
+      verify = rechecking = false
+      certified = k === 'verified'
+    }
+    if (k === 'delivery_note') note = d.text
+  }
+  if (!historical) {
+    state = run.state
+    detail = run.detail || ''
+    request = run.request
+    if (
+      state === 'paused' &&
+      (!run.started_at || events[0]?.kind === 'setup') &&
+      !started &&
+      !run.jobs.length &&
+      !events.some((e) => e.kind === 'control')
+    )
+      state = 'prepared'
+    for (const b of run.progress?.blocked || []) blocks.add(b.id)
+    // The snapshot contains earlier attempts too. Only the latest job for a
+    // goal may refine its live event state.
+    for (const j of new Map(run.jobs.map((j) => [j.goal, j])).values()) {
+      const past = matchingJob(jobs.get(j.goal), j.id),
+        merged = { ...past, ...j }
+      if (
+        j.state === 'assigned' &&
+        ['ready', 'preparing', 'building', 'proving', 'queued', 'processing', 'checking', 'paused'].includes(
+          past?.state,
+        )
+      )
+        merged.state = past.state
+      if (j.state === 'delivered' && ['contested', 'conditional_checking'].includes(past?.state))
+        merged.state = past.state
+      if (['rejected', 'superseded', 'released'].includes(j.state) && past?.state === 'invalidated')
+        merged.state = 'invalidated'
+      jobs.set(j.goal, merged)
+    }
+    if (run.events_truncated) plan = plan || jobs.size > 0 || !!run.delivery
+    for (const a of run.agents) {
+      if (a.status === 'busy' && ['assigned', 'building'].includes(jobs.get(a.task)?.state))
+        jobs.get(a.task).state = 'proving'
+    }
+  }
+  // Share only the live phase. Verdicts, receipts and model tickets stay individual.
+  for (const [goal, lead] of joint) {
+    const member = jobs.get(goal),
+      phase = jobs.get(lead)?.state
+    if (
+      goal !== lead &&
+      joint.get(lead) === lead &&
+      member &&
+      phase &&
+      ['assigned', 'preparing', 'ready', 'queued', 'building', 'processing', 'checking', 'proving'].includes(
+        member.state,
+      )
+    )
+      member.state = phase
+  }
+  const integrity = historical ? null : run.integrity
+  const active = live(state),
+    final = state === 'completed' && !integrity,
+    ready =
+      state === 'completed' ||
+      (state === 'blocked' && (!!note || (!historical && run.delivery?.all_answered)))
+  if (integrity) {
+    certified = false
+    note = ''
+  }
+  const question = historical
+    ? [...decisions.values()].at(-1)
+    : run.decisions.find((a) => a.state === 'pending')?.question
+  const outcomesByKey = new Map(((!historical && run.delivery?.items) || []).map((i) => [i.goal, i]))
+  const hasOwner = !!run.scope || run.owner === 'llm'
+  const opened = !!scope || announced || inventoried || (!hasOwner && plan) || jobs.size || final
+  const root = goals[run.goal]
+  const cleanChildren = (kids) => (kids || []).filter((c) => Object.hasOwn(goals, c))
+  const visibleChildren = (key) => {
+    if (!plan && !final) return []
+    if (!historical || final || !dynamic.has(key)) return cleanChildren(goals[key]?.children)
+    const current = splits.get(key)
+    if (!current) return cleanChildren(initial.get(key))
+    if (!later.has(key) && !revised.has(key))
+      return cleanChildren(goals[key]?.children).filter((k) => current.has(k) || jobs.has(k))
+    return cleanChildren([...current])
+  }
+  const targets = []
+  function expand(key, seen = new Set()) {
+    if (seen.has(key) || !Object.hasOwn(goals, key)) return
+    seen.add(key)
+    if (goals[key].kind === 'group') for (const child of visibleChildren(key)) expand(child, seen)
+    else if (!goals[key].refutes) targets.push(key)
+  }
+  if (opened) {
+    if (scope) for (const item of scope.items) targets.push(item.goal)
+    else if (!hasOwner || inventoried || final || jobs.size) expand(run.goal)
+  }
+  const items = new Map((scope?.items || []).map((i) => [i.goal, i]))
+  const planning = new Map([...plans.values()].map((p) => [p.goal, p.state]))
+  const nodes = new Map()
+  // A shared dependency can have a longer path in the layout. Its scope is
+  // assigned by the scheduler, with breadth-first depth for older journals.
+  const levels = new Map(targets.map((key) => [key, 0]))
+  for (const [key, level] of levels)
+    for (const child of visibleChildren(key)) {
+      if (!levels.has(child)) levels.set(child, level + 1)
+    }
+  function visit(key, archived = false, countercheck = false) {
+    if (nodes.has(key)) return
+    const g = goals[key] || items.get(key)
+    if (!g) return
+    const children = visibleChildren(key).filter((c) => !goals[c].refutes)
+    const manager = managers.get(key)
+    const definition = g.kind === 'definition'
+    const history = versions.get(key)
+    const fromEvents = historical && dynamic.has(key)
+    const current = fromEvents ? history?.at(-1) : g
+    const routes = fromEvents ? history?.slice(0, -1) || [] : g.routes || []
+    for (const old of routes) for (const child of old.children || []) retired.add(child)
+    if (g.refutes) {
+      if (archived) for (const child of children) retired.add(child)
+      else for (const child of children) visit(child, false, true)
+      return
+    }
+    const via =
+      current?.via || revised.get(key)?.data.detail || (!later.has(key) && children.length && g.via) || null
+    const displayed =
+      !historical || final || (g.declared_event != null && g.declared_event <= cut) || jobs.has(key)
+    const alt = goals[key + '-refutation']
+    const negative =
+      alt?.refutes === key &&
+      (!historical ||
+        (alt.declared_event != null && alt.declared_event <= cut) ||
+        jobs.has(key + '-refutation'))
+    const taskKey = negative ? key + '-refutation' : key
+    let job = jobs.get(taskKey)
+    if (
+      (planning.has(taskKey) || revised.has(key)) &&
+      ['invalidated', 'released', 'superseded', 'rejected'].includes(job?.state)
+    ) {
+      const latest = activity.get(key)?.findLast((e) => jobKinds.has(e.kind))
+      if (planning.has(taskKey) || latest?.id < revised.get(key).id) job = null
+    }
+    let status = job?.state || planning.get(taskKey) || 'pending'
+    if (['released', 'superseded'].includes(status) || job?.handoff) status = 'pending'
+    const blocked = blocks.has(taskKey) || (!historical && (negative ? alt : g).blocked)
+    if (blocked || (negative && !active && status === 'rejected')) status = 'blocked'
+    if (final && g.proof && !negative) status = 'accepted'
+    // A sibling can finish before the verifier has matched its exact
+    // negation to the frozen original. Only the verifier can refute it.
+    if (negative && ['accepted', 'conditional'].includes(status)) status = 'awaiting_review'
+    if (refuted.has(key)) status = 'refuted'
+    const result = outcomesByKey.get(key)
+    status = outcomes[result?.status] || status
+    if (integrity && ['accepted', 'refuted'].includes(status)) status = 'awaiting_review'
+    // An explicit empty snapshot revokes earlier evidence, even mid-batch.
+    const held =
+      !integrity &&
+      !negative &&
+      ((promoting(status) && (job?.premises?.length ?? job?.conditional)) ||
+        (status === 'blocked' && job?.state === 'conditional'))
+    if (!active && (working.has(status) || Object.hasOwn(waitingStatus, status) || status === 'interrupted'))
+      status = ['paused', 'waiting', 'blocked', 'failed', 'interrupted', 'stopped'].includes(state)
+        ? state
+        : 'pending'
+    const node = new Claim(
+      {
+        key,
+        statement: items.get(key)?.statement || g.statement || key,
+        source: g.source || items.get(key)?.source,
+        modules: displayed ? g.modules || [] : [],
+        negative: negative ? alt.header : null,
+        negativeCase: negative,
+        group: g.kind === 'group',
+        via,
+        steps: current?.steps || [],
+        routes,
+        definition,
+        manager,
+        level: manager?.level ?? levels.get(key),
+        version: current?.version || (via ? routes.length + 1 : 0),
+        issues: [...(issues.get(key)?.values() || [])],
+        children,
+        countercheck,
+        job,
+        status,
+        verdict: held ? 'conditional' : status,
+        active: active && working.has(status) && !archived,
+        archived,
+        reason:
+          result?.reason ||
+          refuted.get(key) ||
+          (status === 'invalidated' && job?.detail) ||
+          (negative
+            ? (!historical && alt.blocked) || (status === 'blocked' && job?.detail)
+            : !historical && g.blocked) ||
+          '',
+        events: [...(activity.get(key) || []), ...(activity.get(key + '-refutation') || [])],
+      },
+      displayed && (g.decl || g.header) ? leanBlock(definition ? 'definition' : 'theorem', g) : null,
+    )
+    nodes.set(key, node)
+    for (const child of children) visit(child, archived, countercheck)
+  }
+  for (const key of targets) visit(key)
+  // Fold the negation into its subject, but keep its own work reachable.
+  // Visit positive routes first so shared lemmas keep their original identity.
+  for (const key of levels.keys()) if (goals[key]?.refutes) visit(key)
+  for (const key of levels.keys()) {
+    const subject = goals[key]?.refutes && nodes.get(goals[key].refutes)
+    if (!subject) continue
+    for (const child of visibleChildren(key)) {
+      if (!nodes.has(child) || subject.children.includes(child)) continue
+      // Folding two vertices can otherwise introduce a cycle in the display DAG.
+      const seen = new Set([child])
+      for (const k of seen) {
+        if (k === subject.key) break
+        for (const c of graphChildren(nodes.get(k))) seen.add(c)
+      }
+      if (!seen.has(subject.key)) (subject.checks ??= []).push(child)
+    }
+  }
+  // An old branch stays navigable from its task without contributing to
+  // the new plan. A shared goal reached above remains in the current tree.
+  for (const key of retired) visit(key, true)
+  const tasks = [...nodes.values()].filter((t) => !t.group && !t.archived)
+  for (const n of nodes.values()) {
+    const wait = handoffs.get(n.key),
+      owner = wait && nodes.get(wait.owner)?.job
+    if (
+      active &&
+      n.status === 'pending' &&
+      owner &&
+      owner.id === wait.pending_job &&
+      !['accepted', 'conditional', 'released', 'superseded', 'rejected', 'invalidated'].includes(owner.state)
+    ) {
+      n.handoff = wait.owner
+      n.scopeStatus = '等待交接'
+      continue
+    }
+    if (!n.manager) continue
+    n.scopeStatus = managerState[n.manager.status]
+    if (n.manager.status === 'waiting') {
+      const parents = n.manager.parents || [n.manager.parent]
+      const unopened = parents.some(
+        (k) => nodes.has(k) && !['conditional', 'accepted'].includes(nodes.get(k).verdict),
+      )
+      const missing = n.children.some((k) => nodes.has(k) && nodes.get(k).status !== 'accepted')
+      if (!missing)
+        n.scopeStatus = n.status === 'conditional' ? '等待正式核验' : unopened ? '等待上级' : '等待调度'
+    }
+  }
+  const inFlight = tasks.filter((t) => t.active)
+  const route = !!(
+    jobs.size ||
+    splits.size ||
+    verify ||
+    certified ||
+    final ||
+    planned ||
+    (!hasOwner && events.filter(isPlan).length > 1)
+  )
+  const hasTargets = targets.length > 0 || !!scope
+  const stage = ready ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
+  const pages = Object.keys(stages).filter(
+    (s) =>
+      s === 'source' ||
+      (s === 'goals' && opened && hasTargets) ||
+      (s === 'tree' && route && hasTargets) ||
+      (s === 'result' && ready),
+  )
+  const group = root?.kind === 'group' && targets.length > 1
+  const lead =
+    [...models.values()].find((m) => m.task === 'conflict') ||
+    [...models.values()].findLast((m) => m.role === 'owner' || isManager(m.role))
+  const occupied = !active
+    ? 0
+    : !historical && run.events_truncated && !run.task_prefix
+      ? run.agents.filter((a) => a.status === 'busy').length
+      : models.size
+  return {
+    stage,
+    pages,
+    targets: targets.filter((k) => nodes.has(k)),
+    nodes,
+    tasks,
+    group,
+    scope,
+    events,
+    historical,
+    cut,
+    clock,
+    state,
+    detail,
+    request,
+    active,
+    final,
+    ready,
+    integrity,
+    partial,
+    accepting,
+    rechecking,
+    verify: verify && active,
+    certified,
+    delivering: delivering && active,
+    note: (!historical && run.delivery?.note) || note,
+    question,
+    actor: active ? lead?.role : null,
+    activeTask: lead?.task,
+    inFlight,
+    occupied,
+    calling: new Set(active ? models.keys() : []),
+    done: tasks.filter((t) => t.status === 'accepted').length,
+    refuted: targets.filter((k) => nodes.get(k)?.status === 'refuted').length,
+  }
+}
+
+export function claimBucket(n) {
+  const verdict = n.verdict ?? n.status
+  return ['accepted', 'conditional', 'refuted'].includes(verdict) ? verdict : 'pending'
+}
+
+// Inspection links are navigable, but never part of a proof certificate.
+const graphChildren = (n) => (n.checks?.length ? [...n.children, ...n.checks] : n.children)
+
+// Index only the visible frame. Archived branches stay readable in the
+// inspector but never contribute callers, premises or paths to a new route.
+export function proofIndex(frame) {
+  const { nodes } = frame,
+    children = new Map(),
+    parents = new Map(),
+    checks = new Map()
+  const distribution = { total: 0, accepted: 0, conditional: 0, refuted: 0, pending: 0 }
+  for (const [key, n] of nodes) {
+    if (n.archived) continue
+    parents.set(key, [])
+    if (n.group || n.definition) continue
+    distribution.total++
+    distribution[claimBucket(n)]++
+  }
+  for (const key of parents.keys()) {
+    const next = [...new Set(graphChildren(nodes.get(key)))].filter((k) => parents.has(k))
+    if (nodes.get(key).checks?.length) checks.set(key, nodes.get(key).checks)
+    children.set(key, next)
+    for (const child of next) parents.get(child).push(key)
+  }
+  const roots = [...new Set(frame.targets)].filter((k) => parents.has(k))
+
+  // A shared premise has multiple valid routes. Prefer the shortest one
+  // under the reader's chosen target, preserving plan order for ties.
+  function path(key, root) {
+    if (!parents.has(key) || (root != null && !parents.has(root))) return []
+    const from = new Map((root == null ? roots : [root]).map((k) => [k, null]))
+    for (const k of from.keys()) {
+      if (k === key) {
+        const route = []
+        for (let v = k; v != null; v = from.get(v)) route.push(v)
+        return route.reverse()
+      }
+      for (const child of children.get(k)) if (!from.has(child)) from.set(child, k)
+    }
+    return []
+  }
+  function upstream(key) {
+    const seen = new Set([key])
+    for (const k of seen) for (const parent of parents.get(k) || []) seen.add(parent)
+    seen.delete(key)
+    return [...seen]
+  }
+  const direct = (k) =>
+    checks.has(k) ? children.get(k).filter((c) => !checks.get(k).includes(c)) : children.get(k)
+  function premises(key) {
+    const ids = direct(key)
+    if (!ids.some((k) => nodes.get(k).group)) return ids
+    // Match Plan.premises: a non-empty group is a folder, not a theorem.
+    const result = [],
+      seen = new Set(),
+      todo = ids.slice().reverse()
+    while (todo.length) {
+      const k = todo.pop()
+      if (seen.has(k)) continue
+      seen.add(k)
+      if (nodes.get(k).group && direct(k).length) todo.push(...direct(k).slice().reverse())
+      else result.push(k)
+    }
+    return result
+  }
+  function pending(key) {
+    const n = nodes.get(key),
+      ids = premises(key),
+      saved = n.job?.premises
+    // After a route change an earlier job can still refer to a retired
+    // interface. Use its snapshot only while the premises still apply.
+    const valid =
+      (n.verdict ?? n.status) === 'conditional' && Array.isArray(saved) && saved.length > 0
+        ? new Set(ids)
+        : null
+    const actual = !!valid && saved.every((id) => valid.has(id))
+    const stop = n.status === 'accepted' || n.status === 'refuted'
+    const direct = stop
+      ? []
+      : (actual ? [...new Set(saved)] : ids).filter((id) => nodes.get(id).status !== 'accepted')
+    return { actual, direct }
+  }
+  function trace(key) {
+    const links = new Map(),
+      callers = new Map(),
+      leaves = [],
+      checked = new Set()
+    let planned = false,
+      recorded = false
+    if (children.has(key)) callers.set(key, [])
+    for (const k of callers.keys()) {
+      const { actual, direct } = pending(k)
+      if (actual) checked.add(k)
+      links.set(k, direct)
+      if (!direct.length) {
+        if (k !== key) leaves.push(k)
+        continue
+      }
+      if (actual) recorded = true
+      else planned = true
+      for (const id of direct) {
+        if (!callers.has(id)) callers.set(id, [])
+        callers.get(id).push(k)
+      }
+    }
+    const issue = (k) =>
+      ['refuted', 'invalidated', 'blocked'].includes(nodes.get(k).status) || !!nodes.get(k).issues?.length
+    leaves.sort((a, b) => issue(b) - issue(a) || parents.get(b).length - parents.get(a).length)
+
+    // Count shared paths once per edge. Materialize only the requested
+    // examples, even when the number of routes through the DAG is enormous.
+    const degrees = new Map([...callers].map(([k, v]) => [k, v.length]))
+    const ordered = degrees.get(key) === 0 ? [key] : [],
+      counts = new Map([[key, 1]])
+    const recordedPath = new Set(),
+      plannedPath = new Set()
+    for (const k of ordered)
+      for (const id of links.get(k)) {
+        // The source note describes just the paths to the selected premise.
+        if (checked.has(k) || recordedPath.has(k)) recordedPath.add(id)
+        if (!checked.has(k) || plannedPath.has(k)) plannedPath.add(id)
+        counts.set(id, Math.min(Number.MAX_SAFE_INTEGER, (counts.get(id) || 0) + counts.get(k)))
+        degrees.set(id, degrees.get(id) - 1)
+        if (!degrees.get(id)) ordered.push(id)
+      }
+    function paths(leaf, limit = 6) {
+      const paths = []
+      if (leaf === key || degrees.get(leaf) !== 0) return { paths, count: 0 }
+      const route = [leaf],
+        positions = [0]
+      while (route.length && paths.length < limit && Number.isFinite(limit)) {
+        const i = route.length - 1,
+          k = route[i]
+        if (k === key) paths.push(route.slice().reverse())
+        if (k === key || positions[i] === callers.get(k).length) {
+          route.pop()
+          positions.pop()
+        } else {
+          route.push(callers.get(k)[positions[i]++])
+          positions.push(0)
+        }
+      }
+      return { paths, count: counts.get(leaf) }
+    }
+    const source = (leaf) =>
+      recordedPath.has(leaf) ? (plannedPath.has(leaf) ? 'mixed' : 'recorded') : 'planned'
+    return {
+      leaves,
+      actual: checked.has(key),
+      mixed: planned && recorded,
+      direct: links.get(key) || [],
+      paths,
+      source,
+    }
+  }
+  return { roots, parents, children, checks, path, upstream, trace, premises, pending, distribution }
+}
+
+// Collapse definitions before measuring distances. A later depth cut may only
+// remove edges, never introduce a shortcut through an omitted proposition.
+function subset(base, visible, collapse = false) {
+  if (visible.size === base.frame.nodes.size) return base
+  const nodes = new Map(),
+    via = new Map(),
+    viaDetails = new Map()
+  for (const [key, direct] of base.index.children) {
+    if (!visible.has(key)) continue
+    const item = base.frame.nodes.get(key),
+      children = direct.filter((c) => visible.has(c))
+    let paths = base.viaDetails.get(key)
+    if (collapse && children.length < direct.length) {
+      // Only hidden definitions enter this queue. Prefer a real direct edge
+      // over a dashed one, and retain one shortest explanation per dashed edge.
+      const through = new Map(),
+        seen = new Set(children)
+      for (const c of direct) if (!visible.has(c)) through.set(c, null)
+      paths = new Map()
+      for (const def of through.keys())
+        for (const child of base.index.children.get(def)) {
+          if (!visible.has(child)) {
+            if (!through.has(child)) through.set(child, def)
+          } else if (child !== key && !seen.has(child)) {
+            seen.add(child)
+            children.push(child)
+            const path = []
+            for (let d = def; d != null; d = through.get(d)) path.push(d)
+            paths.set(child, path.reverse())
+          }
+        }
+    } else if (paths) paths = new Map([...paths].filter(([child]) => visible.has(child)))
+    if (paths?.size) {
+      via.set(key, new Set(paths.keys()))
+      viaDetails.set(key, paths)
+    }
+    const checks = item.checks?.length
+      ? children.filter((c) => item.checks.includes(paths?.get(c)?.[0] ?? c))
+      : undefined
+    nodes.set(
+      key,
+      !checks && children.length === item.children.length && children.every((k, i) => k === item.children[i])
+        ? item
+        : new Claim(
+            { ...item, checks, children: checks ? children.filter((c) => !checks.includes(c)) : children },
+            item.leanBlock,
+          ),
+    )
+  }
+  const frame = { ...base.frame, nodes },
+    index = proofIndex(frame)
+  // Verification evidence always comes from the complete, unfiltered frame.
+  index.pending = base.index.pending
+  index.trace = base.index.trace
+  return { frame, index, via, viaDetails }
+}
+
+// One breadth-first walk per direction, reused across all slider positions.
+// A shared node belongs to its nearest layer. Never change direction mid-walk.
+export function relationScope(frame, index, key, hideDefinitions = false) {
+  let base = { frame, index, via: new Map(), viaDetails: new Map() }
+  if (hideDefinitions) {
+    const visible = new Set()
+    for (const k of index.children.keys()) if (k === key || !frame.nodes.get(k).definition) visible.add(k)
+    base = subset(base, visible, true)
+  }
+  const max = { down: 0, up: 0 }
+  function distances(links, direction) {
+    const levels = new Map()
+    if (links.has(key)) levels.set(key, 0)
+    for (const [k, level] of levels)
+      for (const c of links.get(k))
+        if (!levels.has(c)) {
+          levels.set(c, level + 1)
+          max[direction] = level + 1
+        }
+    return levels
+  }
+  const down = distances(base.index.children, 'down'),
+    up = distances(base.index.parents, 'up')
+  let last, below, above
+  function view(d = 0, u = 0) {
+    if (!down.size || !(d > 0 || u > 0)) return base
+    if (d === below && u === above) return last
+    const visible = new Set([key])
+    for (const [levels, limit] of [
+      [down, d],
+      [up, u],
+    ]) {
+      for (const [k, level] of levels) {
+        if (level > limit) break
+        visible.add(k)
+      }
+    }
+    below = d
+    above = u
+    return (last = subset(base, visible))
+  }
+  return { down, up, max, view }
+}
+
+// Longest-path ranks keep a reused lemma below *all* its callers.
+// Unary dependencies nest instead of consuming the width of an extra column.
+export function layout(frame, compact = false, shallow = false) {
+  const list = [...frame.nodes.values()].filter((n) => !n.archived)
+  const links = [],
+    parents = new Map(list.map((n) => [n.key, []]))
+  for (const a of list)
+    for (const b of graphChildren(a))
+      if (parents.has(b)) {
+        parents.get(b).push(a.key)
+        links.push([a.key, b])
+      }
+  const roots = list.filter((n) => !parents.get(n.key).length)
+  const queue = roots.slice(),
+    counts = new Map([...parents].map(([k, p]) => [k, p.length]))
+  const depth = new Map(roots.map((n) => [n.key, 0]))
+  for (const n of queue)
+    for (const c of graphChildren(n)) {
+      if (!counts.has(c)) continue
+      depth.set(c, Math.max(depth.get(c) || 0, depth.get(n.key) + 1))
+      counts.set(c, counts.get(c) - 1)
+      if (!counts.get(c)) queue.push(frame.nodes.get(c))
+    }
+  const levels = []
+  for (const n of queue) (levels[depth.get(n.key)] ??= []).push(n)
+  const straight = queue.length > 1 && queue.length === levels.length
+  const paired = compact && levels.some((row) => row.length > 1)
+  // Independent targets and a single large family of siblings can share
+  // columns. Keep shared dependencies in their original topological ranks.
+  const leaves = levels.at(-1) || [],
+    columns = compact ? 2 : 3
+  const grid = leaves.length > columns && (levels.length === 1 || (levels.length === 2 && roots.length === 1))
+  if (grid) {
+    levels.pop()
+    for (let i = 0; i < leaves.length; i += columns) levels.push(leaves.slice(i, i + columns))
+  }
+  const fork = grid && links.length ? (compact ? 15 : 24) : 0
+  const wide = compact ? (paired ? 170 : 234) : 268,
+    gap = compact ? (fork ? 26 : 14) : 46
+  const indent = compact ? 17 : 42
+  const rowHeight = (n) =>
+    shallow && paired ? (n.active ? 77 : 42) : n.active ? (paired ? 109 : 98) : paired ? 60 : 54
+  let y = 0
+  const coords = new Map()
+  const width =
+    Math.max(...levels.map((row) => row.length * (wide + gap) - gap), wide) +
+    (straight ? (levels.length - 1) * indent : 0) +
+    fork
+  for (const [level, row] of levels.entries()) {
+    const h = Math.max(...row.map(rowHeight))
+    const left = straight
+      ? level * indent
+      : grid && (!fork || level)
+        ? fork
+        : (width - row.length * (wide + gap) + gap) / 2
+    row.forEach((n, i) =>
+      coords.set(n.key, {
+        key: n.key,
+        x: left + i * (wide + gap),
+        y,
+        w: wide,
+        h: rowHeight(n),
+        level: depth.get(n.key),
+        shared: parents.get(n.key).length > 1,
+      }),
+    )
+    y +=
+      h +
+      (straight || (grid && (!fork || level))
+        ? compact
+          ? 16
+          : 24
+        : shallow && paired
+          ? 24
+          : compact
+            ? 42
+            : 64)
+  }
+  return {
+    width,
+    height: Math.max(0, ...[...coords.values()].map((n) => n.y + n.h)),
+    links,
+    coords,
+    straight,
+    parents,
+    paired,
+    fork,
+  }
+}

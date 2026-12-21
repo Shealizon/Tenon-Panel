@@ -1,0 +1,1 @@
+{"name":"Kakeya.shadingDensity","file":"Main/Block497e09770fab3780.lean","code":"noncomputable def Kakeya.shadingDensity (F : Finset (Set (EuclideanSpace ℝ (Fin 3)))) (Y : Set (EuclideanSpace ℝ (Fin 3)) → Set (EuclideanSpace ℝ (Fin 3))) : ℝ := by\n  exact (∑ T ∈ F, volume.real (Y T)) / (∑ T ∈ F, volume.real T)"}

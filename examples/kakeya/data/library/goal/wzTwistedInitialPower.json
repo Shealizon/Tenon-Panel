@@ -1,0 +1,1 @@
+{"name":"Kakeya.wz_twisted_initial_power","file":"Main/Blockbb5ef5a92a4257ed.lean","code":"theorem Kakeya.wz_twisted_initial_power : ∃ d : ℝ, 0 < d ∧ ∀ δ : ℝ, 0 < δ → δ ≤ d → ∀ A : ℝ, Kakeya.WZTwistedArea δ (1 / 2) A → δ ^ (4 : ℝ) ≤ A := by\n  exact @_root_.Kakeya.TenonCore58a727a96dbb6366da43ae45 @_root_.Kakeya.wz_initial_shade_ball @_root_.Kakeya.wz_twisted_fiber_bound"}

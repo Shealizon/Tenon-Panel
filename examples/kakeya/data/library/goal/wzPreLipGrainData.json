@@ -1,0 +1,1 @@
+{"name":"Kakeya.WZPreLipGrainData","file":"Main/Blockeef358fffa595839.lean","code":"def Kakeya.WZPreLipGrainData (s τ d δ : ℝ) (H : Finset (Set (EuclideanSpace ℝ (Fin 3)))) (Y : Set (EuclideanSpace ℝ (Fin 3)) → Set (EuclideanSpace ℝ (Fin 3))) (f : ℝ → ℝ) : Prop"}

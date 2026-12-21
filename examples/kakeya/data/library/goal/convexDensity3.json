@@ -1,0 +1,1 @@
+{"name":"Kakeya.density","file":"Main/Blockf70359ad412a75c7.lean","code":"noncomputable def Kakeya.density (F : Finset (Set (EuclideanSpace ℝ (Fin 3)))) (K : Set (EuclideanSpace ℝ (Fin 3))) : ℝ := by\n  classical\n  exact (∑ T ∈ F.filter (fun T => T ⊆ K), volume.real T) / volume.real K"}

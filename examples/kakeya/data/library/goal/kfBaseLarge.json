@@ -1,0 +1,1 @@
+{"name":"Kakeya.kf_base_large","file":"Main/Block1434cb178529aaa0.lean","code":"theorem Kakeya.kf_base_large (γ : ℝ) (hγ : 1 ≤ γ) : Kakeya.KF γ := by\n  exact @_root_.Kakeya.TenonCoref8bc9a0fea3f82b1fb6297c0 @_root_.Kakeya.essential_point_packing @_root_.Kakeya.tube_point_integral_bounds @_root_.Kakeya.kf_large_scalar @_root_.Kakeya.unit_segment_tube_volume_eq γ hγ"}
