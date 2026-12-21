@@ -1,3 +1,5 @@
+include LICENSE
 include .prettierrc.json package.json package-lock.json
 include scripts/*.mjs
 include tests/*.py tests/*.mjs
+include docs/proof-graph.png
