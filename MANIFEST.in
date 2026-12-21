@@ -1,7 +1,7 @@
-include LICENSE
+include LICENSE README.zh-CN.md
 include .prettierrc.json package.json package-lock.json
 include scripts/*.mjs
 include tests/*.py tests/*.mjs
 include docs/proof-graph.png
 include docs/*.md
-include examples/kakeya/README.md
+include examples/kakeya/README.md examples/kakeya/README.zh-CN.md

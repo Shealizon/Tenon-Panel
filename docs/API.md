@@ -6,7 +6,7 @@
 
 ## 启动
 
-`tenon-panel`、`python -m tenon_panel` 和 `tenon monitor` 共享命令参数。面板按需安装到核心所在的 Python 环境，详见[安装说明](../README.md#手动安装)。
+`tenon-panel`、`python -m tenon_panel` 和 `tenon monitor` 共享命令参数。面板按需安装到核心所在的 Python 环境，详见[安装说明](../README.zh-CN.md#手动安装)。
 
 1. 用 `tenon list --json` 查找运行。优先使用用户指明的运行 ID，或当前任务的 `tenon start --json` 输出中的 `id`。
 2. 只需查看进度时，已有服务可直接复用。新服务默认只读，按需加 `--edit-budget` 或 `--interactive`。
@@ -52,8 +52,15 @@ def command(*args):
 
 home = tempfile.mkdtemp(prefix="tenon-demo-")
 run_id = command(
-    "tenon", "start", "--home", home, "--system-env", "basic", "--paused",
-    "--problem", "证明任意自然数 n 满足 n + 0 = n。",
+    "tenon",
+    "start",
+    "--home",
+    home,
+    "--system-env",
+    "basic",
+    "--paused",
+    "--problem",
+    "证明任意自然数 n 满足 n + 0 = n。",
 )["id"]
 panel = command("tenon-panel", "--home", home, "--run", run_id, "--detach")
 url = urlsplit(panel["url"])
@@ -109,9 +116,7 @@ while before > 1:
     before = events[0]["id"]
 
 timeline = [event for page in reversed(pages) for event in page]
-if len(timeline) != snapshot["event_count"] or any(
-    event["id"] != i for i, event in enumerate(timeline, 1)
-):
+if len(timeline) != snapshot["event_count"] or any(event["id"] != i for i, event in enumerate(timeline, 1)):
     raise RuntimeError("事件总数或顺序不一致")
 print(len(timeline))
 ```
