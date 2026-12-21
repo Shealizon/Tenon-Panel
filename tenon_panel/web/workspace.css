@@ -155,7 +155,7 @@ body[data-page='home'] #stage {
 }
 #pilotHome.pilotLanding {
   align-self: flex-start;
-  margin-block: max(0px, 50dvh - 292px) auto;
+  margin-block: max(0px, 50dvh - 262px) auto;
   height: auto;
   padding: clamp(20px, 5vh, 52px) 0 24px;
 }
@@ -185,23 +185,6 @@ body[data-page='home'] #stage {
   font-weight: 620;
   letter-spacing: -0.04em;
   line-height: 1.5;
-}
-.pilotWave {
-  display: block;
-  width: 120px;
-  height: auto;
-  margin: 0 auto 14px;
-  overflow: visible;
-}
-.pilotWave path {
-  transform-origin: 50% 90%;
-  animation: waveIn 0.84s ease-out backwards;
-}
-@keyframes waveIn {
-  from {
-    transform: scaleY(0.28);
-    opacity: 0;
-  }
 }
 #pilotHome:not(.pilotLanding) :is(.pilotGreeting, #pilotRecent),
 .pilotLanding #ownerList {
@@ -919,15 +902,11 @@ body[data-page='home'] #stage {
   }
 }
 @media (max-height: 610px) {
-  #pilotHome .pilotWave {
-    display: none;
-  }
   #pilotHome.pilotLanding {
     padding-top: 15px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pilotWave path,
   .spaceModal[open],
   #pilotHome {
     animation: none;
@@ -1086,11 +1065,6 @@ body[data-page='home'] #stage {
 }
 #pilotPanel:not(.pilotFresh) .pilotIntro {
   display: none;
-}
-@media (max-height: 600px) {
-  .pilotIntro svg {
-    display: none;
-  }
 }
 #savePreset #psName {
   width: 100%;

@@ -1,6 +1,6 @@
 # Tenon Panel 命令与本机 HTTP API
 
-适用于 `tenon-panel 0.18.0` 与 `tenon-lean 0.18.x`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+适用于 `tenon-panel 0.18.x` 与 `tenon-lean 0.18.x`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
 
 [启动](#启动) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [错误处理](#错误处理)
 

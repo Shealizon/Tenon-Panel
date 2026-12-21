@@ -505,6 +505,8 @@ try {
   await click('#home')
   await wait('#pilotHome #ownerText:enabled')
   await wait('.pilotLanding')
+  assert.equal(await p.locator('.pilotGreeting h1').innerText(), '今天想研究什么？')
+  assert.equal(await p.locator('.pilotGreeting svg').count(), 0)
   await p.fill('#ownerText', '新的草稿')
   await click(btn('history'))
   await wait('.pilotThread')

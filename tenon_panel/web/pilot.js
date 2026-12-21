@@ -126,11 +126,6 @@ async function withPhotos(existing, files) {
   return photos
 }
 const shortDate = (value) => (value ? time(value, true).slice(0, -3) : '')
-const ripple = () =>
-  `<svg class="pilotWave" viewBox="0 0 136 48" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => {
-    const x = 42 + i * 4
-    return `<path fill="none" d="M2 41 C${x} 41 ${x - 10} ${4 + i * 0.6} ${x + 10} ${4 + i * 0.6} S${x + 18} 41 134 41" stroke="hsl(${216 + i * 2} 92% 60% / ${0.23 + i * 0.045})"/>`
-  }).join('')}</svg>`
 
 export function installPilot({
   $,
@@ -271,7 +266,7 @@ export function installPilot({
       set(
         'stage',
         `<section id="pilotHome" class="pilotLanding">
-        <div class="pilotGreeting">${ripple()}<h1>今天想研究什么？</h1></div>
+        <div class="pilotGreeting"><h1>今天想研究什么？</h1></div>
         ${composition(true)}
         <div id="pilotRecent"></div>
       </section>`,
@@ -398,7 +393,7 @@ export function installPilot({
     if (!$('pilotPanel')) {
       set(
         'sheetBody',
-        `<div id="pilotPanel"><div class="pilotIntro">${ripple()}<strong>${mathText(projectName(view().run), esc, true)}</strong></div>${composition(false)}</div>`,
+        `<div id="pilotPanel"><div class="pilotIntro"><strong>${mathText(projectName(view().run), esc, true)}</strong></div>${composition(false)}</div>`,
       )
       $('assistantTools').append(toolbar)
       init()
