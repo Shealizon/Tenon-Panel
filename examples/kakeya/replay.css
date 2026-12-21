@@ -397,141 +397,6 @@ body[data-page='result'] .caseStudy {
   }
 }
 
-/* The Pilot conversation shares the panel's read-only, resizable reader. */
-#sheet.intro {
-  max-width: none;
-  text-align: left;
-}
-#ownerList {
-  max-width: 680px;
-  margin: auto;
-}
-.introNote {
-  font-size: 13px;
-  color: var(--sub);
-  line-height: 1.6;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-#ownerList article {
-  display: flex;
-  align-items: flex-start;
-  font-size: 15px;
-  line-height: 1.72;
-  margin-top: 24px;
-  color: var(--ink);
-}
-#ownerList .userLine {
-  flex-direction: column;
-  align-items: flex-end;
-}
-#ownerList .userLine > div {
-  max-width: 88%;
-  background: var(--soft);
-  color: #213963;
-  border-radius: 15px 15px 4px 15px;
-  padding: 9px 14px;
-}
-#ownerList .ownerLine {
-  gap: 10px;
-}
-#ownerList .ownerLine > svg {
-  color: var(--blue);
-  margin-top: 3px;
-  flex: none;
-}
-#ownerList .ownerLine > div {
-  min-width: 0;
-  flex: 1;
-}
-.introStamp {
-  display: flex;
-  align-items: baseline;
-  color: var(--sub);
-  font-size: 13px;
-  gap: 8px;
-  margin-bottom: 5px;
-}
-.introStamp time {
-  font: 12px var(--mono);
-}
-#ownerList .chatBody p {
-  font: inherit;
-  margin: 0;
-}
-#ownerList .chatBody > * + :is(p, ol, div) {
-  margin-top: 0.52em;
-}
-#ownerList .chatBody a {
-  color: var(--blue);
-  text-underline-offset: 3px;
-}
-#ownerList .chatBody ol {
-  padding-left: 1.45em;
-  margin-bottom: 0;
-}
-#ownerList .chatBody li + li {
-  margin-top: 0.45em;
-}
-.introOptions {
-  display: grid;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.introOptions li {
-  border-left: 2px solid var(--line);
-  padding: 3px 12px;
-  font-size: 14px;
-  color: var(--sub);
-}
-.introOptions li:first-child {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  color: var(--blue);
-  background: var(--soft);
-  border-left-color: currentColor;
-}
-.introOptions svg {
-  flex: none;
-  align-self: center;
-}
-#ownerList .pilotProposal summary,
-.introMode {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--blue);
-  font-size: 14px;
-}
-#ownerList .pilotProposal summary {
-  list-style: none;
-  cursor: pointer;
-}
-#ownerList .pilotProposal summary::-webkit-details-marker {
-  display: none;
-}
-#ownerList .pilotProposal[open] summary svg {
-  transform: rotate(90deg);
-}
-#ownerList .pilotProposal > .chatBody {
-  max-height: none;
-  overflow: visible;
-  margin-block: 12px;
-}
-.introActions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 20px;
-  margin-top: 20px;
-  border-top: 1px solid var(--line);
-}
-.introActions button {
-  padding-inline: 11px;
-}
 @container (max-width:455px) {
   .caseActions button {
     font-size: 13px;
@@ -545,5 +410,77 @@ body[data-page='result'] .caseStudy {
 @container (max-width:347px) {
   .caseActions button svg {
     display: none;
+  }
+}
+
+body[data-page='home'] #pilotLaunch:not(:empty) {
+  display: contents;
+}
+body[data-page='home'] #dockPrefs {
+  display: none;
+}
+#moment {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#clock {
+  margin-left: 5px;
+  white-space: nowrap;
+}
+#seek[data-chapters] {
+  background:
+    linear-gradient(var(--blue), var(--blue)) var(--split-at) center / 2px 8px no-repeat,
+    linear-gradient(to right, var(--blue) var(--done), #dfe6f3 var(--done)) left center / 100% 4px no-repeat;
+}
+#dialogueStops {
+  padding: 8px 0;
+}
+#dialogueStops button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  line-height: 1.55;
+  font-size: 14px;
+}
+#dialogueStops time {
+  min-width: 8.5ch;
+  font: 12px var(--mono);
+  color: var(--sub);
+}
+#dialogueStops button:hover,
+#dialogueStops button[aria-current='step'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+@media (max-width: 390px) {
+  body:not([data-page='home']) .tools #pick {
+    gap: 2px;
+    padding-inline: 1px;
+  }
+  body:not([data-page='home']) .tools #pick svg:last-child {
+    display: none;
+  }
+}
+
+/* With enough space, make all five read-only tools discoverable without hover. */
+@container project-tools (min-width: 610px) {
+  .tools .panelLinks {
+    width: auto;
+  }
+  .tools .panelLinks .panelLink {
+    flex: none;
+  }
+  .tools .panelLinks .panelLink span {
+    opacity: 1;
+    transform: none;
+    margin-left: 6px;
+  }
+}
+@media (hover: none) {
+  [data-intro] #ownerList article .pilotMeta {
+    pointer-events: auto;
   }
 }

@@ -1,0 +1,304 @@
+/* Read-only Pilot uses the workspace stylesheet and the conversation rules from studio.css. */
+#sheet.intro {
+  max-width: none;
+  text-align: left;
+}
+#sheet:has(#pilotPanel) #sheetBody {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  --gut: clamp(14px, 4.5cqw, 26px);
+}
+#ownerList {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: var(--gut);
+  overscroll-behavior: contain;
+}
+.userLine,
+.ownerLine {
+  font-size: 15px;
+  line-height: 1.72;
+}
+.userLine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-bottom: 15px;
+}
+.userLine > div {
+  max-width: 88%;
+  background: var(--soft);
+  color: #213963;
+  border-radius: 15px 15px 4px 15px;
+  padding: 9px 14px;
+}
+.userLine > small {
+  font-size: 12px;
+  color: var(--sub);
+  margin: 4px 2px 0;
+}
+.ownerLine {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 25px;
+  color: var(--ink);
+}
+.ownerLine > svg {
+  color: var(--blue);
+  margin-top: 4px;
+}
+.ownerLine > div {
+  min-width: 0;
+  flex: 1;
+}
+#ownerList .chatBody p {
+  font: inherit;
+  margin: 0;
+}
+#ownerList .chatBody > * {
+  margin: 0;
+}
+#ownerList .chatBody > * + * {
+  margin-top: 0.52em;
+}
+#ownerList .chatBody .mdTitle {
+  font-size: 1.05em;
+  font-weight: 620;
+}
+#ownerList .chatBody > * + .mdTitle {
+  margin-top: 1em;
+}
+#ownerList .chatBody a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+#ownerList .chatBody :is(ul, ol) {
+  padding-left: 1.45em;
+  margin: 0;
+}
+#ownerList .chatBody li + li {
+  margin-top: 0.2em;
+}
+#ownerList .chatBody blockquote {
+  padding-left: 12px;
+  border-left: 3px solid #b6c6e9;
+  color: #415574;
+  white-space: pre-line;
+}
+#ownerList .chatBody hr {
+  border: 0;
+  border-top: 1px solid #dce4f2;
+}
+#ownerList .chatBody code {
+  font: 0.87em/1.65 var(--mono);
+  background: #eef2f8;
+  color: #324866;
+  border-radius: 4px;
+  padding: 0.08em 0.26em;
+}
+#ownerList .chatBody pre {
+  overflow: auto;
+  background: #f5f7fc;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+#ownerList .chatBody pre code {
+  padding: 0;
+  background: transparent;
+}
+#ownerList .mdTable {
+  overflow: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+#ownerList .mdTable table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 14px;
+  line-height: 1.55;
+}
+#ownerList .mdTable :is(th, td) {
+  min-width: 5em;
+  padding: 7px 9px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+#ownerList .mdTable th {
+  background: #f3f6fc;
+  color: #344361;
+  font-weight: 560;
+}
+#ownerList .md-left {
+  text-align: left;
+}
+#ownerList .md-center {
+  text-align: center;
+}
+#ownerList .md-right {
+  text-align: right;
+}
+.ownerDots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.ownerDots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: thinking 1.15s infinite ease-in-out;
+}
+.ownerDots i:nth-child(2) {
+  animation-delay: 0.13s;
+}
+.ownerDots i:last-child {
+  animation-delay: 0.26s;
+}
+@keyframes thinking {
+  0%,
+  55%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  28% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+.streaming > :last-child:is(p, .mdTitle, blockquote)::after {
+  content: '';
+  display: inline-block;
+  background: var(--blue);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: 0.12em;
+  animation: thinking 1.15s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ownerDots i,
+  .streaming > :last-child:is(p, .mdTitle, blockquote)::after {
+    animation: none;
+  }
+}
+.ownerCompose {
+  flex: none;
+  padding: 9px var(--gut) 15px;
+}
+.ownerCompose > div {
+  border: 1px solid #d8e0ee;
+  border-radius: 14px;
+  padding: 8px;
+  background: white;
+}
+.ownerTools {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+#ownerAttach {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #627598;
+  flex: none;
+}
+#sendOwner {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #fff;
+}
+#sendOwner:disabled {
+  background: #7282a3;
+  opacity: 0.45;
+}
+/* Rebuilding the transcript at a new time must not restart the page transition. */
+#pilotHome[data-intro] {
+  animation: none;
+}
+[data-intro] #ownerList {
+  overflow-anchor: none;
+}
+[data-intro] button:disabled:not(.opReceipt button, #sendOwner) {
+  opacity: 1;
+  pointer-events: none;
+}
+#pilotHome #sendOwner[data-active] {
+  opacity: 1;
+  background: var(--blue);
+}
+#pilotHome[data-intro='typing'] #ownerComposeBox {
+  border-color: #91a8ff;
+  box-shadow:
+    0 9px 38px #4561df11,
+    0 0 0 3px #4264fa0a;
+}
+#pilotHome #ownerText {
+  field-sizing: content;
+  max-height: 120px;
+  overflow: hidden;
+}
+#ownerHistory .pilotChoice [aria-pressed='true'] {
+  background: var(--blue);
+  color: #fff;
+}
+#ownerHistory .commissionCard .draftButtons .primary[data-sending] {
+  background: var(--blue-dark);
+}
+#pilotPanel[data-intro] {
+  max-width: min(100%, 740px);
+  width: 100%;
+  margin-inline: auto;
+}
+#ownerList .chatBody p {
+  white-space: pre-line;
+}
+#ownerList .commissionText {
+  white-space: normal;
+  word-break: normal;
+}
+#ownerList .commissionText li + li {
+  margin-top: 0.45em;
+}
+#ownerList .commissionFiles a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--blue);
+  border-radius: 9px;
+  background: var(--soft);
+  text-decoration: none;
+}
+#ownerList .commissionFiles a:hover {
+  text-decoration: underline;
+}
+#ownerList .commissionCard .draftButtons {
+  flex-wrap: wrap;
+}
+#ownerList :is(.pilotChoice, .commissionCard, .webSources) {
+  min-width: 0;
+}
+#ownerList .researchPaper > div > div {
+  min-width: 0;
+}
+#ownerList .pilotMeta {
+  user-select: none;
+}
+#ownerList .pilotProposal {
+  overflow: clip;
+}
+@media (hover: none) {
+  [data-intro] #ownerList .pilotMeta {
+    opacity: 1;
+  }
+}

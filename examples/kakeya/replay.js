@@ -1,9 +1,11 @@
-import { time as elapsed, stateName, managerState } from './model.js'
+import { stateName, managerState } from './model.js'
+import { elapsedTime, timelineTime } from './opening.js'
 // A timeline bundle holds up to twelve consecutive pages, newest first.
 // Read only same-origin static files. A proxy may already have decoded gzip.
 async function file(name, compressed = false) {
   const suffix = compressed ? '.json.gz' : '.json'
   const url = new URL('./data/' + name + suffix, import.meta.url)
+  if (name === 'intro') url.searchParams.set('v', '2')
   let response
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -148,15 +150,14 @@ export function overview(run, ic, esc, time, clock) {
  <h1>三维挂谷猜想</h1>
  <p>三维欧氏空间中的紧集，若在每个方向上都包含一条单位线段，则其豪斯多夫维数和上下闵可夫斯基维数均为 3。</p>
  <div class="caseActions">
- <button class="secondary" data-action="intro" aria-controls="sheet">${ic('chat', 17)}前置对话</button>
- <button class="primary" data-action="restart">${ic('play', 16)}回放证明</button>
+ <button class="primary" data-action="restart">${ic('play', 16)}从头回放</button>
  <button class="secondary" data-explore="hausdorff">${ic('tree', 17)}探索证明图</button>
  </div>
  </section>
  </div>
  <div class="caseFacts">
  <button data-action="pick">${ic('history', 17)}${run.event_count.toLocaleString('en-US')} 个事件 ${ic('next', 14)}</button>
- <span>含暂停 ${time(run.events.at(-1).time)}</span>
+ <span title="从项目创建到最后一次保存，含暂停">项目历时 ${time(run.events.at(-1).time)}</span>
  <span>累计运行 ${clock}</span>
  <button class="quickTour" data-action="tour">${ic('fast', 16)}速览 ${highlights.length} 个关键事件${ic('next', 14)}</button>
  </div>
@@ -168,23 +169,32 @@ export function overview(run, ic, esc, time, clock) {
  </div>
  </article>`
 }
-export function guide(run, through, ic, esc, time, onTour) {
+export function dialogueStops(opening, through, ic, esc) {
+  return opening
+    .filter((m) => !m.active || ['web_search', 'paper_fetch'].includes(m.active))
+    .map(
+      (m) =>
+        `<button data-opening="${m.key}" aria-current="${m.id === through ? 'step' : 'false'}"><time>${elapsedTime(m.ms)}</time><span>${esc(m.label)}</span><small></small>${ic('next', 14)}</button>`,
+    )
+    .join('')
+}
+export function guide(run, through, ic, esc, time, onTour, opening) {
   const steps = waypoints
     .map(
       ([title, items]) =>
-        `<section><h3>${title}</h3>${items.map(([id, name, key]) => `<button data-jump="${id}" ${key ? 'data-inspect="' + key + '"' : ''} aria-current="${id === through ? 'step' : 'false'}"><time>${time(run.events[id - 1].time)}</time><span>${name}</span><small>#${id}</small>${ic('next', 14)}</button>`).join('')}</section>`,
+        `<section><h3>${title}</h3>${items.map(([id, name, key]) => `<button data-jump="${id}" ${key ? 'data-inspect="' + key + '"' : ''} aria-current="${id === through ? 'step' : 'false'}"><time>${timelineTime(run, run.events[id - 1].time)}</time><span>${name}</span><small>#${id}</small>${ic('next', 14)}</button>`).join('')}</section>`,
     )
     .join('')
   return `<div class="guideHead"><h2 id="guideTitle">回放导览</h2><button data-tour-toggle>${onTour ? '切回完整时间轴' : '播放重点速览'}</button><button class="icon" data-dismiss aria-label="关闭导览" autofocus>${ic('close')}</button></div>
- <div class="replayStops"><section><h3>创建项目前</h3>
- <button data-action="intro"><time>前置对话</time><span>检索论文与确认形式化范围</span><small>${run.intro.messages.length} 条</small>${ic('next', 14)}</button></section>${steps}</div>
+ <div class="replayStops"><section><h3>选题与委托</h3>
+ ${dialogueStops(opening, through, ic, esc)}</section>${steps}</div>
  <div class="guideFoot"><form><label for="eventNumber">事件编号</label>
  <button type="button" class="icon" aria-label="上一条事件" data-shift="-1">${ic('minus', 16)}</button>
- <input id="eventNumber" inputmode="numeric" type="number" min="1" max="${run.event_count}" required value="${through ?? 1}">
+ <input id="eventNumber" inputmode="numeric" type="number" min="1" max="${run.event_count}" required value="${Math.max(1, through ?? 1)}">
  <button type="button" class="icon" aria-label="下一条事件" data-shift="1">${ic('plus', 16)}</button>
  <button type="submit" class="primary">跳转 ${ic('arrow', 15)}</button></form>
  <output id="eventDescription" for="eventNumber"></output>
- <p>事件从项目创建起计时，含暂停。前置对话已脱敏，保留了选题与委托过程。Lean 代码取自交付时的工程。</p></div>`
+ <p>时间轴从首次发送计时，长等待加速播放。输入、流式输出和确认动作按消息及活动记录模拟。检索回复保留当时原文。项目日志从创建项目起单独计时。</p></div>`
 }
 const labels = {
   acceptance_started: '启动交付核验',
@@ -296,7 +306,7 @@ export function inspectEvent(run) {
   const what = d?.goal || names[d?.task] || d?.task
   const state = e?.kind === 'manager_state' ? managerState[d.state] : stateName[d?.state]
   out.textContent = e
-    ? [elapsed(e.time), labels[e.kind] || e.kind, d.tool, what, state].filter(Boolean).join('  ·  ')
+    ? [timelineTime(run, e.time), labels[e.kind] || e.kind, d.tool, what, state].filter(Boolean).join('  ·  ')
     : '输入 1 至 ' + run.event_count + ' 之间的事件编号'
   out.title = e ? [e.kind, d.role, d.task_id, d.outcome].filter(Boolean).join(' · ') : ''
   for (const b of document.querySelectorAll('#guide [data-shift]'))

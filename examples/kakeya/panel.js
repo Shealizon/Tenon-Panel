@@ -1,5 +1,7 @@
-import { introduction } from './intro.js'
-import { read, loadRun, guide, overview, inspectEvent, highlights } from './replay.js'
+import { introduction, rememberIntroduction, syncIntroduction, updateIntroduction } from './intro.js?v=2'
+import { installReferences } from './references.js'
+import { openingMoments, openingFrame, elapsedTime, timelineTime, track } from './opening.js'
+import { dialogueStops, read, loadRun, guide, overview, inspectEvent, highlights } from './replay.js?v=2'
 import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
 import { chatMarkdown } from './markdown.js'
 import {
@@ -157,6 +159,11 @@ let run = null,
   target = '',
   marks = [],
   allMarks = [],
+  opening = [],
+  currentOpening = null,
+  followOpening = false,
+  offset = 0,
+  advanceAt = 0,
   inTour = false,
   playing = false,
   speed = 1,
@@ -200,6 +207,7 @@ function spaceView() {
     dialog,
     connected,
     through,
+    opening: currentOpening,
     index,
     entities,
     lib,
@@ -735,7 +743,6 @@ function source() {
       </div>
       ${preview ? requestBody(text) : ''}<textarea id="requestText" ${preview ? 'hidden' : ''} readonly spellcheck="false" dir="auto">\n${esc(text)}</textarea>
       <div class="requestMeta">
-        <button class="pmSource" data-action="intro" aria-controls="sheet">${ic('chat', 16)}查看前置对话 ${ic('next', 14)}</button>
         ${
           uploads
             ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}文件</span>
@@ -2612,7 +2619,7 @@ function nodeView(n) {
       (n.checks || []).map((c) => reference(f.nodes.get(c))),
     )}${relation('alert', '检验对象', f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
       ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? '本层依赖' : '依赖命题', n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? '使用此项' : '用于证明', usedBy.map(reference))}</div>
-    ${references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
+    ${references ? references.citations(n.key, n.source) : ''}
     <div id="nodeInfo"></div>`
 }
 // Actor links need the entire event prefix. Paint the statement and proof
@@ -2959,7 +2966,7 @@ function updateSelection() {
   $('journal').setAttribute('aria-expanded', String(open && dialog === 'journal'))
   $('library').setAttribute('aria-expanded', String(open && (inLibrary() || dialog === 'presets')))
   $('newProject').hidden = !studio || dialog !== 'pick'
-  $('ownerChat')?.setAttribute('aria-expanded', String(open && dialog === 'owner'))
+  $('ownerChat')?.setAttribute('aria-expanded', String(open && dialog === 'intro'))
   $('pick').setAttribute('aria-expanded', String($('guide').open))
   markReading()
 }
@@ -3004,7 +3011,7 @@ function refreshSheet() {
     if (!$('attachClaim').hidden) set('attachClaim', ic('attach', 17))
     const b = currentBlock()
     const title = {
-      intro: ['chat', '前置对话'],
+      intro: ['chat', 'Pilot 对话'],
       claims: ['layers', '命题库'],
       references: ['book', '文献库'],
       presets: ['library', 'Lean 库'],
@@ -3041,7 +3048,14 @@ function refreshSheet() {
     $('close').title = '关闭侧栏'
     $('close').setAttribute('aria-label', '关闭侧栏')
     updateFollow()
-    if (dialog === 'intro') set('sheetBody', introduction(run.intro, ic, esc, renderText))
+    if (dialog === 'intro') {
+      if (currentOpening) {
+        set('sheetBody', '<div id="dialogueStops">' + dialogueStops(opening, through, ic, esc) + '</div>')
+      } else if (!box.querySelector('#pilotPanel')) {
+        set('sheetBody', introduction(run.intro, ic, esc, renderText))
+        syncIntroduction(box, null)
+      }
+    }
     if (dialog === 'claims') showClaims()
     if (dialog === 'journal') drawJournal()
     if (dialog === 'owner') studio?.drawOwner()
@@ -3583,19 +3597,20 @@ function toast(text) {
 function referenceButton() {
   const b = $('references')
   if (!b) return
-  b.hidden = !references || (!!run && !run.manageable) || through != null
+  b.hidden = !references
   const label = '文献库'
   b.title = label
   b.setAttribute('aria-label', label)
   if (!b.hidden) set('references', ic('book', 18) + '<span>' + label + '</span>')
 }
 function controls() {
-  if ($('pilotLaunch') && (!run?.interactive || through != null)) set('pilotLaunch', '')
+  $('ownerChat').hidden = !run
+  if (run) set('ownerChat', ic('chat', 18) + '<span>对话</span>')
   referenceButton()
   const dock = $('dock')
   dock.hidden = !run
   if (!run) return
-  if (connected) updateElapsed()
+  if (connected && !currentOpening) updateElapsed()
   const replay = through != null
   const action =
     override && override !== f.stage
@@ -3638,22 +3653,41 @@ function controls() {
       'dockBody',
       `<div class="player">
       <button class="mode" id="eventLink" title="定位事件" data-action="pick">回放</button>${button('prev', 'prev', '上一时刻')}${button('play', 'play', '播放', 'play')}${button('next', 'next', '下一时刻')}
-      <div class="transport"><div><span id="moment"></span><time id="clock" title="从项目创建起的时间，含暂停"></time></div>
+      <div class="transport"><div><span id="moment"></span><time id="clock" title="从首次发送起的时间，含暂停"></time></div>
       <input id="seek" type="range" min="0" step="1" aria-label="回放关键时刻"></div>
       <button data-action="speed" id="speed" title="回放速度"></button>${button('link', 'link', '复制此刻链接')}${button('exit', 'close', '退出回放')}</div>`,
     )
-    $('seek').oninput = (e) => seek(marks[Number(e.target.value)].id)
+    $('seek').oninput = (e) => {
+      const scale = track(marks.length, inTour ? 0 : opening.length)
+      seek(marks[scale.index(Number(e.target.value))].id)
+    }
+    $('seek').onkeydown = (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+      e.preventDefault()
+      if (['ArrowLeft', 'ArrowDown'].includes(e.key)) actions.prev()
+      else actions.next()
+    }
   }
   $('moment').textContent = marks[idx]?.id === through ? marks[idx].label : '事件 ' + through
-  $('eventLink').textContent = inTour ? '速览 ' + (idx + 1) + '/' + marks.length : '#' + through
+  $('eventLink').textContent = inTour
+    ? '速览 ' + (idx + 1) + '/' + marks.length
+    : currentOpening
+      ? idx + 1 + '/' + opening.length
+      : '#' + through
   $('eventLink').title = inTour ? '查看导览或切回完整时间轴' : '定位事件'
   if (inTour) $('moment').title = $('moment').textContent
   else $('moment').removeAttribute('title')
-  $('clock').textContent = time(event?.time)
+  $('clock').textContent = currentOpening
+    ? elapsedTime(currentOpening.ms + currentOpening.elapsed)
+    : timelineTime(run, event?.time)
   $('speed').textContent = speed + '×'
-  $('seek').max = Math.max(1, marks.length - 1)
-  $('seek').value = idx
-  $('seek').style.setProperty('--done', (100 * idx) / Number($('seek').max) + '%')
+  const scale = track(marks.length, inTour ? 0 : opening.length)
+  $('seek').max = scale.max
+  const position = scale.position(idx)
+  $('seek').value = position
+  $('seek').toggleAttribute('data-chapters', !inTour)
+  $('seek').style.setProperty('--split-at', (100 * scale.start) / scale.max + '%')
+  $('seek').style.setProperty('--done', (100 * position) / scale.max + '%')
   $('seek').setAttribute('aria-valuetext', $('moment').textContent + ' ' + $('clock').textContent)
   const b = (k) => dock.querySelector('[data-action="' + k + '"]')
   b('prev').disabled = through <= marks[0].id
@@ -3676,12 +3710,17 @@ function render() {
   }
   deferredRender = false
   const priorFrame = f
+  const wasOpening = !!currentOpening
+  const activeMark = through < 0 ? opening.at(through) : null
+  currentOpening = activeMark ? openingFrame(run.intro, activeMark, offset) : null
+  if (wasOpening) rememberIntroduction(stage)
+  const cutoff = activeMark ? 0 : through
   // A sheet resize or a different selection uses the same immutable frame.
-  const frameChanged = projection?.run !== run || projection.through !== through
+  const frameChanged = projection?.run !== run || projection.through !== cutoff
   const catalogChanged = projection?.run !== run || projection.inventory !== inventory
   if (frameChanged) {
     useMathMacros(run.input?.text)
-    f = project(run, through)
+    f = project(run, cutoff)
     board = null
     pendingFlow = undefined
   }
@@ -3689,7 +3728,7 @@ function render() {
   if (frameChanged || catalogChanged) {
     lib = inventory ? libraryView(run, f, inventory.blocks, entities) : null
     mentionCache = null
-    projection = { run, through, inventory }
+    projection = { run, through: cutoff, inventory }
   }
   if (!f.pages.includes(override)) override = ''
   // Commission and planning can land in the same poll. Leave the new declaration
@@ -3712,7 +3751,7 @@ function render() {
   }
   observedId = run.id
   const hold = f.stage === 'tree' && f.pages.includes('goals') && performance.now() < goalUntil
-  page = override || (hold ? 'goals' : f.stage)
+  page = activeMark ? 'home' : override || (hold ? 'goals' : f.stage)
   const switched = oldPage !== page
   if (switched) {
     oldPage = page
@@ -3720,26 +3759,44 @@ function render() {
   }
   document.body.dataset.page = page
   document.body.toggleAttribute('data-frozen', !connected || (through != null && !playing))
-  document.title = stages[page] + ' · 三维挂谷猜想 | Tenon 回放'
+  document.title = (activeMark ? 'Pilot 对话' : stages[page]) + ' · 三维挂谷猜想 | Tenon 回放'
   set('pick', ic('history', 17) + '<span>回放导览</span>' + ic('down', 14))
   $('pick').disabled = $('home').disabled = false
-  $('claims').hidden = $('journal').hidden = $('library').hidden = false
+  $('claims').hidden = $('journal').hidden = $('library').hidden = !!activeMark
   set('claims', ic('layers', 18) + '<span>命题库</span>')
   set('library', ic('library', 18) + '<span>Lean 库</span>')
   set('journal', ic('journal', 19) + '<span>运行日志</span>')
   $('journal').setAttribute('aria-label', '运行日志')
   set(
     'nav',
-    f.pages
-      .map(
-        (k) =>
-          `<button data-page="${k}" aria-current="${k === page ? 'step' : 'false'}">${stages[k]}${k === f.stage && override && k !== page ? '<i></i>' : ''}</button>`,
-      )
-      .join(ic('next', 13)),
+    activeMark
+      ? ''
+      : f.pages
+          .map(
+            (k) =>
+              `<button data-page="${k}" aria-current="${k === page ? 'step' : 'false'}">${stages[k]}${k === f.stage && override && k !== page ? '<i></i>' : ''}</button>`,
+          )
+          .join(ic('next', 13)),
   )
   renderAlert()
   const lastFocused = document.activeElement?.dataset?.node
   controls()
+  if (activeMark) {
+    const html = introduction(run.intro, ic, esc, renderText, currentOpening, true)
+    // Streaming updates change the DOM without changing the previous frame's template.
+    if (stage._html !== html || !stage.querySelector('#pilotHome')) {
+      set('stage', html)
+      if (switched) stage.scrollTop = 0
+      syncIntroduction(stage, currentOpening)
+    }
+    if (followOpening) {
+      const list = stage.querySelector('#ownerList')
+      if (list) list.scrollTop = list.scrollHeight
+      followOpening = false
+    }
+    refreshSheet()
+    return
+  }
   const content = { source, goals, tree: graph, result }[page]()
   if (stage._html !== content) {
     const opened = switched
@@ -3790,7 +3847,10 @@ function updateURL() {
   else if (!run && pilot) u.searchParams.set('scene', 'home')
   else if (pilot) u.searchParams.set('follow', '1')
   if (dialog === 'presets') u.searchParams.set('panel', 'presets')
-  if (through != null) u.searchParams.set('event', through)
+  if (currentOpening) {
+    u.searchParams.set('opening', currentOpening.key)
+    if (offset) u.searchParams.set('offset', Math.floor(offset))
+  } else if (through != null) u.searchParams.set('event', through)
   if (inTour) u.searchParams.set('tour', '1')
   if (override) u.searchParams.set('scene', override)
   if (['intro', 'node', 'claims', 'journal', 'report', 'owner', 'references'].includes(dialog) || inLibrary())
@@ -3815,6 +3875,7 @@ function updateURL() {
 function pause() {
   playing = false
   clearTimeout(timeout)
+  advanceAt = 0
   if (through != null) document.body.setAttribute('data-frozen', '')
   updateFollow()
 }
@@ -3822,7 +3883,12 @@ function seek(id, advance = false) {
   if (!advance) pause()
   if (id == null) setTour(false)
   override = ''
+  const changingStage = id < 0 !== through < 0
+  if (changingStage || (id < 0 && dialog && dialog !== 'references')) closeSheet(false)
+  offset = advanceAt = 0
   through = id
+  followOpening = id < 0 && !advance
+  if (followOpening) stage._html = null
   target = ''
   const stop = inTour ? highlights.find((m) => m.id === id) : null
   if (stop) {
@@ -3841,12 +3907,61 @@ function seek(id, advance = false) {
     openSheet('node', stop.goal, { initial: true })
   updateURL()
 }
+function advanceOpening(mark, next) {
+  const now = performance.now()
+  if (advanceAt) offset += (now - advanceAt) * speed
+  advanceAt = now
+  if (offset >= mark.dwell) {
+    const handoff =
+      mark.kind === 'created' &&
+      document.startViewTransition &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const enter = () => {
+      seek(next.id, true)
+      if (mark.kind === 'created' && innerWidth > 900 && !dialog) {
+        openSheet('intro', '', { initial: true })
+        const list = box.querySelector('#ownerList')
+        if (list) list.scrollTop = list.scrollHeight
+      }
+      auto()
+    }
+    if (handoff) {
+      const root = document.documentElement
+      const card =
+        stage.querySelector('.commissionCard:last-of-type') || stage.querySelector('.commissionCard')
+      if (card) card.dataset.commissionOrigin = ''
+      root.dataset.handoff = ''
+      const t = document.startViewTransition(() => {
+        if (playing && through === mark.id) enter()
+      })
+      const clean = () => {
+        delete root.dataset.handoff
+        if (card) delete card.dataset.commissionOrigin
+      }
+      t.finished.then(clean, clean)
+    } else enter()
+    return
+  }
+  if (mark.kind === 'typing' || mark.active) {
+    currentOpening = openingFrame(run.intro, mark, offset)
+    if (!updateIntroduction(stage, run.intro, ic, esc, renderText, currentOpening)) render()
+    $('clock').textContent = elapsedTime(mark.ms + currentOpening.elapsed)
+    $('seek').setAttribute('aria-valuetext', mark.label + ' ' + $('clock').textContent)
+  }
+  const remaining = (mark.dwell - offset) / speed
+  timeout = setTimeout(auto, Math.min(mark.active || mark.kind === 'typing' ? 60 : 250, remaining))
+}
 function auto() {
   if (!playing || !run || document.hidden) return
   const next = marks.find((m) => m.id > through)
   if (!next) {
     pause()
     controls()
+    return
+  }
+  if (currentOpening) {
+    clearTimeout(timeout)
+    advanceOpening(opening.at(through), next)
     return
   }
   const dwell = inTour
@@ -3867,12 +3982,13 @@ function auto() {
 function togglePlay() {
   if (!run) return
   if (marks.length < 2) return
-  if (dialog === 'owner' || dialog === 'intro') closeSheet(false)
   if (playing) {
     pause()
+    updateURL()
     controls()
     return
   }
+  if (dialog === 'owner' || dialog === 'intro' || dialog === 'references') closeSheet(false)
   if (through == null || through >= marks.at(-1).id) {
     focusedTask = ''
     following = true
@@ -3940,12 +4056,10 @@ const actions = {
   },
   copyRequest: () => copy($('requestText').value),
   claims: () => togglePanel('claims'),
-  intro: () => {
-    if (guideBox.open) guideBox.close()
+  conversation: () => {
     pause()
     controls()
-    if (dialog === 'intro' && !rail.hidden) box.scrollTop = 0
-    else openSheet('intro')
+    togglePanel('intro')
   },
   pick: showGuide,
   tour: startTour,
@@ -3953,7 +4067,7 @@ const actions = {
     setTour(false)
     closeSheet(false)
     explorer.restoreView(new URLSearchParams())
-    seek(1)
+    seek(marks[0].id)
     togglePlay()
   },
   journal: () => togglePanel('journal'),
@@ -3973,7 +4087,11 @@ const actions = {
     else if (inLibrary()) openSheet('library')
   },
   revise: () => references?.amend(''),
-  references: () => togglePanel('references'),
+  references: () => {
+    pause()
+    controls()
+    togglePanel('references')
+  },
   library: () => {
     if (dialog === 'presets' || dialog === 'library') return closeSheet()
     if (!run && presets) return openSheet('presets')
@@ -4046,6 +4164,7 @@ const actions = {
   prev: () => seek(marks.findLast((m) => m.id < through)?.id || marks[0].id),
   next: () => seek(marks.find((m) => m.id > through)?.id || marks.at(-1).id),
   speed: () => {
+    advanceAt = 0
     speed = speed === 4 ? 1 : speed * 2
     controls()
     auto()
@@ -4072,6 +4191,17 @@ document.addEventListener('click', (e) => {
   }
   const d = b.dataset,
     a = d.action
+  if (d.copyMessage != null) return copy(run.intro.messages[Number(d.copyMessage)]?.text)
+  if (d.opening) {
+    const stop = opening.find((m) => m.key === d.opening)
+    if (stop) {
+      guideBox.close()
+      closeSheet(false)
+      setTour(false)
+      seek(stop.id)
+    }
+    return
+  }
   if (d.locate) return locateClaim(d.locate)
   if (run && explorer && page === 'tree') {
     if (explorer.handle(b)) return
@@ -4271,8 +4401,7 @@ async function navigate(where, key = '', id = '') {
   }
   if (where === 'home') return run ? goHome() : closeSheet()
   if (where === 'library' && !run) where = 'presets'
-  if (where === 'references' && references && (!run || run.manageable))
-    return openSheet('references', '', { link: true })
+  if (where === 'references' && references) return openSheet('references', '', { link: true })
   if (where === 'pick' || where === 'presets') return openSheet(where, '', { link: true })
   if (!run) return toast('请先选择项目')
   if (where === 'settings') return budgetPanel?.open()
@@ -4333,7 +4462,8 @@ function showGuide() {
   if (!run || guideBox.open) return
   pause()
   controls()
-  guideBox.innerHTML = guide(run, through, ic, esc, time, inTour)
+  updateURL()
+  guideBox.innerHTML = guide(run, through, ic, esc, time, inTour, opening)
   guideBox.showModal()
   $('pick').setAttribute('aria-expanded', 'true')
   guideBox.querySelector('.replayStops').scrollTop = 0
@@ -4410,7 +4540,18 @@ async function poll() {
     index = snapshot.index
     run = snapshot.run
     connected = true
-    allMarks = moments(run)
+    references = installReferences({ $, ic, esc, set, openSheet, refreshSheet, view: spaceView })
+    opening = openingMoments(run.intro)
+    allMarks = [...opening, ...moments(run)]
+    const begin = opening.find((m) => m.key === params.get('opening'))
+    if (begin && !initialId) {
+      through = begin.id
+      offset = Math.min(begin.dwell - 1, Math.max(0, Number(params.get('offset')) || 0))
+      if (!['intro', 'references'].includes(initialPanel)) initialPanel = ''
+    }
+    if (initialPanel === 'owner') initialPanel = 'intro'
+    if (run.intro.problem) run.input.text = run.intro.problem
+    if (run.intro.fileName) run.input.files = [run.intro.fileName]
     setTour(!!initialId && params.get('tour') === '1')
     override = initialPage || ''
     target = initialTarget
@@ -4429,8 +4570,7 @@ async function poll() {
     if (initialPanel) {
       if (initialPanel === 'owner' && through == null && studio?.canOpenOwner())
         openSheet('owner', '', { initial: true })
-      if (initialPanel === 'references' && references && data.manageable)
-        openSheet('references', params.get('reference') || '')
+      if (initialPanel === 'references' && references) openSheet('references', params.get('reference') || '')
       if (initialPanel === 'presets' && presets) openSheet('presets')
       if (initialPanel === 'library') {
         const query = params.get('q') || ''
@@ -4476,6 +4616,7 @@ async function poll() {
 document.addEventListener('visibilitychange', () => {
   document.body.toggleAttribute('data-sleeping', document.hidden)
   if (document.hidden) {
+    advanceAt = 0
     clearTimeout(timeout)
     return
   }
