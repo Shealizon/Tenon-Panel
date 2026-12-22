@@ -1,13 +1,15 @@
-import { runModes } from './model.js'
-import { mathText, prepareMath } from './math.js'
+import { t, isEnglish } from './i18n.js?v=3'
+import { localizedIntro } from './intro-en.js?v=3'
+import { runModes } from './model.js?v=3'
+import { mathText, prepareMath } from './math.js?v=3'
 
 const phases = {
-  queued: '排队中',
-  thinking: '正在思考',
-  writing: '生成回复',
-  web_search: '检索公开资料',
-  paper_fetch: '获取论文',
-  draft: '整理委托',
+  queued: t('排队中', 'Queued'),
+  thinking: t('正在思考', 'Thinking'),
+  writing: t('生成回复', 'Writing the reply'),
+  web_search: t('检索公开资料', 'Searching public sources'),
+  paper_fetch: t('获取论文', 'Retrieving the paper'),
+  draft: t('整理委托', 'Drafting the task'),
 }
 const pending = (frame) => ['thinking', 'writing'].includes(frame?.kind)
 
@@ -17,8 +19,10 @@ function stamp(ms) {
 }
 function spent(ms) {
   const s = Math.floor(ms / 1000)
-  if (!s) return '不足 1 秒'
-  return s >= 60 ? Math.floor(s / 60) + ' 分 ' + String(s % 60).padStart(2, '0') + ' 秒' : s + ' 秒'
+  if (!s) return t('不足 1 秒', 'Under 1 s')
+  return s >= 60
+    ? Math.floor(s / 60) + t(' 分 ', ' min ') + String(s % 60).padStart(2, '0') + t(' 秒', ' s')
+    : s + t(' 秒', ' s')
 }
 
 // Stop at the current step so an early frame never reveals later activity.
@@ -29,10 +33,12 @@ function processBody(steps, ic, frame) {
   const rows = visible.map(([kind, ms], i) => {
     const active = frame && i === visible.length - 1
     const duration = !active && ms < 1000 ? (ms || '&lt;1') + ' ms' : spent(ms)
-    return `<li ${active ? 'aria-current="step"' : ''}><span>${phases[kind] || '处理中'}</span><time>${duration}</time></li>`
+    return `<li ${active ? 'aria-current="step"' : ''}><span>${phases[kind] || t('处理中', 'Working')}</span><time>${duration}</time></li>`
   })
   const dots = '<span class="ownerDots"><i></i><i></i><i></i></span>'
-  const title = frame ? dots + (phases[visible.at(-1)[0]] || '处理中') : '处理过程'
+  const title = frame
+    ? dots + (phases[visible.at(-1)[0]] || t('处理中', 'Working'))
+    : t('处理过程', 'Activity')
   return `<summary>${title}<time>${frame && total < 1000 ? '' : spent(total)}</time>${ic('next', 13)}</summary><ol>${rows.join('')}</ol>`
 }
 
@@ -91,7 +97,7 @@ function resources(m, ic, esc) {
     })
     .filter(Boolean)
   if (m.mode || !refs.length) return refs.join('')
-  return `<details class="webSources"><summary>${ic('link', 15)}来源 · ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
+  return `<details class="webSources"><summary>${ic('link', 15)}${t('来源', 'Sources')} · ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
 }
 
 // Delay incomplete math until the closing delimiter is available, as in Pilot.
@@ -111,38 +117,42 @@ function live(intro, ic, render, frame) {
   </div></div>`
 }
 
-function proposal(intro, m, frame, ic, esc, render) {
+function proposal(intro, parallel, m, frame, ic, esc, render) {
   const mode = runModes[m.mode].label
   const applied = m.confirmed && (!frame || frame.kind === 'created')
   const sending = frame?.kind === 'confirm'
   const fields = [
-    ['运行模式', mode],
-    ['证明策略', m.strategy === 'auto' ? '自动' : m.strategy],
-    ['模型并发', intro.agents],
-    ['请求上限', m.maxTurns],
-    ['Doctor 评估', m.evaluateOnCompletion == null ? null : m.evaluateOnCompletion ? '开启' : '关闭'],
+    [t('运行模式', 'Mode'), mode],
+    [t('证明策略', 'Proof strategy'), m.strategy === 'auto' ? t('自动', 'Automatic') : m.strategy],
+    [t('模型并发', 'Concurrent model requests'), intro.agents],
+    [t('请求上限', 'Request limit'), m.maxTurns],
+    [
+      t('Doctor 评估', 'Doctor review'),
+      m.evaluateOnCompletion == null ? null : m.evaluateOnCompletion ? t('开启', 'On') : t('关闭', 'Off'),
+    ],
   ].filter(([, value]) => value != null)
   const values = fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
   const paper = sourceUrl(intro.messages.find((entry) => entry.mode && entry.sources?.length)?.sources[0])
   const file =
     intro.fileName && paper
-      ? `<a class="subtle" href="${esc(paper.href)}" title="在 arXiv 查看论文" target="_blank" rel="noopener noreferrer">${ic('file', 16)}${esc(intro.fileName)}</a>`
+      ? `<a class="subtle" href="${esc(paper.href)}" title="${t('在 arXiv 查看论文', 'View the paper on arXiv')}" target="_blank" rel="noopener noreferrer">${ic('file', 16)}${esc(intro.fileName)}</a>`
       : ''
   const receipt = applied
-    ? '<span class="opReceipt"><button type="button" disabled>项目已创建</button></span>'
+    ? `<span class="opReceipt"><button type="button" disabled>${t('项目已创建', 'Project created')}</button></span>`
     : ''
   const controls = applied
     ? ''
     : `<div class="draftButtons">
-    <button type="button" disabled class="subtle">${ic('pencil', 16)}修改</button>
-    <button type="button" disabled class="primary" ${sending ? 'data-sending aria-busy="true"' : ''}>${sending ? '<i class="spinner"></i>提交中' : ic('arrow', 16) + '确认并运行'}</button>
+    <button type="button" disabled class="subtle">${ic('pencil', 16)}${t('修改', 'Edit')}</button>
+    <button type="button" disabled class="primary" ${sending ? 'data-sending aria-busy="true"' : ''}>${sending ? '<i class="spinner"></i>' + t('提交中', 'Submitting…') : ic('arrow', 16) + t('确认并运行', 'Confirm and run')}</button>
     </div>`
   return `<details class="pilotProposal pilotFold commissionCard" data-phase="${applied ? 'done' : 'ready'}" ${applied ? '' : 'open'}>
       <summary>${ic(applied ? 'tick' : 'target', 16)}<strong>${mathText(intro.title, esc, true)}</strong>${receipt}${ic('down', 15)}</summary>
       <section class="commissionText chatBody" tabindex="0">${render(intro.problem)}</section>
       <section class="commissionFiles">${file}<span>${ic('layers', 15)}Mathlib · Lean ${esc(intro.toolchain)}</span></section>
-      ${m.mode === 'economy' ? '' : `<section class="commissionDiff"><span>${esc(mode)}模式</span></section>`}
-      <details><summary>全部配置${ic('down', 14)}</summary><dl>${values}</dl></details>
+      ${m.mode === 'economy' ? '' : `<section class="commissionDiff"><span>${esc(mode)}${t('模式', ' mode')}</span></section>`}
+      <details><summary>${t('全部配置', 'All settings')}${ic('down', 14)}</summary><dl>${values}</dl></details>
+      ${parallelText('taskTranslation', `<b>${mathText(parallel.title, esc, true)}</b>${render(parallel.problem)}`, ic)}
       ${controls}</details>`
 }
 
@@ -160,9 +170,9 @@ function composer(frame, ic, esc) {
   const suggestions = frame?.shown
     ? ''
     : [
-        ['attach', 'file', '分析论文'],
-        ['findPaper', 'search', '查找论文'],
-        ['create', 'plus', '新建项目'],
+        ['attach', 'file', t('分析论文', 'Analyze a paper')],
+        ['findPaper', 'search', t('查找论文', 'Find a paper')],
+        ['create', 'plus', t('新建项目', 'New project')],
       ]
         .map(
           ([id, glyph, label]) =>
@@ -172,25 +182,49 @@ function composer(frame, ic, esc) {
   return `<div id="pilotSuggestions">${suggestions}</div>
     <div class="ownerCompose"><div id="ownerComposeBox">
       <div class="ownerTools">
-        <button type="button" class="icon" id="ownerAttach" disabled aria-label="添加文件">${ic('attach', 16)}</button>
-        <textarea id="ownerText" readonly tabindex="-1" aria-label="发送给研究助手" placeholder="输入问题或拖入论文…" rows="1">${esc(typing)}</textarea>
-        <button type="button" id="sendOwner" disabled ${waiting || typing ? 'data-active' : ''} aria-label="${waiting ? '停止回复' : '发送'}">${ic(waiting ? 'stop' : 'send', 18)}</button>
+        <button type="button" class="icon" id="ownerAttach" disabled aria-label="${t('添加文件', 'Attach a file')}">${ic('attach', 16)}</button>
+        <textarea id="ownerText" readonly tabindex="-1" aria-label="${t('发送给研究助手', 'Message Pilot')}" placeholder="${t('输入问题或拖入论文…', 'Ask a question or drop a paper here…')}" rows="1">${esc(typing)}</textarea>
+        <button type="button" id="sendOwner" disabled ${waiting || typing ? 'data-active' : ''} aria-label="${waiting ? t('停止回复', 'Stop reply') : t('发送', 'Send')}">${ic(waiting ? 'stop' : 'send', 18)}</button>
       </div>
     </div></div>`
 }
 
-export function introduction(intro, ic, esc, render, frame = null, home = false) {
+// Only completed messages have a parallel text. A streaming reply and its
+// translation must never reveal words beyond the current frame.
+function parallelText(kind, html, ic) {
+  return `<details class="${kind} parallelText">
+    <summary>${kind === 'taskTranslation' ? t('委托英文译文', 'Original task in Chinese') : t('英文译文', 'Original Chinese')}${ic('down', 13)}</summary>
+    <div class="chatBody" lang="${t('en', 'zh-CN')}" ${isEnglish() ? 'data-original' : ''}>${html}</div>
+  </details>`
+}
+
+function messageFooter(m, index, ic, esc, render) {
+  const sentAt = stamp(m.ms)
+  const exact = sentAt + '.' + String(m.ms % 1000).padStart(3, '0')
+  const title = t('距首次发送 ' + exact, exact + ' since the first message')
+  const copy = t('复制原文', 'Copy original Chinese')
+  let text = answer(m.text, m.sources, render)
+  if (m.options) {
+    text += `<ol>${m.options.map((option) => `<li>${esc(option)}</li>`).join('')}</ol>`
+  }
+  return `<section class="messageFoot">${parallelText('messageTranslation', text, ic)}
+    <small class="pilotMeta"><time title="${title}">${sentAt}</time>
+    <button class="icon" type="button" data-copy-message="${index}" aria-label="${copy}" title="${copy}">${ic('copy', 15)}</button></small>
+   </section>`
+}
+
+export function introduction(source, ic, esc, render, frame = null, home = false) {
+  const intro = localizedIntro(source)
+  const parallel = localizedIntro(source, !isEnglish())
   const messages = intro.messages.slice(0, frame?.shown ?? intro.messages.length)
   const history = messages
     .map((m, index) => {
       const last = index === messages.length - 1
       const choice = last && m.options
-      const text = choice ? m.prompt || '请选择' : m.text
+      const text = choice ? m.prompt || t('请选择', 'Choose one') : m.text
       const content = answer(text, m.sources, render)
-      const body = `<div class="chatBody">${content}</div>`
-      const sentAt = stamp(m.ms)
-      const meta = `<small class="pilotMeta"><time title="距首次发送 ${sentAt}.${String(m.ms % 1000).padStart(3, '0')}">${sentAt}</time>
-        <button class="icon" type="button" data-copy-message="${index}" aria-label="复制原文" title="复制原文">${ic('copy', 15)}</button></small>`
+      const body = `<div class="chatBody" lang="${t('zh-CN', 'en')}" ${isEnglish() ? '' : 'data-original'}>${content}</div>`
+      const meta = messageFooter(parallel.messages[index], index, ic, esc, render)
       if (m.role === 'user')
         return `<article tabindex="-1" class="userLine" data-message="${index}">${body}${meta}</article>`
       const process = m.steps?.length
@@ -198,15 +232,15 @@ export function introduction(intro, ic, esc, render, frame = null, home = false)
         : ''
       let card = resources(m, ic, esc)
       if (choice) card += choices(m, frame, ic, esc)
-      if (last && m.mode) card += proposal(intro, m, frame, ic, esc, render)
+      if (last && m.mode) card += proposal(intro, parallel, m, frame, ic, esc, render)
       return `<article tabindex="-1" class="ownerLine" data-message="${index}">${ic('chat')}<div>${process}${body}${card}${meta}</div></article>`
     })
     .join('')
-  const chat = `<div id="ownerList" role="log" aria-label="对话" aria-live="off"><div id="ownerHistory">${history}</div><div id="pilotStream">${live(intro, ic, render, frame)}</div></div>`
+  const chat = `<div id="ownerList" role="log" aria-label="${t('对话', 'Conversation')}" aria-live="off"><div id="ownerHistory">${history}</div><div id="pilotStream">${live(intro, ic, render, frame)}</div></div>`
   const attrs = `data-intro="${esc(frame?.kind || 'history')}" data-index="${esc(frame?.index ?? -1)}" data-shown="${messages.length}"`
   if (!home) return `<div id="pilotPanel" ${attrs}>${chat}</div>`
   return `<section id="pilotHome" class="${messages.length ? '' : 'pilotLanding'}" ${attrs}>
-    <div class="pilotGreeting"><h1>今天想研究什么？</h1></div>
+    <div class="pilotGreeting"><h1>${t('今天想研究什么？', 'What would you like to research today?')}</h1></div>
     ${chat}${composer(frame, ic, esc)}</section>`
 }
 

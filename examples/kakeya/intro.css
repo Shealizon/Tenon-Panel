@@ -302,3 +302,63 @@
     opacity: 1;
   }
 }
+
+/* Keep access to the recorded text visible on touch and pointer devices. */
+.messageFoot {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+#ownerList .messageFoot .pilotMeta {
+  flex: none;
+  margin-top: 0;
+}
+.messageTranslation {
+  min-width: 0;
+}
+.parallelText > summary {
+  color: var(--sub);
+  font-size: 12px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  gap: 4px;
+}
+.parallelText[open] > summary svg {
+  transform: rotate(180deg);
+}
+.parallelText > .chatBody {
+  border-left: 2px solid var(--line);
+  color: #405370;
+  font-size: 14px;
+  padding-inline-start: 12px;
+  margin: 4px 0 10px;
+  white-space: normal;
+}
+.userLine .parallelText > summary {
+  margin-inline-start: auto;
+}
+#ownerList .taskTranslation > .chatBody {
+  max-height: min(35vh, 300px);
+  overflow: auto;
+}
+@media (max-width: 600px) {
+  .messageFoot:has([open]) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .messageTranslation {
+    max-width: 100%;
+  }
+}
+#ownerList .userLine .messageFoot {
+  flex-direction: row-reverse;
+}
+#ownerList .userLine .messageFoot:has([open]) {
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 0;
+}

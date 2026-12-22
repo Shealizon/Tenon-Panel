@@ -1,0 +1,140 @@
+#language {
+  flex: none;
+  gap: 5px;
+  height: 34px;
+  margin-inline-start: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-weight: 550;
+  font-size: 13px;
+  white-space: nowrap;
+  color: #405473;
+}
+#language:hover,
+#language:focus-visible {
+  color: var(--blue);
+  background: var(--soft);
+}
+:root:lang(en) .proofMap .viewport:has(#map:not(:has(button)))::after {
+  content: 'No visible claims';
+}
+:root:lang(en) .panelLinks:has(.panelLink:is([aria-expanded='true'], :focus-visible, :hover)) {
+  --caption: 5.6em;
+}
+:root:lang(en) nav button {
+  white-space: nowrap;
+}
+:root:lang(en) .planSteps,
+:root:lang(en) .planView,
+:root:lang(en) .prose {
+  overflow-wrap: anywhere;
+}
+@container project-tools (max-width: 475px) {
+  #language {
+    margin-inline-start: 2px;
+    padding: 0 6px;
+  }
+  #language svg {
+    display: none;
+  }
+  :root:lang(en) .panelLinks:has(.panelLink:is([aria-expanded='true'], :focus-visible, :hover)) {
+    --caption: 0px;
+  }
+}
+@container proof (max-width: 440px) {
+  :root:lang(en) .rangeBar [data-toggle] b .depthUnit {
+    display: none;
+  }
+  :root:lang(en) .rangeBar [data-toggle] b {
+    width: 2.1em;
+  }
+}
+@media (821px <= width < 1120px) {
+  header {
+    padding-inline: 16px;
+    gap: 9px;
+  }
+  nav {
+    gap: 3px;
+  }
+  nav button {
+    padding: 7px 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 650px) {
+  #language {
+    margin-inline-start: 3px;
+    padding: 0 6px;
+  }
+  #language svg {
+    display: none;
+  }
+  :root:lang(en) body:not([data-page='home']) .identity b {
+    display: none;
+  }
+  :root:lang(en) nav {
+    gap: 4px;
+    min-width: 0;
+  }
+  :root:lang(en) nav button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 420px) {
+  :root:lang(en) nav {
+    gap: 1px;
+  }
+  :root:lang(en) nav button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  body:not([data-page='home']) .tools {
+    --gap: 2px;
+  }
+  body:not([data-page='home']) .tools .panelLinks {
+    --icon: 29px;
+    --caption: 0px;
+  }
+  #language {
+    font-size: 12px;
+    margin-inline-start: 1px;
+    min-width: 33px;
+    padding: 0 4px;
+  }
+}
+@media (max-width: 365px) {
+  :root:lang(en) nav > svg {
+    display: none;
+  }
+  #language {
+    border-color: transparent;
+  }
+}
+.translation {
+  margin: 10px 0;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: left;
+}
+.translation > summary,
+.translation > button {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 500;
+}
+.translation > summary {
+  display: list-item;
+}
+.translation > div,
+.translation > p {
+  padding: 8px 12px;
+  margin: 6px 0;
+  border-inline-start: 2px solid var(--line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js?v=3'
 // The same listbox backs select-only controls and the two editable recent-path
 // fields. Keep the form's own options, values, validity and change listeners.
 const popup = document.createElement('div')
@@ -90,7 +91,7 @@ function open(button, parent = null, restore = null) {
     row.option = option
     if (option.back) {
       row.setAttribute('data-back', '')
-      row.setAttribute('aria-label', '返回 · ' + text)
+      row.setAttribute('aria-label', tr('返回 · ', 'Back · ') + text)
     } else if (!menu && source.submenu?.(option)) {
       row.setAttribute('data-next', '')
       row.setAttribute('aria-label', text + ' · ' + source.submenuLabel)
@@ -105,7 +106,10 @@ function open(button, parent = null, restore = null) {
   if (!rows.length) return close()
   popup.replaceChildren(...rows)
   popup.scrollTop = 0
-  popup.setAttribute('aria-label', menu?.label || button.getAttribute('aria-label') || '可选项')
+  popup.setAttribute(
+    'aria-label',
+    menu?.label || button.getAttribute('aria-label') || tr('可选项', 'Options'),
+  )
   popup.toggleAttribute('data-editable', editable)
   popup.toggleAttribute('data-nested', !!menu)
   if (current !== button) {

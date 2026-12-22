@@ -1,3 +1,4 @@
+import { t as tr, isEnglish } from './i18n.js?v=3'
 // Identity belongs to the run, not the current replay frame or visible branch.
 // A definition can also be an implementation goal in the same project.
 const prefix = {
@@ -10,13 +11,13 @@ const prefix = {
   project: 'P',
 }
 const terms = {
-  theorem: '定理',
-  corollary: '推论',
-  lemma: '引理',
-  proposition: '命题',
-  group: '分组',
-  definition: '定义',
-  project: '项目',
+  theorem: tr('定理', 'Theorem'),
+  corollary: tr('推论', 'Corollary'),
+  lemma: tr('引理', 'Lemma'),
+  proposition: tr('命题', 'Proposition'),
+  group: tr('分组', 'Group'),
+  definition: tr('定义', 'Definition'),
+  project: tr('项目', 'Project'),
 }
 const short = (text, n = 14) =>
   Array.from(text).length <= n
@@ -29,7 +30,7 @@ const display = (o) => text(o?.short_name) || text(o?.display?.label) || text(o?
 const ref = (kind, num, label, description, code = prefix[kind]) => ({
   id: code + String(num).padStart(2, '0'),
   kind,
-  label: short(label, code === 'A' ? 20 : 14),
+  label: short(label, code === 'A' ? 20 : isEnglish() && !/\p{Script=Han}/u.test(label) ? 26 : 14),
   fullLabel: label,
   description,
 })
@@ -46,8 +47,10 @@ function numbered(s) {
     /^(?:请)?(?:证明|形式化)?\s*(定理|推论|引理|命题|theorem|corollary|lemma|proposition)\s*([一二三四五六七八九十百零〇]+|\d+(?:\.\d+)*)(?!\d)/i,
   )
   if (!m) return null
-  const kind = Object.keys(terms).find((k) => terms[k] === m[1] || k === m[1].toLowerCase())
-  return { kind, label: terms[kind] + (/^\d/.test(m[2]) ? ' ' : '') + m[2] }
+  // Parse the original identifier independently of the interface language.
+  const kind =
+    { 定理: 'theorem', 推论: 'corollary', 引理: 'lemma', 命题: 'proposition' }[m[1]] || m[1].toLowerCase()
+  return { kind, label: terms[kind] + (isEnglish() || /^\d/.test(m[2]) ? ' ' : '') + m[2] }
 }
 
 function topic(statement) {
@@ -57,26 +60,39 @@ function topic(statement) {
   const name = numbered(s)
   if (name) return name.label
   const law = s.match(/([\u4e00-\u9fff]{2,9}(?:交换律|结合律|分配律))/)
-  if (law) return law[1].replace(/^自然数/, '')
-  if (/\+\+.*length/.test(s)) return '列表拼接长度'
+  if (law) {
+    const label = law[1].replace(/^自然数/, '')
+    const english = {
+      加法交换律: 'Commutativity of addition',
+      加法结合律: 'Associativity of addition',
+      乘法交换律: 'Commutativity of multiplication',
+      乘法结合律: 'Associativity of multiplication',
+      乘法分配律: 'Distributivity of multiplication',
+    }
+    return tr(label, english[label] || label)
+  }
+  if (/\+\+.*length/.test(s)) return tr('列表拼接长度', 'Length of an append')
   const formula = s
     .split(/[。；]/)[0]
     .slice(0, 240)
     .replace(/\s+/gu, '')
-  if (/\((\w+)\+(\w+)\)\+(\w+)=\2\+\(\1\+\3\)/.test(formula)) return '三项加法重排'
-  if (/(\w+)\+0=\1/.test(formula)) return '加零不变'
+  if (/\((\w+)\+(\w+)\)\+(\w+)=\2\+\(\1\+\3\)/.test(formula)) return tr('三项加法重排', 'Reassociate a sum')
+  if (/(\w+)\+0=\1/.test(formula)) return tr('加零不变', 'Adding zero')
   const mono = formula.match(/(\w+)≤(\w+).+?\1\+(\d+)≤\2\+\3(?!\d)/)
-  if (mono) return '加 ' + mono[3] + ' 保序'
+  if (mono) return tr('加 ', 'Adding ') + mono[3] + tr(' 保序', ' preserves order')
   const swap = formula.match(/\((\w+)∧(\w+)\)([∧∨])(\w+)\)?→\(?\(\2∧\1\)\3\4/)
-  if (swap) return swap[3] === '∧' ? '合取内交换' : '析取内交换'
-  if (/(\w+)∧(\w+)\)?→\(?\2∧\1/.test(formula)) return '合取交换律'
-  if (/(\w+)∧\((\w+)∨(\w+)\)→\(\1∧\2\)∨\(\1∧\3\)/.test(formula)) return '合取分配律'
-  if (/(\w+)成立.*\1∨\w+/.test(formula)) return '析取引入'
-  if (/(?:任意|每个|所有)自然数(\w+).*存在自然数(\w+).*\1=2\2/.test(formula)) return '自然数皆为偶数'
-  if (/twiceInc\(n\)\s*=\s*n\s*\+\s*2/.test(s)) return '两次递增等于加二'
-  if (/twice\(n\)\s*≥\s*n/.test(s)) return '倍增下界'
-  if (/thm:/.test(s)) return '指定论文结论'
-  if (/全文.*结论/.test(s)) return '全文结论判定'
+  if (swap)
+    return swap[3] === '∧' ? tr('合取内交换', 'Swap in conjunction') : tr('析取内交换', 'Swap in disjunction')
+  if (/(\w+)∧(\w+)\)?→\(?\2∧\1/.test(formula)) return tr('合取交换律', 'Commutativity of ∧')
+  if (/(\w+)∧\((\w+)∨(\w+)\)→\(\1∧\2\)∨\(\1∧\3\)/.test(formula))
+    return tr('合取分配律', 'Distributivity of ∧')
+  if (/(\w+)成立.*\1∨\w+/.test(formula)) return tr('析取引入', 'Disjunction introduction')
+  if (/(?:任意|每个|所有)自然数(\w+).*存在自然数(\w+).*\1=2\2/.test(formula))
+    return tr('自然数皆为偶数', 'All naturals are even')
+  if (/twiceInc\(n\)\s*=\s*n\s*\+\s*2/.test(s)) return tr('两次递增等于加二', 'Two increments add two')
+  if (/twice\(n\)\s*≥\s*n/.test(s)) return tr('倍增下界', 'Doubling lower bound')
+  if (/thm:/.test(s)) return tr('指定论文结论', 'Selected paper result')
+  if (/全文.*结论/.test(s)) return tr('全文结论判定', 'Check all paper results')
   const file = s.match(/论文\s+(.+?\.tex)/i)
   if (file) return file[1].replace(/\.tex$/i, '')
   const parts = s
@@ -156,32 +172,121 @@ function typeOf(g, role) {
 function actor(agent, roleHint, level) {
   const name = text(agent?.name || agent) || roleHint || 'system'
   const role = roleHint || agent?.role
-  if (/^pilot(:|$)/i.test(name)) return ref('owner', fingerprint(name), 'Pilot', '研究助手', 'A')
-  if (name === 'owner') return ref('owner', 1, 'Owner', '委托负责人', 'A')
+  if (/^pilot(:|$)/i.test(name))
+    return ref('owner', fingerprint(name), 'Pilot', tr('研究助手', 'Research assistant'), 'A')
+  if (name === 'owner') return ref('owner', 1, 'Owner', tr('委托负责人', 'Project owner'), 'A')
   if (name === 'doctor' || name.startsWith('doctor:'))
-    return ref('doctor', fingerprint(name), 'Doctor', '故障诊断', 'A')
+    return ref('doctor', fingerprint(name), 'Doctor', tr('故障诊断', 'Troubleshooting'), 'A')
   if (/^(manager|director)(:|$)/.test(name)) {
     const number = name.includes(':') ? fingerprint(name) : 2
-    if (role === 'prover') return ref('prover', number, 'Prover · Manager', '由规划者兼任证明者', 'A')
+    if (role === 'prover')
+      return ref(
+        'prover',
+        number,
+        'Prover · Manager',
+        tr('由规划者兼任证明者', 'Manager acting as prover'),
+        'A',
+      )
     const known = Number.isInteger(level) && level >= 0
     return ref(
       'manager',
       number,
       known ? 'Manager M' + level : 'Manager',
-      known ? '第 ' + level + ' 层的证明规划者' : '证明规划者',
+      known
+        ? tr('第 ', 'Level ') + level + tr(' 层的证明规划者', ' proof planner')
+        : tr('证明规划者', 'Proof planner'),
       'A',
     )
   }
-  if (name.startsWith('prover:')) return ref('prover', fingerprint(name), 'Prover', '证明者 · ' + name, 'A')
+  if (name.startsWith('prover:'))
+    return ref('prover', fingerprint(name), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
   const worker = name.match(/^(?:worker-|prover[ -]?)(\d+)$/i)
-  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', '证明者 · ' + name, 'A')
-  if (name === 'user' || name === 'local') return ref('user', 1, '你', '本机用户', 'U')
-  if (['system:verifier', 'verifier'].includes(name)) return ref('system', 2, 'Lean', '核验工具', 'S')
+  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
+  if (name === 'user' || name === 'local')
+    return ref('user', 1, tr('你', 'You'), tr('本机用户', 'Local user'), 'U')
+  if (['system:verifier', 'verifier'].includes(name))
+    return ref('system', 2, 'Lean', tr('核验工具', 'Verifier'), 'S')
   if (['system:runtime', 'system:scheduler', 'system', 'runtime'].includes(name))
-    return ref('system', 1, 'Tenon', '运行系统', 'S')
-  if (name === 'prover') return ref('prover', 0, 'Prover', '证明者', 'A')
+    return ref('system', 1, 'Tenon', tr('运行系统', 'Runtime'), 'S')
+  if (name === 'prover') return ref('prover', 0, 'Prover', tr('证明者', 'Prover'), 'A')
   const kind = ['prover', 'owner', 'manager', 'user', 'system'].includes(role) ? role : 'system'
   return ref(kind, fingerprint(name), display(agent) || name, name, kind === 'system' ? 'S' : 'A')
+}
+
+// Preserve the graph's original identities while giving compact English titles
+// to the seven conclusions, the guided tour and their main dependencies.
+const graphTitles = {
+  paper: '3D Kakeya conjecture',
+  sticky: 'Sticky Kakeya theorem',
+  stickyFrostman: 'Volume at all scales',
+  stickyKT: 'Multiplicity bound',
+  thmkak: 'Tube volume theorem',
+  hausdorff: 'Hausdorff dimension',
+  lowerMinkowski: 'Lower Minkowski dimension',
+  upperMinkowski: 'Upper Minkowski dimension',
+  isBesicovitch: 'Kakeya set definition',
+  lowerMinkowskiDim: 'Lower dimension formula',
+  upperMinkowskiDim: 'Upper dimension formula',
+  tube3: 'δ-tube definition',
+  shading3: 'Measurable shading',
+  shadedUnion3: 'Shaded union',
+  shadeLambda3: 'Shading density λ',
+  shadeMu3: 'Shading multiplicity μ',
+  convexDensity3: 'Density in a convex set',
+  maxDensity3: 'Maximum density',
+  smallHausdorffBallCover: 'Low-cost ball cover',
+  besicovitchBallCost: 'Cover cost lower bound',
+  hausdorffNullCountableBallCover: 'Hausdorff null set',
+  compactCoverLimsupThree: 'Upper bound for limsup',
+  besicovitchEquiradiusCost: 'Equal-radius cover cost',
+  ballCoverScaleSelection: 'Ball cover scales',
+  separatedBallLayerCost: 'Sum of radii to power s',
+  minkowskiCoverTendstoThree: 'Covering exponent limit',
+  compactCoverCubicBound: 'Cubic covering bound',
+  uniformShadedTubes: 'Uniform shaded tubes',
+  frostmanEveryScale: 'Frostman at all scales',
+  localKKTZero: 'Local KKT bound',
+  tubeLocalTransfer: 'Local transfer',
+  uniformLebesgue3: 'Lebesgue shading',
+  frostmanConvexCounts: 'Convex set counts',
+  uniformBorelReduction: 'Reduction to Borel sets',
+  stickyEndpointMass: 'Mass at the finest scale',
+  uniformRichRestriction: 'Restrict to rich points',
+  wz2SparseIncidence: 'Sparse incidences',
+  stickyCoarseMass: 'Coarse mass estimate',
+  stickyGridMass: 'Grid mass estimate',
+  stickyHeavyNet: 'High-incidence net',
+  stickyFineGeometry: 'Fine tube geometry',
+  stickyScaleCover: 'Cover at each scale',
+  stickyNetBallMass: 'Mass near the net',
+  partitionWolff3: 'Wolff partition condition',
+  stickyPartitionExtraction: 'Extract a partition',
+  partitionWolffBallVolume: 'Ball volume estimate',
+  ktTranslationCompletion: 'Complete by translation',
+  ktCompletedHeavyNet: 'Net after completion',
+  kfMotionTranslationGrid: 'Translation grid',
+  kfMotionBallOverlap: 'Ball overlap estimate',
+  kfRigidDirectionLawA: 'Random orthogonal map',
+  kfRigidRadialBoundA: 'Radial bound',
+  kfMotionLawDiscretize: 'Finite discretization',
+  kfMotionRotGrid: 'Rotation grid estimate',
+  kfCopyMotionQuad: 'Isometry construction',
+  wzTwistedAreaLower: 'Projected area bound',
+  kfFootCoarseDensityLift: 'Coarse density estimate',
+  wzPyzUnitTangencySum: 'Tangency sum',
+  wzConvexDirectionalExtraction: 'Choice of directions',
+  wzEndpointScaleTransfer: 'Endpoint scale transfer',
+  wzWeightedFiberEmbedding: 'Weighted fiber embedding',
+  wzSWOSWeightedPackets: 'Weighted groups',
+}
+function graphTitle(key, goal) {
+  if (Object.hasOwn(graphTitles, key)) return graphTitles[key]
+  const label = display(goal)
+  if (label && !/\p{Script=Han}/u.test(label)) return label
+  return words(key)
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/(\d)([A-Z])/g, '$1 $2')
+    .replace(/^(Wz\d*|Kkt|Kf|Vns|Kt)\b/, (prefix) => prefix.toUpperCase())
 }
 
 export function catalog(run, runs = [], blocks = []) {
@@ -216,12 +321,17 @@ export function catalog(run, runs = [], blocks = []) {
   for (const key of order) {
     const g = all.get(key)
     if (!g || g.refutes) continue
-    const kind = typeOf(g, prerequisites.has(key) ? 'lemma' : 'theorem')
-    const title = display(g)
+    const original = g.original ? { ...g, ...g.original } : g
+    const kind = typeOf(original, prerequisites.has(key) ? 'lemma' : 'theorem')
+    const title = isEnglish() ? graphTitle(key, g) : display(g)
     const label = title || taskLabel(key, g) || g.decl?.split('.').at(-1) || key
     const num = (counters.get(kind) || 0) + 1
     counters.set(kind, num)
     const item = ref(kind, num, label, terms[kind] + ' · ' + (g.statement || g.decl || key))
+    if (isEnglish()) {
+      item.originalLabel = display(original) || readingTitle(original) || taskLabel(key, original)
+      item.originalStatement = text(original.statement)
+    }
     references.set(key, item)
     if (!title) {
       item.fullLabel = readingName(key, g, label)
@@ -232,7 +342,15 @@ export function catalog(run, runs = [], blocks = []) {
   for (const [heading, item] of titles) if (item) item.fullLabel = heading
   function claim(key) {
     const origin = all.get(key)?.refutes || key
-    return references.get(origin) || ref('proposition', fingerprint(origin), text(origin) || '命题', '命题')
+    return (
+      references.get(origin) ||
+      ref(
+        'proposition',
+        fingerprint(origin),
+        text(origin) || tr('命题', 'Proposition'),
+        tr('命题', 'Proposition'),
+      )
+    )
   }
   const definitions = new Map()
   let nextDefinition = counters.get('definition') || 0
@@ -241,7 +359,12 @@ export function catalog(run, runs = [], blocks = []) {
     if (name && !definitions.has(name))
       definitions.set(
         name,
-        ref('definition', ++nextDefinition, label || name.split('.').at(-1), '定义 · ' + name),
+        ref(
+          'definition',
+          ++nextDefinition,
+          label || name.split('.').at(-1),
+          tr('定义 · ', 'Definition · ') + name,
+        ),
       )
   }
   for (const name of run.definition_names || []) register(name)
@@ -252,7 +375,12 @@ export function catalog(run, runs = [], blocks = []) {
   function definition(name) {
     return (
       definitions.get(name) ||
-      ref('definition', fingerprint(name), text(name).split('.').at(-1) || '定义', '定义 · ' + name)
+      ref(
+        'definition',
+        fingerprint(name),
+        text(name).split('.').at(-1) || tr('定义', 'Definition'),
+        tr('定义 · ', 'Definition · ') + name,
+      )
     )
   }
 
@@ -269,14 +397,16 @@ export function catalog(run, runs = [], blocks = []) {
       const title = display(b) || b.name.split('.').at(-1)
       label = definitions.get(b.name)
       if (!label || seenDefinitions.has(b.name))
-        label = ref('definition', ++nextDefinition, title, '定义 · ' + b.name)
+        label = ref('definition', ++nextDefinition, title, tr('定义 · ', 'Definition · ') + b.name)
       if (!seenDefinitions.has(b.name)) definitions.set(b.name, label)
       seenDefinitions.add(b.name)
     } else {
       const kind = negative ? 'proposition' : b.keyword === 'lemma' ? 'lemma' : 'theorem'
       const num = (counters.get(kind) || 0) + 1
       counters.set(kind, num)
-      const title = negative ? claim(negative).label + '的否定' : display(b) || b.name.split('.').at(-1)
+      const title = negative
+        ? claim(negative).label + tr('的否定', ' negated')
+        : display(b) || b.name.split('.').at(-1)
       label = ref(kind, num, title, terms[kind] + ' · ' + b.name)
     }
     if (!original && !negative && label.label.endsWith('…')) {
@@ -303,8 +433,8 @@ export function catalog(run, runs = [], blocks = []) {
     summary?.replace(/^(?:请)?(?:独立)?(?:证明|交付)(?:以下)?/, '') ||
     topic(statement) ||
     run.goal ||
-    '未命名项目'
-  const project = ref('project', number, label, '项目 · ' + statement)
+    tr('未命名项目', 'Untitled project')
+  const project = ref('project', number, label, tr('项目 · ', 'Project · ') + statement)
   const aliases = new Map([
     ['Pilot', actor('pilot')],
     ['Owner', actor('owner')],

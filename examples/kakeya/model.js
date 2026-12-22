@@ -1,10 +1,19 @@
+import { t as tr, isEnglish } from './i18n.js?v=3'
 export const runModes = {
-  economy: { label: '经济', goal: '节省额度', summary: '合并相关任务，减少重复试证' },
-  fast: { label: '效率', goal: '缩短用时', summary: '优先并行推进，尝试备选路线' },
+  economy: {
+    label: tr('经济', 'Economy'),
+    goal: tr('节省额度', 'Save quota'),
+    summary: tr('合并相关任务，减少重复试证', 'Group related tasks to reduce repeated proof attempts'),
+  },
+  fast: {
+    label: tr('效率', 'Fast'),
+    goal: tr('缩短用时', 'Save time'),
+    summary: tr('优先并行推进，尝试备选路线', 'Run tasks in parallel and try alternative routes'),
+  },
 }
 export function concurrencyOptions(limit, lean = false) {
   return (
-    (lean ? '<option value="0">自动</option>' : '') +
+    (lean ? `<option value="0">${tr('自动', 'Auto')}</option>` : '') +
     Array.from({ length: limit }, (_, i) => `<option>${i + 1}</option>`).join('')
   )
 }
@@ -18,66 +27,74 @@ export const budgetStop = (state, detail, category) =>
 export function quotaIssue(state, detail) {
   if (state !== 'blocked' || !detail?.startsWith('无法读取有效的订阅剩余额度')) return ''
   // Older records contain no diagnosis, only a generic login suggestion.
-  return detail.match(/^无法读取有效的订阅剩余额度（([^）]+)）/)?.[1] || '继续时将重新查询订阅额度'
+  return (
+    detail.match(/^无法读取有效的订阅剩余额度（([^）]+)）/)?.[1] ||
+    tr('继续时将重新查询订阅额度', 'Quota will be checked again when you resume')
+  )
 }
 // All views, including replay, consume the same event-prefix projection.
-export const stages = { source: '提交委托', goals: '形式化目标', tree: '证明', result: '交付' }
+export const stages = {
+  source: tr('提交委托', 'Request'),
+  goals: tr('形式化目标', 'Goals'),
+  tree: tr('证明', 'Proof'),
+  result: tr('交付', 'Delivery'),
+}
 export const stateName = {
-  preparing: '准备中',
-  setup_failed: '准备失败',
-  prepared: '待启动',
-  starting: '启动中',
-  running: '进行中',
-  pausing: '正在暂停',
-  paused: '已暂停',
-  waiting: '等待你的决定',
-  blocked: '证明受阻',
-  failed: '运行失败',
-  stopping: '正在停止',
-  stopped: '已停止',
-  interrupted: '运行中断',
-  completed: '已完成',
+  preparing: tr('准备中', 'Preparing'),
+  setup_failed: tr('准备失败', 'Setup failed'),
+  prepared: tr('待启动', 'Ready to start'),
+  starting: tr('启动中', 'Starting'),
+  running: tr('进行中', 'Running'),
+  pausing: tr('正在暂停', 'Pausing'),
+  paused: tr('已暂停', 'Paused'),
+  waiting: tr('等待你的决定', 'Awaiting your decision'),
+  blocked: tr('证明受阻', 'Proof blocked'),
+  failed: tr('运行失败', 'Run failed'),
+  stopping: tr('正在停止', 'Stopping'),
+  stopped: tr('已停止', 'Stopped'),
+  interrupted: tr('运行中断', 'Run interrupted'),
+  completed: tr('已完成', 'Completed'),
 }
 export const live = (state) => ['preparing', 'starting', 'running', 'pausing', 'stopping'].includes(state)
 export const isManager = (role) => /^(manager|director)(?:$|:)/.test(role)
 export const managerState = {
-  planning: '规划中',
-  checking: '检查本层方案',
-  waiting: '等待依赖',
-  revising: '调整方案',
-  verifying: '正式核验中',
-  done: '已完成',
-  blocked: '受阻',
-  abandoned: '已放弃',
+  planning: tr('规划中', 'Planning'),
+  checking: tr('检查本层方案', 'Reviewing this plan'),
+  waiting: tr('等待依赖', 'Awaiting dependencies'),
+  revising: tr('调整方案', 'Revise plan'),
+  verifying: tr('正式核验中', 'Verifying'),
+  done: tr('已完成', 'Completed'),
+  blocked: tr('受阻', 'Blocked'),
+  abandoned: tr('已放弃', 'Abandoned'),
 }
 export const statusName = {
-  pending: '待证明',
-  assigned: '已派工',
-  ready: '待派工',
-  preparing: '准备上下文',
-  queued: '模型排队中',
-  planning: '正在规划',
-  processing: '处理中',
-  interrupting: '正在中断',
-  building: '构建 Lean 依赖',
-  proving: '正在证明',
-  checking: 'Lean 试编译',
-  delivered: '等待核验',
-  contested: '等待声明裁决',
-  conditional_checking: '条件核验中',
-  conditional: '条件核验通过',
-  invalidated: '条件核验失效',
-  applying: 'Lean 正式核验',
-  accepted: '核验通过',
-  rejected: '需要重试',
-  awaiting_review: '待复核',
-  blocked: '受阻',
-  refuted: '已证伪',
-  paused: '已暂停',
-  failed: '失败',
-  interrupted: '已中断',
-  waiting: '待决定',
-  stopped: '已停止',
+  pending: tr('待证明', 'Open'),
+  assigned: tr('已派工', 'Assigned'),
+  ready: tr('待派工', 'Ready'),
+  preparing: tr('准备上下文', 'Preparing context'),
+  queued: tr('模型排队中', 'Queued for model'),
+  planning: tr('正在规划', 'Planning'),
+  processing: tr('处理中', 'Processing'),
+  interrupting: tr('正在中断', 'Interrupting'),
+  building: tr('构建 Lean 依赖', 'Building Lean dependencies'),
+  proving: tr('正在证明', 'Proving'),
+  checking: tr('Lean 试编译', 'Lean trial compilation'),
+  delivered: tr('等待核验', 'Awaiting verification'),
+  contested: tr('等待声明裁决', 'Awaiting conflict resolution'),
+  conditional_checking: tr('条件核验中', 'Checking conditionally'),
+  conditional: tr('条件核验通过', 'Conditional check passed'),
+  invalidated: tr('条件核验失效', 'Conditional result invalidated'),
+  applying: tr('Lean 正式核验', 'Lean verification'),
+  accepted: tr('核验通过', 'Verified'),
+  rejected: tr('需要重试', 'Retry needed'),
+  awaiting_review: tr('待复核', 'Awaiting review'),
+  blocked: tr('受阻', 'Blocked'),
+  refuted: tr('已证伪', 'Refuted'),
+  paused: tr('已暂停', 'Paused'),
+  failed: tr('失败', 'Failed'),
+  interrupted: tr('已中断', 'Interrupted'),
+  waiting: tr('待决定', 'Decision pending'),
+  stopped: tr('已停止', 'Stopped'),
 }
 const outcomes = { proved: 'accepted', refuted: 'refuted', blocked: 'blocked' }
 const jobKinds = new Set([
@@ -136,6 +153,7 @@ export function runElapsed(frame, now = Date.now()) {
 }
 export function title(run) {
   const text = clean(run.statement) || run.goal
+  if (isEnglish() && run.title) return run.title
   return (
     text.match(/^(?:请)?(?:证明|形式化)?((?:定理|命题|引理)[一二三四五六七八九十0-9]+)/)?.[1] ||
     text.match(/论文 (.+?\.tex)/)?.[1] ||
@@ -161,18 +179,18 @@ const isSplit = (e) =>
   (e.kind === 'tool_call' && e.data.tool === 'plan.split' && e.data.outcome === 'success')
 const targetOf = (e) => e.data.goal || e.data.task
 export const recoverySteps = {
-  split: '拆分证明组',
-  doctor: '交由 Doctor 诊断',
-  retry: '重新派工',
-  pause: '等待恢复',
+  split: tr('拆分证明组', 'Split proof group'),
+  doctor: tr('交由 Doctor 诊断', 'Send to Doctor'),
+  retry: tr('重新派工', 'Reassign'),
+  pause: tr('等待恢复', 'Awaiting restart'),
 }
 export const branchEvents = {
-  route_wait: '等待旧路线交接',
-  route_resumed: '已切换路线',
-  route_discarded: '换线方案已撤回',
-  refutation_reconnected: '恢复反例检验',
-  branch_reopened: '恢复分支',
-  partial_unchanged: '无需重复核验',
+  route_wait: tr('等待旧路线交接', 'Awaiting handoff from previous route'),
+  route_resumed: tr('已切换路线', 'Route changed'),
+  route_discarded: tr('换线方案已撤回', 'Proposed route withdrawn'),
+  refutation_reconnected: tr('恢复反例检验', 'Resume counterexample check'),
+  branch_reopened: tr('恢复分支', 'Resume branch'),
+  partial_unchanged: tr('无需重复核验', 'No recheck needed'),
 }
 
 // Select meaningful moments; omit transport and repeated tool chatter. Keep exact IDs,
@@ -191,82 +209,115 @@ export function moments(run) {
     const k = e.kind,
       d = e.data
     if (alternativeGoal(d)) {
-      if (k === 'model_request') mark(e, '备选证明')
+      if (k === 'model_request') mark(e, tr('备选证明', 'Alternative proof'))
       continue
     }
     if (k === 'setup' && ['environment', 'project'].includes(d.task))
-      mark(e, d.task === 'project' ? '准备工程文件' : '准备环境中')
-    if (k === 'model_request' && d.task === 'intake' && !scope) mark(e, '理解委托')
+      mark(
+        e,
+        d.task === 'project'
+          ? tr('准备工程文件', 'Prepare project files')
+          : tr('准备环境中', 'Preparing environment'),
+      )
+    if (k === 'model_request' && d.task === 'intake' && !scope) mark(e, tr('理解委托', 'Interpret request'))
     if (k === 'commission') {
-      mark(e, '确认形式化目标')
+      mark(e, tr('确认形式化目标', 'Confirm formal goals'))
       scope = true
     }
     if (isPlan(e) && (!plan || e.data.goal)) {
-      mark(e, scope ? '规划证明' : '解析目标')
+      mark(e, scope ? tr('规划证明', 'Plan proof') : tr('解析目标', 'Parse goals'))
       plan = true
     }
     if (Object.hasOwn(taskPhase, k)) {
-      const label = k === 'task_queued' ? '任务入队' : statusName[taskPhase[k]]
+      const label = k === 'task_queued' ? tr('任务入队', 'Task queued') : statusName[taskPhase[k]]
       if (marks.at(-1)?.label === label) marks.pop()
       mark(e, label)
     }
-    if (k === 'tool_started' && draftCheck(d.tool)) mark(e, 'Lean 试编译')
-    if ((k === 'split' && marks.at(-1)?.label !== '展开子目标') || (isSplit(e) && d.children?.length))
-      mark(e, '展开子目标')
-    if (isDeclare(e)) mark(e, '登记 Lean 声明')
-    if (k === 'assigned' && !d.handoff && marks.at(-1)?.label !== '派发任务') mark(e, '派发任务')
-    if (k === 'proof_batch') mark(e, d.mode === 'solo' ? '整组直证' : '分组证明')
-    if (k === 'batch_checking') mark(e, '联合试编译')
+    if (k === 'tool_started' && draftCheck(d.tool)) mark(e, tr('Lean 试编译', 'Lean trial compilation'))
+    if (
+      (k === 'split' && marks.at(-1)?.label !== tr('展开子目标', 'Expand subgoals')) ||
+      (isSplit(e) && d.children?.length)
+    )
+      mark(e, tr('展开子目标', 'Expand subgoals'))
+    if (isDeclare(e)) mark(e, tr('登记 Lean 声明', 'Register Lean declaration'))
+    if (k === 'assigned' && !d.handoff && marks.at(-1)?.label !== tr('派发任务', 'Assign tasks'))
+      mark(e, tr('派发任务', 'Assign tasks'))
+    if (k === 'proof_batch')
+      mark(
+        e,
+        d.mode === 'solo' ? tr('整组直证', 'Direct proof of full group') : tr('分组证明', 'Grouped proof'),
+      )
+    if (k === 'batch_checking') mark(e, tr('联合试编译', 'Batch compilation'))
     if (k === 'proof_handoff' && d.reason !== 'invalid_output')
-      mark(e, d.to === 'grouped' ? '拆分证明组' : '移交规划')
+      mark(
+        e,
+        d.to === 'grouped' ? tr('拆分证明组', 'Split proof group') : tr('移交规划', 'Hand off to planning'),
+      )
     if (k === 'model_recovery' && Object.hasOwn(recoverySteps, d.stage)) mark(e, recoverySteps[d.stage])
     if (Object.hasOwn(branchEvents, k)) {
       if (k === 'branch_reopened' && marks.at(-1)?.label === branchEvents[k]) marks.pop()
       mark(e, branchEvents[k])
     }
     if (k === 'doctor_requested' || k === 'doctor_decision')
-      mark(e, k === 'doctor_requested' ? '请求诊断' : '诊断结果')
-    if (k === 'tenon' && d.text?.startsWith('lake build') && marks.at(-1)?.label === '派发任务')
-      mark(e, '构建依赖')
-    if (k === 'applying' && (!d.checkpoint || d.promoting == null)) mark(e, '核验候选')
-    if (k === 'checkpoint_started') mark(e, d.goals?.length > 1 ? '联合核验' : '核验候选')
+      mark(e, k === 'doctor_requested' ? tr('请求诊断', 'Request diagnosis') : tr('诊断结果', 'Diagnosis'))
+    if (
+      k === 'tenon' &&
+      d.text?.startsWith('lake build') &&
+      marks.at(-1)?.label === tr('派发任务', 'Assign tasks')
+    )
+      mark(e, tr('构建依赖', 'Build dependencies'))
+    if (k === 'applying' && (!d.checkpoint || d.promoting == null))
+      mark(e, tr('核验候选', 'Verify candidate'))
+    if (k === 'checkpoint_started')
+      mark(e, d.goals?.length > 1 ? tr('联合核验', 'Batch verification') : tr('核验候选', 'Verify candidate'))
     if (k === 'checkpoint_verified' && d.goals?.length > 1)
-      mark(e, d.outcome === 'success' ? '联合核验通过' : '联合核验未通过')
+      mark(
+        e,
+        d.outcome === 'success'
+          ? tr('联合核验通过', 'Batch verification passed')
+          : tr('联合核验未通过', 'Batch verification failed'),
+      )
     if (['conditional_checking', 'conditional', 'invalidated', 'refuted'].includes(k)) mark(e, statusName[k])
-    if (k === 'replanned') mark(e, '调整证明路线')
-    if (k === 'route') mark(e, d.version > 1 ? '调整方案' : '确定方案')
+    if (k === 'replanned') mark(e, tr('调整证明路线', 'Revise proof route'))
+    if (k === 'route') mark(e, d.version > 1 ? tr('调整方案', 'Revise plan') : tr('确定方案', 'Choose plan'))
     if (k === 'issue_opened' || k === 'issue_resolved')
-      mark(e, k === 'issue_opened' ? '反馈问题' : '解决问题')
+      mark(e, k === 'issue_opened' ? tr('反馈问题', 'Report issue') : tr('解决问题', 'Resolve issue'))
     if (k === 'manager_state' && ['waiting', 'revising', 'abandoned'].includes(d.status))
       mark(e, managerState[d.status])
-    if (k === 'model_request' && d.task === 'conflict' && isManager(d.role)) mark(e, '裁决声明冲突')
-    if (k === 'conflict_resolved') mark(e, '裁决结果')
-    if (k === 'model_request' && (d.role === 'prover' || e.agent?.startsWith('worker-'))) mark(e, '执行证明')
-    if (k === 'accepted') mark(e, '节点通过')
-    if (k === 'rejected' && !d.handoff) mark(e, '需要重试')
-    if (k === 'acceptance_started') mark(e, '整体验收')
-    if (k === 'partial_started') mark(e, '重验已有成果')
+    if (k === 'model_request' && d.task === 'conflict' && isManager(d.role))
+      mark(e, tr('裁决声明冲突', 'Resolve declaration conflict'))
+    if (k === 'conflict_resolved') mark(e, tr('裁决结果', 'Decision'))
+    if (k === 'model_request' && (d.role === 'prover' || e.agent?.startsWith('worker-')))
+      mark(e, tr('执行证明', 'Prove goal'))
+    if (k === 'accepted') mark(e, tr('节点通过', 'Node verified'))
+    if (k === 'rejected' && !d.handoff) mark(e, tr('需要重试', 'Retry needed'))
+    if (k === 'acceptance_started') mark(e, tr('整体验收', 'Final review'))
+    if (k === 'partial_started') mark(e, tr('重验已有成果', 'Recheck existing results'))
     if (
       k === 'tool_started' &&
       d.tool === 'verify.run' &&
-      !['整体验收', '重验已有成果'].includes(marks.at(-1)?.label)
+      ![tr('整体验收', 'Final review'), tr('重验已有成果', 'Recheck existing results')].includes(
+        marks.at(-1)?.label,
+      )
     )
-      mark(e, '核验已交回的证明')
-    if (k === 'verified' || k === 'partial_verified') mark(e, '核验结果')
-    if (k === 'model_request' && d.task === 'delivery') mark(e, '整理交付')
-    if (k === 'decision' || k === 'control') mark(e, k === 'decision' ? '请求决定' : '控制请求')
+      mark(e, tr('核验已交回的证明', 'Verify submitted proofs'))
+    if (k === 'verified' || k === 'partial_verified') mark(e, tr('核验结果', 'Verification result'))
+    if (k === 'model_request' && d.task === 'delivery') mark(e, tr('整理交付', 'Prepare delivery'))
+    if (k === 'decision' || k === 'control')
+      mark(e, k === 'decision' ? tr('请求决定', 'Request a decision') : tr('控制请求', 'Control request'))
     if (k === 'state' && !live(d.state))
       mark(
         e,
         quotaIssue(d.state, d.detail)
-          ? '额度读取失败'
+          ? tr('额度读取失败', 'Quota unavailable')
           : budgetStop(d.state, d.detail, d.category)
-            ? '预算暂停'
+            ? tr('预算暂停', 'Paused at budget limit')
             : stateName[d.state] || d.state,
       )
-    if (k === 'start' && marks.length > 1) mark(e, d.recheck ? '请求重验' : '恢复运行')
+    if (k === 'start' && marks.length > 1)
+      mark(e, d.recheck ? tr('请求重验', 'Request recheck') : tr('恢复运行', 'Resume run'))
   }
-  if (live(run.state)) mark(all.at(-1), '最新进度')
+  if (live(run.state)) mark(all.at(-1), tr('最新进度', 'Latest progress'))
   return marks
 }
 
@@ -937,7 +988,7 @@ export function project(run, through = null) {
       !['accepted', 'conditional', 'released', 'superseded', 'rejected', 'invalidated'].includes(owner.state)
     ) {
       n.handoff = wait.owner
-      n.scopeStatus = '等待交接'
+      n.scopeStatus = tr('等待交接', 'Awaiting handoff')
       continue
     }
     if (!n.manager) continue
@@ -949,7 +1000,12 @@ export function project(run, through = null) {
       )
       const missing = n.children.some((k) => nodes.has(k) && nodes.get(k).status !== 'accepted')
       if (!missing)
-        n.scopeStatus = n.status === 'conditional' ? '等待正式核验' : unopened ? '等待上级' : '等待调度'
+        n.scopeStatus =
+          n.status === 'conditional'
+            ? tr('等待正式核验', 'Awaiting final check')
+            : unopened
+              ? tr('等待上级', 'Awaiting parent')
+              : tr('等待调度', 'Awaiting scheduling')
     }
   }
   const inFlight = tasks.filter((t) => t.active)

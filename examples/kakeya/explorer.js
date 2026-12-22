@@ -1,18 +1,19 @@
-import { installRanges } from './ranges.js'
-import { installOutline } from './outline.js'
+import { t as tr } from './i18n.js?v=3'
+import { installRanges } from './ranges.js?v=3'
+import { installOutline } from './outline.js?v=3'
 // A shared premise has several possible parents. Keep the itinerary the
 // reader actually took, independently of the open detail sheet.
-import { proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js'
-import { claimMeter, installClaimMeter } from './flow.js'
+import { proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js?v=3'
+import { claimMeter, installClaimMeter } from './flow.js?v=3'
 
-const modes = { map: ['layers', '证明图'], outline: ['entry', '证明树'] }
+const modes = { map: ['layers', tr('证明图', 'Proof graph')], outline: ['entry', tr('证明树', 'Proof tree')] }
 const depthParam = (value) => (value === 'all' ? Infinity : /^[1-9]\d{0,8}$/.test(value) ? Number(value) : 0)
-const titles = { activity: '进行中', changes: '进展更新' }
+const titles = { activity: tr('进行中', 'Active'), changes: tr('进展更新', 'Updates') }
 const trouble = new Set(['refuted', 'invalidated', 'blocked', 'failed', 'rejected', 'interrupted'])
-const shell = `<section id="explorer" aria-label="证明">
+const shell = `<section id="explorer" aria-label="${tr('证明', 'Proof')}">
   <div id="pxToolbar"></div><div id="pxStrip"></div><div id="pxBody"></div><div id="pxRanges" hidden></div>
   <section id="pxPopover" aria-labelledby="pxTitle" hidden>
-    <div class="pxPopTitle"><strong id="pxTitle"></strong><button data-px="dismiss" class="icon" aria-label="关闭浮层"></button></div>
+    <div class="pxPopTitle"><strong id="pxTitle"></strong><button data-px="dismiss" class="icon" aria-label="${tr('关闭浮层', 'Close popup')}"></button></div>
     <div id="pxResults" data-scroll="results"></div>
   </section></section>`
 const $ = (id) => document.getElementById(id)
@@ -86,7 +87,7 @@ export function installExplorer({
     const mark = passed(k) ? 'tick' : conditional ? 'dependencies' : warn ? 'alert' : 'clock'
     const title =
       item.status === 'conditional' && valid(k) && !index.pending(k).direct.length
-        ? '等待正式核验'
+        ? tr('等待正式核验', 'Awaiting final check')
         : nodeStatus(item)
     const content = (item.active ? '<i class="spinner"></i>' : ic(mark, 15)) + esc(title)
     return `<span class="pxState ${tone}">${content}</span>`
@@ -345,14 +346,14 @@ export function installExplorer({
       const reason =
         branchEvents[e.kind] ||
         {
-          refuted: '已证伪',
-          invalidated: '核验失效',
-          issue_opened: '问题反馈',
-          accepted: '核验通过',
-          replanned: '路线调整',
-          route: e.data.version > 1 ? '路线调整' : '新路线',
-          conditional: '条件通过',
-          split: '新增依赖',
+          refuted: tr('已证伪', 'Refuted'),
+          invalidated: tr('核验失效', 'Check invalidated'),
+          issue_opened: tr('问题反馈', 'Issue reported'),
+          accepted: tr('核验通过', 'Verified'),
+          replanned: tr('路线调整', 'Route revised'),
+          route: e.data.version > 1 ? tr('路线调整', 'Route revised') : tr('新路线', 'New route'),
+          conditional: tr('条件通过', 'Conditionally verified'),
+          split: tr('新增依赖', 'New dependencies'),
         }[e.kind]
       if (reason && !items.has(k)) items.set(k, reason)
     }
@@ -365,10 +366,10 @@ export function installExplorer({
       f.inFlight[0]
     const phase = f.verify
       ? f.rechecking
-        ? '重验已有成果'
-        : '整体验收中'
+        ? tr('重验已有成果', 'Recheck existing results')
+        : tr('整体验收中', 'Final review')
       : f.delivering
-        ? '整理交付中'
+        ? tr('整理交付中', 'Preparing delivery')
         : active
           ? nodeStatus(active) + ' ' + code(active.key)
           : ''
@@ -384,8 +385,8 @@ export function installExplorer({
         `aria-expanded="false" title="${titles[type]}" aria-label="${titles[type]}"`,
       )
     return `<div class="pxBar">
-      <div class="pxNav">${icon('back', 'prev', '返回上一视图', !history.length)}${icon('next', 'next', '前往下一视图', !future.length)}</div>
-      <div class="pxTabs" role="group" aria-label="观察模式">
+      <div class="pxNav">${icon('back', 'prev', tr('返回上一视图', 'Previous view'), !history.length)}${icon('next', 'next', tr('前往下一视图', 'Next view'), !future.length)}</div>
+      <div class="pxTabs" role="group" aria-label="${tr('观察模式', 'View mode')}">
         ${Object.entries(modes)
           .map(([key, [sym, title]]) =>
             btn('mode', key, ic(sym, 16) + title, '', `aria-pressed="${key === mode}"`),
@@ -393,29 +394,29 @@ export function installExplorer({
           .join('')}
       </div>
       <div class="pxTools">
-        <button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${cursor.hideDefs ? '显示定义' : '隐藏定义'}" aria-label="${cursor.hideDefs ? '显示定义' : '隐藏定义'}">${ic('layers', 16)}<span class="pxToolLabel">${cursor.hideDefs ? '显示定义' : '隐藏定义'}</span></button>
+        <button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}" aria-label="${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}">${ic('layers', 16)}<span class="pxToolLabel">${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}</span></button>
         ${f.active && phase ? `<button class="pxNow" ${active ? 'data-node="' + esc(active.key) + '"' : 'data-action="journal"'}>${esc(phase)}</button>` : ''}
-        ${changeList.length ? pop('changes', 'clock', '更新', '<i></i>') : ''}
-        ${f.inFlight.length || f.active || following ? pop('activity', 'gauge', following ? '跟随中' : '进行中', '<b>' + f.inFlight.length + '</b>') : ''}
-        ${claimMeter(index.distribution)}<button class="pxTool" data-px="search" title="搜索命题 (/)" aria-label="搜索命题">${ic('search', 16)}<kbd>/</kbd></button>
+        ${changeList.length ? pop('changes', 'clock', tr('更新', 'Updates'), '<i></i>') : ''}
+        ${f.inFlight.length || f.active || following ? pop('activity', 'gauge', following ? tr('跟随中', 'Following') : tr('进行中', 'Active'), '<b>' + f.inFlight.length + '</b>') : ''}
+        ${claimMeter(index.distribution)}<button class="pxTool" data-px="search" title="${tr('搜索命题 (/)', 'Search claims (/)')}" aria-label="${tr('搜索命题', 'Search claims')}">${ic('search', 16)}<kbd>/</kbd></button>
       </div></div>`
   }
   function listRow(k, caption = '') {
     return `<button class="pxRow" data-anchor="${esc(k)}" data-px-go="${esc(k)}" title="${esc(n(k).statement)}"><span class="pxItem">${full(k)}
       ${caption ? '<small>' + caption + '</small>' : ''}</span>${state(k)}<span class="pxChevron" aria-hidden="true">${ic('next', 16)}</span></button>`
   }
-  const map = () => `<section class="canvas proofMap" aria-label="证明图">
+  const map = () => `<section class="canvas proofMap" aria-label="${tr('证明图', 'Proof graph')}">
     <div class="mapBar">
       <div class="canvasTitle">
         <div id="mapRange"></div>
-        <div class="mapLegend"><span data-verdict="accepted">已证明</span><span data-verdict="conditional">条件证明</span><span data-verdict="refuted">已证伪</span><span data-verdict="pending">未证明</span></div>
+        <div class="mapLegend"><span data-verdict="accepted">${tr('已证明', 'Proved')}</span><span data-verdict="conditional">${tr('条件证明', 'Conditional')}</span><span data-verdict="refuted">${tr('已证伪', 'Refuted')}</span><span data-verdict="pending">${tr('未证明', 'Open')}</span></div>
       </div>
       <div class="zoom">
         <button id="mapDensity" data-action="density"></button>
-        ${['minus', 'fit', 'plus'].map((key, i) => `<button class="icon" data-action="${key}" title="${['缩小', '自动适配', '放大'][i]}" aria-label="${['缩小', '自动适配', '放大'][i]}">${ic(key, 16)}</button>`).join('')}
+        ${['minus', 'fit', 'plus'].map((key, i) => `<button class="icon" data-action="${key}" title="${[tr('缩小', 'Zoom out'), tr('自动适配', 'Fit to view'), tr('放大', 'Zoom in')][i]}" aria-label="${[tr('缩小', 'Zoom out'), tr('自动适配', 'Fit to view'), tr('放大', 'Zoom in')][i]}">${ic(key, 16)}</button>`).join('')}
       </div>
     </div>
-    <div class="viewport" id="viewport" tabindex="0" aria-label="证明图，可拖动和缩放，再次选择节点查看详情">
+    <div class="viewport" id="viewport" tabindex="0" aria-label="${tr('证明图，可拖动和缩放，再次选择节点查看详情', 'Proof graph. Drag to pan, scroll to zoom, or select a node again for details.')}">
       <div id="map"><svg class="edges" fill="none" aria-hidden="true">
         <path class="mapMesh"/><path class="mapVia"/><path class="mapChecks"/>
         <g class="mapPreview"><path data-verdict="accepted"/><path data-verdict="conditional"/><path data-verdict="refuted"/><path data-verdict="pending"/></g>
@@ -439,30 +440,32 @@ export function installExplorer({
             `<div class="mapHintRef" data-verdict="${esc(n(key).verdict)}">${full(key)}${indirect(key)}</div>`,
         )
         .join('')}
-      ${keys.length > 3 ? '<small>另有 ' + (keys.length - 3) + ' 项</small>' : ''}</div>`
+      ${keys.length > 3 ? `<small>${tr('另有', '+')} ` + (keys.length - 3) + `${tr(' 项', '')}</small>` : ''}</div>`
     function indirect(key) {
       const skipped = viaDetails?.get(k)?.get(key) || viaDetails?.get(key)?.get(k)
-      return skipped?.length ? `<small>经 ${skipped.map((c) => esc(code(c))).join('、')}</small>` : ''
+      return skipped?.length
+        ? `<small>${tr('经', 'via')} ${skipped.map((c) => esc(code(c))).join(tr('、', ', '))}</small>`
+        : ''
     }
     const parents = visible.parents.get(k) || [],
       checks = visible.checks.get(k) || []
     const subject = (id) => visible.checks.get(id)?.includes(k)
     return `<div class="mapSelected">${full(k)}${state(k)}</div>
-      ${group('alert', '检验对象', parents.filter(subject))}${group('alert', '反例检验', checks)}
+      ${group('alert', tr('检验对象', 'Claim under review'), parents.filter(subject))}${group('alert', tr('反例检验', 'Counterexample check'), checks)}
       ${group(
         'shared',
-        '用于证明',
+        tr('用于证明', 'Used by'),
         parents.filter((id) => !subject(id)),
       )}${group(
         'dependencies',
-        '依赖',
+        tr('依赖', 'Depends on'),
         (visible.children.get(k) || []).filter((id) => !checks.includes(id)),
       )}`
   }
   function results() {
     if (popup === 'changes')
       return (
-        `<div class="pxCaption"><small>上次查看后 · ${changeList.length} 项</small>${btn('clear', '', '标为已读', 'pxDetail')}</div>` +
+        `<div class="pxCaption"><small>${tr('上次查看后', 'Since last visit')} · ${changeList.length}${tr(' 项', '')}</small>${btn('clear', '', tr('标为已读', 'Mark as read'), 'pxDetail')}</div>` +
         changeList.map(([key, reason]) => listRow(key, reason)).join('')
       )
     if (popup === 'activity') {
@@ -476,11 +479,11 @@ export function installExplorer({
         })
         .join('')
       return (
-        `<div class="pxCaption">${heading('gauge', '正在处理', f.inFlight.length)}
-        ${pinned() ? '' : btn('follow', '', ic('target', 15) + (following ? '停止跟随' : '跟随进展'), 'pxDetail', 'aria-pressed="' + following + '"')}</div>` +
+        `<div class="pxCaption">${heading('gauge', tr('正在处理', 'In progress'), f.inFlight.length)}
+        ${pinned() ? '' : btn('follow', '', ic('target', 15) + (following ? tr('停止跟随', 'Stop following') : tr('跟随进展', 'Follow')), 'pxDetail', 'aria-pressed="' + following + '"')}</div>` +
         f.inFlight.map((item) => listRow(item.key, scopeFor(item.key))).join('') +
         backlog +
-        '<button class="pxDetail" data-action="journal">运行日志' +
+        `<button class="pxDetail" data-action="journal">${tr('运行日志', 'Run log')}` +
         ic('next', 14) +
         '</button>'
       )
@@ -555,13 +558,15 @@ export function installExplorer({
     put('pxBody', mode === 'map' ? map() : tree.render({ view: projection, scope, cursor, key, down, up }))
     if (mode === 'map') {
       const range = filtered
-        ? count + ' / ' + index.children.size + ' 节点'
-        : index.distribution.accepted + ' / ' + index.distribution.total + ' 已证明'
+        ? count + ' / ' + index.children.size + tr(' 节点', ' nodes')
+        : index.distribution.accepted + ' / ' + index.distribution.total + tr(' 已证明', ' proved')
       put(
         'mapRange',
         `<span class="count">${range}</span>` +
-          (projection.index.checks.size ? '<span class="viaKey checkKey">反例检验</span>' : '') +
-          (projection.via.size ? '<span class="viaKey">经定义</span>' : ''),
+          (projection.index.checks.size
+            ? `<span class="viaKey checkKey">${tr('反例检验', 'Counterexample check')}</span>`
+            : '') +
+          (projection.via.size ? `<span class="viaKey">${tr('经定义', 'Via definition')}</span>` : ''),
       )
       $('mapRange').classList.toggle('filtered', filtered)
       const filter = [active ? key : '', down, up, +cursor.hideDefs].join('|')

@@ -1,4 +1,5 @@
-import { mathSummary, mathText } from './math.js'
+import { t as tr } from './i18n.js?v=3'
+import { mathSummary, mathText } from './math.js?v=3'
 
 // Display one expandable occurrence per claim. Keep the other edges as
 // links, so following a shared premise preserves the route the reader took.
@@ -14,7 +15,7 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
     const route = !focused && key ? cursor.path.filter(visible) : []
     const preferred = new Map(route.slice(1).map((k, i) => [k, route[i]]))
     const trail = new Set(route.slice(0, -1))
-    const more = () => btn('batch', '', '显示更多' + ic('down', 14), 'pxDetail otMore')
+    const more = () => btn('batch', '', tr('显示更多', 'Show more') + ic('down', 14), 'pxDetail otMore')
 
     function row(k, level, caller, upward, path, shared = false, toggle = '') {
       const anchor = !level,
@@ -22,7 +23,11 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
       const [from, to] = upward ? [k, caller] : [caller, k]
       const via = viaDetails?.get(from)?.get(to)
       const check = index.checks.get(from)?.includes(to)
-      const hint = check ? '反例检验' : via?.length ? '经定义 ' + via.map(code).join('、') : ''
+      const hint = check
+        ? tr('反例检验', 'Counterexample check')
+        : via?.length
+          ? tr('经定义 ', 'Via definition ') + via.map(code).join(tr('、', ', '))
+          : ''
       const edge = !level
         ? ''
         : `<span class="otEdge${check ? ' otCheck' : ''}${hint ? ' otVia' : ''}" data-from="${esc(from)}" data-to="${esc(to)}"
@@ -33,9 +38,9 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
         : ''
       const source = shared && focused ? scope[upward ? 'up' : 'down'].get(k) : null
       const badge = check
-        ? '<span class="otShared">反例检验</span>'
+        ? `<span class="otShared">${tr('反例检验', 'Counterexample check')}</span>`
         : shared
-          ? `<span class="otShared" title="共用命题${source ? ' · 第 ' + source + ' 层' : ''}">${ic('link', 14)}<span>共用</span></span>`
+          ? `<span class="otShared" title="${tr('共用命题', 'Shared claim')}${source ? tr(` · 第 ${source} 层`, ` · Level ${source}`) : ''}">${ic('link', 14)}<span>${tr('共用', 'Shared')}</span></span>`
           : ''
       return `<div class="otRow${here ? ' isCurrent' : ''}${anchor ? ' otRoot' : ''}" data-anchor="${esc(k)}" data-level="${source ?? level}">
         ${edge}${toggle || '<span class="otDot"></span>'}
@@ -67,7 +72,13 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
         const auto = focused || !level || onTrail
         const fold = JSON.stringify(['tree', direction, k, onTrail ? key : null])
         const open = auto !== cursor.folds.has(fold)
-        const label = (open ? '收起' : '展开') + ' ' + code(k) + ' · ' + children.length + ' 项'
+        const label =
+          (open ? tr('收起', 'Collapse') : tr('展开', 'Expand')) +
+          ' ' +
+          code(k) +
+          ' · ' +
+          children.length +
+          tr(' 项', children.length === 1 ? ' item' : ' items')
         const toggle = children.length
           ? btn(
               'fold',
@@ -100,12 +111,12 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
         ${upward ? extra + tree : tree + extra}</section>`
     }
     const content = focused
-      ? (up ? section('up', '用于证明') : '') +
+      ? (up ? section('up', tr('用于证明', 'Used by')) : '') +
         `<div class="otFocus">${row(key, 0)}</div>` +
-        (down ? section('down', '依赖') : '')
+        (down ? section('down', tr('依赖', 'Depends on')) : '')
       : roots.size
-        ? section('all', '委托目标')
-        : blank('无可见命题')
+        ? section('all', tr('委托目标', 'Requested goals'))
+        : blank(tr('无可见命题', 'No visible claims'))
     return `<div class="pxReader proofOutline" data-scroll="reader">${content}</div>`
   }
 

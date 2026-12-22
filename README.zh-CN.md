@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-[从主界面开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [查看证明结果](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) · [面板源码](https://github.com/Shealizon/Tenon-Panel/blob/main/README.zh-CN.md) · [独立 Lean 工程](https://github.com/Shealizon/Kakeya-Lean/blob/main/README.zh-CN.md)
+[从主界面开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN) · [查看证明结果](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?lang=zh-CN) · [面板源码](https://github.com/Shealizon/Tenon-Panel/blob/main/README.zh-CN.md) · [独立 Lean 工程](https://github.com/Shealizon/Kakeya-Lean/blob/main/README.zh-CN.md)
 
-这个分支提供**三维挂谷猜想的只读证明回放**。界面与对话均为中文。在浏览器中打开回放，你可以从第一次提问开始，经过选题、修改和确认委托等 24 个步骤，沿同一条时间轴进入证明过程。
+这个分支提供**三维挂谷猜想的只读证明回放**。顶栏提供「中文」和「EN」切换，默认英文。每条消息都可以对照中文原文和英文译文。在浏览器中打开回放，你可以从第一次提问开始，经过选题、修改和确认委托等 24 个步骤，沿同一条时间轴进入证明过程。
 
 从顶栏「文献库」可以找到论文及关联命题，进入项目后点击「对话」可以回看 8 条原始消息。想看引理被反驳后如何继续证明，可以按[回放指南](https://github.com/Shealizon/Tenon-Panel/blob/main/examples/kakeya/README.zh-CN.md)逐步查看反驳、改线与核验。
 
@@ -27,6 +27,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 - 浏览器使用原生 gzip 解压[项目快照和 10 组事件文件](examples/kakeya/data/)。每组最多包含 12 页，按事件编号从后往前排列。Lean 源码取自交付时的快照，按需加载。
 
 如果想自己构建证明，请使用独立 Lean 工程。证明已按主题整理，更名的声明可查阅[旧名对照](https://github.com/Shealizon/Kakeya-Lean/blob/main/docs/Renames.md)。
+
+英文证明说明保存在[独立译文文件](examples/kakeya/data/proof.en.json.gz)，按完整原文匹配。逐条校对的部分包括七项结论、主要证明路线与导览中的关键修订。其余机器翻译用 [HY-MT1.5](https://huggingface.co/mlx-community/HY-MT1.5-1.8B-4bit) 在本地生成。原始事件、Lean 文件和声明编号保持不变。
 
 ## 许可证
 

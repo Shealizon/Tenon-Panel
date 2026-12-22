@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js?v=3'
 // Share one parser between Markdown, ordinary prose and compact project views.
 // Never run a second DOM-wide pass over code, raw user text or entity markup.
 const cache = new Map()
@@ -106,9 +107,9 @@ function formula({ body, display }, compact = false) {
     '<span class="mdMath' +
     (display ? ' mdDisplay' : '') +
     '" role="button" tabindex="0" ' +
-    'aria-label="查看公式 ' +
+    `aria-label="${tr('查看公式', 'View formula')} ` +
     escape(body) +
-    '" title="放大公式 · 复制 LaTeX" data-tex="' +
+    `" title="${tr('放大公式 · 复制', 'Enlarge formula · Copy')} LaTeX" data-tex="` +
     escape(body) +
     '">' +
     html +
@@ -200,12 +201,12 @@ function zoom(target) {
   const code = target.dataset.tex
   const dialog = document.createElement('dialog')
   dialog.className = 'mathZoom'
-  dialog.setAttribute('aria-label', '数学公式')
+  dialog.setAttribute('aria-label', tr('数学公式', 'Formula'))
   dialog.innerHTML =
     '<div class="formulaPreview" tabindex="0">' +
     formula({ body: code, display: true }) +
-    '</div><pre tabindex="0"></pre><footer><button type="button">复制 LaTeX</button>' +
-    '<button type="button" autofocus>关闭</button></footer>'
+    `</div><pre tabindex="0"></pre><footer><button type="button">${tr('复制 LaTeX', 'Copy LaTeX')}</button>` +
+    `<button type="button" autofocus>${tr('关闭', 'Close')}</button></footer>`
   dialog.querySelector('pre').textContent = code
   dialog.querySelector('.mdMath').removeAttribute('tabindex')
   dialog.querySelector('.mdMath').removeAttribute('role')
@@ -214,14 +215,14 @@ function zoom(target) {
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(code)
-      copy.textContent = '已复制'
+      copy.textContent = tr('已复制', 'Copied')
     } catch {
       const range = document.createRange()
       range.selectNodeContents(dialog.querySelector('pre'))
       const selection = getSelection()
       selection.removeAllRanges()
       selection.addRange(range)
-      copy.textContent = '已选中源码'
+      copy.textContent = tr('已选中源码', 'Source selected')
     }
   }
   close.onclick = () => dialog.close()

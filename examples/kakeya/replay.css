@@ -484,3 +484,60 @@ body[data-page='home'] #dockPrefs {
     pointer-events: auto;
   }
 }
+
+/* Long English labels need room to wrap without squeezing event numbers. */
+.caseStudy:lang(en) h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(30px, 4.5cqw, 46px);
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.caseColumns button span {
+  flex: none;
+}
+.replayStops button span,
+#dialogueStops button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 540px) {
+  .caseStudy:lang(en) .caseHeading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .caseStudy:lang(en) .caseActions button {
+    flex: auto;
+  }
+}
+@container (max-width: 405px) {
+  .caseStudy:lang(en) .caseActions button {
+    flex-basis: 100%;
+  }
+  .caseStudy:lang(en) .caseFacts button > svg:last-child {
+    display: none;
+  }
+  .caseStudy:lang(en) .caseFacts button {
+    gap: 3px;
+  }
+}
+@container (max-width: 375px) {
+  .caseStudy:lang(en) .caseLabel {
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 390px) {
+  #guide:lang(en) h2 {
+    font-size: 16px;
+  }
+  #guide:lang(en) .guideHead {
+    gap: 6px;
+  }
+  #guide:lang(en) .guideHead button[data-tour-toggle] {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+}
