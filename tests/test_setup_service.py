@@ -195,9 +195,9 @@ class SetupTests(unittest.TestCase):
     def test_core_checksum_temporary_browse_and_permanent_install(self):
         folder = self.root / "bundle/tenon_panel"
         folder.mkdir(parents=True)
-        archive = folder.parent / "tenon_lean-0.21.0-py3-none-any.whl"
+        archive = folder.parent / "tenon_lean-0.22.0-py3-none-any.whl"
         with zipfile.ZipFile(archive, "w") as wheel:
-            wheel.writestr("tenon_runtime/version.py", '__version__ = "0.21.0"')
+            wheel.writestr("tenon_runtime/version.py", '__version__ = "0.22.0"')
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         (folder.parent / "core.json").write_text(json.dumps(dict(file=archive.name, sha256=digest)))
         with patch.object(setup, "HERE", folder), patch.object(setup, "activate") as activate:
@@ -358,7 +358,9 @@ class SetupTests(unittest.TestCase):
             dict(type="chatgpt", email=123),
         ]:
             peer._rpc.return_value = dict(account=account)
-            self.assertIsNone(setup._display_email(peer))
+            from tenon_runtime.connections import display_email
+
+            self.assertIsNone(display_email(peer))
         self.setup.preview = True
         self.assertEqual(self.setup.dispatch(dict(action="identity", version=0)), dict(email=None))
 

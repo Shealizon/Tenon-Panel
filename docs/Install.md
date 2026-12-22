@@ -1,0 +1,65 @@
+# Install Tenon 0.22.0
+
+[简体中文](Install.zh-CN.md) · [Build the Mac app](Desktop.md)
+
+The local bundle includes the two Python packages, the Mac app, a Homebrew tap and the agent skill. You only need one installation method. Every interactive launcher opens the workspace selected by `TENON_HOME` or `--home`. The default location is `~/.local/state/tenon` unless you have set `XDG_STATE_HOME`.
+
+## Start with an agent
+
+Give Codex or another local agent the extracted folder and ask it to run `Tenon-Skill/skills/tenon/scripts/bootstrap.py open` with Python 3.9 or later. It can reuse an existing installation or install the bundled packages. The setup page handles the account connection.
+
+## Run with uv
+
+From the extracted directory, check the files and start the panel. The offline flags apply to the two Python packages. You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a compatible local Python. Setup may download missing tools such as Lean.
+
+```sh
+(cd wheels && shasum -a 256 -c SHA256SUMS)
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+```
+
+For a persistent installation, use the command below. The extra option exposes the core's `tenon` command alongside `tenon-panel` and `tenon-desktop`. Run `uv tool dir --bin` to find their directory.
+
+```sh
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+tenon
+```
+
+The CLI package is named **tenon-lean**. The PyPI project named `tenon` belongs to another product. Once both packages are published, the short entry point will be `uvx tenon-panel`. Use the local wheels for this build.
+
+## Install with Homebrew
+
+Homebrew manages its own Python. From the extracted directory, inspect the formula, add the local tap and install.
+
+```sh
+cat homebrew-local/Formula/tenon.rb
+brew tap shealizon/tenon-local "$PWD/homebrew-local"
+brew install shealizon/tenon-local/tenon
+tenon
+```
+
+If Homebrew requests trust, review the formula first and follow the instructions it prints. The public tap name is reserved for a future release. Keep this directory in place while using the local tap.
+
+## Reopen, stop or update
+
+The first foreground process owns the panel. Repeating the command opens the same local address. Closing a browser tab leaves the service running. The Mac menu item **Quit Tenon** stops the service it started. A service started from a terminal stays independent.
+
+| Intent | Command |
+| --- | --- |
+| Open the interactive workspace | `tenon` |
+| Start in the background and print the address | `tenon desktop --detach --no-browser --json` |
+| Show the active address and version | `tenon desktop --status --json` |
+| Stop the interactive panel | `tenon desktop --stop` |
+| Read a project without editing | `tenon monitor --open` |
+
+Before updating, close the interactive panel and run the installer for the new version. Use `uv tool uninstall tenon-panel` or `brew uninstall shealizon/tenon-local/tenon` for the corresponding installation. These commands leave project data in the workspace.
+
+## Build the Python packages
+
+Keep matching checkouts side by side. Use an environment with Python 3.9+, build, wheel and setuptools 77.0.3 or later. From Tenon-Panel run the following commands with a fresh output directory.
+
+```sh
+python scripts/build_packages.py --output dist/0.22.0
+uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
+```
+
+For a release, preserve these exact wheels when pinning the Skill and generating the Homebrew formula. The build writes checksums and never uploads packages.

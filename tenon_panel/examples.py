@@ -57,22 +57,16 @@ def _labels():
 
 def display_labels(home, run, view):
     """Apply exact phrase matches only to the panel response, after all evidence checks."""
-    from tenon_runtime.monitor_data import _json, _read
+    from tenon_runtime.monitor_data import matches_document
 
     if view.get("language", "en") != "en":
-        return view
-    with _read(home, run) as (_, _, row):
-        config = _json(row.get("config"))
-    if config.get("language") != "en" or config.get("display_labels") != _DISPLAY_VERSION:
         return view
     try:
         document, labels = _labels()
     except (OSError, ValueError, EOFError):
         return view
-    if (
-        not document
-        or not isinstance(config.get("document"), dict)
-        or config["document"].get("sha256") != document
+    if not document or not matches_document(
+        home, run, language="en", version=_DISPLAY_VERSION, digest=document
     ):
         return view
 

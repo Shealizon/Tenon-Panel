@@ -1,6 +1,6 @@
 # Tenon Panel
 
-[English](README.md) · [挂谷猜想在线回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN) · [第一次打开](#第一次打开) · [手动安装](#手动安装) · [HTTP API](docs/API.md) · [Tenon 仓库合集](https://github.com/stars/Shealizon/lists/tenon)
+[English](README.md) · [挂谷猜想在线回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN) · [第一次打开](#第一次打开) · [安装](#安装) · [HTTP API](docs/API.md) · [Tenon 仓库合集](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel 是多 Agent 协作的 Lean 4 证明框架 [Tenon](https://github.com/Shealizon/Tenon/blob/main/README.zh-CN.md) 的本地交互面板。** 你可以从一句话开始，和 Pilot 讨论一篇论文，一直追到某条引理的 Lean 证明。
 
@@ -9,6 +9,49 @@
 - **从数学陈述追到 Lean 源码**　在命题库和 Lean 库中搜索，点开定义，沿着证明里的引用继续往下读。文献库还可以从论文跳到关联命题。
 - **随时调整资源**　对照模型的工作情况和 Lean 核验队列，分别调整并发上限与运行预算。查看 Token 用量、缓存命中率和 API 预估费用。
 - **回放和复用证明**　拖动时间轴回到某次失败，对比修改前后的证明路线，复制链接分享这一刻。你也可以导出核验通过的 Lean 工程，作为下一项研究的基础。
+
+## 安装
+
+**使用 Codex。** 也可以把下面这句话发给其他能使用本机终端的智能体。
+
+> 请用 [Tenon Skill](https://github.com/Shealizon/Tenon-Skill) 安装 Tenon 并打开本地面板。先用一个小例子检查 Lean，暂不调用模型。
+
+**使用 Apple 芯片的 Mac。** 双击 **Tenon.app**。在菜单栏的 Tenon 图标下可以打开工作区、复制地址或退出。再次双击会打开同一工作区。本地版本使用临时签名，未经 Apple 公证。[从源码构建](docs/Desktop.zh-CN.md)
+
+**在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.22.0** 目录运行下面这条命令即可启动。
+
+```sh
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+```
+
+<details>
+<summary>长期使用、Homebrew 和源码安装</summary>
+
+在同一目录运行以下命令，将核心与面板安装到同一个隔离环境。确保 uv 工具目录已加入 PATH。
+
+```sh
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+tenon
+```
+
+如果已有 Homebrew，可从解压目录中的本地 tap 同时安装核心与面板。按终端提示确认来源。升级方法见[安装说明](docs/Install.zh-CN.md)。
+
+```sh
+brew tap shealizon/tenon-local "$PWD/homebrew-local"
+brew install shealizon/tenon-local/tenon
+tenon
+```
+
+从源码安装时，把同一版本的 **Tenon** 和 **Tenon-Panel** 放在同一父目录下。在 **Tenon-Panel** 目录使用 Python 3.9 或更高版本运行以下命令。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install ../Tenon .
+tenon
+```
+
+</details>
 
 ## 试着看一份完整的证明
 
@@ -26,7 +69,7 @@
 
 ## 第一次打开
 
-[下载 Tenon 桌面版 0.21.0（Apple 芯片）](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.21.0)，也可以[从源码构建](docs/Desktop.zh-CN.md)。解压后打开 **Tenon.app**，浏览器会显示本机配置向导。macOS 安装包使用本机签名，未经 Apple 公证。
+面板服务运行在本机，界面在默认浏览器打开。关闭标签页后，再次启动即可回到同一工作区。也可以用 `tenon desktop --status` 查询地址。重复启动会复用原有服务。
 
 1. **准备环境。** 面板检查 Tenon 核心、Elan、Lean、Lake 和 Codex。点击安装缺少的组件，随后在本机核验一个小证明。使用 API 时可跳过 Codex。需要 Mathlib 时再添加。
 2. **连接账号。** 使用已有的 Codex 登录，或在浏览器完成 ChatGPT 授权。也可以填写兼容 OpenAI 的 API 地址和密钥。
@@ -56,31 +99,6 @@
 
 Owner 未能生成说明时，可以点击「重新生成说明」。这一步使用项目的模型预算，保留已核验的证明和证明图。
 
-## 让智能体帮你安装
-
-如果你平时使用 Codex 或其他可以操作本机的智能体，直接把下面这段话发给它。
-
-> 请从 https://github.com/Shealizon/Tenon-Skill 安装 skills/tenon，运行一个不调用模型的本地 Lean 示例。通过后安装 Tenon Panel，用只读模式打开刚才的证明。
-
-如果 Tenon 已经在运行，直接让智能体打开当前项目即可。面板可以在证明过程中接入，无需重新启动证明。
-
-## 手动安装
-
-需要 macOS 或 Linux、Git、Python 3.9 及以上版本和 [Elan](https://github.com/leanprover/elan)。如果已经安装 Tenon 0.21.0，激活原来的虚拟环境，下载面板并在 `Tenon-Panel` 目录运行 `python -m pip install .`。从零开始时直接运行下面的命令。
-
-```sh
-git clone https://github.com/Shealizon/Tenon.git
-git clone --single-branch https://github.com/Shealizon/Tenon-Panel.git
-cd Tenon-Panel
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install ../Tenon .
-elan toolchain install leanprover/lean4:v4.35.0
-tenon-panel --interactive --open
-```
-
-使用面板时保持终端开启。按 Ctrl+C 可以关闭网页服务。证明任务由 Tenon 核心独立管理。
-
 ## 配置模型
 
 在「设置 → 账号与模型」中登录、配置 API 和选择模型。「Pilot」管理对话和操作权限，「证明运行」设置新委托的并行度和请求上限，「本机环境」检查依赖。已有项目沿用自己的配置。
@@ -102,7 +120,7 @@ tenon-panel --interactive --open
 | 与 Pilot 对话、配置模型、启动证明和导出结果 | `tenon-panel --interactive --open` |
 | 让智能体在后台启动只读服务，取得地址和进程号 | `tenon-panel --detach --json` |
 
-服务监听 `127.0.0.1`，自动选择端口。`tenon monitor` 使用相同的参数。面板和核心使用同一个 `TENON_HOME` 或 `--home`，可以用 `--run` 指定项目。
+直接运行 `tenon-panel` 打开交互工作区。上表中的只读模式和仅可编辑预算的模式各自独立运行。用 `tenon desktop --stop` 退出交互面板，独立托管的证明任务会继续运行。
 
 ## 项目语言
 

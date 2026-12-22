@@ -251,6 +251,7 @@ export function catalog(run, runs = [], blocks = []) {
     const num = (counters.get(kind) || 0) + 1
     counters.set(kind, num)
     const item = ref(kind, num, label, terms[kind] + ' · ' + (g.statement || g.decl || key))
+    if (g.display_id) item.id = g.display_id
     references.set(key, item)
     if (!title) {
       item.fullLabel = readingName(key, g, label)

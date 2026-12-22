@@ -2219,15 +2219,10 @@ export function installPilot({
       }
     }
   }
-  async function bind(thread, id) {
-    try {
-      await api('bind', id, { thread })
-      if (threads.get('') === thread) remember('', null)
-      remember(id, thread)
-      current = null
-    } catch (e) {
-      toast(tr('项目已创建，对话未绑定 · ', 'Project created without linking the chat · ') + e.message)
-    }
+  function bound(thread, id) {
+    if (threads.get('') === thread) remember('', null)
+    remember(id, thread)
+    current = null
   }
   function attach(key) {
     attached.set(runKey(), key)
@@ -3090,7 +3085,7 @@ export function installPilot({
     home,
     mount,
     start,
-    bind,
+    bound,
     attach,
     organize,
     watch,

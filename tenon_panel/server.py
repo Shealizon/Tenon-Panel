@@ -7,9 +7,8 @@ import re
 import sqlite3
 import subprocess
 import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from threading import Thread
 from urllib.parse import unquote, urlsplit
 
 from tenon.plan import ID, unique_keys
@@ -17,30 +16,28 @@ from tenon_runtime import budget, role_models, slots
 from tenon_runtime.monitor_data import SnapshotUnavailable, definitions, earlier_events, list_runs, snapshot
 from tenon_runtime.monitor_library import Library
 from tenon_runtime.state import (
-    FINISHED,
-    LIVE,
     RUN_ID,
     UNPREPARED,
     RunError,
     encode,
 )
 from tenon_runtime.workspace import (
-    ProjectJournal,
+    ActionConflict,
+    ActionDenied,
+    InvalidAction,
+    control,
     RestartRequired,
     accepted_proof,
-    action_context,
-    action_lock,
+    project_operation,
     editable_folder,
-    finish_submission,
-    matches_state,
     project_owner,
     save_budget,
+    validate_settings,
     save_settings,
-    validate_action,
     visible,
 )
-from tenon_runtime.workspace import execute_action as _execute_action
-from tenon_runtime.workspace import update_project as _update_project
+
+from .local_http import LoopbackServer
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {
@@ -358,6 +355,16 @@ class _LocalEditor(Monitor):
             # Browsing recordings can temporarily load Core before the user
             # has chosen an account. Never fall back to a discovered CLI here.
             action = data.get("action")
+            reference_processing = endpoint == "references" and (
+                action in ("parse", "deep", "batch_retry")
+                or action == "batch"
+                and isinstance(data.get("items"), list)
+                and any(
+                    isinstance(item, dict)
+                    and (item.get("action") in ("parse", "deep") or item.get("analyze"))
+                    for item in data["items"]
+                )
+            )
             if (
                 setup
                 and not setup.preview
@@ -369,7 +376,7 @@ class _LocalEditor(Monitor):
                         endpoint == "pilot"
                         and (action in ("send", "retry", "confirm_draft", "apply", "organize"))
                     )
-                    or (endpoint == "references" and action in ("parse", "deep"))
+                    or reference_processing
                 )
                 and setup.show("")
             ):
@@ -400,7 +407,8 @@ class _LocalEditor(Monitor):
             preview = getattr(getattr(self.server, "setup", None), "preview", False)
             if preview or self.headers.get("X-Tenon-Practice") == "1":
                 if (
-                    (endpoint == "connections" and data.get("action") != "list")
+                    reference_processing
+                    or (endpoint == "connections" and data.get("action") != "list")
                     or endpoint in ("create", "action", "quota", "open", "doctor", "delivery")
                     or (
                         endpoint == "pilot"
@@ -420,19 +428,7 @@ class _LocalEditor(Monitor):
 
                 return self._send(200, tex_companion(self.server.home, data))
             if endpoint in ("budget", "models", "mode"):
-                if (
-                    set(data) - ({"efforts", "adopt"} if endpoint == "models" else set())
-                    != {"version", "changes"}
-                    or type(data["version"]) is not int
-                    or not 0 <= data["version"] <= budget.MAX_INTEGER
-                ):
-                    raise ValueError
-                if not isinstance(data["changes"], dict) or (
-                    endpoint == "mode" and set(data["changes"]) != {"mode"}
-                ):
-                    raise ValueError
-            elif endpoint == "action":
-                validate_action(data)
+                validate_settings(endpoint, data)
         except RunError as exc:
             return self._send(400, {"error": str(exc)})
         except (ValueError, RecursionError):
@@ -471,28 +467,7 @@ class _LocalEditor(Monitor):
                         from tenon_runtime.presets import dispatch
                     else:
                         from tenon_runtime.pilot import dispatch
-                    if (
-                        endpoint == "pilot"
-                        and data.get("action") == "confirm_draft"
-                        and data.get("start") is True
-                    ):
-                        pending = []
-                        try:
-                            result = dispatch(
-                                self.server.home, data, pending_intake=pending, language=self._language()
-                            )
-                            if pending:
-                                Thread(
-                                    target=finish_submission,
-                                    args=(pending[0],),
-                                    daemon=True,
-                                    name="intake-" + result["id"],
-                                ).start()
-                        except Exception:
-                            if pending:
-                                pending[0](abort=True)
-                            raise
-                    elif endpoint == "pilot":
+                    if endpoint == "pilot":
                         result = dispatch(self.server.home, data, language=self._language())
                     else:
                         result = dispatch(self.server.home, data)
@@ -559,11 +534,14 @@ class _LocalEditor(Monitor):
                 raise RunError("无法打开选择窗口，请粘贴本机目录路径")
             return self._send(200, {"path": result.stdout.rstrip("\n")})
         if endpoint == "create" and "edit" not in data:
-            result = commission.create(home, data, language=self._language())
-            if data.get("system_env") == "mathlib":
-                from tenon_runtime.mathlib_warm import prewarm
-
-                prewarm(home)
+            start, thread = data.pop("start", False), data.pop("thread", None)
+            result = commission.create(
+                home,
+                data,
+                start=start,
+                thread=thread,
+                language=self._language(),
+            )
             return self._send(200, result)
         run_id = data.get("edit" if endpoint == "create" else "id")
         if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
@@ -571,6 +549,15 @@ class _LocalEditor(Monitor):
         extra = {"update": {"changes"}, "export": {"kind"}, "open": {"where"}}
         if endpoint != "create" and set(data) != {"id"} | extra.get(endpoint, set()):
             raise RunError("请检查项目参数")
+        if endpoint in ("create", "update", "doctor", "quota"):
+            verb = "edit" if endpoint == "create" else endpoint
+            params = data if verb == "edit" else data.get("changes", {})
+            try:
+                return self._send(200, project_operation(home, run_id, verb, params))
+            except ActionConflict as exc:
+                return self._send(409, {"error": str(exc)})
+            except ActionDenied as exc:
+                return self._send(403, {"error": str(exc)})
         folder, state, owned = project_owner(home, run_id)
         if not owned:
             return self._send(403, {"error": "仅项目所有者可操作"})
@@ -612,69 +599,25 @@ class _LocalEditor(Monitor):
                 raise RunError("请复制目录路径后打开")
             subprocess.run(["/usr/bin/open", "-a", "Finder", str(target)], check=True, timeout=10)
             return self._send(200, {"ok": True})
-        lock = action_lock(run_id)
-        if not lock.acquire(blocking=False):
-            return self._send(409, {"error": "项目正在处理其他操作，请稍后重试"})
-        try:
-            journal = ProjectJournal(folder, home=home)
-            if endpoint == "create":
-                result = commission.create(home, data)
-            elif endpoint == "update":
-                result = _update_project(journal, data["changes"])
-            elif endpoint == "doctor":
-                from tenon_runtime.recovery import inspect_run
-
-                report = inspect_run(journal, live=state in LIVE)
-                result = {k: [visible(i["message"]) for i in report[k]] for k in ("issues", "warnings")}
-            elif endpoint == "quota":
-                from tenon_runtime.cli import codex_path
-
-                if state in FINISHED or state in LIVE:
-                    raise RunError("请在暂停后重新读取")
-                budget.refresh(journal, codex_path(None))
-                result = {"ok": True}
-        finally:
-            lock.release()
-        return self._send(200, result)
+        raise RunError("未知的项目操作")
 
     def _action(self, run_id, data):
         from tenon_runtime.codex import CodexError
 
-        # Concurrent reads and budget changes remain available during an Owner chat.
-        lock = action_lock(run_id)
-        if not lock.acquire(blocking=False):
-            return self._send(409, {"error": "本项目正在处理其他操作"})
         try:
-            try:
-                context = action_context(self.server.home, run_id)
-                folder, state = context.folder, context.state
-            except RunError as exc:
-                return self._read_error(exc)
-            if not context.owned or (data["action"] == "chat" and not context.delegated):
-                return self._send(403, {"error": "此项目不允许该操作"})
-            if (
-                data["action"] not in context.actions
-                or not matches_state(data.get("expected_state", state), state)
-                or ("number" in data and data["number"] not in context.pending)
-            ):
-                return self._send(409, {"error": "运行状态已变化，请刷新后重试"})
-            prefix = ""
-            try:
-                journal = ProjectJournal(folder, home=self.server.home)
-                if "replan" in data:
-                    from tenon_runtime.pilot import request_replan
-
-                    request_replan(journal, state, data["replan"])
-                    prefix = "已记录规划请求，未能确认启动。"
-                result = _execute_action(journal, state, data)
-            except RunError as exc:
-                return self._send(409, {"error": prefix + visible(str(exc))})
-            except CodexError:
-                return self._send(503, {"error": prefix + "Owner 暂时无法回复，请检查 Codex 连接"})
-            except (OSError, sqlite3.Error, KeyError, ValueError, TypeError, RuntimeError):
-                return self._send(503, {"error": prefix + "暂时无法完成操作，请检查运行记录"})
-        finally:
-            lock.release()
+            result = control(self.server.home, run_id, data)
+        except InvalidAction as exc:
+            return self._send(400, {"error": visible(str(exc))})
+        except ActionDenied as exc:
+            return self._send(403, {"error": visible(str(exc))})
+        except ActionConflict as exc:
+            return self._send(409, {"error": visible(str(exc))})
+        except RunError as exc:
+            return self._read_error(exc)
+        except CodexError:
+            return self._send(503, {"error": "Owner 暂时无法回复，请检查 Codex 连接"})
+        except (OSError, sqlite3.Error, KeyError, ValueError, TypeError, RuntimeError):
+            return self._send(503, {"error": "暂时无法完成操作，请检查运行记录"})
         return self._send(200, result)
 
     def _save_settings(self, run_id, endpoint, data):
@@ -703,10 +646,6 @@ class _LocalEditor(Monitor):
 
     def _save_budget(self, run_id, data):
         try:
-            budget.validate(data["changes"])
-        except RunError as exc:
-            return self._send(400, {"error": str(exc)})
-        try:
             folder = editable_folder(self.server.home, run_id)
         except RunError as exc:
             return self._read_error(exc)
@@ -730,17 +669,11 @@ class _LocalEditor(Monitor):
         return self._send(200, result)
 
 
-class _MonitorServer(ThreadingHTTPServer):
-    # Several tabs can request all the graph's JS and CSS in the same burst.
-    # The default backlog of five can reset a module load before it reaches us.
-    request_queue_size = 64
-
-
 def listener(home, port, *, edit_budget=False, interactive=False):
     if not 0 <= port <= 65535:
         raise RunError("端口应介于 0 和 65535 之间")
     try:
-        server = _MonitorServer(("127.0.0.1", port), _LocalEditor if edit_budget or interactive else Monitor)
+        server = LoopbackServer(("127.0.0.1", port), _LocalEditor if edit_budget or interactive else Monitor)
     except OSError as exc:
         raise RunError(f"无法监听本机端口 {port}，可用 --port 0 自动选择") from exc
     server.home = Path(home).expanduser().resolve()
@@ -766,6 +699,25 @@ def serve(home, args):
         raise RunError("运行 ID 格式无效")
     edit_budget = getattr(args, "edit_budget", False)
     interactive = getattr(args, "interactive", False)
+    if interactive:
+        # Full-access sessions share the desktop. Read-only and budget-only
+        # sessions must never reuse a server with broader permissions.
+        from .launcher import main as desktop
+
+        argv = ["--home", str(home), "--port", str(args.port)]
+        if args.run:
+            argv += ["--run", args.run]
+        if not args.open:
+            argv.append("--no-browser")
+        if args.detach:
+            argv.append("--detach")
+        if args.json:
+            argv.append("--json")
+        try:
+            desktop(argv, propagate=True)
+        except RuntimeError as exc:
+            raise RunError(str(exc)) from exc
+        return
     if args.detach:
         cmd = [
             sys.executable,
@@ -782,8 +734,6 @@ def serve(home, args):
             cmd += ["--run", args.run]
         if edit_budget:
             cmd.append("--edit-budget")
-        if interactive:
-            cmd.append("--interactive")
         process = subprocess.Popen(
             cmd,
             cwd=Path(__file__).resolve().parents[1],
@@ -806,13 +756,5 @@ def serve(home, args):
         url = f"http://127.0.0.1:{server.server_port}/"
         if args.run:
             url += "?run=" + args.run
-        if interactive:
-            from .setup_service import Setup
-
-            server.setup = Setup(server.home)
         announce(args, {"url": url, "pid": os.getpid()})
-        if interactive and not server.setup.show(""):
-            from tenon_runtime.mathlib_warm import prewarm
-
-            prewarm(home)
         server.serve_forever()

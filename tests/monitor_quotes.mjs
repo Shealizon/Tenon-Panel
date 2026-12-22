@@ -32,6 +32,10 @@ p.declare('target',dict(workspace='main',file='Main/Example.lean',decl='Main.exa
 def reply(self):
     return '关键 **恒等式** 为 $a+b=c$。\\n\\n\`\`\`lean\\nlemma add : True := by trivial\\n\`\`\`',None,'test'
 pilot._Request._answer=reply
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 with listener(home,0,interactive=True) as s:
  print(str(s.server_port)+'/?run='+run+'&scene=source')
  s.serve_forever()`,

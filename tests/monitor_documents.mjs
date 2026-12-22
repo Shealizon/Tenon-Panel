@@ -17,10 +17,10 @@ from tempfile import TemporaryDirectory
 import shutil,sys,signal
 sys.path.insert(0,"tests")
 from web_fixtures import paper
-from tenon_runtime import cli,documents
+from tenon_runtime import startup,documents
 from tenon_runtime.codex import Codex
 from tenon_panel.server import listener
-cli.codex_path=lambda *a,**k:"/usr/bin/false"
+startup.codex_path=lambda *a,**k:"/usr/bin/false"
 def reply(self,prompt,*a,**kw):
     assert "Theorem 1" in prompt and "PDF 第 2 页" in prompt
     return "test",dict(message="已读第二页",action=dict(kind="reply"))
@@ -29,6 +29,10 @@ def download(key):
     return b"\\documentclass{article}\n\\title{From TeX}"
 documents._download=download
 Codex.turn=reply
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
 with TemporaryDirectory() as folder:
     root=Path(folder)

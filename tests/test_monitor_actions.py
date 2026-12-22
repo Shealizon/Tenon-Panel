@@ -25,7 +25,7 @@ class InteractiveMonitorTests(unittest.TestCase):
         # No monitor request in the suite can launch a real model or supervisor.
         self.start = self.mock("tenon_runtime.runtime.launch")
         self.model = self.mock("tenon_runtime.codex.Codex.turn", return_value=("one", {"message": "答复"}))
-        self.mock("tenon_runtime.cli.codex_path", return_value="disabled")
+        self.mock("tenon_runtime.startup.codex_path", return_value="disabled")
         self.serve(interactive=True)
 
     def mock(self, target, **options):

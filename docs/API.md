@@ -1,15 +1,26 @@
 # Tenon Panel 命令与本机 HTTP API
 
-适用于 `tenon-panel 0.21.0` 与 `tenon-lean 0.21.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+适用于 `tenon-panel 0.22.0` 与 `tenon-lean 0.22.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
 
-[启动](#启动) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [公理审计](#公理审计与交付说明) · [配置与示例](#首次配置与示例) · [永久删除](#永久删除) · [错误处理](#错误处理)
+[启动](#启动) · [工作区进程](#工作区面板进程) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [公理审计](#公理审计与交付说明) · [配置与示例](#首次配置与示例) · [永久删除](#永久删除) · [错误处理](#错误处理)
+
+## 客户端边界
+
+Tenon 负责工作区、所有 Agent（含主页 Pilot 和 Curator）、项目权限与恢复、文献、预设、Lean 库、核验、报告和导出。Panel 提供本机 HTTP、权限开关、浏览器交互、图形布局、显示翻译和系统文件选择。其他客户端可在同一 `TENON_HOME` 使用 [Workspace](https://github.com/Shealizon/Tenon/blob/main/docs/API.md) 或 [CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md)，无需启动面板。
+
+- `POST /api/projects` 和 Pilot 委托确认将启动意图交给核心。收到项目 ID 后跟踪快照。切换页面或重新连接时不要补发 resume。准备、对话、预设核验和批量入库可跨客户端继续。
+- 目标的稳定键用于 API 引用。完整快照中的 `display_id` 用于阅读与搜索，`proof_status` 表示当前证明记录。活动状态、历史回放和图形高亮不授予验收资格。交付仍须检查 `delivery.accepted`、`integrity` 与导出时的源码摘要。
 
 ## 启动
 
-`tenon-panel`、`python -m tenon_panel` 和 `tenon monitor` 共享命令参数。面板按需安装到核心所在的 Python 环境，详见[安装说明](../README.zh-CN.md#手动安装)。
+[安装面板](Install.zh-CN.md)后，直接运行 `tenon`、`tenon-panel` 或 `python -m tenon_panel` 会打开交互工作区。自动化脚本可用 `tenon desktop --detach --no-browser --json` 获取地址，再用[工作区进程命令](#工作区面板进程)查询和关闭服务。
+
+### 只读查看与指定权限
+
+运行 `tenon monitor` 默认只读。`tenon-panel --detach --json` 与 `tenon monitor --detach --json` 等效。以下参数表适用于 `tenon monitor`。
 
 1. 用 `tenon list --json` 查找运行。优先使用用户指明的运行 ID，或当前任务的 `tenon start --json` 输出中的 `id`。
-2. 只需查看进度时，已有服务可直接复用。新服务默认只读，按需加 `--edit-budget` 或 `--interactive`。
+2. 只需查看进度时，使用只读服务。要调整预算或操作项目，可按需加 `--edit-budget` 或 `--interactive`。
 3. 读取启动结果的 `url` 并交给用户。证明调度由核心管理，开关面板不会暂停或恢复证明。
 
 ```sh
@@ -296,3 +307,16 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 批量删除所选项目时，使用 `{"action":"preview","kind":"project","ids":["运行ID1","运行ID2"]}`。只提交互不重复的项目 ID。运行中、对话未结束等不符合条件的项目会列在 `skipped` 中。
 
 确认返回的 `projects` 和 `threads` 是已经移出列表的 ID。工程文件与独占附件由后台任务清理。启动时和任务运行期间用 `{"action":"status"}` 查询 `jobs`。每项包含 `id`、`phase`（`checking`、`queued`、`cleaning`、`failed`）、`done`、`total` 和 `unit`（`project`、`chat`、`file`）。`total=0` 表示尚在准备。完成的任务会自动移出列表。失败时用 `{"action":"retry","job":"任务ID"}` 重试已确认的清理操作。应用重启时自动恢复未完成的任务。
+
+## 工作区面板进程
+
+命令 `tenon desktop` 与 `tenon-desktop` 接受相同参数。首次启动建议使用 `--detach --no-browser --json`，读取 `url` 后交给用户打开。若有指定工作区，启动、查询和停止时都传入同一个 `--home`。查询 `--status --json` 不会启动面板。
+
+| 字段 | 含义 |
+| --- | --- |
+| `running` | 当前工作区有可连接的交互面板 |
+| `url`、`pid` | 本机地址和服务进程号，未启动时均为 null |
+| `reused` | 请求复用了已有面板 |
+| `version` | 正在运行的服务版本，未启动时为本地启动器版本 |
+
+`--stop --json` 请求该工作区的服务退出，不向历史 PID 发送信号。只读与预算面板使用独立服务。`--preview` 使用隔离目录。管理操作只通过当前用户的本机套接字完成，HTTP API 不提供退出接口。

@@ -75,7 +75,7 @@ def core_ready():
     try:
         from tenon_runtime.version import __version__
 
-        return __version__ if __version__.startswith("0.21.") else ""
+        return __version__ if __version__.startswith("0.22.") else ""
     except ImportError:
         return ""
 
@@ -99,28 +99,6 @@ def inspect(args, timeout=7, cwd=None):
         return result.stdout.strip() if result.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
-
-
-def _display_email(client):
-    """Read one display field only. Older clients may not provide an email."""
-    from tenon_runtime.codex import CodexError
-
-    try:
-        result = client._rpc("account/read", dict(refreshToken=False))
-    except (CodexError, OSError, ValueError):
-        return None
-    account = result.get("account") if isinstance(result, dict) else None
-    if not isinstance(account, dict) or account.get("type") != "chatgpt":
-        return None
-    email = account.get("email")
-    if (
-        isinstance(email, str)
-        and email.isprintable()
-        and len(email) <= 254
-        and re.fullmatch(r'[^\s@<>"\\]+@[^\s@<>"\\]+', email)
-    ):
-        return email
-    return None
 
 
 def package_spec(key):
@@ -265,9 +243,9 @@ class Setup:
             b.result()
         ready = False
         if version:
-            from tenon_runtime.presets import _systems
+            from tenon_runtime.presets import dispatch
 
-            ready = _systems(self.home)[0]["ready"]
+            ready = dispatch(self.home, {"action": "systems"})["systems"][0]["ready"]
         self.update("mathlib", "ready" if ready else "optional")
         self.checked = True
 
@@ -408,7 +386,7 @@ class Setup:
                 [
                     sys.executable,
                     "-c",
-                    "from pathlib import Path; from tenon_runtime.presets import _install_mathlib; import sys; _install_mathlib(Path(sys.argv[1]))",
+                    "from pathlib import Path; from tenon_runtime.presets import dispatch; import sys; dispatch(Path(sys.argv[1]), dict(action='install_mathlib'))",
                     str(self.home),
                 ]
             )
@@ -469,97 +447,14 @@ class Setup:
         # out of settings files, session records, logs and the general catalog.
         if self.preview or type(version) is not int or not core_ready() or not (tool := codex()):
             return None
-        from tenon_runtime.codex import Codex, CodexError
-        from tenon_runtime.connections import _read
+        from tenon_runtime.connections import identity
 
-        if _read(self.home)["version"] != version:
-            return None
-        try:
-            with (
-                tempfile.TemporaryDirectory() as tmp,
-                Codex(Path(tmp), executable=tool, timeout=5, home=self.home) as client,
-            ):
-                client._connect()
-                email = _display_email(client)
-        except (OSError, ValueError, subprocess.SubprocessError, CodexError):
-            return None
-        return email if _read(self.home)["version"] == version else None
+        return identity(self.home, version, tool)
 
     def accounts(self, refresh=False):
-        from tenon_runtime import connections, role_models
-        from tenon_runtime.codex import Codex, CodexError, checked_profile, client_environment
-        from tenon_runtime.codex_login import _models
-        from tenon_runtime.preferences import preferred_model
+        from tenon_runtime.connections import discover
 
-        # Discovery is read-only. The CLI may have switched subscriptions since
-        # the last installation, so its on-disk cache cannot authorize a choice.
-        data = connections._read(self.home)
-        live = None
-        models, levels = [], {}
-        logged = False
-        email = None
-        tool = codex()
-        if tool and not self.preview:
-            try:
-                profile = checked_profile(self.home, state=data)
-                flags = ["-c", 'cli_auth_credentials_store="file"'] if profile else []
-                logged = (
-                    subprocess.run(
-                        [tool, *flags, "login", "status"],
-                        env=client_environment(profile),
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        timeout=12,
-                    ).returncode
-                    == 0
-                )
-                if logged:
-                    with (
-                        tempfile.TemporaryDirectory() as tmp,
-                        Codex(Path(tmp), executable=tool, timeout=12, home=self.home) as client,
-                    ):
-                        client._connect()
-                        live = _models(client)
-                        email = _display_email(client)
-                    if live:
-                        models, levels = role_models.detected_options(
-                            self.home,
-                            dict(codex_models=live, codex_recommended=getattr(live, "recommended", None)),
-                        )
-            except (OSError, ValueError, subprocess.SubprocessError, CodexError):
-                pass
-        routes = []
-        if logged:
-            routes.append(
-                dict(
-                    name="Codex",
-                    id="codex",
-                    choices=models,
-                    levels=levels,
-                    preferred=models[0] if models else None,
-                )
-            )
-        for row in data["connections"]:
-            names = [m["model"] for m in row["models"]]
-            prefix = "api:" + row["id"] + ":"
-            routes.append(
-                dict(
-                    name=row["name"],
-                    id=row["id"],
-                    choices=[prefix + n for n in names],
-                    levels={prefix + m["model"]: m["efforts"] for m in row["models"]},
-                    preferred=prefix + preferred_model(names) if names else None,
-                )
-            )
-        account = dict(
-            version=data["version"],
-            routes=routes,
-            login=logged,
-            saved=data["defaults"].get("model"),
-            efforts=data["defaults"].get("efforts", {}),
-            roles=data["defaults"].get("roles", {}),
-        )
+        account, live, email = discover(self.home, None if self.preview else codex())
         with self.lock:
             self.observed_codex = live
             self.account = account
@@ -567,7 +462,6 @@ class Setup:
 
     def save(self, data):
         from tenon_runtime import connections, preferences
-        from tenon.store import write
 
         prefs = preferences.validated(data.get("prefs"))
         model = data.get("model")
@@ -577,33 +471,11 @@ class Setup:
         route = next((r for r in self.account["routes"] if model in r["choices"]), None)
         if not route or type(data.get("version")) is not int or self.account["version"] != data["version"]:
             raise ValueError()
-        # Preserve explicit role choices still supported by this account.
-        # A removed role override must not transfer its old effort to a different model.
-        roles = {k: v for k, v in self.account["roles"].items() if v in route["choices"]}
-        levels = {
-            k: v
-            for k, v in self.account["efforts"].items()
-            if roles.get(k, model) == self.account["roles"].get(k, self.account["saved"])
-            and v in route["levels"].get(roles.get(k, model), [])
-        }
-        effort = data.get("effort")
-        if effort not in (None, "keep", "auto") and effort not in route["levels"].get(model, []):
-            raise ValueError()
-        if effort != "keep":
-            levels = {k: v for k, v in levels.items() if k in roles}
-            if effort and effort in route["levels"].get(model, []):
-                levels.update({role: effort for role in connections.ROLES if not roles.get(role)})
-        connections.dispatch(
-            self.home,
-            dict(
-                action="defaults",
-                version=self.account["version"],
-                defaults=dict(model=model, roles=roles, efforts=levels),
-            ),
-            observed_codex=self.observed_codex if route["id"] == "codex" else None,
+        connections.select_model(
+            self.home, self.account, model, effort=data.get("effort"), observed_codex=self.observed_codex
         )
         first = self.fresh and not (self.home / "preferences.json").exists()
-        write(self.home / "preferences.json", prefs)
+        preferences.save(self.home, prefs)
         if first:
             from .examples import initialize
 
@@ -613,7 +485,6 @@ class Setup:
 
     def save_demo(self, data):
         from tenon_runtime import connections, preferences
-        from tenon.store import write
 
         if not self.preview or not self.verified or os.getenv("TENON_PRACTICE") != "1":
             raise ValueError()
@@ -632,7 +503,7 @@ class Setup:
                 defaults=dict(model=model, efforts=levels, roles={}),
             ),
         )
-        write(self.home / "preferences.json", prefs)
+        preferences.save(self.home, prefs)
         return {"ok": True}
 
     def dispatch(self, data):
@@ -656,14 +527,13 @@ class Setup:
                 # or commit account/model changes from the setup wizard.
                 if self.preview or self.show("") or set(data) != {"action", "prefs"}:
                     raise ValueError()
-                from tenon.store import write
                 from tenon_runtime import preferences
 
                 try:
                     prefs = preferences.validated(data["prefs"])
                 except KeyError as e:
                     raise ValueError("Invalid preferences") from e
-                write(self.home / "preferences.json", prefs)
+                preferences.save(self.home, prefs)
                 return {"prefs": prefs}
             if action == "browse":
                 if self.busy:

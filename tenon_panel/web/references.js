@@ -225,6 +225,28 @@ export function installReferences(shared) {
     if (view().dialog === 'references') visit(key, false)
   }
 
+  // The core accepts the whole batch before we start following it. Polling
+  // never drives the next row or retries a model request.
+  async function runBatch(run, items, onResult) {
+    if (!items.length) return
+    const request_id = crypto.randomUUID()
+    const pending = new Set(items.keys())
+    try {
+      let batch = await api('batch', { items, request_id }, run)
+      while (true) {
+        for (const row of batch.items)
+          if (['done', 'failed'].includes(row.state) && pending.delete(row.index))
+            onResult(row.index, row.result, row.error)
+        if (!pending.size) return
+        if (batch.state !== 'running')
+          throw new Error(tr('批次中断，请重试未完成项', 'Batch interrupted. Retry unfinished items.'))
+        await new Promise((resolve) => setTimeout(resolve, document.hidden ? 2000 : 350))
+        batch = await api('batch_status', { job: request_id }, run)
+      }
+    } catch (e) {
+      for (const i of pending) onResult(i, null, e.message)
+    }
+  }
   const add = installImporter({
     ...shared,
     current,
@@ -235,13 +257,14 @@ export function installReferences(shared) {
     dialog,
     showAdded,
     reload,
-    parse,
+    runBatch,
   })
   const processing = new Set()
   let filter = '',
     project = '',
     returnTop = 0
-  const progress = (d) => (processing.has(current() + ':' + d.id) || d.resolving ? 'busy' : status(d))
+  const progress = (d) =>
+    processing.has(current() + ':' + d.id) || d.parsing || d.resolving ? 'busy' : status(d)
   const icon = (op, glyph, text, value = '') =>
     `<button type="button" class="icon" data-refs="${op}" value="${esc(value)}" title="${esc(text)}" aria-label="${esc(text)}">${ic(glyph, 17)}</button>`
   function stateTag(d) {
@@ -338,24 +361,19 @@ export function installReferences(shared) {
       active()?.status?.()
       let failed = 0,
         reason = ''
-      for (const id of ids) {
-        let result
-        try {
-          result = await api(deep ? 'deep' : 'parse', { id }, run)
-          if (result.status === 'failed') {
+      await runBatch(
+        run,
+        ids.map((id) => ({ action: deep ? 'deep' : 'parse', id })),
+        (i, result, error) => {
+          const id = ids[i]
+          if (error) {
             failed++
-            reason = result.parsed
-              ? tr('解析失败', 'Parsing failed')
-              : tr('未提取到正文', 'No text extracted')
+            reason = error
           }
-        } catch (e) {
-          failed++
-          reason = e.message
-        } finally {
           processing.delete(run + ':' + id)
-        }
-        active()?.status?.(id, result)
-      }
+          active()?.status?.(id, result)
+        },
+      )
       if (current() === run) {
         cache = null
         active()?.refresh?.()
@@ -571,12 +589,17 @@ export function installReferences(shared) {
     async function refresh(restore = false) {
       const n = ++seq
       try {
-        const { items: fresh, skipped } = await (all ? api('list') : api('search', { query: query.trim() }))
+        const {
+          items: fresh,
+          skipped,
+          importing,
+        } = await (all ? api('list') : api('search', { query: query.trim() }))
         if (n !== seq || !list.isConnected) return
         if (
           restore === 'progress' &&
           fresh.length === docs.length &&
           fresh.every((d, i) => d.id === docs[i].id) &&
+          !docs.some((d) => d.parsing) &&
           !filter
         ) {
           fresh.forEach((d, i) => Object.assign(docs[i], d))
@@ -591,7 +614,7 @@ export function installReferences(shared) {
             'afterbegin',
             btn('all', tr('部分项目读取失败，重试', 'Some projects failed to load. Retry'), 'rewind'),
           )
-        if (docs.some((d) => d.resolving)) watch(root, () => refresh('progress'))
+        if (importing || docs.some((d) => d.parsing || d.resolving)) watch(root, () => refresh('progress'))
         if (restore === true) sheet.scrollTop = returnTop
       } catch (e) {
         if (n === seq) list.innerHTML = blank(esc(e.message)) + btn('all', tr('重新读取', 'Reload'), 'rewind')
@@ -1093,7 +1116,12 @@ export function installReferences(shared) {
         return
       }
       if (fresh.id !== id) return reload(fresh.id)
-      reader(root, fresh, digest, start, { page, q: input.value, top: sheet.scrollTop })
+      const place = { page, q: input.value, top: sheet.scrollTop }
+      api('detail', { id })
+        .then((updated) => {
+          if (root.isConnected && route?.split(':')[0] === id) reader(root, updated, digest, start, place)
+        })
+        .catch((e) => toast(e.message))
     }
     change(place?.page || (file ? 'text' : 'meta'), place?.q)
     if (place) sheet.scrollTop = place.top
@@ -1102,16 +1130,18 @@ export function installReferences(shared) {
       try {
         const fresh = await api('detail', { id })
         if (!root.isConnected) return
+        if (doc.parsing && !fresh.parsing)
+          return reader(root, fresh, digest, start, { page, q: input.value, top: sheet.scrollTop })
         doc = fresh
         bib = (doc.index?.[digest]?.bibliography || []).concat(extra)
         root.querySelector('.refBar .refState').outerHTML = stateTag(doc)
         if (page === 'meta' || page === 'bibliography') render(input.value.trim())
-        if (doc.resolving) watch(root, updateLinks)
+        if (doc.resolving || doc.parsing) watch(root, updateLinks)
       } catch {
         /* Keep the current source readable while offline. */
       }
     }
-    if (doc.resolving) watch(root, updateLinks)
+    if (doc.resolving || doc.parsing) watch(root, updateLinks)
   }
 
   sheet.addEventListener('click', (e) => {

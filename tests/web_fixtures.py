@@ -1,5 +1,7 @@
 """Synthetic data for HTTP and browser tests."""
 
+import os
+import threading
 import gzip
 import unittest
 from hashlib import sha256
@@ -8,9 +10,20 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from tenon_runtime import presets
+from tenon_runtime import pilot, presets
 from tenon_runtime.codex import Codex
 from tenon_runtime.state import Journal, encode
+
+
+def local_turns():
+    """Keep patched model fixtures in their test interpreter."""
+
+    def spawn(entry, payload, *, pass_fds):
+        (fd,) = pass_fds
+        threading.Thread(target=entry, args=(dict(payload, fd=os.dup(fd)),), daemon=True).start()
+        return os.getpid()
+
+    return patch.object(pilot, "spawn", spawn)
 
 
 def paper(*pages):
@@ -60,9 +73,10 @@ class PresetFixture(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name).resolve()
+        self.mock(local_turns())
         self.verify = self.mock(patch.object(presets, "_verify"))
         self.turn = self.mock(patch.object(Codex, "turn", autospec=True))
-        self.mock(patch("tenon_runtime.cli.codex_path", return_value="/mock/codex"))
+        self.mock(patch("tenon_runtime.startup.codex_path", return_value="/mock/codex"))
         self.mock(
             patch(
                 "tenon_runtime.budget._query_quota",

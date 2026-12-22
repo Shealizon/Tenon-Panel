@@ -56,7 +56,7 @@ export function installImporter(ctx) {
     blank,
     showAdded,
     reload,
-    parse,
+    runBatch,
   } = ctx
   return function add(value = '', target = null) {
     const run = current(),
@@ -312,12 +312,16 @@ export function installImporter(ctx) {
       for (const row of list)
         Object.assign(row, { status: 'pending', error: '', checked: false, options: null })
       draw()
-      for (const row of list) {
-        if (!valid() || !data[origin].includes(row)) break
-        try {
-          const { items } = await api('recognize', { item: row.item }, run)
-          if (!items.length) throw new Error(t('未匹配到文献', 'No matching papers'))
-          if (items.length > 1 || items[0].uncertain) Object.assign(row, { status: 'review', options: items })
+      await runBatch(
+        run,
+        list.map((row) => ({ action: 'recognize', item: row.item })),
+        (i, result, error) => {
+          const row = list[i]
+          if (!valid() || !data[origin].includes(row)) return
+          const items = result?.items
+          if (error || !items?.length) fail(row, new Error(error || t('未匹配到文献', 'No matching papers')))
+          else if (items.length > 1 || items[0].uncertain)
+            Object.assign(row, { status: 'review', options: items })
           else {
             const item = items[0]
             const duplicate = data[origin].some(
@@ -334,36 +338,53 @@ export function installImporter(ctx) {
                 info: t('本批次重复', 'Duplicate in this batch'),
               })
           }
-        } catch (e) {
-          fail(row, e)
-        }
-        redraw(row)
-      }
+          redraw(row)
+        },
+      )
     }
     async function commit(list, mode = '') {
       const completed = [],
+        items = [],
+        pending = [],
         parseNow = auto.checked
+      // Only file transfer depends on File objects in this tab. Large local
+      // sets use temporary tickets, keeping the actual commit request small.
+      const stage = list.filter((r) => r.file).length > 1
       for (const row of list) {
         row.status = 'adding'
         row.error = ''
         row.checked = false
         redraw(row)
         try {
-          let doc
           if (row.from)
-            doc = await api('copy', { id: row.item.id, from: row.from, edition: row.item.edition }, run)
+            items.push({ action: 'copy', id: row.item.id, from: row.from, edition: row.item.edition })
           else if (row.file || row.note) {
             const file = row.note || (await upload(row.file))
             const fields = row.note ? { title: row.item.title } : undefined
-            doc = await api('upload', { file, auto: parseNow, id: target?.id, fields }, run)
-          } else doc = await api('import', { item: row.item, metadataOnly: !!mode || !isLink(row.item) }, run)
-          row.status = 'done'
-          completed.push(doc)
+            const source = stage ? await api('stage', { file }, run) : { file }
+            items.push({ action: 'upload', ...source, auto: parseNow, id: target?.id, fields })
+          } else
+            items.push({
+              action: 'import',
+              item: row.item,
+              metadataOnly: !!mode || !isLink(row.item),
+              analyze: mode === 'pilot',
+            })
+          pending.push(row)
         } catch (e) {
           fail(row, e, true)
+          redraw(row)
+        }
+      }
+      await runBatch(run, items, (i, doc, error) => {
+        const row = pending[i]
+        if (error) fail(row, new Error(error), true)
+        else {
+          row.status = 'done'
+          completed.push(doc)
         }
         redraw(row)
-      }
+      })
       if (current() !== run || view().through != null) return
       const failures = list.length - completed.length
       if (!valid()) {
@@ -381,12 +402,6 @@ export function installImporter(ctx) {
       if (failures && list[0].note) throw new Error(list[0].error)
       if (!completed.length) return
       const remaining = !list[0].note && rows().some((r) => !['done', 'existing'].includes(r.status))
-      if (mode === 'pilot')
-        parse(
-          completed.map((d) => d.id),
-          true,
-          true,
-        )
       if (!remaining) {
         modal.close()
         if (completed.length === 1 && !rows().some((r) => r.status === 'existing'))

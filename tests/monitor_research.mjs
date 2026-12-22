@@ -21,11 +21,11 @@ import json,shutil,sys
 from pathlib import Path
 sys.path.insert(0,'tests')
 from web_fixtures import ATOM,META,TEX,PDF
-from tenon_runtime import cli,budget,documents,pilot_web,pilot_tools,model_language
+from tenon_runtime import startup,budget,documents,pilot_web,pilot_tools,model_language
 from tenon_runtime.codex import Codex
 from tenon_panel.server import listener
 
-cli.codex_path=lambda *a,**kw:'/usr/bin/false'
+startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 pilot_web._catalog=lambda home=None:()
 paper='2004.02763v2'
@@ -70,6 +70,10 @@ def respond(self,prompt,schema,**kw):
     assert paper in prompt
     return action('paper_fetch',key=paper)
 Codex.turn=respond
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 with listener(Path(sys.argv[1]),0,interactive=True) as monitor:
     print(monitor.server_port)
     monitor.serve_forever()

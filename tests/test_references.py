@@ -42,7 +42,7 @@ class ReferenceTests(unittest.TestCase):
         self.home = Path(folder.name).resolve()
         self.remote = {"abs/2004.02763": META, "src/2004.02763v2": TEX, "pdf/2004.02763v2": PDF}
         for p in (
-            patch("tenon_runtime.cli.codex_path", return_value="disabled"),
+            patch("tenon_runtime.startup.codex_path", return_value="disabled"),
             patch.object(documents, "_arxiv", side_effect=lambda path, **kw: self.remote[path]),
         ):
             p.start()

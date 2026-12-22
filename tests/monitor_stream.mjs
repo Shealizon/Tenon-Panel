@@ -18,11 +18,11 @@ const server = spawn(
     String.raw`
 from pathlib import Path
 import sys,time
-from tenon_runtime import cli,budget
+from tenon_runtime import startup,budget
 from tenon_panel.server import listener
 from tenon_runtime.codex import Codex
 home=Path(sys.argv[1])
-cli.codex_path=lambda *a,**kw:'/usr/bin/false'
+startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 def turn(self,prompt,schema,*,on_message,cancel,**kw):
     def gate(name):
@@ -47,6 +47,10 @@ def turn(self,prompt,schema,*,on_message,cancel,**kw):
     gate('finish')
     return 'trial',dict(message='完整回复 $x^2$',action=dict(kind='reply'))
 Codex.turn=turn
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 with listener(home,0,interactive=True) as s:
     print(s.server_port)
     s.serve_forever()

@@ -981,10 +981,12 @@ export function installIntake(
         if (!(await view().presets.ensureSystem('mathlib'))) return
         $('draftLabel').textContent = t('准备环境中', 'Preparing environment')
       }
+      const { edit: editing, start, thread } = session
+      if (start) data.start = true
+      if (thread) data.thread = thread
       const { id } = await post('/api/projects', data)
       if (!id)
         throw new Error(t('未取得项目编号，请检查项目列表。', 'Missing project ID. Check the project list.'))
-      const { edit: editing, start, thread } = session
       environment.remember()
       location.remember()
       store(session.key, null)
@@ -994,16 +996,9 @@ export function installIntake(
       $('attached').replaceChildren()
       session = null
       files = []
-      if (thread) await view().pilot?.bind(thread, id)
+      if (thread) view().pilot?.bound(thread, id)
       await select(id, thread ? 'owner' : '')
-      if (start && view().run?.id === id && view().run?.actions?.includes('resume')) {
-        try {
-          await post('/api/runs/' + id + '/action', { action: 'resume', expected_state: 'paused' })
-        } catch (e) {
-          toast(t('项目已创建 · ', 'Project created · ') + e.message)
-        }
-        return
-      }
+      if (start) return
       toast(editing ? t('委托已更新', 'Task updated') : t('项目已创建', 'Project created'))
     } catch (err) {
       error.textContent = err.message

@@ -2,7 +2,15 @@
 
 [English](Desktop.md)
 
-Tenon 桌面版 0.21.0 包含原生启动器、可随应用移动的 Python、面板、五个本地 Lean 工程模板和 Tenon 核心安装包。在 macOS 双击应用，或在 Linux 运行启动器，默认浏览器就会打开配置页。选择安装后，程序会用 `app/core.json` 校验安装包并保存核心，供下次启动使用。
+Tenon 桌面版 0.22.0 内置面板、Python、Tenon 核心安装包和五个 Lean 示例模板。配置向导会通过 `app/core.json` 核对核心安装包，安装后可在本机复用。
+
+## 打开与退出
+
+在 Mac 上双击 **Tenon.app**，默认浏览器会打开本机面板。首次使用请按页面提示完成配置。菜单栏的 Tenon 图标显示当前状态和本机地址。
+
+- **打开面板** 或再次双击应用，回到同一工作区。关闭浏览器标签页后仍可重新打开。
+- **复制地址** 可将链接粘贴到其他浏览器或聊天窗口。地址只在这台 Mac 上有效。
+- **退出 Tenon** 会关闭由当前应用启动的面板，独立运行的证明会继续。若应用复用了命令行启动的面板，退出后原服务仍保持运行。
 
 ## 在目标机器上构建
 
@@ -17,20 +25,24 @@ uv pip install --python .desktop-build/bin/python build wheel 'setuptools>=77.0.
 
 用 `--core 路径` 指定其他核心源码目录。如果构建工具装在另一个环境中，用 `--builder 路径` 指向其 Python 解释器。应用自带的解释器取自运行脚本的 Python。两个 wheel 均在临时目录中离线构建。重新构建同一版本时，请选择新的输出目录。
 
-macOS 运行 `dist/Tenon.app`，Linux 运行 `dist/Tenon/Tenon`。首次配置时可以登录 ChatGPT 或连接 API。需要手动打开浏览器时，使用 `--no-browser` 在终端打印本机地址。以下命令适用于 macOS，按 Ctrl+C 停止服务。
+macOS 打开 `dist/Tenon.app`，Linux 运行 `dist/Tenon/Tenon`。如需在终端启动或查询服务，macOS 可用以下命令。Linux 将第一行替换为 `app=dist/Tenon/Tenon`。默认工作区只需启动一次，其他工作区可通过 `--home` 指定。
 
 ```sh
-dist/Tenon.app/Contents/MacOS/Tenon --no-browser
+app=dist/Tenon.app/Contents/MacOS/Tenon
+"$app" --detach --no-browser
+"$app" --status --json
 ```
+
+从终端复制显示的地址，在本机浏览器打开。运行 `"$app" --stop` 关闭此工作区的面板。
 
 ## 验证移动后的应用
 
-每次构建都会检查 wheel 的内容、扫描本机路径和凭据，并在两个临时用户目录中启动应用。测试覆盖工具缺失时的初次打开、临时浏览、离线安装核心、示例目录、系统 CA 证书和 CLI 子进程。测试使用本地 Codex 替身，无需模型账号。
+每次构建都会检查 wheel 的内容、扫描本机路径和凭据，并在两个临时用户目录中启动应用。测试覆盖工具缺失时的初次打开、临时浏览、离线安装核心、示例目录、系统 CA 证书和 CLI 子进程。测试使用本地 Codex 替身，无需模型账号。macOS 还会在无界面环境下检查菜单栏操作、重复启动、地址复制、跨入口复用和启动失败后的重试。
 
 macOS 使用本地临时签名。归档时需保留解释器的相对软链接和执行权限。可以用以下命令在新位置解压并重新验证。
 
 ```sh
-ditto -c -k --keepParent 'dist/Tenon.app' dist/Tenon.zip
+ditto -c -k --norsrc --noextattr --keepParent 'dist/Tenon.app' dist/Tenon.zip
 ditto -x -k dist/Tenon.zip dist/unpacked
 codesign --verify --deep --strict 'dist/unpacked/Tenon.app'
 .desktop-build/bin/python -I -B tests/check_desktop.py 'dist/unpacked/Tenon.app'

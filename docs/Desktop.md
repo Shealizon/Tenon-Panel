@@ -2,7 +2,15 @@
 
 [简体中文](Desktop.zh-CN.md)
 
-Tenon Desktop 0.21.0 contains a native launcher, a relocatable Python runtime, the panel, five local Lean project templates and the Tenon core wheel. Double-click the app on macOS or run the Linux launcher. The setup page opens in the default browser. **Install** checks the bundled wheel against `app/core.json` and keeps a local copy for future sessions.
+Tenon Desktop 0.22.0 bundles the panel, Python, the Tenon core wheel and five Lean examples. Setup checks the wheel against `app/core.json` and keeps a local copy for later sessions.
+
+## Open and quit
+
+Double-click **Tenon.app** on macOS. Your default browser opens the local panel and guides you through setup on first launch. Click the Tenon icon in the menu bar to see its status and local address.
+
+- **Open Panel** or double-click the app again to return to the same workspace, even after closing the browser tab.
+- **Copy Address** lets you open the panel in another browser on this Mac.
+- **Quit Tenon** closes the panel started by this app. Independent proof runs continue. If the app reused an existing command-line server, that server stays up.
 
 ## Build on the target machine
 
@@ -17,20 +25,24 @@ uv pip install --python .desktop-build/bin/python build wheel 'setuptools>=77.0.
 
 Use `--core PATH` for another core checkout. If the build tools live in a separate environment, pass its interpreter with `--builder PATH`. The script copies the runtime from the Python executing the script. Both wheels build locally in fresh directories. Choose a new output directory for another build of the same edition.
 
-Open `dist/Tenon.app` on macOS or run `dist/Tenon/Tenon` on Linux. Sign in with ChatGPT or connect your API during setup. To open the local URL yourself, pass `--no-browser` and press Ctrl+C to stop the server.
+Open `dist/Tenon.app` on macOS or run `dist/Tenon/Tenon` on Linux. To manage a panel from Terminal, use the commands below. On Linux, replace the first line with `app=dist/Tenon/Tenon`. Each workspace reuses its own panel. Select a different workspace with `--home`.
 
 ```sh
-dist/Tenon.app/Contents/MacOS/Tenon --no-browser
+app=dist/Tenon.app/Contents/MacOS/Tenon
+"$app" --detach --no-browser
+"$app" --status --json
 ```
+
+Open the printed address in a local browser. Run `"$app" --stop` to close this workspace’s panel.
 
 ## Verify a relocated bundle
 
-Every build checks wheel contents, scans for local build paths and credentials, then starts the app in two temporary homes. The checks exercise first launch with missing tools, temporary browsing, offline core installation, the example catalog, system CA roots and a CLI subprocess. They use a local Codex stub and no model account.
+Every build checks wheel contents, scans for local build paths and credentials, then starts the app in two temporary homes. The checks exercise first launch with missing tools, temporary browsing, offline core installation, the example catalog, system CA roots and a CLI subprocess. They use a local Codex stub and no model account. On macOS a headless test exercises the menu delegate, reopening, address copying, reuse across launches and recovery after a failed start.
 
 macOS builds use a local ad hoc signature. To test an archive, preserve the relative interpreter symlinks and executable permissions. The following commands use a new destination.
 
 ```sh
-ditto -c -k --keepParent 'dist/Tenon.app' dist/Tenon.zip
+ditto -c -k --norsrc --noextattr --keepParent 'dist/Tenon.app' dist/Tenon.zip
 ditto -x -k dist/Tenon.zip dist/unpacked
 codesign --verify --deep --strict 'dist/unpacked/Tenon.app'
 .desktop-build/bin/python -I -B tests/check_desktop.py 'dist/unpacked/Tenon.app'

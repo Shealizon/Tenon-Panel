@@ -112,7 +112,7 @@ async function checkShelfStates(p) {
       json.items[0].status = 'failed'
       return route.fulfill({ json })
     }
-    if (action === 'parse') await gate
+    if (action === 'batch' && route.request().postDataJSON().items[0]?.action === 'parse') await gate
     await route.continue()
   }
   await p.route(api, serve)
@@ -144,18 +144,26 @@ async function checkLibrary(p, browser) {
   }
   let calls = 0
   await p.route('**/api/references', async (route) => {
-    const { action, item, id } = route.request().postDataJSON()
-    if (action === 'deep') {
-      ++calls
-      return route.fulfill({ json: { id } })
-    }
-    if (action === 'recognize') {
-      const hit = { ...item, authors: ['T. Author'], title: item.title || 'Geometry of Lines' }
-      const items =
-        item.text === 'missing'
-          ? []
-          : [{ ...hit, uncertain: item.text === 'ambiguous', existing: item.arxiv ? 'existing-id' : '' }]
-      return route.fulfill({ json: { items } })
+    const { action, items } = route.request().postDataJSON()
+    if (action === 'batch' && items.every((r) => r.action === 'deep' || r.action === 'recognize')) {
+      const results = items.map(({ action, item, id }, index) => {
+        if (action === 'deep') {
+          ++calls
+          return { index, state: 'done', result: { id } }
+        }
+        const hit = { ...item, authors: ['T. Author'], title: item.title || 'Geometry of Lines' }
+        if (item.text === 'missing') return { index, state: 'failed', error: 'Not found' }
+        return {
+          index,
+          state: 'done',
+          result: {
+            items: [
+              { ...hit, uncertain: item.text === 'ambiguous', existing: item.arxiv ? 'existing-id' : '' },
+            ],
+          },
+        }
+      })
+      return route.fulfill({ json: { items: results, state: 'completed' } })
     }
     await route.continue()
   })

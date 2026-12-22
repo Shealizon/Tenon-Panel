@@ -18,15 +18,22 @@ from tenon_runtime.slots import model_slot
 from tenon_runtime.state import Journal, RunError
 
 
+if __package__:
+    from .web_fixtures import local_turns
+else:
+    from web_fixtures import local_turns
+
+
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGNQDL79HxkzkC4AAM0wJOHfxc+uAAAAAElFTkSuQmCC"
 
 
 class PilotTests(unittest.TestCase):
     def setUp(self):
+        self.enter(local_turns())
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve()
-        self.enter(patch("tenon_runtime.cli.codex_path", return_value="/mock/codex"))
+        self.enter(patch("tenon_runtime.startup.codex_path", return_value="/mock/codex"))
         self.turn = self.enter(patch.object(Codex, "turn", autospec=True))
         self.quota = self.enter(
             patch(

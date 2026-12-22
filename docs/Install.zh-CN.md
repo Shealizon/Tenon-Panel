@@ -1,0 +1,65 @@
+# 安装 Tenon 0.22.0
+
+[English](Install.md) · [构建 Mac 应用](Desktop.zh-CN.md)
+
+本地安装包提供桌面应用、Python 包、Homebrew 安装源和智能体 Skill。选一种方式即可。交互面板按 `TENON_HOME` 或 `--home` 指定的工作区复用。未设置 `XDG_STATE_HOME` 时，默认工作区是 `~/.local/state/tenon`。
+
+## 让智能体安装
+
+把解压目录交给 Codex 等能操作本机的智能体，请它用 Python 3.9 或更高版本运行 `Tenon-Skill/skills/tenon/scripts/bootstrap.py open`。它会复用匹配的安装或安装随附的包。账号登录在面板里完成。
+
+## 使用 uv
+
+安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并准备好兼容的 Python 后，在解压目录中校验并启动。离线选项用于安装核心与面板。首次配置缺少的 Lean 等组件仍需下载。
+
+```sh
+(cd wheels && shasum -a 256 -c SHA256SUMS)
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+```
+
+长期使用建议安装到独立环境。以下命令会同时提供 `tenon`、`tenon-panel` 和 `tenon-desktop`。若终端找不到命令，运行 `uv tool dir --bin` 查看工具目录。
+
+```sh
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+tenon
+```
+
+核心包名为 **tenon-lean**。PyPI 的 `tenon` 属于其他项目。两个包正式发布后可用 `uvx tenon-panel`，当前版本使用本地安装包。
+
+## 使用 Homebrew
+
+Homebrew 会管理所需的 Python。在解压目录查看配方，添加本地安装源，再安装。
+
+```sh
+cat homebrew-local/Formula/tenon.rb
+brew tap shealizon/tenon-local "$PWD/homebrew-local"
+brew install shealizon/tenon-local/tenon
+tenon
+```
+
+如果 Homebrew 要求确认信任，请核对配方后按终端提示操作。公开安装源将在正式发布时启用。使用本地安装源期间，请保留原目录。
+
+## 重开、关闭与升级
+
+首次启动的进程负责运行面板。再次打开时会复用同一个本机地址。关闭浏览器标签页后服务仍在。Mac 菜单中的「退出 Tenon」会关闭由桌面应用启动的服务。从终端独立启动的面板继续运行。
+
+| 操作 | 命令 |
+| --- | --- |
+| 打开交互面板 | `tenon` |
+| 后台启动并返回地址 | `tenon desktop --detach --no-browser --json` |
+| 查看地址与版本 | `tenon desktop --status --json` |
+| 关闭交互面板 | `tenon desktop --stop` |
+| 只读查看项目 | `tenon monitor --open` |
+
+升级前请关闭交互面板，再使用新版本的安装命令。卸载时根据安装方式运行 `uv tool uninstall tenon-panel` 或 `brew uninstall shealizon/tenon-local/tenon`。工作区中的项目会保留。
+
+## 构建 Python 包
+
+将同版本的两个源码仓库放在同一父目录下，准备包含 Python 3.9 及以上版本、build、wheel 和 setuptools 77.0.3 及以上版本的环境。在 Tenon-Panel 目录运行下列命令，使用新的输出目录。
+
+```sh
+python scripts/build_packages.py --output dist/0.22.0
+uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
+```
+
+构建会写入校验清单，不会上传文件。发布时应使用同一批 wheel 文件来锁定 Skill 版本并生成 Homebrew 配方。

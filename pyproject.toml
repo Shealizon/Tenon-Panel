@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tenon-panel"
-version = "0.21.0"
+version = "0.22.0"
 description = "Local web interface for Tenon proof projects, Lean dependencies and replay"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 classifiers = ["Operating System :: POSIX"]
-dependencies = ["tenon-lean>=0.21.0,<0.22"]
+dependencies = ["tenon-lean>=0.22.0,<0.23"]
 
 [project.urls]
 Repository = "https://github.com/Shealizon/Tenon-Panel"
@@ -23,6 +23,7 @@ tenon-desktop = "tenon_panel.launcher:main"
 
 [project.entry-points."tenon.commands"]
 monitor = "tenon_panel.server:serve"
+desktop = "tenon_panel.launcher:main"
 
 [tool.setuptools]
 packages = ["tenon_panel"]

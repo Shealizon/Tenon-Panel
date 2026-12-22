@@ -17,11 +17,11 @@ const proc = spawn(
     String.raw`
 from pathlib import Path
 import sys
-from tenon_runtime import cli, budget, commission, pilot_archive
+from tenon_runtime import startup, budget, commission, pilot_archive
 from tenon_panel import server as monitor
 from tenon_runtime.codex import Codex
 from tenon_runtime.state import Journal, RunError
-cli.codex_path=lambda *a,**kw:'/usr/bin/false'
+startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 home=Path(sys.argv[1]).resolve()
 for index in range(5):
@@ -31,6 +31,10 @@ for index in range(5):
 def reply(self,prompt,schema,**kw):
     return 'archive',dict(message='已对比委托、附件与运行配置。',action=dict(kind='archive_projects',ids=[],archived=True))
 Codex.turn=reply
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 apply=pilot_archive._apply
 def simulate_busy(home,item,*args):
     busy=home/"busy"

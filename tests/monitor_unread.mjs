@@ -28,6 +28,10 @@ def reply(self):
             raise pilot.CodexCancelled("已停止")
     return "本轮已回答。",None,"test"
 pilot._Request._answer=reply
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 with monitor.listener(home,0,interactive=True) as s:
     print(s.server_port,run["id"])
     s.serve_forever()

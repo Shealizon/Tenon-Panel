@@ -1,6 +1,6 @@
 # Tenon Panel
 
-[简体中文](README.zh-CN.md) · [Watch the Kakeya proof](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) · [First launch](#first-launch) · [Installation](#manual-installation) · [HTTP API in Chinese](docs/API.md) · [Tenon repositories](https://github.com/stars/Shealizon/lists/tenon)
+[简体中文](README.zh-CN.md) · [Watch the Kakeya proof](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) · [First launch](#first-launch) · [Installation](#installation) · [HTTP API in Chinese](docs/API.md) · [Tenon repositories](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel is the local interface for [Tenon](https://github.com/Shealizon/Tenon), a multi-agent Lean 4 proof framework.** You can go from a conversation about a paper to the Lean declaration for a specific lemma in the same workspace.
 
@@ -9,6 +9,49 @@
 - **Follow a claim into Lean.** Search the claim and Lean libraries, open a definition and trace references in the proof. The literature library connects papers to the claims that use them.
 - **Adjust resources while the proof runs.** Compare model activity with the Lean queue. Change concurrency or budgets and review token use, cache hits and estimated API costs.
 - **Replay and reuse results.** Move the timeline back to a failed attempt, compare proof routes or share a link to a specific event. Export verified Lean files or use a completed project as the starting point for another proof.
+
+## Installation
+
+**With Codex.** Send this request to an agent that can use your terminal.
+
+> Use [Tenon Skill](https://github.com/Shealizon/Tenon-Skill) to install Tenon and open my local workspace. Check Lean with a small example before using a model.
+
+**On a Mac with Apple silicon.** Open **Tenon.app**. The Tenon icon in the menu bar opens the workspace, copies its address or quits the launcher. Double-clicking again brings up the same workspace. The local build uses an ad hoc signature and has no Apple notarization. [Build from source](docs/Desktop.md)
+
+**With uv on macOS or Linux.** In the extracted **0.22.0** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```sh
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+```
+
+<details>
+<summary>Keep Tenon installed, use Homebrew or build from source</summary>
+
+To keep the CLI and panel in one isolated environment, run the following command in the same directory. Ensure the uv tools directory is on your PATH.
+
+```sh
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+tenon
+```
+
+The local Homebrew tap installs both packages. Use the tap in the extracted bundle and follow its trust prompt. For build and upgrade details see [installation options](docs/Install.md).
+
+```sh
+brew tap shealizon/tenon-local "$PWD/homebrew-local"
+brew install shealizon/tenon-local/tenon
+tenon
+```
+
+From source, place **Tenon** and **Tenon-Panel** from the same release side by side. In **Tenon-Panel**, run the following commands with Python 3.9 or later.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install ../Tenon .
+tenon
+```
+
+</details>
 
 ## Explore a real proof
 
@@ -26,7 +69,7 @@ The [replay guide](examples/kakeya/) also shows how the agents handled a refuted
 
 ## First launch
 
-[Download Tenon Desktop 0.21.0 for Apple silicon](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.21.0) or [build it from source](docs/Desktop.md). Unzip the archive and open **Tenon.app** to start setup in your browser. The macOS build is ad hoc signed and has not been notarized by Apple.
+The panel runs on your Mac or Linux computer and opens in your default browser. If you close the tab, launch it again or use `tenon desktop --status` to find the address. Reopening the same workspace reuses the running service.
 
 1. **Environment.** Check Tenon Core, Elan, Lean, Lake and Codex. Install missing components and verify a small proof locally. API users can skip Codex. Add Mathlib when a project needs it.
 2. **Account.** Reuse a Codex sign-in, authorize ChatGPT in your browser or enter an OpenAI-compatible API endpoint and key.
@@ -56,31 +99,6 @@ The project menu and both archives show a list to review before permanent deleti
 
 If the Owner could not generate a note, **Retry note** uses the project’s model budget to write it. The verified proof and graph stay intact.
 
-## Ask your agent to install the panel
-
-If you use Codex or another agent with local terminal access, send it this request.
-
-> Install skills/tenon from https://github.com/Shealizon/Tenon-Skill. Run the local Lean demo without calling a model. Then install Tenon Panel and open that same proof in read-only mode.
-
-Already running Tenon? Ask your agent to open the current project. The panel can join a running proof without restarting it.
-
-## Manual installation
-
-Use macOS or Linux with Git, Python 3.9+ and [Elan](https://github.com/leanprover/elan). If you already have Tenon 0.21.0, activate its environment and run `python -m pip install .` in the downloaded `Tenon-Panel` directory. Otherwise, install both packages together.
-
-```sh
-git clone https://github.com/Shealizon/Tenon.git
-git clone --single-branch https://github.com/Shealizon/Tenon-Panel.git
-cd Tenon-Panel
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install ../Tenon .
-elan toolchain install leanprover/lean4:v4.35.0
-tenon-panel --interactive --open
-```
-
-Keep the terminal open while you use the panel. Press Ctrl+C to stop the web service. Proof runs are managed separately by Tenon.
-
 ## Model setup
 
 In **Settings**, open **Accounts & models** for sign-in, endpoints and model selection. **Pilot** controls chat and permissions. **Proof runs** sets parallelism and request limits for new projects. **Environment** checks local dependencies. Existing runs keep their configuration.
@@ -102,7 +120,7 @@ For a paper, attach the TeX file or PDF and specify the theorem. If it needs Mat
 | Talk to Pilot, configure models, start runs and export results | `tenon-panel --interactive --open` |
 | Start a read-only server and return the URL and PID to another agent | `tenon-panel --detach --json` |
 
-The server listens on `127.0.0.1` and chooses a port automatically. `tenon monitor` accepts the same options. Use the same `TENON_HOME` or `--home` as the core and pass `--run` to select a specific project.
+Without arguments, `tenon-panel` opens the interactive workspace. With the monitor options above, read-only and budget-only views run separately. Use `tenon desktop --stop` to stop the interactive panel. Supervised proof runs keep running.
 
 ## Project language
 

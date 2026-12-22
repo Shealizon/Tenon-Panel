@@ -792,20 +792,31 @@ export function project(run, through = null) {
     if (['released', 'superseded'].includes(status) || job?.handoff) status = 'pending'
     const blocked = blocks.has(taskKey) || (!historical && (negative ? alt : g).blocked)
     if (blocked || (negative && !active && status === 'rejected')) status = 'blocked'
-    if (final && g.proof && !negative) status = 'accepted'
-    // A sibling can finish before the verifier has matched its exact
-    // negation to the frozen original. Only the verifier can refute it.
-    if (negative && ['accepted', 'conditional'].includes(status)) status = 'awaiting_review'
-    if (refuted.has(key)) status = 'refuted'
     const result = outcomesByKey.get(key)
-    status = outcomes[result?.status] || status
-    if (integrity && ['accepted', 'refuted'].includes(status)) status = 'awaiting_review'
-    // An explicit empty snapshot revokes earlier evidence, even mid-batch.
-    const held =
-      !integrity &&
-      !negative &&
-      ((promoting(status) && (job?.premises?.length ?? job?.conditional)) ||
-        (status === 'blocked' && job?.state === 'conditional'))
+    const recorded = !historical && g.proof_status
+    let held = false
+    if (recorded) {
+      // Worker activity is independent of Tenon's current proof verdict.
+      if (recorded === 'proved') status = 'accepted'
+      else if (recorded === 'refuted') status = 'refuted'
+      else if (recorded === 'conditional') {
+        held = true
+        if (!promoting(status) && status !== 'blocked') status = 'conditional'
+      } else if (result?.status === 'blocked') status = 'blocked'
+      else if (['accepted', 'refuted', 'conditional'].includes(status)) status = 'awaiting_review'
+    } else {
+      // Offline exports and historical cuts predate live projections.
+      if (final && g.proof && !negative) status = 'accepted'
+      if (negative && ['accepted', 'conditional'].includes(status)) status = 'awaiting_review'
+      if (refuted.has(key)) status = 'refuted'
+      status = outcomes[result?.status] || status
+      if (integrity && ['accepted', 'refuted'].includes(status)) status = 'awaiting_review'
+      held =
+        !integrity &&
+        !negative &&
+        ((promoting(status) && (job?.premises?.length ?? job?.conditional)) ||
+          (status === 'blocked' && job?.state === 'conditional'))
+    }
     if (!active && (working.has(status) || Object.hasOwn(waitingStatus, status) || status === 'interrupted'))
       status = ['paused', 'waiting', 'blocked', 'failed', 'interrupted', 'stopped'].includes(state)
         ? state

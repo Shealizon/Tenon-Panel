@@ -3,7 +3,7 @@
 from contextvars import ContextVar
 
 from tenon_runtime import Session
-from tenon_runtime.cli import parser, start
+from tenon_runtime.startup import StartOptions, start
 from tenon_runtime.proof import ProofProject
 from tenon_runtime.scope import materialize
 from tenon_runtime.state import RunError
@@ -24,23 +24,14 @@ def claim(key, statement, signature):
 
 def create(home, name, task, *, inventory=False):
     """Use the regular fresh-project defaults. Never launch a supervisor or an agent."""
-    args = parser().parse_args(
-        [
-            "start",
-            "--home",
-            str(home),
-            "--system-env",
-            "basic",
-            "--owner",
-            "llm" if inventory else "human",
-            "--problem",
-            task["statement"],
-            "--goal",
-            "request" if inventory else task["id"],
-            "--paused",
-        ]
+    args = StartOptions(
+        home=home,
+        system_env="basic",
+        owner="llm" if inventory else "human",
+        problem=task["statement"],
+        goal="request" if inventory else task["id"],
+        paused=True,
     )
-    args.run = args.model = None
     return start(args, title=name, intake={"language": locale.get()})
 
 

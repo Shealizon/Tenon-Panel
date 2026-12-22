@@ -18,10 +18,10 @@ const proc = spawn(
 from pathlib import Path
 import sys
 from threading import Thread
-from tenon_runtime import budget, cli, commission
+from tenon_runtime import budget, startup, commission
 from tenon_panel.server import listener
 home=Path(sys.argv[1]).resolve()
-cli.codex_path = lambda *a,**kw:'/usr/bin/false'
+startup.codex_path = lambda *a,**kw:'/usr/bin/false'
 budget._query_quota = lambda *a,**kw: ([], None)
 run=commission.create(home,dict(title="Demo",problem="Prove n ≤ n+2",mode="economy"))
 with listener(home,0,interactive=True) as server, listener(home,0,interactive=True) as alternate:

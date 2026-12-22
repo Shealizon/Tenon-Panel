@@ -17,12 +17,12 @@ const proc = spawn(
     String.raw`
 import sys
 from pathlib import Path
-from tenon_runtime import budget, cli, commission, pilot, purge_queue
+from tenon_runtime import budget, startup, commission, pilot, purge_queue
 from tenon_runtime.state import Journal, now
 from tenon_panel import server
 
 home=Path(sys.argv[1]).resolve()
-cli.codex_path = lambda *a,**kw:'/usr/bin/false'
+startup.codex_path = lambda *a,**kw:'/usr/bin/false'
 budget._query_quota = lambda *a,**kw: ([],None)
 def chat(title, run='', archived=True):
     with pilot._store(home) as db:

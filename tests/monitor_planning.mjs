@@ -16,13 +16,13 @@ const server = spawn(
     '-c',
     `
 import sys, json, threading, time
-from tenon_runtime import cli, commission, scope, budget
+from tenon_runtime import startup, commission, scope, budget
 from tenon_panel import server as monitor
 from tenon_runtime.codex import Codex
 from tenon_runtime.state import Journal, home_path
 from tenon_runtime.proof import ProofProject
 home=home_path(sys.argv[1])
-cli.codex_path=lambda *a,**kw:'/usr/bin/false'
+startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 run=commission.create(home,dict(problem='研究体积下界',system_env='basic'))['id']
 db=Journal.select(home,run)
@@ -33,6 +33,14 @@ items=[dict(goal=k,statement=s,short_name=n,start=0,end=0) for k,n,s in [
 scope.materialize(db,p,scope.assign(db,p,"owner",items=items,assumptions='使用给定假设。',instruction='证明'))
 db.event("model_request","manager",role="manager",goal="volume",task="plan")
 p.split('volume','由估计推出体积界',[dict(id='bound',statement='有界重数估计')])
+# Live status requires the current checked interface, not an event alone.
+from tenon_runtime.proof import condition_key
+for goal in ('bound','volume'):
+    p.declare(goal, dict(workspace='main',file='Main/'+goal+'.lean',decl='Main.'+goal,
+                        header='import Init\\n\\ntheorem Main.'+goal+' : True := by'))
+result=dict(premises=['bound'],condition_key=condition_key(p.targets,'volume',['bound']))
+with db.connect(write=True) as con:
+    con.execute("INSERT INTO jobs(agent,goal,workspace,instruction,state,result,updated) VALUES('worker-1','volume','main','','conditional',?,'now')",(json.dumps(result),))
 db.event('conditional','worker-1',goal='volume',job=1,premises=['bound'])
 p.block('dimension','缺少前置结果')
 db.frontier(p.block('bound','需要调整路线'))
@@ -42,11 +50,15 @@ def launch(journal,state,data):
     (home/'launch').write_text(json.dumps(brief))
     return dict(ok=True)
 from tenon_runtime import project_actions
-monitor._execute_action=project_actions._execute_action=launch
+project_actions._execute_action=launch
 def turn(self,prompt,schema,**kw):
     return 'reply',dict(message='请确认优先目标。',action=dict(kind='plan',operation='priority',
         goal='volume',instruction='保留已核验的结果，优先推进管族体积主定理及其依赖。'))
 Codex.turn=turn
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+local_turns().start()
 def receive():
     while not (home/'approve').exists():
         time.sleep(.05)

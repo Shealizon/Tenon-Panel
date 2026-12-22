@@ -18,8 +18,7 @@ const proc = spawn(
     String.raw`
 from pathlib import Path
 import sys,time
-from tenon_runtime import cli, budget
-from tenon_panel import server as monitor
+from tenon_runtime import startup, budget
 from tenon_runtime import commission
 prepare=commission.start
 def delayed(*args,**kw):
@@ -31,10 +30,10 @@ def launch(journal,state,data):
     (Path(sys.argv[1]) / "start").write_text(journal.id)
     return dict(ok=True)
 from tenon_runtime import project_actions
-monitor._execute_action=project_actions._execute_action=launch
+project_actions._execute_action=launch
 from tenon_panel.server import listener
 from tenon_runtime.codex import Codex
-cli.codex_path=lambda *a,**kw:'/usr/bin/false'
+startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 def reply(self,prompt,schema,**kw):
     import re
@@ -82,6 +81,10 @@ def reply(self,prompt,schema,**kw):
         return 'two',dict(message='修改上限',action=dict(kind='budget',changes=[dict(field='max_tokens',value=350000)]))
     return 'two',dict(message='建议降低并发',action=dict(kind='suggest',name='concurrency',value='2'))
 Codex.turn=reply
+import sys
+sys.path.insert(0,'tests')
+from web_fixtures import local_turns
+commission.background.spawn=local_turns().start()
 with listener(Path(sys.argv[1]),0,interactive=True) as s:
     print(s.server_port)
     s.serve_forever()

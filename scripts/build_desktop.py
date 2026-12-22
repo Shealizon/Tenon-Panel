@@ -30,6 +30,7 @@ LAUNCHER = r"""
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+extern int runMenu(char **args);
 #endif
 
 static char *join(const char *left, const char *right) {
@@ -90,6 +91,11 @@ int main(int argc, char **argv) {
     args[n++] = "-s";
     args[n++] = join(root, "/app/tenon_panel/launcher.py");
     if (PREVIEW) args[n++] = "--preview";
+#ifdef __APPLE__
+    // Finder expects the original executable to service Launch Services events.
+    // Keep explicit command-line invocations as the foreground Python process.
+    if (argc == 1 || (argc == 2 && !strncmp(argv[1], "-psn_", 5))) return runMenu(args);
+#endif
     for (int i = 1; i < argc; i++) args[n++] = argv[i];
     execv(args[0], args);
     perror("Tenon");
@@ -295,9 +301,20 @@ def native(bundle, version, preview, interpreter):
     base = bundle / "Contents" if MAC else bundle
     exe = (base / "MacOS" if MAC else base) / "Tenon"
     exe.parent.mkdir(parents=True, exist_ok=True)
-    flags = ["-mmacosx-version-min=11.0"] if MAC else []
+    sources = ["-x", "c", "-"]
+    if MAC:
+        sources = [
+            "-mmacosx-version-min=11.0",
+            "-fobjc-arc",
+            "-framework",
+            "Cocoa",
+            "-x",
+            "objective-c",
+            "-",
+            PANEL / "scripts" / "desktop_macos.m",
+        ]
     run(
-        ["cc", "-x", "c", "-Os", "-Wall", "-Werror", *flags, f"-DPREVIEW={int(preview)}", "-o", exe, "-"],
+        ["cc", "-Os", "-Wall", "-Werror", f"-DPREVIEW={int(preview)}", "-o", exe, *sources],
         input=LAUNCHER,
     )
     if MAC:
@@ -400,6 +417,27 @@ def main():
         print("Testing the desktop launcher in temporary homes...", flush=True)
         test = PANEL / "tests" / "check_desktop.py"
         run([sys.executable, "-I", "-B", test, bundle] + (["--preview"] if args.preview else []), cwd=work)
+        if MAC:
+            # Run the same delegate as Finder without opening a browser, a menu or the pasteboard.
+            home = work / "test-home"
+            home.mkdir(mode=0o700)
+            probe = work / "check-menu"
+            run(
+                [
+                    "cc",
+                    "-mmacosx-version-min=11.0",
+                    "-Os",
+                    "-Wall",
+                    "-Werror",
+                    "-fobjc-arc",
+                    "-framework",
+                    "Cocoa",
+                    PANEL / "tests" / "check_macos.m",
+                    "-o",
+                    probe,
+                ]
+            )
+            run([probe, bundle / "Contents" / "MacOS" / "Tenon", home], cwd=work, timeout=55)
         verify_signature(bundle)
         bundle.rename(dest)
     print(f"Tenon {version} ({platform.system()} {platform.machine()}) ready: {dest}")
