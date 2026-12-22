@@ -1,10 +1,11 @@
+import { chinesePage } from './locale.mjs'
 // Isolated front-end test. Every resource, including the font, must be local.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
-  const page = await browser.newPage({ viewport: { width: 340, height: 560 } })
+  const page = await chinesePage(browser, { viewport: { width: 340, height: 560 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route('**/*', (route) => {

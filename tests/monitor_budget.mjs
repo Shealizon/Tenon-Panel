@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Client-side budget drafts, live updates, validation and read-only playback.
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
@@ -33,7 +34,7 @@ const view = {
 const writes = [],
   errors = []
 try {
-  const p = await browser.newPage({ reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { reducedMotion: 'reduce' })
   p.setDefaultTimeout(4000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/*', (route) => {
@@ -48,7 +49,7 @@ try {
       return route.fulfill({ json: b })
     }
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
     const mime = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml' }
     return route.fulfill({
       contentType: mime[file.split('.').at(-1)] + '; charset=utf-8',

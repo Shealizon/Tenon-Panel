@@ -1,3 +1,4 @@
+import { t, systemMessage } from './i18n.js'
 import { budgetStop, runModes, concurrencyOptions } from './model.js'
 
 // Older monitors serve the live web directory with their original asset list.
@@ -11,13 +12,54 @@ const tokens = 'max_tokens',
   attempts = 'max_turns',
   fee = 'max_api_cents'
 const metrics = {
-  [tokens]: ['Token 上限', 'Token', [50000, 100000, 500000], '所有自动任务累计。在途请求可能超出上限。'],
-  [responses]: ['响应上限', '轮', [10, 30, 50], '每次成功响应计一轮。并发请求先预留名额。'],
-  [floor]: ['订阅保留', '%', [10, 20, 30], '触及下限时暂停。读取暂时失败时自动重试。'],
-  [attempts]: ['请求上限', '次', [20, 50, 100], '包含重试，始终生效。'],
-  [fee]: ['API 费用上限', '元', [1000, 5000, 10000], '按配置单价估算自动任务费用，每次请求预留最大用量。'],
+  [tokens]: [
+    t('Token 上限', 'Token limit'),
+    t('Token', 'tokens'),
+    [50000, 100000, 500000],
+    t(
+      '所有自动任务累计。在途请求可能超出上限。',
+      'All automated tasks count toward this limit. In-flight requests can exceed it.',
+    ),
+  ],
+  [responses]: [
+    t('响应上限', 'Response limit'),
+    t('轮', 'responses'),
+    [10, 30, 50],
+    t(
+      '每次成功响应计一轮。并发请求先预留名额。',
+      'Each successful response counts once. Concurrent requests reserve slots in advance.',
+    ),
+  ],
+  [floor]: [
+    t('订阅保留', 'Quota reserve'),
+    '%',
+    [10, 20, 30],
+    t(
+      '触及下限时暂停。读取暂时失败时自动重试。',
+      'Pause at the reserve level. Tenon retries temporary quota checks automatically.',
+    ),
+  ],
+  [attempts]: [
+    t('请求上限', 'Request limit'),
+    t('次', 'requests'),
+    [20, 50, 100],
+    t('包含重试，始终生效。', 'Includes retries. This limit always applies.'),
+  ],
+  [fee]: [
+    t('API 费用上限', 'API cost limit'),
+    t('元', 'CNY'),
+    [1000, 5000, 10000],
+    t(
+      '按配置单价估算自动任务费用，每次请求预留最大用量。',
+      'Tenon estimates costs using your rates and reserves the maximum cost for each request.',
+    ),
+  ],
 }
 const keys = Object.keys(metrics)
+const unitLabel = (k, n) =>
+  n === 1 && (k === responses || k === attempts)
+    ? t(metrics[k][1], k === responses ? 'response' : 'request')
+    : metrics[k][1]
 const fmt = (n) => Number(n).toLocaleString('en-US')
 const amount = (k, n) => (k === fee ? fmt(n / 100) : fmt(n))
 const used = (b, k) =>
@@ -46,8 +88,12 @@ function valid(k, v) {
 }
 function period(w) {
   const n = w.minutes
-  if (!n) return w.name === 'primary' ? '主窗口' : '次窗口'
-  return n % 1440 === 0 ? n / 1440 + ' 天' : n % 60 === 0 ? n / 60 + ' 小时' : n + ' 分钟'
+  if (!n) return w.name === 'primary' ? t('主窗口', 'Primary window') : t('次窗口', 'Secondary window')
+  return n % 1440 === 0
+    ? n / 1440 + t(' 天', ' d')
+    : n % 60 === 0
+      ? n / 60 + t(' 小时', ' h')
+      : n + t(' 分钟', ' min')
 }
 function summary(b) {
   // Never label missing history as zero. A subscription is displayed as the
@@ -70,28 +116,41 @@ function summary(b) {
     [fee]:
       b.has_api || b[fee] || b.api_incomplete || b.api_cents
         ? 'API ' +
-          (b.api_incomplete ? '费用不完整' : '约 ¥' + amount(fee, b.api_cents || 0)) +
+          (b.api_incomplete
+            ? t('费用不完整', 'Incomplete cost data')
+            : t('约 ¥', '≈ ¥') + amount(fee, b.api_cents || 0)) +
           (b[fee] ? ' / ¥' + amount(fee, b[fee]) : '')
         : '',
     [tokens]: b.token_complete
-      ? count(tokens) + ' Token'
+      ? count(tokens) + t(' Token', ' tokens')
       : b.tokens
-        ? '至少 ' + fmt(b.tokens) + ' Token'
+        ? t('至少 ', 'At least ') + fmt(b.tokens) + t(' Token', ' tokens')
         : '',
-    [responses]: count(responses) + ' 轮响应',
-    [attempts]: count(attempts) + ' 次请求',
-    [floor]: b.windows.length ? (b.quota_fresh ? '' : '上次') + '订阅剩余 ' + used(b, floor) + '%' : '',
+    [responses]:
+      count(responses) + t(' 轮响应', !b[responses] && b.responses === 1 ? ' response' : ' responses'),
+    [attempts]: count(attempts) + t(' 次请求', ' requests'),
+    [floor]: b.windows.length
+      ? (b.quota_fresh ? '' : t('上次', 'Last recorded · ')) +
+        t('订阅剩余 ', 'Quota remaining ') +
+        used(b, floor) +
+        '%'
+      : '',
   }
   const header =
     key === floor
       ? labels[floor]
-      : { [tokens]: 'Token', [responses]: '响应', [attempts]: '请求', [fee]: 'API 费用' }[key] +
-        '已用 ' +
+      : {
+          [tokens]: t('Token', 'Tokens'),
+          [responses]: t('响应', 'Responses'),
+          [attempts]: t('请求', 'Requests'),
+          [fee]: t('API 费用', 'API cost'),
+        }[key] +
+        t('已用 ', ' used ') +
         percent
   const primary =
     key === floor
       ? b.windows.map((w) => period(w) + ' ' + w.remaining + '%').join(' · ')
-      : labels[key] || 'Token 记录不完整'
+      : labels[key] || t('Token 记录不完整', 'Incomplete token count')
   const extra = [labels[tokens], labels[responses], labels[attempts], labels[fee]].filter(
     (s) => s && s !== primary,
   )
@@ -189,61 +248,85 @@ function installUsage(trigger, esc) {
   return { update, close, show: () => show(true), pinned: () => pinned }
 }
 function currentUsage(b, k) {
-  if (k === fee) return b.api_incomplete ? '费用不完整' : '约 ¥' + amount(k, used(b, k))
-  if (k === tokens && !b.token_complete) return b.tokens ? '至少 ' + fmt(b.tokens) : '记录不完整'
-  if (k === floor) return !b.windows.length ? '' : (b.quota_fresh ? '剩余 ' : '上次剩余 ') + used(b, k) + '%'
-  return '已用 ' + fmt(used(b, k)) + (k === tokens ? '' : ' ' + metrics[k][1])
+  if (k === fee)
+    return b.api_incomplete
+      ? t('费用不完整', 'Incomplete cost data')
+      : t('约 ¥', '≈ ¥') + amount(k, used(b, k))
+  if (k === tokens && !b.token_complete)
+    return b.tokens ? t('至少 ', 'At least ') + fmt(b.tokens) : t('记录不完整', 'Incomplete records')
+  if (k === floor)
+    return !b.windows.length
+      ? ''
+      : (b.quota_fresh ? t('剩余 ', 'Remaining ') : t('上次剩余 ', 'Last remaining ')) + used(b, k) + '%'
+  return t('已用 ', 'Used ') + fmt(used(b, k)) + (k === tokens ? '' : ' ' + unitLabel(k, used(b, k)))
 }
 function preview(b, k, v) {
   if (!valid(k, v))
-    return k === fee ? '请输入正金额，最多两位小数' : k === floor ? '请输入 1–100 的整数' : '请输入正整数'
-  if (k === fee && v !== null && b.api_incomplete) return '费用不完整，启用后会暂停'
-  if (v === null) return k === fee ? '按配置单价估算项目自动任务费用' : ''
-  if (k === tokens && !b.token_complete) return '记录不完整，启用后会暂停'
-  if (k === floor && !b.quota_fresh) return '剩余 ≤ ' + v + '% 时暂停'
+    return k === fee
+      ? t('请输入正金额，最多两位小数', 'Enter a positive amount with up to two decimal places')
+      : k === floor
+        ? t('请输入 1–100 的整数', 'Enter an integer from 1 to 100')
+        : t('请输入正整数', 'Enter a positive integer')
+  if (k === fee && v !== null && b.api_incomplete)
+    return t('费用不完整，启用后会暂停', 'Missing cost data. Enabling this limit will pause the run.')
+  if (v === null)
+    return k === fee
+      ? t('按配置单价估算项目自动任务费用', 'Estimated cost of automated tasks at your configured rates')
+      : ''
+  if (k === tokens && !b.token_complete)
+    return t('记录不完整，启用后会暂停', 'Incomplete records. Enabling this limit will pause the run.')
+  if (k === floor && !b.quota_fresh)
+    return t('剩余 ≤ ', 'Pause when remaining quota reaches ') + v + t('% 时暂停', '%')
   const remaining = k === floor ? used(b, k) - v : v - used(b, k)
-  if (remaining <= 0) return '已触及限制'
-  if (k === floor) return '距下限 ' + remaining + ' 个百分点'
+  if (remaining <= 0) return t('已触及限制', 'Limit reached')
+  if (k === floor) return t('距下限 ', 'Above reserve by ') + remaining + t(' 个百分点', ' percentage points')
   return (
-    '剩余 ' +
+    t('剩余 ', 'Remaining ') +
     amount(k, remaining) +
     ' ' +
-    metrics[k][1] +
-    (k === responses && b.in_flight ? '，已预留 ' + b.in_flight + ' 轮' : '')
+    unitLabel(k, remaining) +
+    (k === responses && b.in_flight
+      ? t('，已预留 ', ', reserved ') + b.in_flight + t(' 轮', b.in_flight === 1 ? ' response' : ' responses')
+      : '')
   )
 }
 export function lowBudgets(b) {
   const items = []
   for (const [key, label, unit] of [
-    [responses, '响应', '轮'],
-    [attempts, '请求', '次'],
+    [responses, t('响应', 'Responses'), t('轮', 'responses')],
+    [attempts, t('请求', 'Requests'), t('次', 'requests')],
   ]) {
     const left = b[key] - used(b, key)
-    if (b[key] > 50 && left > 0 && left <= 30) items.push({ key, text: label + '剩余 ' + left + ' ' + unit })
+    if (b[key] > 50 && left > 0 && left <= 30)
+      items.push({ key, text: t(`${label}剩余 ${left} ${unit}`, `${label} left · ${left}`) })
   }
   if (b.quota_fresh && b.windows?.length) {
     const w = b.windows.reduce((a, c) => (a.remaining < c.remaining ? a : c))
     if (w.remaining <= Math.max(10, (b[floor] || 0) + 3)) {
-      const reserve = b[floor] ? ' · 保留 ' + b[floor] + '%' : ''
+      const reserve = b[floor] ? t(' · 保留 ', ' · Reserve ') + b[floor] + '%' : ''
       const reset = w.resets_at
         ? ' · ' +
-          new Date(w.resets_at * 1000).toLocaleString('zh-CN', {
+          new Date(w.resets_at * 1000).toLocaleString(t('zh-CN', 'en-GB'), {
             month: 'numeric',
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
           }) +
-          ' 重置'
+          t(' 重置', ' reset')
         : ''
-      items.push({ key: floor, text: '订阅剩余 ' + w.remaining + '%' + reserve + reset, cycle: w.resets_at })
+      items.push({
+        key: floor,
+        text: t('订阅剩余 ', 'Quota remaining ') + w.remaining + '%' + reserve + reset,
+        cycle: w.resets_at,
+      })
     }
   }
   const left = b[tokens] - b.tokens
   if (b.token_complete && b[tokens] && left > 0 && left * 10 <= b[tokens])
-    items.push({ key: tokens, text: '剩余 ' + fmt(left) + ' Token' })
+    items.push({ key: tokens, text: t('剩余 ', 'Remaining ') + fmt(left) + t(' Token', ' tokens') })
   const balance = b[fee] - used(b, fee)
   if (!b.api_incomplete && b[fee] && balance > 0 && balance * 10 <= b[fee])
-    items.push({ key: fee, text: 'API 剩余 ¥' + amount(fee, balance) })
+    items.push({ key: fee, text: t('API 剩余 ¥', 'API balance ¥') + amount(fee, balance) })
   return items
 }
 function installWarnings({ ic, open }) {
@@ -252,8 +335,8 @@ function installWarnings({ ic, open }) {
   let active = []
   banner.innerHTML =
     ic('gauge', 16) +
-    '<span></span><button type="button">查看预算</button>' +
-    '<button class="icon" aria-label="关闭预算提醒">' +
+    `<span></span><button type="button">${t('查看预算', 'View budget')}</button>` +
+    `<button class="icon" aria-label="${t('关闭预算提醒', 'Dismiss budget alert')}">` +
     ic('close', 15) +
     '</button>'
   banner.querySelector('button').onclick = () => open(active[0]?.key)
@@ -308,13 +391,13 @@ export function installBudget({ ic, esc, poll }) {
   const dirty = () => !!id && keys.some((k) => draft[k] !== base[k])
   const edited = (k) => draft[k] !== base[k]
   settings.innerHTML = ic('settings', 18)
-  settings.title = '项目设置'
-  panel.innerHTML = `<div class="budgetBar"><h2 id="budgetTitle">项目设置</h2><span></span>
-    <button class="icon" aria-label="关闭设置" data-dismiss>${ic('close', 17)}</button></div>
+  settings.title = t('项目设置', 'Project settings')
+  panel.innerHTML = `<div class="budgetBar"><h2 id="budgetTitle">${t('项目设置', 'Project settings')}</h2><span></span>
+    <button class="icon" aria-label="${t('关闭设置', 'Close settings')}" data-dismiss>${ic('close', 17)}</button></div>
     <div class="settingsNav">
-      <button data-pane="limits" aria-controls="limitPane" aria-pressed="true">${ic('gauge', 17)}运行预算</button>
-      <button data-pane="mode" aria-controls="modePane" aria-pressed="false" title="下次调度生效，已发出的请求继续执行">${ic('route', 17)}运行模式</button>
-      <button data-pane="roles" aria-controls="rolePane" aria-pressed="false" title="下次模型请求生效">${ic('agent', 17)}角色模型</button>
+      <button data-pane="limits" aria-controls="limitPane" aria-pressed="true">${ic('gauge', 17)}${t('运行预算', 'Budget')}</button>
+      <button data-pane="mode" aria-controls="modePane" aria-pressed="false" title="${t('下次调度生效，已发出的请求继续执行', 'Applies at the next scheduling step. In-flight requests will finish.')}">${ic('route', 17)}${t('运行模式', 'Run mode')}</button>
+      <button data-pane="roles" aria-controls="rolePane" aria-pressed="false" title="${t('下次模型请求生效', 'Applies to the next model request')}">${ic('agent', 17)}${t('角色模型', 'Role models')}</button>
     </div>
     <div id="limitPane" class="settingsPane"><div class="budgetScroll">
       ${keys
@@ -325,11 +408,11 @@ export function installBudget({ ic, esc, poll }) {
         <div class="limitEditor" id="settings-${k}" hidden>
           <fieldset>
           <div class="limitInput"><label for="budget-${k}">${metrics[k][0]}</label>
-          <input id="budget-${k}" inputmode="${k === fee ? 'decimal' : 'numeric'}" autocomplete="off" aria-label="${metrics[k][0]}" aria-describedby="preview-${k}" placeholder="${k === attempts ? '必填' : '不限'}">
+          <input id="budget-${k}" inputmode="${k === fee ? 'decimal' : 'numeric'}" autocomplete="off" aria-label="${metrics[k][0]}" aria-describedby="preview-${k}" placeholder="${k === attempts ? t('必填', 'Required') : t('不限', 'No limit')}">
           <span>${metrics[k][1]}</span></div>
-          <div class="budgetPresets">${metrics[k][2].map((n) => `<button data-add="${n}">${k === floor ? n + '%' : '+' + (k === fee ? amount(k, n) : n >= 10000 ? n / 10000 + ' 万' : n)}</button>`).join('')}
-          ${k === attempts ? '' : '<button data-off>不限</button>'}</div>
-          ${k === floor ? '<input type="range" min="1" max="100" aria-label="保留百分比">' : ''}
+          <div class="budgetPresets">${metrics[k][2].map((n) => `<button data-add="${n}">${k === floor ? n + '%' : '+' + (k === fee ? amount(k, n) : n >= 10000 ? t(n / 10000 + ' 万', n / 1000 + 'k') : n)}</button>`).join('')}
+          ${k === attempts ? '' : `<button data-off>${t('不限', 'No limit')}</button>`}</div>
+          ${k === floor ? `<input type="range" min="1" max="100" aria-label="${t('保留百分比', 'Reserve percentage')}">` : ''}
           </fieldset>
           <div class="limitPreview" id="preview-${k}" aria-live="polite"></div>
           ${k === floor ? '<div class="windows"></div>' : ''}
@@ -338,7 +421,7 @@ export function installBudget({ ic, esc, poll }) {
         .join('')}
     </div>
     <div class="budgetFoot" hidden><p role="status"></p><div hidden><button class="subtle" data-reset></button>
-    <button class="primary" data-save>保存</button></div></div></div>
+    <button class="primary" data-save>${t('保存', 'Save')}</button></div></div></div>
     <div id="modePane" class="settingsPane" hidden><div class="budgetScroll">
       <div class="modeOptions">${Object.entries(runModes)
         .map(
@@ -350,11 +433,11 @@ export function installBudget({ ic, esc, poll }) {
         )
         .join('')}</div>
       <div id="pmLimit" hidden>
-        <label>模型并发<select name="max_agents" aria-label="模型并发"></select></label>
-        <label>Lean 并发<select name="lean_slots" aria-label="Lean 并发"></select></label>
-        <label title="下次整体验收或部分重验时生效">核验时限<select name="verify_timeout" aria-label="核验时限">
-          <option value="0">自动</option><option value="1200">20 分钟</option><option value="1800">30 分钟</option>
-          <option value="3600">1 小时</option><option value="7200">2 小时</option><option value="14400">4 小时</option>
+        <label>${t('模型并发', 'Model slots')}<select name="max_agents" aria-label="${t('模型并发', 'Model slots')}"></select></label>
+        <label>${t('Lean 并发', 'Lean slots')}<select name="lean_slots" aria-label="${t('Lean 并发', 'Lean slots')}"></select></label>
+        <label title="${t('下次整体验收或部分重验时生效', 'Applies to the next full or partial verification')}">${t('核验时限', 'Check timeout')}<select name="verify_timeout" aria-label="${t('核验时限', 'Check timeout')}">
+          <option value="0">${t('自动', 'Auto')}</option><option value="1200">${t('20 分钟', '20 min')}</option><option value="1800">${t('30 分钟', '30 min')}</option>
+          <option value="3600">${t('1 小时', '1 h')}</option><option value="7200">${t('2 小时', '2 h')}</option><option value="14400">${t('4 小时', '4 h')}</option>
         </select></label>
       </div>
       <p role="status"></p>
@@ -362,14 +445,14 @@ export function installBudget({ ic, esc, poll }) {
     <div id="rolePane" class="settingsPane" hidden>
       <div class="budgetScroll"><div class="modelList"></div></div>
       <div class="budgetFoot" hidden><p role="status"></p><div>
-        <button class="subtle" data-reset-models>撤销</button>
-        <button class="primary" data-save-models>保存</button></div></div>
+        <button class="subtle" data-reset-models>${t('撤销', 'Undo')}</button>
+        <button class="primary" data-save-models>${t('保存', 'Save')}</button></div></div>
     </div>`
   const resumeButton = document.createElement('button')
   resumeButton.id = 'pmResume'
   resumeButton.hidden = true
   resumeButton.className = 'primary'
-  resumeButton.textContent = '继续运行'
+  resumeButton.textContent = t('继续运行', 'Resume')
   resumeButton.onclick = () => {
     panel.close()
     document.querySelector('#dock [data-studio="resume"]')?.click()
@@ -414,7 +497,9 @@ export function installBudget({ ic, esc, poll }) {
         if (key === id) {
           field.value = field.dataset.saved
           modeError =
-            err.name === 'TimeoutError' ? '未确认设置，请检查连接' : err.message || '请检查连接后重试'
+            err.name === 'TimeoutError'
+              ? t('未确认设置，请检查连接', 'Could not confirm settings. Check your connection.')
+              : err.message || t('请检查连接后重试', 'Check your connection and try again')
         }
       } finally {
         changing = null
@@ -471,13 +556,15 @@ export function installBudget({ ic, esc, poll }) {
         })
         const data = await response.json()
         if (ticket !== modeTicket) return
-        if (!response.ok) modeError = data.error || '切换失败，请重试'
+        if (!response.ok)
+          modeError = systemMessage(data.error) || t('切换失败，请重试', 'Switch failed. Try again.')
         else if (data.version >= version) {
           mode = data.mode
           version = data.version
         }
       } catch {
-        if (ticket === modeTicket) modeError = '未确认模式，请检查连接'
+        if (ticket === modeTicket)
+          modeError = t('未确认模式，请检查连接', 'Could not confirm the mode. Check your connection.')
       } finally {
         if (ticket === modeTicket) {
           modeTicket = null
@@ -520,15 +607,18 @@ export function installBudget({ ic, esc, poll }) {
     el('[data-pane=roles]').toggleAttribute('data-draft', models.dirty())
     const statusByPane = {
       roles: feedback,
-      mode: modeTicket ? '切换中…' : '',
-      limits: pending ? '未保存' : notice,
+      mode: modeTicket ? t('切换中…', 'Switching…') : '',
+      limits: pending ? t('未保存', 'Unsaved') : notice,
     }
     text(el('.budgetBar span'), reason || statusByPane[pane])
     if (Object.hasOwn(runModes, mode) && shortcut.className !== mode) {
       shortcut.className = mode
       shortcut.innerHTML = ic(mode, 18)
-      shortcut.title = runModes[mode].label + '模式 · ' + runModes[mode].goal
-      shortcut.setAttribute('aria-label', runModes[mode].label + '模式，查看运行模式')
+      shortcut.title = runModes[mode].label + t('模式 · ', ' mode · ') + runModes[mode].goal
+      shortcut.setAttribute(
+        'aria-label',
+        runModes[mode].label + t('模式，查看运行模式', ' mode, view run modes'),
+      )
     }
     for (const choice of choices) {
       choice.disabled = !enabled || !!modeTicket
@@ -548,12 +638,12 @@ export function installBudget({ ic, esc, poll }) {
       if (k === floor) node.hidden = !!b.api_only && !edited(k)
       const ok = valid(k, v),
         cap = !ok
-          ? '待修正'
+          ? t('待修正', 'Needs review')
           : v == null
-            ? '不限'
+            ? t('不限', 'No limit')
             : k === floor
               ? v + '%'
-              : amount(k, v) + (k === tokens ? '' : ' ' + metrics[k][1])
+              : amount(k, v) + (k === tokens ? '' : ' ' + unitLabel(k, used(b, k)))
       current.setAttribute('aria-expanded', expandedHere)
       const showWindows = k === floor && b.windows.length
       text(current.querySelector('em'), expandedHere && enabled && !showWindows ? currentUsage(b, k) : cap)
@@ -569,14 +659,14 @@ export function installBudget({ ic, esc, poll }) {
         windows.innerHTML = b.windows
           .map((w) => {
             const next = w.resets_at
-              ? new Date(w.resets_at * 1000).toLocaleString('zh-CN', {
+              ? new Date(w.resets_at * 1000).toLocaleString(t('zh-CN', 'en-GB'), {
                   month: 'numeric',
                   day: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
-                }) + ' 重置'
+                }) + t(' 重置', ' reset')
               : ''
-            return `<div><span>${esc(period(w))}</span><b>${b.quota_fresh ? '剩余' : '上次剩余'} ${esc(w.remaining)}%</b><span>${esc(next)}</span></div>`
+            return `<div><span>${esc(period(w))}</span><b>${b.quota_fresh ? t('剩余', 'Remaining') : t('上次剩余', 'Last remaining')} ${esc(w.remaining)}%</b><span>${esc(next)}</span></div>`
           })
           .join('')
         const slider = el('input[type=range]')
@@ -591,12 +681,12 @@ export function installBudget({ ic, esc, poll }) {
       text(
         previewBox,
         unpriced
-          ? '请先设置 API 单价、上下文和最大输出'
+          ? t('请先设置 API 单价、上下文和最大输出', 'Set API prices, context size and output limit first')
           : enabled
             ? preview(b, k, v)
             : showWindows
               ? ''
-              : currentUsage(b, k) || '暂无记录',
+              : currentUsage(b, k) || t('暂无记录', 'No data yet'),
       )
       previewBox.toggleAttribute(
         'data-warn',
@@ -607,21 +697,28 @@ export function installBudget({ ic, esc, poll }) {
       stops = stopKeys()
     const earlier = draft[responses] != null && draft[responses] - b.responses > draft[attempts] - b.turns
     const warning = conflict
-      ? '预算已在别处更新'
+      ? t('预算已在别处更新', 'Budget changed elsewhere')
       : invalid && invalid !== expanded
-        ? metrics[invalid][0] + '无效'
+        ? metrics[invalid][0] + t('无效', ' is invalid')
         : stops.length
-          ? '保存后会暂停新请求'
+          ? t('保存后会暂停新请求', 'Saving pauses new requests')
           : earlier && pending
-            ? '请求上限会先触发'
+            ? t('请求上限会先触发', 'The request limit will apply first')
             : ''
     const foot = el('.budgetFoot')
     const button = el('[data-save]')
     el('[data-reset]').disabled = saving || (!pending && !conflict)
-    text(el('[data-reset]'), conflict ? '载入新值' : '撤销')
+    text(el('[data-reset]'), conflict ? t('载入新值', 'Reload') : t('撤销', 'Undo'))
     button.disabled = !pending || !enabled || saving || !!invalid || conflict
     button.hidden = conflict
-    text(button, saving ? '保存中…' : stops.length && confirm === stops.join() ? '确认保存' : '保存')
+    text(
+      button,
+      saving
+        ? t('保存中…', 'Saving…')
+        : stops.length && confirm === stops.join()
+          ? t('确认保存', 'Confirm save')
+          : t('保存', 'Save'),
+    )
     const resume = el('#pmResume')
     resume.hidden = !(canResume && !pending && !conflict && !error && enabled && !b.hit?.length)
     const actions = pending || conflict || !!(enabled && expanded && resume.hidden)
@@ -660,16 +757,16 @@ export function installBudget({ ic, esc, poll }) {
       const payload = await res.json()
       if (id !== runId) return
       if (!res.ok) {
-        error = payload.error || '保存失败，请重试'
+        error = systemMessage(payload.error) || t('保存失败，请重试', 'Could not save. Try again.')
       } else {
         if (payload.version >= b.version) b = payload
         reset()
-        notice = '已保存'
+        notice = t('已保存', 'Saved')
         if (expanded) row(expanded).querySelector('button').focus({ preventScroll: true })
         expanded = ''
       }
     } catch {
-      if (id === runId) error = '请检查连接后重试'
+      if (id === runId) error = t('请检查连接后重试', 'Check your connection and try again')
     } finally {
       saving = false
       draw()
@@ -787,23 +884,24 @@ export function installBudget({ ic, esc, poll }) {
     if (run.budget.version >= b.version) b = run.budget
     if (!dirty() && base.version !== b.version) reset()
     reason = !connected
-      ? '离线'
+      ? t('离线', 'Offline')
       : historical
-        ? '回放中'
+        ? t('回放中', 'Replaying')
         : ['stopped', 'completed'].includes(run.state)
-          ? '已结束'
+          ? t('已结束', 'Ended')
           : !run.budget_editable
-            ? '只读'
+            ? t('只读', 'Read-only')
             : ''
     enabled = !reason
     usage.update(b)
     draw()
   }
   function check(values) {
-    if (dirty()) throw new Error('请先处理未保存的预算修改')
-    if (!id || !enabled || saving || isOpen()) throw new Error('当前预算不可编辑')
+    if (dirty()) throw new Error(t('请先处理未保存的预算修改', 'Resolve unsaved budget changes first'))
+    if (!id || !enabled || saving || isOpen())
+      throw new Error(t('当前预算不可编辑', 'Budget editing is unavailable'))
     for (const [k, v] of Object.entries(values)) {
-      if (!keys.includes(k) || !valid(k, v)) throw new Error('无效的预算建议')
+      if (!keys.includes(k) || !valid(k, v)) throw new Error(t('无效的预算建议', 'Invalid budget suggestion'))
     }
   }
   function review(next) {

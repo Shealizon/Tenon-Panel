@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Gate a local Codex stand-in on browser observations. No proof/model requests.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -61,7 +62,7 @@ const errors = [],
 try {
   const [port] = await once(server.stdout, 'data')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  p = await browser.newPage({ viewport: { width: 760, height: 680 } })
+  p = await chinesePage(browser, { viewport: { width: 760, height: 680 } })
   p.setDefaultTimeout(6500)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('response', async (r) => {

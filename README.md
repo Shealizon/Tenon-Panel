@@ -1,6 +1,6 @@
 # Tenon Panel
 
-[简体中文](README.zh-CN.md) · [Watch the Kakeya proof](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [Installation](#manual-installation) · [HTTP API](docs/API.md) · [Tenon repositories](https://github.com/stars/Shealizon/lists/tenon)
+[简体中文](README.zh-CN.md) · [Watch the Kakeya proof](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) · [Installation](#manual-installation) · [HTTP API](docs/API.md) · [Tenon repositories](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel is the local interface for [Tenon](https://github.com/Shealizon/Tenon), a multi-agent Lean 4 proof framework.** You can go from a conversation about a paper to the Lean declaration for a specific lemma in the same workspace.
 
@@ -12,11 +12,13 @@
 
 ## Explore a real proof
 
-[Start from the first question](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) or [open the graph below](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1). The read-only replay runs in your browser without installing Tenon or connecting a model.
+[Start from the first question](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) or [open the graph below](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1&lang=en). The read-only replay runs in your browser without installing Tenon or connecting a model.
 
-[![The Hausdorff dimension theorem depends on two ball-cover estimates. The side panel shows the theorem and proof plan.](docs/proof-graph.png)](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1)
+[![The Hausdorff dimension theorem depends on two ball-cover estimates. The side panel shows the theorem and proof plan.](docs/proof-graph.png)](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1&lang=en)
 
-*The illustration uses English labels. The panel and recorded conversation are in Chinese.*
+The panel opens in English. Select **中文** in the header to switch to Chinese and **EN** to switch back. The browser remembers your choice. The replay keeps your event, selected claim and graph focus when you switch.
+
+The [recorded conversation](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro&lang=en) and proof plans include English translations. Expand **Original Chinese** on a message or **View original Chinese** on a claim to compare the wording. Lean source stays in its original form.
 
 Suppose the Hausdorff dimension were less than 3. Pick an exponent $s$ between that dimension and 3. **L04** gives arbitrarily fine finite ball covers with $\sum_i r_i^s < 1$. **L05** proves that every sufficiently fine finite ball cover satisfies $\sum_i r_i^s \ge 1$. Select either node to follow its proof.
 
@@ -60,7 +62,7 @@ Enter the following question on the home screen.
 
 > Prove that (a + b) + 1 = (b + a) + 1 for all natural numbers a and b. Use basic Lean. Show me the proposed task before starting, with a limit of 20 model requests.
 
-Review the task and select **Confirm and run** (确认并运行) to use the configured model. Open **Claims** (命题库) to inspect an individual goal and **Lean** (Lean 库) to read its declaration. At completion, review the verification results for the original request.
+Review the task and select **Confirm and run** (确认并运行) to use the configured model. Open **Claims** (命题库) to inspect an individual goal and **Lean library** (Lean 库) to read its declaration. At completion, review the verification results for the original request.
 
 For a paper, attach the TeX file or PDF and specify the theorem. If it needs Mathlib, prepare the matching version in **Lean environments** (Lean 环境) or use an existing Lake project.
 
@@ -72,6 +74,10 @@ For a paper, attach the TeX file or PDF and specify the theorem. If it needs Mat
 | Start a read-only server and return the URL and PID to another agent | `tenon-panel --detach --json` |
 
 The server listens on `127.0.0.1` and chooses a port automatically. `tenon monitor` accepts the same options. Use the same `TENON_HOME` or `--home` as the core and pass `--run` to select a specific project.
+
+## Translate a local project
+
+When your browser supports [on-device translation](https://developer.chrome.com/docs/ai/translator-api), select **Translate to English** below a Chinese message, claim or proof step. The browser may download a language pack on first use. The translation appears below the original. Tenon sends no translation request to your model provider.
 
 ## How the panel works
 

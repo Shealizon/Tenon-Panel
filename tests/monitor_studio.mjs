@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Exercise the local interactive monitor with a real journal and a deterministic
 // stdio peer. No credentials, external services or user projects are needed.
 import assert from 'node:assert/strict'
@@ -43,7 +44,7 @@ path.chmod(0o700)`,
   )
   server = cli('monitor', '--interactive', '--port', '0', '--detach')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ viewport: { width: 1160, height: 800 }, reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { viewport: { width: 1160, height: 800 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(12500)
   const errors = [],
     actions = []

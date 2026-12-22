@@ -1,3 +1,4 @@
+import { t, systemMessage } from './i18n.js'
 // Interactive service only. Commands bind to the run and state the user saw.
 import { time } from './model.js'
 const intake = await import('./intake.js').catch(() => null)
@@ -23,9 +24,15 @@ export async function post(url, body) {
     })
     data = await response.json()
   } catch {
-    throw new Error('未收到确认，请检查连接和项目记录。')
+    throw new Error(
+      t(
+        '未收到确认，请检查连接和项目记录。',
+        'Could not confirm the action. Check the connection and project log.',
+      ),
+    )
   }
-  if (!response.ok) throw new Error(data.error || '操作未完成，请重试。')
+  if (!response.ok)
+    throw new Error(systemMessage(data.error) || t('操作未完成，请重试。', 'Action incomplete. Try again.'))
   return data
 }
 
@@ -33,19 +40,22 @@ export function fileError(all, chat = false) {
   const text = all.filter((f) => !isPDF(f)),
     size = text.reduce((n, f) => n + f.size, 0)
   return all.some((f) => !formats.some((ext) => f.name.toLowerCase().endsWith(ext)))
-    ? '支持 PDF、.tex、.md、.txt 和 .lean 文件。'
+    ? t('支持 PDF、.tex、.md、.txt 和 .lean 文件。', 'Use PDF, .tex, .md, .txt or .lean files.')
     : all.length > 8
-      ? '最多添加 8 个文件。'
+      ? t('最多添加 8 个文件。', 'Add up to 8 files.')
       : all.some((f) => !f.size)
-        ? '文件内容不能为空。'
+        ? t('文件内容不能为空。', 'Files cannot be empty.')
         : all.some((f) => isPDF(f) && f.size > 32 * MiB)
-          ? 'PDF 文件不能超过 32 MiB。'
+          ? t('PDF 文件不能超过 32 MiB。', 'PDF files cannot exceed 32 MiB.')
           : chat && size > 128 * 1024
-            ? '对话附件合计不超过 128 KiB。'
+            ? t('对话附件合计不超过 128 KiB。', 'Chat attachments cannot exceed 128 KiB in total.')
             : text.some((f) => f.size > 10 * MiB) || size > 20 * MiB
-              ? '单个文本不超过 10 MiB，合计不超过 20 MiB。'
+              ? t(
+                  '单个文本不超过 10 MiB，合计不超过 20 MiB。',
+                  'Text files cannot exceed 10 MiB each or 20 MiB in total.',
+                )
               : new Set(all.map((f) => f.name.normalize().toLowerCase())).size !== all.length
-                ? '文件名重复，请重命名后添加。'
+                ? t('文件名重复，请重命名后添加。', 'Duplicate filename. Rename the file and try again.')
                 : ''
 }
 
@@ -58,7 +68,7 @@ export async function parsePDF(file, name = file.name, allowScan = false) {
     body: file,
   })
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error || 'PDF 解析失败')
+  if (!response.ok) throw new Error(systemMessage(result.error) || t('PDF 解析失败', 'Could not parse PDF'))
   const id = name.match(/^(?:arxiv[-_ ]?)?(\d{4}\.\d{4,5}(?:v\d+)?)\.pdf$/i)?.[1]
   const { content, pages, arxiv, origin } = result
   return {
@@ -73,8 +83,12 @@ export async function parsePDF(file, name = file.name, allowScan = false) {
 }
 export function sourceChoice(file, i, esc) {
   if (!file.arxiv) return ''
-  const note = file.pdf ? '改用本地 PDF 文本' : '联网获取 arXiv:' + file.arxiv + ' 原稿，仅发送论文编号'
-  return `<button type="button" class="texSource" data-source-file="${i}" title="${esc(note)}" aria-label="${esc(note)}">${file.pdf ? '用 PDF' : '获取 TeX'}</button>`
+  const note = file.pdf
+    ? t('改用本地 PDF 文本', 'Use local PDF text instead')
+    : t('联网获取 arXiv:', 'Fetch arXiv:') +
+      file.arxiv +
+      t(' 原稿，仅发送论文编号', ' source online. Only the paper ID will be sent.')
+  return `<button type="button" class="texSource" data-source-file="${i}" title="${esc(note)}" aria-label="${esc(note)}">${file.pdf ? t('用 PDF', 'Use PDF') : t('获取 TeX', 'Get TeX')}</button>`
 }
 export async function switchSource(file) {
   if (file.pdf) return file.pdf
@@ -101,7 +115,9 @@ export async function readFiles(files) {
     try {
       content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
     } catch {
-      throw new Error(file.name + ' 无法读取，请使用 UTF-8 文本。')
+      throw new Error(
+        file.name + t(' 无法读取，请使用 UTF-8 文本。', ' Cannot read the file. Use UTF-8 text.'),
+      )
     }
     uploads.push({ name: file.name, content })
   }
@@ -132,7 +148,10 @@ export function installStudio({
   }
   const create = node('dialog', 'createProject', { 'aria-labelledby': 'createHeading' })
   const confirm = node('dialog', 'stopProject', { 'aria-labelledby': 'stopHeading' })
-  const menu = node('div', 'runMenu', { popover: 'auto', 'aria-label': '更多运行操作' })
+  const menu = node('div', 'runMenu', {
+    popover: 'auto',
+    'aria-label': t('更多运行操作', 'More run actions'),
+  })
   const busy = new Map(),
     drafts = new Map(),
     notes = new Map(),
@@ -149,7 +168,7 @@ export function installStudio({
     )
   }
   const empty = () => `<article class="firstProject"><img src="/mark.svg" width="42" height="42" alt="">
-    <h1>提交第一份委托</h1><button class="primary" data-action="newProject">${ic('plus')}新建项目</button></article>`
+    <h1>${t('提交第一份委托', 'Submit your first task')}</h1><button class="primary" data-action="newProject">${ic('plus')}${t('新建项目', 'New project')}</button></article>`
   function controls(back, replay, share) {
     const { run, f, connected } = view(),
       id = run.id
@@ -168,18 +187,22 @@ export function installStudio({
       action = primary(
         'busy',
         'clock',
-        { resume: '启动中', recheck: '重验中', pause: '暂停中', stop: '终止中', drain: '交接中' }[
-          operation
-        ] || '提交中',
+        {
+          resume: t('启动中', 'Starting'),
+          recheck: t('重验中', 'Rechecking'),
+          pause: t('暂停中', 'Pausing'),
+          stop: t('终止中', 'Stopping'),
+          drain: t('交接中', 'Handing off'),
+        }[operation] || t('提交中', 'Submitting…'),
       )
     } else if (has(run, 'approve') && n) {
-      action = primary('owner', 'alert', '待确认' + (n > 1 ? ' ' + n : ''), 'notice')
+      action = primary('owner', 'alert', t('待确认', 'Needs confirmation') + (n > 1 ? ' ' + n : ''), 'notice')
     } else if (run.state === 'pausing' || run.state === 'stopping') {
       const count = f.inFlight.length
-      action = `<button class="closing" data-action="journal">${ic('clock', 15)}${run.state === 'stopping' ? '终止中' : run.request === 'drain' ? '交接中' + (count ? ' · ' + count + ' 项' : '') : '保存进度中'}</button>`
+      action = `<button class="closing" data-action="journal">${ic('clock', 15)}${run.state === 'stopping' ? t('终止中', 'Stopping') : run.request === 'drain' ? t('交接中', 'Handing off') + (count ? ' · ' + count + t(' 项', ' items') : '') : t('保存进度中', 'Saving progress')}</button>`
     } else if (has(run, 'pause')) {
-      action = `<button data-studio="pause" class="runPrimary pauseRun" title="按住 2 秒暂停" ${locked ? 'disabled' : ''}>
-        ${ic('pause', 15)}<span>长按暂停</span></button>`
+      action = `<button data-studio="pause" class="runPrimary pauseRun" title="${t('按住 2 秒暂停', 'Hold for 2 seconds to pause')}" ${locked ? 'disabled' : ''}>
+        ${ic('pause', 15)}<span>${t('长按暂停', 'Hold to pause')}</span></button>`
     } else if (has(run, 'resume')) {
       const stalled =
         hasBlocks(run) &&
@@ -187,35 +210,39 @@ export function installStudio({
         !run.messages?.some((m) => m.reply == null) &&
         (f.state === 'blocked' || pausedAudit(f))
       action = run.budget?.hit?.length
-        ? primary('settings', 'settings', '调整预算', 'notice')
+        ? primary('settings', 'settings', t('调整预算', 'Adjust budget'), 'notice')
         : run.planning?.replan
-          ? primary('replan', 'branch', '重新规划')
+          ? primary('replan', 'branch', t('重新规划', 'Replan'))
           : stalled
-            ? primary('resume', 'play', '继续证明')
+            ? primary('resume', 'play', t('继续证明', 'Resume proof'))
             : primary(
                 'resume',
                 'play',
                 f.state === 'prepared'
-                  ? '开始证明'
+                  ? t('开始证明', 'Start proof')
                   : f.state === 'failed'
-                    ? '重试'
+                    ? t('重试', 'Retry')
                     : f.state === 'interrupted'
-                      ? '从交接处继续'
-                      : '继续',
+                      ? t('从交接处继续', 'Resume from handoff')
+                      : t('继续', 'Continue'),
               )
     }
     const more =
       has(run, 'stop') || has(run, 'recheck') || hasBlocks(run)
         ? `<button class="icon" id="moreRun" popovertarget="runMenu"
-      title="更多运行操作" aria-label="更多运行操作" ${locked ? 'disabled' : ''}>${ic('more')}</button>`
+      title="${t('更多运行操作', 'More run actions')}" aria-label="${t('更多运行操作', 'More run actions')}" ${locked ? 'disabled' : ''}>${ic('more')}</button>`
         : ''
-    const label = view().pilot ? 'Pilot 对话' : run.owner === 'llm' ? 'Owner 对话' : '待确认事项'
+    const label = view().pilot
+      ? t('Pilot 对话', 'Pilot chat')
+      : run.owner === 'llm'
+        ? t('Owner 对话', 'Owner chat')
+        : t('待确认事项', 'Pending decisions')
     set(
       'pilotLaunch',
       canOpenOwner()
         ? `<button id="ownerChat" class="panelLink" data-studio="owner" aria-controls="sheet"
         aria-expanded="false" title="${label}" aria-label="${label}">
-        ${ic('chat', 18)}<span>对话</span></button>`
+        ${ic('chat', 18)}<span>${t('对话', 'Chat')}</span></button>`
         : '',
     )
     return `<div class="runDock">${action}${more}
@@ -295,12 +322,12 @@ export function installStudio({
     if (!$('moreRun') || $('moreRun').disabled) menu.hidePopover()
     set(
       'runMenu',
-      `${has(run, 'drain') ? `<button data-studio="drain">${ic('clock', 16)}交接后暂停</button>` : ''}
-      ${run.request === 'drain' && has(run, 'pause') ? `<button data-studio="pause">${ic('pause', 16)}立即暂停</button>` : ''}
-      ${hasBlocks(run) ? `<button data-studio="blocked">${ic('alert', 16)}查看受阻项</button>` : ''}
-      ${run.planning?.replan && !run.budget?.hit?.length ? `<button data-studio="resume">${ic('play', 16)}继续运行</button>` : ''}
-      ${has(run, 'recheck') ? `<button data-studio="recheck">${ic('shield', 16)}${pausedAudit(f) ? '继续重验已有成果' : '重验已有成果'}</button>` : ''}
-      ${has(run, 'stop') ? `<button class="dangerText" data-studio="stop">${ic('stop', 16)}终止运行…</button>` : ''}`,
+      `${has(run, 'drain') ? `<button data-studio="drain">${ic('clock', 16)}${t('交接后暂停', 'Pause after handoff')}</button>` : ''}
+      ${run.request === 'drain' && has(run, 'pause') ? `<button data-studio="pause">${ic('pause', 16)}${t('立即暂停', 'Pause now')}</button>` : ''}
+      ${hasBlocks(run) ? `<button data-studio="blocked">${ic('alert', 16)}${t('查看受阻项', 'View blockers')}</button>` : ''}
+      ${run.planning?.replan && !run.budget?.hit?.length ? `<button data-studio="resume">${ic('play', 16)}${t('继续运行', 'Resume')}</button>` : ''}
+      ${has(run, 'recheck') ? `<button data-studio="recheck">${ic('shield', 16)}${pausedAudit(f) ? t('继续重验已有成果', 'Resume rechecking results') : t('重验已有成果', 'Recheck results')}</button>` : ''}
+      ${has(run, 'stop') ? `<button class="dangerText" data-studio="stop">${ic('stop', 16)}${t('终止运行…', 'Stop run…')}</button>` : ''}`,
     )
     positionMenu()
     $('ownerChat')?.setAttribute('aria-expanded', String(dialog === 'owner' && !$('sheet').hidden))
@@ -314,11 +341,13 @@ export function installStudio({
   function askRun(replan, goal = '') {
     const { run, entities } = view()
     const claim = goal && entities.claim(goal)
-    const scope = claim ? `${claim.id} ${claim.label} 下的受阻任务` : '当前受阻任务'
-    confirm.innerHTML = `<h2 id="stopHeading">${replan ? '重新规划并继续？' : '终止本次运行？'}</h2>
-      <p>${replan ? `重新审查${esc(scope)}。保留已有核验成果，从检查点继续，使用剩余预算。` : '保留项目和已有结果，终止后无法继续。'}</p>
-      <div><button class="secondary" data-studio="cancelStop" autofocus>取消</button>
-      <button class="primary" data-studio="${replan ? 'confirmReplan' : 'confirmStop'}">${replan ? '重新规划并继续' : '终止运行'}</button></div>`
+    const scope = claim
+      ? t(`${claim.id} ${claim.label} 下的受阻任务`, `blocked tasks under ${claim.id} ${claim.label}`)
+      : t('当前受阻任务', 'current blocked tasks')
+    confirm.innerHTML = `<h2 id="stopHeading">${replan ? t('重新规划并继续？', 'Replan and resume?') : t('终止本次运行？', 'Stop this run?')}</h2>
+      <p>${replan ? `${t('重新审查', 'Review ')}${esc(scope)}${t('。保留已有核验成果，从检查点继续，使用剩余预算。', '. Keep verified results and resume from the checkpoint with the remaining budget.')}` : t('保留项目和已有结果，终止后无法继续。', 'The project and results will be kept. This run cannot resume once stopped.')}</p>
+      <div><button class="secondary" data-studio="cancelStop" autofocus>${t('取消', 'Cancel')}</button>
+      <button class="primary" data-studio="${replan ? 'confirmReplan' : 'confirmStop'}">${replan ? t('重新规划并继续', 'Replan and resume') : t('终止运行', 'Stop run')}</button></div>`
     confirm.dataset.run = run.id
     confirm.dataset.state = run.state
     confirm.dataset.goal = goal
@@ -348,16 +377,18 @@ export function installStudio({
         expected_state: state,
         ...fields,
       })
-      if (!result.ok) throw new Error('操作未确认，请查看项目记录。')
+      if (!result.ok)
+        throw new Error(t('操作未确认，请查看项目记录。', 'Action unconfirmed. Check the project log.'))
       if (fields.number) notes.delete(id + '-' + fields.number)
       if (active(id)) {
-        if (fields.number) toast('已提交决定')
-        if (action === 'stop') toast('已请求终止')
+        if (fields.number) toast(t('已提交决定', 'Decision submitted'))
+        if (action === 'stop') toast(t('已请求终止', 'Stop requested'))
         await poll()
         if (active(id) && fields.number) {
           const latest = view().run
           if (questions(latest).length) focusChat(true)
-          else if (has(latest, 'resume')) toast('决定已保存，可继续运行')
+          else if (has(latest, 'resume'))
+            toast(t('决定已保存，可继续运行', 'Decision saved. You can resume the run.'))
         }
       }
     } catch (err) {
@@ -414,7 +445,10 @@ export function installStudio({
     const prefix = draft.claims.map((key) => '[[claim:' + key + ']]').join(' ')
     const message = [prefix, $('ownerText').value.trim()].filter(Boolean).join('\n')
     if (message.length > 20000) {
-      errors.set(run.id, '消息和引用合计最多 20,000 字。')
+      errors.set(
+        run.id,
+        t('消息和引用合计最多 20,000 字。', 'Messages and quotes cannot exceed 20,000 characters in total.'),
+      )
       drawOwner()
     } else if (message || draft.files.length) {
       act('chat', { message, ...(draft.files.length ? { files: draft.files } : {}) })
@@ -424,7 +458,7 @@ export function installStudio({
     const { claims, files } = draftClips(run.id)
     const { entities, entity } = ownerRefs()
     const chip = (key, index, name, html) => `<span>${html}
-        <button data-remove-clip="${key}" data-index="${index}" aria-label="移除 ${esc(name)}">${ic('close', 14)}</button></span>`
+        <button data-remove-clip="${key}" data-index="${index}" aria-label="${t('移除', 'Remove')} ${esc(name)}">${ic('close', 14)}</button></span>`
     set(
       'ownerClips',
       claims
@@ -536,13 +570,13 @@ export function installStudio({
         const render = chatMarkdown(view().f.nodes, ownerRefs(), esc)
         html = `<div class="ownerLine">${ic('person', 17)}<div class="chatBody streaming">${render(live.text)}</div></div>`
       } else if (index >= 0 && live?.status === 'thinking') {
-        html = statusLine('正在思考')
+        html = statusLine(t('正在思考', 'Thinking'))
       } else if (slot.dataset.waiting === '0') {
-        html = statusLine('发送中')
+        html = statusLine(t('发送中', 'Sending'))
       } else if (!running(run)) {
-        html = statusLine('继续运行后处理', false)
+        html = statusLine(t('继续运行后处理', 'Applies when you resume'), false)
       } else {
-        html = statusLine('排队中')
+        html = statusLine(t('排队中', 'Queued'))
       }
       if (slot._html === html) continue
       slot._html = html
@@ -559,16 +593,18 @@ export function installStudio({
     return lines
       .map((m) => {
         const canRetry = ended && m.id && m.reply == null
-        const retry = canRetry ? `<button data-studio="askAgain" data-id="${m.id}">重新询问</button>` : ''
+        const retry = canRetry
+          ? `<button data-studio="askAgain" data-id="${m.id}">${t('重新询问', 'Ask again')}</button>`
+          : ''
         const files = (m.files || [])
           .map((name) => `<span class="sentFile">${ic('file', 14)}${esc(name)}</span>`)
           .join('')
-        const question = `<div class="userLine"><div class="chatBody">${render(m.text)}${files}</div>
+        const question = `<div class="userLine"><div class="chatBody" ${files || !m.id ? '' : 'data-translate'}>${files && m.id && m.text ? `<div data-translate>${render(m.text)}</div>` : render(m.text)}${files}</div>
         <small>${m.time ? time(m.time).slice(0, 5) : ''}${retry}</small></div>`
         return (
           question +
           (m.reply != null
-            ? `<div class="ownerLine">${ic('person', 17)}<div class="chatBody">${render(m.reply)}</div></div>`
+            ? `<div class="ownerLine">${ic('person', 17)}<div><div class="chatBody" data-translate>${render(m.reply)}</div></div></div>`
             : canRetry
               ? ''
               : `<div data-waiting="${m.id}"></div>`)
@@ -580,11 +616,11 @@ export function installStudio({
     return questions(run)
       .map(
         (d) => `<section class="decisionBox" data-number="${d.id}">
-      <b>${ic('alert', 15)}待确认</b><div class="chatBody">${render(d.question)}</div>
+      <b>${ic('alert', 15)}${t('待确认', 'Needs confirmation')}</b><div class="chatBody" data-translate>${render(d.question)}</div>
       ${
         has(run, 'approve')
-          ? `<textarea rows="1" maxlength="4000" aria-label="决定备注" placeholder="备注（可选）"></textarea>
-      <div class="answerRow"><button data-studio="reject">拒绝</button><button data-studio="approve">同意</button></div>`
+          ? `<textarea rows="1" maxlength="4000" aria-label="${t('决定备注', 'Decision note')}" placeholder="${t('备注（可选）', 'Note (optional)')}"></textarea>
+      <div class="answerRow"><button data-studio="reject">${t('拒绝', 'Reject')}</button><button data-studio="approve">${t('同意', 'Approve')}</button></div>`
           : ''
       }
       </section>`,
@@ -624,7 +660,7 @@ export function installStudio({
     $('ownerChat')?.removeAttribute('data-new')
     set(
       'sheetBody',
-      `<div id="ownerList" role="log" aria-label="对话与决策">
+      `<div id="ownerList" role="log" aria-label="${t('对话与决策', 'Chat and decisions')}">
       <div id="ownerHistory"></div><div id="ownerDecisions"></div></div>
       <div id="ownerError" role="alert"></div>
       <div class="ownerCompose">
@@ -632,9 +668,9 @@ export function installStudio({
           <div id="ownerClips"></div>
           <div class="ownerTools">
             <input type="file" hidden multiple id="ownerFiles" accept="${formats.join(',')}">
-            <button data-studio="attach" id="ownerAttach" ${markdown ? '' : 'hidden'} title="添加文件（PDF、TeX、Markdown、TXT、Lean，合计 128 KiB）" aria-label="添加对话附件">${ic('attach', 18)}</button>
-            <textarea id="ownerText" rows="1" maxlength="20000" placeholder="询问 Owner…" aria-label="发送给 Owner" aria-describedby="ownerMode" aria-description="Enter 发送，Shift + Enter 换行"></textarea>
-            <button id="sendOwner" data-studio="chat" title="Enter 发送，Shift + Enter 换行" aria-label="发送给 Owner">${ic('send', 18)}</button>
+            <button data-studio="attach" id="ownerAttach" ${markdown ? '' : 'hidden'} title="${t('添加文件（PDF、TeX、Markdown、TXT、Lean，合计 128 KiB）', 'Add files (PDF, TeX, Markdown, TXT or Lean, up to 128 KiB total)')}" aria-label="${t('添加对话附件', 'Attach files to chat')}">${ic('attach', 18)}</button>
+            <textarea id="ownerText" rows="1" maxlength="20000" placeholder="${t('询问 Owner…', 'Ask Owner…')}" aria-label="${t('发送给 Owner', 'Send to Owner')}" aria-describedby="ownerMode" aria-description="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}"></textarea>
+            <button id="sendOwner" data-studio="chat" title="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${t('发送给 Owner', 'Send to Owner')}">${ic('send', 18)}</button>
           </div>
         </div>
         <small id="ownerMode"></small>
@@ -659,8 +695,8 @@ export function installStudio({
         (!questions(run).length
           ? `<div class="beginChat">${
               chat
-                ? `<button data-studio="suggest">${ic('chat', 16)}当前进展如何？</button>`
-                : ic('tick', 20) + '已提交决定'
+                ? `<button data-studio="suggest">${ic('chat', 16)}${t('当前进展如何？', 'How is the proof progressing?')}</button>`
+                : ic('tick', 20) + t('已提交决定', 'Decision submitted')
             }</div>`
           : ''),
     )
@@ -683,14 +719,14 @@ export function installStudio({
       $('ownerAttach').disabled = input.disabled
       fitInput(input)
       $('ownerMode').textContent = !connected
-        ? '连接中断'
+        ? t('连接中断', 'Disconnected')
         : waiting
           ? ''
           : !has(run, 'chat')
-            ? '暂不可发送'
+            ? t('暂不可发送', 'Sending unavailable')
             : running(run)
               ? ''
-              : '仅咨询 · 使用模型额度'
+              : t('仅咨询 · 使用模型额度', 'Ask only · Uses model credits')
     }
     if (scroll || fresh || bottom) box.scrollTop = box.scrollHeight
   }
@@ -766,7 +802,9 @@ export function installStudio({
       parsePDF,
       sourceChoice,
       switchSource,
-    }) || (() => toast('请重新启动面板服务以加载新建项目功能'))
+    }) ||
+    (() =>
+      toast(t('请重新启动面板服务以加载新建项目功能', 'Restart the panel service to create new projects')))
   document.addEventListener('click', (e) => {
     const button = e.target.closest('button[data-studio]')
     if (!button || button.disabled) return
@@ -780,10 +818,11 @@ export function installStudio({
     if (key === 'confirmStop' || key === 'confirmReplan') {
       confirm.close()
       if (run?.id !== confirm.dataset.run || run?.state !== confirm.dataset.state)
-        return toast('运行状态已变化')
+        return toast(t('运行状态已变化', 'Run state changed'))
       if (key === 'confirmReplan') {
         const { goal, revision } = confirm.dataset
-        if (!run.planning?.replan || run.revision !== Number(revision)) return toast('项目已变化，请重新确认')
+        if (!run.planning?.replan || run.revision !== Number(revision))
+          return toast(t('项目已变化，请重新确认', 'Project changed. Confirm again.'))
         return act('resume', { replan: { goal, revision: run.revision } })
       }
       return act('stop')
@@ -829,6 +868,9 @@ export function installStudio({
     drawOwner,
     focusChat,
     attachClaim,
+    hasPendingAttachments: () =>
+      [...drafts.values()].some(Boolean) ||
+      [...clips.values()].some((d) => d.files.length || d.claims.length),
     renderNote,
     act,
     pinned: () =>

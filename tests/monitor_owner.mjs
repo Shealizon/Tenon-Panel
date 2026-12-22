@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // All requests are intercepted, including live replies and file uploads.
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
@@ -48,7 +49,7 @@ let stream = { status: 'idle', ids: [], last_reply: 1 },
   fail = false,
   streamReads = 0
 try {
-  const p = await browser.newPage({ viewport: { width: 1250, height: 770 }, reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { viewport: { width: 1250, height: 770 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(5000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/*', (route) => {
@@ -72,7 +73,7 @@ try {
       return json({ ok: true, queued: true })
     }
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
     const mime = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml' }
     return route.fulfill({
       contentType: mime[file.split('.').at(-1)] + '; charset=utf-8',

@@ -26,6 +26,7 @@ for (const file of files) {
     // Each server creates its own journal. Prevent discovery of a user's model client.
     const env = {
       ...process.env,
+      TENON_LANG: 'zh-CN',
       TENON_HOME: join(temp, 'tenon'),
       CODEX_HOME: join(temp, 'codex'),
       TENON_CODEX: 'false',

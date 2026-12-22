@@ -1,3 +1,4 @@
+import { t, systemMessage } from './i18n.js'
 // The same model picker serves global, project and Pilot settings.
 export const roles = {
   owner: ['person', 'Owner'],
@@ -8,16 +9,16 @@ export const roles = {
   curator: ['library', 'Curator'],
 }
 export const effortNames = {
-  auto: '自动',
-  none: '关闭',
-  minimal: '极低',
-  low: '低',
-  medium: '中',
-  high: '高',
-  xhigh: '极高',
-  max: '最大',
+  auto: t('自动', 'Auto'),
+  none: t('关闭', 'Off'),
+  minimal: t('极低', 'Minimal'),
+  low: t('低', 'Low'),
+  medium: t('中', 'Medium'),
+  high: t('高', 'High'),
+  xhigh: t('极高', 'Extra high'),
+  max: t('最大', 'Max'),
   ultra: 'Ultra',
-  persistent: '持久',
+  persistent: t('持久', 'Persistent'),
 }
 export function catalogOf(data) {
   const labels = {},
@@ -35,7 +36,7 @@ export function modelLabel(catalog, route) {
   return (
     catalog?.labels?.[route] ||
     (route?.startsWith('api:') ? 'API · ' + route.split(':').slice(2).join(':') : route) ||
-    'Codex 默认'
+    t('Codex 默认', 'Codex default')
   )
 }
 // One committed value per picker. Stepping into the level list changes nothing
@@ -47,14 +48,14 @@ export function modelChoices(input, catalog, inherit, value, effort = null) {
       ? catalog.capabilities?.[route]?.efforts || []
       : catalog.codex_efforts?.[route] || ['low', 'medium', 'high', 'max']
   const title = (route) => catalog.capabilities?.[route]?.model || modelLabel(catalog, route)
-  if (inherit !== false) items.push(new Option('默认 · ' + title(inherit), ''))
+  if (inherit !== false) items.push(new Option(t('默认 · ', 'Default · ') + title(inherit), ''))
   for (const route of catalog.choices || []) {
     const option = new Option(title(route), route)
     const m = catalog.capabilities?.[route]
     if (m)
       option.title = [
-        m.images ? '图文' : '文本',
-        m.context_window ? m.context_window.toLocaleString() + ' Token' : '',
+        m.images ? t('图文', 'Text and images') : t('文本', 'Text'),
+        m.context_window ? m.context_window.toLocaleString() + t(' Token', ' tokens') : '',
         m.format,
       ]
         .filter(Boolean)
@@ -63,19 +64,19 @@ export function modelChoices(input, catalog, inherit, value, effort = null) {
   }
   input.replaceChildren(...items)
   if (value && !items.some((o) => o.value === value)) {
-    const retired = new Option('不可用 · ' + modelLabel(catalog, value), value)
+    const retired = new Option(t('不可用 · ', 'Unavailable · ') + modelLabel(catalog, value), value)
     retired.disabled = true
     input.add(retired)
   }
   input.value = value || ''
-  input.submenuLabel = '思考强度'
+  input.submenuLabel = t('思考强度', 'Reasoning effort')
   input.submenu = (option) => {
     const route = option.value || inherit,
       options = levels(route)
     if (!options.length || option.disabled) return
     const current = option.selected ? input.detailValue : ''
     return {
-      label: title(route) + ' · 思考强度',
+      label: title(route) + t(' · 思考强度', ' · Reasoning effort'),
       items: ['', ...options].map((v) => ({
         label: effortNames[v || 'auto'] || v,
         value: v,
@@ -112,12 +113,15 @@ export function destinations(catalog, routes) {
     const url = catalog?.capabilities?.[route]?.base_url
     hosts.add(url ? new URL(url).host : modelLabel(catalog, route))
   }
-  return hosts.size ? '任务内容和相关上下文将发送至 ' + [...hosts].join('、') : ''
+  return hosts.size
+    ? t('任务内容和相关上下文将发送至 ', 'The task and relevant context will be sent to ') +
+        [...hosts].join(t('、', ', '))
+    : ''
 }
 export function roleRow(ic, key) {
   const [icon, title] = roles[key]
   return `<div class="roleLine">${ic(icon, 17)}${title}<div class="modelRoute">
-    <select data-role="${key}" aria-label="${title} 模型"></select>
+    <select data-role="${key}" aria-label="${title} ${t('模型', 'model')}"></select>
   </div></div>`
 }
 
@@ -176,17 +180,22 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     if (base.mismatch && !conflict) {
       if (layout !== 'mismatch') {
         layout = 'mismatch'
-        list.innerHTML = '<div class="cnMismatch"><strong>项目使用其他连接</strong><p></p></div>'
+        list.innerHTML = `<div class="cnMismatch"><strong>${t('项目使用其他连接', 'This project uses another connection')}</strong><p></p></div>`
       }
       list.querySelector('p').textContent =
-        '切换后，各角色将使用系统默认配置，请求将发往 ' + base.active_host + '。已保存的证明会保留。'
+        t(
+          '切换后，各角色将使用系统默认配置，请求将发往 ',
+          'Switching applies the system defaults to all roles and sends requests to ',
+        ) +
+        base.active_host +
+        t('。已保存的证明会保留。', '. Saved proofs will be kept.')
       foot.hidden = false
       foot.toggleAttribute('data-warn', !!error)
       foot.querySelector('p').textContent = error || modelLabel(base, base.active_model)
       reset.hidden = true
       save.hidden = false
       save.disabled = !enabled || !!saving
-      save.textContent = saving ? '切换中…' : '确认切换'
+      save.textContent = saving ? t('切换中…', 'Switching…') : t('确认切换', 'Confirm switch')
       return ''
     }
     reset.hidden = false
@@ -219,18 +228,22 @@ export function roleEditor(panel, { ic, poll, refresh }) {
       input.setDetail(strength[key])
       if (changed(key)) routes.push(route)
     }
-    const warning = conflict ? '模型已在别处更新' : error
+    const warning = conflict ? t('模型已在别处更新', 'Models changed elsewhere') : error
     foot.hidden = !pending && !warning
     foot.toggleAttribute('data-warn', !!warning)
     const consent = destinations(base, routes)
     foot.querySelector('p').textContent = warning || consent
     if (save.parentElement !== foot) save.parentElement.hidden = false
-    reset.textContent = conflict ? '载入新值' : '撤销'
+    reset.textContent = conflict ? t('载入新值', 'Reload') : t('撤销', 'Undo')
     reset.disabled = !!saving
     save.disabled = !pending || !enabled || !!saving || conflict
     save.hidden = conflict
-    save.textContent = saving ? '保存中…' : consent ? '确认保存' : '保存'
-    return pending ? '未保存' : notice
+    save.textContent = saving
+      ? t('保存中…', 'Saving…')
+      : consent
+        ? t('确认保存', 'Confirm save')
+        : t('保存', 'Save')
+    return pending ? t('未保存', 'Unsaved') : notice
   }
   list.addEventListener('change', (e) => {
     if (!enabled || saving) return
@@ -270,14 +283,15 @@ export function roleEditor(panel, { ic, poll, refresh }) {
       })
       const data = await response.json()
       if (ticket !== saving) return
-      if (!response.ok) error = data.error || '保存失败，请重试'
+      if (!response.ok)
+        error = systemMessage(data.error) || t('保存失败，请重试', 'Could not save. Try again.')
       else if (data.version >= latest.version) {
         latest = data
         load()
-        notice = '已保存'
+        notice = t('已保存', 'Saved')
       }
     } catch {
-      if (ticket === saving) error = '请检查连接后重试'
+      if (ticket === saving) error = t('请检查连接后重试', 'Check your connection and try again')
     } finally {
       if (ticket === saving) {
         saving = null

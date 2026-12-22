@@ -2084,3 +2084,9 @@ details.pilotFold {
     }
   }
 }
+
+:root:lang(en) .pilotGreeting h1 {
+  text-wrap: balance;
+  letter-spacing: -0.025em;
+  line-height: 1.32;
+}

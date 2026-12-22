@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Exercise the entire Pilot UI against a real monitor and local persistence.
 // Stub model replies, quota and resume so no real proof or model call can start.
 import assert from 'node:assert/strict'
@@ -98,7 +99,7 @@ try {
   const [port] = await once(proc.stdout, 'data')
   const base = 'http://127.0.0.1:' + port.toString().trim() + '/'
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  p = await browser.newPage({ viewport: { width: 1110, height: 775 }, reducedMotion: 'reduce' })
+  p = await chinesePage(browser, { viewport: { width: 1110, height: 775 }, reducedMotion: 'reduce' })
   p.on('pageerror', (err) => errors.push(err.message))
   p.on('response', (r) => {
     if (new URL(r.url()).pathname.endsWith('/library') && r.status() === 404)

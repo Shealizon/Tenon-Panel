@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Browser regression for the proof explorer. All assets and events are local fixtures.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -83,7 +84,7 @@ job('model_request', 'shared')
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
-  const page = await browser.newPage({ viewport: { width: 1320, height: 860 }, reducedMotion: 'reduce' })
+  const page = await chinesePage(browser, { viewport: { width: 1320, height: 860 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
@@ -95,7 +96,7 @@ try {
     if (path === '/api/runs/demo/library') return json({ blocks: [] })
     if (path.includes('/definitions/')) return json({ roots: [], nodes: {} })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.abort()
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.abort()
     const mime = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }
     return route.fulfill({
       body: readFileSync(new URL('../tenon_panel/web/' + file, import.meta.url)),

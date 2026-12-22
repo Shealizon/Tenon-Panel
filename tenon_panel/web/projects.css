@@ -849,3 +849,12 @@
     max-width: 6em;
   }
 }
+
+@media (max-width: 480px) {
+  :root:lang(en) .pmBody th {
+    hyphens: auto;
+  }
+  :root:lang(en) .pmBody th:first-child {
+    width: 39%;
+  }
+}

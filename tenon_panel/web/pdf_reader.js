@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 // The PDF worker is local, lazy and scoped to one open original. Never
 // execute actions, link targets, scripts or attachments from the document.
 import { mathText } from './math.js'
@@ -16,7 +17,8 @@ async function source(body, signal, fail) {
       headers: { 'Content-Type': 'application/json', Range: 'bytes=' + start + '-' + (end - 1) },
     })
     if (!res.ok) throw Error((await res.json()).error)
-    if (!res.headers.get('Content-Type')?.startsWith('application/pdf')) throw Error('原件不是 PDF')
+    if (!res.headers.get('Content-Type')?.startsWith('application/pdf'))
+      throw Error(t('原件不是 PDF', 'Original file is not a PDF'))
     const data = new Uint8Array(await res.arrayBuffer())
     if (res.status === 200 && !start) return data
     const range = res.headers.get('Content-Range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/)
@@ -27,7 +29,7 @@ async function source(body, signal, fail) {
       end - start !== data.length ||
       (size != null && size !== +range[3])
     )
-      throw Error('原件分段不一致，请重新打开')
+      throw Error(t('原件分段不一致，请重新打开', 'Original file chunks do not match. Reopen the document.'))
     size = +range[3]
     return data
   }
@@ -120,30 +122,30 @@ export function readPDF(root, options) {
     ic(icon, 16) +
     '</button>'
   root.innerHTML =
-    '<div data-pdf-reader><div class="pdfHeader"><button class="icon" data-refs="all" title="返回文献库" aria-label="返回文献库">' +
+    `<div data-pdf-reader><div class="pdfHeader"><button class="icon" data-refs="all" title="${t('返回文献库', 'Back to papers')}" aria-label="${t('返回文献库', 'Back to papers')}">` +
     ic('entry', 16) +
-    '</button><button class="subtle pdfTitle" data-pdf="text" title="查看资料详情"><span>' +
+    `</button><button class="subtle pdfTitle" data-pdf="text" title="${t('查看资料详情', 'View reference details')}"><span>` +
     mathText(doc.title, esc, true) +
     '</span></button>' +
-    control('find', 'search', '搜索 PDF') +
-    control('download', 'download', '下载原件') +
+    control('find', 'search', t('搜索 PDF', 'Search PDF')) +
+    control('download', 'download', t('下载原件', 'Download original')) +
     '</div>' +
-    '<div class="pdfTools" role="toolbar" aria-label="PDF 工具">' +
-    control('prev', 'prev', '上一页') +
-    '<input inputmode="numeric" aria-label="页码" maxlength="4" value="1"><small>/ <span>–</span></small>' +
-    control('next', 'next', '下一页') +
+    `<div class="pdfTools" role="toolbar" aria-label="${t('PDF 工具', 'PDF tools')}">` +
+    control('prev', 'prev', t('上一页', 'Previous page')) +
+    `<input inputmode="numeric" aria-label="${t('页码', 'Page number')}" maxlength="4" value="1"><small>/ <span>–</span></small>` +
+    control('next', 'next', t('下一页', 'Next page')) +
     '<i></i>' +
-    control('minus', 'minus', '缩小') +
-    '<button data-pdf="fit" title="适合宽度">适宽</button>' +
-    control('plus', 'plus', '放大') +
+    control('minus', 'minus', t('缩小', 'Zoom out')) +
+    `<button data-pdf="fit" title="${t('适合宽度', 'Fit to width')}">${t('适宽', 'Fit')}</button>` +
+    control('plus', 'plus', t('放大', 'Zoom in')) +
     '</div>' +
-    '<div class="pdfSearch" hidden><input type="search" maxlength="160" placeholder="搜索 PDF 文本" aria-label="搜索 PDF 文本"><small></small>' +
-    control('earlier', 'prev', '上个结果') +
-    control('later', 'next', '下个结果') +
-    control('close', 'close', '关闭搜索') +
+    `<div class="pdfSearch" hidden><input type="search" maxlength="160" placeholder="${t('搜索 PDF 文本', 'Search PDF text')}" aria-label="${t('搜索 PDF 文本', 'Search PDF text')}"><small></small>` +
+    control('earlier', 'prev', t('上个结果', 'Previous result')) +
+    control('later', 'next', t('下个结果', 'Next result')) +
+    control('close', 'close', t('关闭搜索', 'Close search')) +
     '</div>' +
-    '<div class="pdfScroll" tabindex="0" aria-label="PDF 原文"><div class="pdfStack"></div></div>' +
-    '<div class="pdfFoot"><span role="status">正在读取…</span><button data-pdf="text">查看文本</button></div></div>'
+    `<div class="pdfScroll" tabindex="0" aria-label="${t('PDF 原文', 'Original PDF')}"><div class="pdfStack"></div></div>` +
+    `<div class="pdfFoot"><span role="status">${t('正在读取…', 'Loading…')}</span><button data-pdf="text">${t('查看文本', 'View text')}</button></div></div>`
   const $ = (s) => root.querySelector(s),
     area = $('.pdfScroll'),
     stack = $('.pdfStack'),
@@ -214,8 +216,10 @@ export function readPDF(root, options) {
     area.innerHTML =
       '<div class="noResults">' +
       ic('alert', 22) +
-      '无法预览原件<button class="subtle" data-pdf="retry">重试</button></div>'
-    status.textContent = e.message?.startsWith('原件') ? e.message : '可查看文本或下载原件'
+      `${t('无法预览原件', 'Cannot preview this file')}<button class="subtle" data-pdf="retry">${t('重试', 'Retry')}</button></div>`
+    status.textContent = e.message?.startsWith(t('原件', 'Original'))
+      ? e.message
+      : t('可查看文本或下载原件', 'View the text or download the original')
     controls(false)
   }
   function info() {
@@ -225,7 +229,7 @@ export function readPDF(root, options) {
     button('next').disabled = current === book.numPages
     button('minus').disabled = zoom <= 0.6
     button('plus').disabled = zoom >= 3
-    button('fit').textContent = zoom === 1 ? '适宽' : Math.round(zoom * 100) + '%'
+    button('fit').textContent = zoom === 1 ? t('适宽', 'Fit') : Math.round(zoom * 100) + '%'
   }
   function locate(n) {
     const state = slots.get(n)
@@ -234,7 +238,11 @@ export function readPDF(root, options) {
     CSS.highlights?.delete('tenon-pdf')
     state.layer.querySelectorAll('.pdf-hit').forEach((i) => i.remove())
     const box = highlight(state.layer, a.quote, a.query)
-    status.textContent = (box ? '原文匹配' : '仅定位到页面') + ' · 第 ' + n + ' 页'
+    status.textContent =
+      (box ? t('原文匹配', 'Text matched') : t('仅定位到页面', 'Page only')) +
+      t(' · 第 ', ' · Page ') +
+      n +
+      t(' 页', '')
     if (!a.jump) return
     a.jump = false
     if (box) {
@@ -304,8 +312,9 @@ export function readPDF(root, options) {
     } catch {
       if (!valid()) return
       if (!el.querySelector('canvas'))
-        el.innerHTML = '<button class="subtle" data-pdf="repaint">重新加载此页</button>'
-      else if (anchor?.page === n) status.textContent = '仅定位到页面 · 第 ' + n + ' 页'
+        el.innerHTML = `<button class="subtle" data-pdf="repaint">${t('重新加载此页', 'Reload page')}</button>`
+      else if (anchor?.page === n)
+        status.textContent = t('仅定位到页面 · 第 ', 'Located page ') + n + t(' 页', '')
     }
   }
   function update() {
@@ -393,13 +402,13 @@ export function readPDF(root, options) {
       hits.push(...result.matches)
       cursor = result.next_cursor
       if (!hits.length) {
-        $('.pdfSearch small').textContent = '无匹配'
+        $('.pdfSearch small').textContent = t('无匹配', 'No matches')
         return
       }
       hit = (hit + 1) % hits.length
       selectMatch()
     } catch {
-      if (ticket === sequence) $('.pdfSearch small').textContent = '暂无文本'
+      if (ticket === sequence) $('.pdfSearch small').textContent = t('暂无文本', 'No text')
     }
   }
   function step(d) {
@@ -499,7 +508,7 @@ export function readPDF(root, options) {
     if (signal.aborted) return
     book = loaded
     if (book.numPages > 2000) throw Error()
-    if (!file.size) $('.pdfFoot button').textContent = '资料详情'
+    if (!file.size) $('.pdfFoot button').textContent = t('资料详情', 'Reference details')
     $('.pdfTools small span').textContent = book.numPages
     marks = info?.pageLines
     if (marks?.length !== book.numPages) marks = null
@@ -519,13 +528,19 @@ export function readPDF(root, options) {
       return v.height / v.width
     })
     if (signal.aborted) return
-    status.textContent = anchor ? '正在定位…' : line ? '页码未确认' : file.size ? '' : '仅原件 · 无文本'
+    status.textContent = anchor
+      ? t('正在定位…', 'Locating…')
+      : line
+        ? t('页码未确认', 'Page unconfirmed')
+        : file.size
+          ? ''
+          : t('仅原件 · 无文本', 'Original only · No text')
     const list = document.createDocumentFragment()
     for (let n = 1; n <= book.numPages; n++) {
       const el = document.createElement('section')
       el.className = 'pdfPage'
       el.dataset.page = n
-      el.setAttribute('aria-label', '第 ' + n + ' 页')
+      el.setAttribute('aria-label', t('第 ', 'Page ') + n + t(' 页', ''))
       list.append(el)
       pages[n] = el
     }

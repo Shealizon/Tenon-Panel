@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Tenon · 证明空间</title>
+  <title data-zh="Tenon · 证明空间">Tenon · Proof workspace</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/panel.css">
   <link rel="stylesheet" href="/library.css">
@@ -17,57 +17,62 @@
   <link rel="stylesheet" href="/presets.css">
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/controls.css">
+  <link rel="stylesheet" href="/locale.css">
   <script type="module" src="/controls.js"></script>
   <script defer src="/katex/katex.min.js"></script>
   <script type="module" src="/panel.js"></script>
 </head>
 <body>
   <header>
-    <button class="identity" id="home" aria-label="Tenon 首页" title="返回首页" disabled>
+    <button class="identity" id="home" aria-label="Tenon home" data-zh-label="Tenon 首页" title="Back to home" data-zh-title="返回首页" disabled>
       <img src="/mark.svg" width="32" height="32" alt=""><b>Tenon</b>
     </button>
-    <nav aria-label="已展开的阶段" id="nav"></nav>
+    <nav aria-label="Project stages" data-zh-label="已展开的阶段" id="nav"></nav>
     <div class="tools">
-      <div id="pilotToolbar" class="pilotActions" role="group" aria-label="助手工具"></div>
+      <div id="pilotToolbar" class="pilotActions" role="group" aria-label="Pilot tools" data-zh-label="助手工具"></div>
       <div class="panelLinks">
-        <button id="journal" class="panelLink" data-action="journal" aria-label="运行日志" title="运行日志" aria-expanded="false" aria-controls="sheet" hidden></button>
-        <button id="claims" class="panelLink" data-action="claims" aria-label="命题库" title="命题库" aria-expanded="false" aria-controls="sheet" hidden></button>
-        <button id="references" class="panelLink" data-action="references" aria-label="文献库" title="文献库" aria-expanded="false" aria-controls="sheet" hidden></button>
-        <button id="library" class="panelLink" data-action="library" aria-label="Lean 库" title="Lean 库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="journal" class="panelLink" data-action="journal" aria-label="Run log" data-zh-label="运行日志" title="Run log" data-zh-title="运行日志" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="claims" class="panelLink" data-action="claims" aria-label="Claims" data-zh-label="命题库" title="Claims" data-zh-title="命题库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="references" class="panelLink" data-action="references" aria-label="Papers" data-zh-label="文献库" title="Papers" data-zh-title="文献库" aria-expanded="false" aria-controls="sheet" hidden></button>
+        <button id="library" class="panelLink" data-action="library" aria-label="Lean library" data-zh-label="Lean 库" title="Lean library" data-zh-title="Lean 库" aria-expanded="false" aria-controls="sheet" hidden></button>
         <div id="pilotLaunch"></div>
       </div>
-      <button id="pick" data-action="pick" aria-label="选择项目" aria-expanded="false" aria-controls="sheet">选择项目</button>
+      <button id="pick" data-action="pick" aria-label="Projects" data-zh-label="选择项目" aria-expanded="false" aria-controls="sheet" data-zh="选择项目">Projects</button>
     </div>
+      <button type="button" id="language" lang="zh-CN" aria-label="切换到简体中文" title="切换到简体中文">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></svg>
+        <span>中文</span>
+      </button>
   </header>
   <div id="workspace">
     <div id="notices">
       <div id="alert" role="status" hidden></div>
       <div id="budgetWarning" role="status" hidden></div>
     </div>
-    <main id="stage"><div class="quiet">正在读取本机委托…</div></main>
+    <main id="stage"><div class="quiet" data-zh="正在读取本机委托…">Loading local projects…</div></main>
     <footer id="dock" hidden>
       <div id="dockFrame">
         <div id="dockBody"></div>
         <div id="dockPrefs">
           <button id="modeShortcut" aria-haspopup="dialog" aria-controls="budgetPanel" hidden></button>
-          <button id="budget" aria-label="用量" aria-expanded="false" hidden></button>
-          <time id="runElapsed" role="timer" aria-label="运行时长" title="累计运行时长">00:00:00</time>
-          <button id="settings" aria-label="项目设置" aria-expanded="false" aria-haspopup="dialog" aria-controls="budgetPanel" hidden></button>
+          <button id="budget" aria-label="Usage" data-zh-label="用量" aria-expanded="false" hidden></button>
+          <time id="runElapsed" role="timer" aria-label="Runtime" data-zh-label="运行时长" title="Active runtime" data-zh-title="累计运行时长">00:00:00</time>
+          <button id="settings" aria-label="Project settings" data-zh-label="项目设置" aria-expanded="false" aria-haspopup="dialog" aria-controls="budgetPanel" hidden></button>
         </div>
       </div>
     </footer>
     <aside id="sheet" aria-labelledby="heading" hidden>
       <div class="bar">
-        <button class="icon" id="back" data-action="back" title="返回" aria-label="返回" hidden></button>
+        <button class="icon" id="back" data-action="back" title="Back" data-zh-title="返回" aria-label="Back" data-zh-label="返回" hidden></button>
         <h2 id="heading"></h2>
-        <button class="icon" id="attachClaim" data-action="attachClaim" title="附到对话" aria-label="附到对话" hidden></button>
+        <button class="icon" id="attachClaim" data-action="attachClaim" title="Attach to chat" data-zh-title="附到对话" aria-label="Attach to chat" data-zh-label="附到对话" hidden></button>
         <div id="assistantTools" hidden></div>
-        <button id="newProject" data-action="newProject" hidden>新建项目</button>
+        <button id="newProject" data-action="newProject" hidden data-zh="新建项目">New project</button>
         <button id="wide" class="icon" data-action="wide" hidden></button>
         <button id="follow" data-action="follow" hidden></button>
-        <button class="icon" data-action="close" id="close" title="关闭侧栏" aria-label="关闭侧栏"></button>
+        <button class="icon" data-action="close" id="close" title="Close sidebar" data-zh-title="关闭侧栏" aria-label="Close sidebar" data-zh-label="关闭侧栏"></button>
       </div>
-      <div id="leanTabs" role="group" aria-label="Lean 库范围" hidden></div>
+      <div id="leanTabs" role="group" aria-label="Lean library scope" data-zh-label="Lean 库范围" hidden></div>
       <div id="sheetBody"></div>
     </aside>
     <div id="splitter" role="separator" tabindex="0" aria-controls="sheet" aria-labelledby="heading"

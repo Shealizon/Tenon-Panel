@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // State transitions, a clipped live window and delayed controls, without side effects.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -65,7 +66,7 @@ const writes = [],
   pages = []
 let missing = false
 try {
-  const p = await browser.newPage({ viewport: { width: 1150, height: 720 } })
+  const p = await chinesePage(browser, { viewport: { width: 1150, height: 720 } })
   p.setDefaultTimeout(6000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/*', (route) => {
@@ -103,7 +104,7 @@ try {
     }
     if (path.includes('/api/')) return json({ blocks: [] })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
     const mime = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml' }
     return route.fulfill({
       contentType: mime[file.split('.').at(-1)] + '; charset=utf-8',

@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 import { chatMarkdown } from './markdown.js'
 import { hasMath } from './math.js'
 // A project is created paused. Drafts never store copies of local attachments on disk.
@@ -58,16 +59,16 @@ const sizeLabel = (size) =>
       : (size / 1024 ** 2).toFixed(1) + ' MiB'
 const pathName = (path) => path.split('/').filter(Boolean).pop() || path
 const paths = {
-  environment: ['env', 'Lean 环境', '基础 Lean', 'layers'],
-  location: ['storage', '保存位置', 'Tenon 默认目录', 'goal'],
+  environment: ['env', t('Lean 环境', 'Lean environment'), t('基础 Lean', 'Basic Lean'), 'layers'],
+  location: ['storage', t('保存位置', 'Save to'), t('Tenon 默认目录', 'Tenon default folder'), 'goal'],
 }
 const fee = 'max_api_cents'
 const limits = {
-  max_tokens: 'Token 上限',
-  max_responses: '响应上限',
-  min_remaining_percent: '订阅保留 %',
-  max_turns: '请求上限',
-  [fee]: 'API 费用上限（元）',
+  max_tokens: t('Token 上限', 'Token limit'),
+  max_responses: t('响应上限', 'Response limit'),
+  min_remaining_percent: t('订阅保留 %', 'Reserve %'),
+  max_turns: t('请求上限', 'Request limit'),
+  [fee]: t('API 费用上限（元）', 'API limit (CNY)'),
 }
 
 // Dragged directories arrive as several batches in WebKit and Chromium.
@@ -110,44 +111,44 @@ export function installIntake(
   },
 ) {
   const { maxAgentsLimit = 4 } = view()
-  const ext = formats.join('、')
+  const ext = formats.join(t('、', ', '))
   const placement = (key, [id, label, , icon]) => `
     <button type="button" class="intakeLine" id="${key === 'environment' ? 'addEnv' : 'addLocation'}"
       aria-expanded="false" aria-controls="${id}Field">${ic(icon, 17)}${label}<b id="${id}Summary"></b>${ic('next', 15)}</button>
     <div id="${id}Field" class="pathField" hidden>
-      ${key === 'environment' ? '<select hidden id="intakePreset" aria-label="选择 Lean 预设"></select>' : ''}
-      <div><input id="${id}Path" type="text" name="${key}" aria-label="${label}路径" autocomplete="off" spellcheck="false"
-        list="${id}Recent" placeholder="${key === 'environment' ? 'Lake 工程目录' : '上级目录'}" aria-describedby="${id}Hint">
-        <button type="button" id="${id}Pick">${ic('goal', 16)}选择</button>
-        <button type="button" id="${id}Clear">移除</button></div>
+      ${key === 'environment' ? `<select hidden id="intakePreset" aria-label="${t('选择 Lean 预设', 'Select a Lean preset')}"></select>` : ''}
+      <div><input id="${id}Path" type="text" name="${key}" aria-label="${label}${t('路径', ' path')}" autocomplete="off" spellcheck="false"
+        list="${id}Recent" placeholder="${key === 'environment' ? t('Lake 工程目录', 'Lake project folder') : t('上级目录', 'Parent folder')}" aria-describedby="${id}Hint">
+        <button type="button" id="${id}Pick">${ic('goal', 16)}${t('选择', 'Choose')}</button>
+        <button type="button" id="${id}Clear">${t('移除', 'Remove')}</button></div>
       <datalist id="${id}Recent"></datalist>
       <small id="${id}Hint" role="status"></small>
     </div>`
   create.innerHTML = `<form id="intake">
-    <div class="intakeHead"><h2 id="createHeading">${ic('goal', 20)}<span id="intakeTitle">新建项目</span></h2>
+    <div class="intakeHead"><h2 id="createHeading">${ic('goal', 20)}<span id="intakeTitle">${t('新建项目', 'New project')}</span></h2>
       <small id="draftLabel" role="status"></small>
-      <button type="button" id="closeCreate" class="icon" aria-label="关闭窗口">${ic('close')}</button></div>
+      <button type="button" id="closeCreate" class="icon" aria-label="${t('关闭窗口', 'Close window')}">${ic('close')}</button></div>
     <div class="intakeBody"><fieldset>
-      <input type="text" name="title" id="projectTitle" autocomplete="off" maxlength="80" placeholder="项目名称（选填）" aria-label="项目名称" title="留空自动命名">
+      <input type="text" name="title" id="projectTitle" autocomplete="off" maxlength="80" placeholder="${t('项目名称（选填）', 'Project name (optional)')}" aria-label="${t('项目名称', 'Project name')}" title="${t('留空自动命名', 'Leave blank for an automatic name')}">
       <div class="writeBox">
-        <textarea id="commissionText" name="problem" rows="6" maxlength="50000" aria-label="委托内容" placeholder="输入目标或拖入文件…"></textarea>
+        <textarea id="commissionText" name="problem" rows="6" maxlength="50000" aria-label="${t('委托内容', 'Task description')}" placeholder="${t('输入目标或拖入文件…', 'Enter a goal or drop files here…')}"></textarea>
         <div class="chatBody requestPreview" id="draftPreview" tabindex="0" hidden></div>
         <div class="composeTools">
           <input hidden type="file" multiple id="documents" accept="${formats.join(',')}">
           <input hidden type="file" multiple webkitdirectory id="documentsFolder">
-          <button type="button" id="addDocument" title="${ext}">${ic('attach', 16)}添加文件</button>
-          <button type="button" id="addFolder">${ic('goal', 16)}添加文件夹</button>
-          <button id="toggleDraft" type="button" aria-label="预览公式" title="预览公式" hidden>${ic('eye', 16)}</button>
+          <button type="button" id="addDocument" title="${ext}">${ic('attach', 16)}${t('添加文件', 'Add files')}</button>
+          <button type="button" id="addFolder">${ic('goal', 16)}${t('添加文件夹', 'Add folder')}</button>
+          <button id="toggleDraft" type="button" aria-label="${t('预览公式', 'Preview math')}" title="${t('预览公式', 'Preview math')}" hidden>${ic('eye', 16)}</button>
           <small id="filesSize"></small>
         </div>
         <div id="attached"></div>
       </div>
       <div id="sourceInfo" hidden></div>
-      <label id="reuseLine" hidden><input type="checkbox" id="useVerified">将已核验工程用作 Lean 环境</label>
+      <label id="reuseLine" hidden><input type="checkbox" id="useVerified">${t('将已核验工程用作 Lean 环境', 'Use the verified project as the Lean environment')}</label>
       <div class="intakePaths">${Object.entries(paths)
         .map(([k, a]) => placement(k, a))
         .join('')}</div>
-      <div id="proofMode" role="radiogroup" aria-label="运行模式">
+      <div id="proofMode" role="radiogroup" aria-label="${t('运行模式', 'Run mode')}">
         ${Object.entries(runModes)
           .map(
             ([key, m]) => `<label class="modeChoice ${key}" title="${m.summary}">
@@ -157,30 +158,30 @@ export function installIntake(
           .join('')}
       </div>
       <div class="intakeConfig">
-        <button type="button" id="moreConfig" aria-controls="extraConfig" aria-expanded="false">${ic('settings', 16)}运行设置${ic('next', 14)}</button>
-        <label title="证明策略">
-          <select id="proofStrategy" name="strategy" aria-label="证明策略">
-            <option value="auto">自动选择</option>
-            <option value="solo">整组直证</option>
-            <option value="grouped">关联分组</option>
-            <option value="hierarchical">分层协作</option>
+        <button type="button" id="moreConfig" aria-controls="extraConfig" aria-expanded="false">${ic('settings', 16)}${t('运行设置', 'Run settings')}${ic('next', 14)}</button>
+        <label title="${t('证明策略', 'Proof strategy')}">
+          <select id="proofStrategy" name="strategy" aria-label="${t('证明策略', 'Proof strategy')}">
+            <option value="auto">${t('自动选择', 'Automatic')}</option>
+            <option value="solo">${t('整组直证', 'Direct proof')}</option>
+            <option value="grouped">${t('关联分组', 'Grouped')}</option>
+            <option value="hierarchical">${t('分层协作', 'Hierarchical')}</option>
           </select>${ic('down', 14)}
         </label>
-        <label title="同时运行的模型请求数">模型并发
-          <select id="concurrency" name="max_agents" aria-label="模型并发">${concurrencyOptions(maxAgentsLimit)}</select>
+        <label title="${t('同时运行的模型请求数', 'Number of simultaneous model requests')}">${t('模型并发', 'Model slots')}
+          <select id="concurrency" name="max_agents" aria-label="${t('模型并发', 'Model slots')}">${concurrencyOptions(maxAgentsLimit)}</select>
         </label>
         ${
           maxAgentsLimit > 4
-            ? `<label title="同时运行的 Lean 检查数">Lean 并发
-          <select id="leanSlots" name="lean_slots" aria-label="Lean 并发">${concurrencyOptions(maxAgentsLimit, true)}</select>
+            ? `<label title="${t('同时运行的 Lean 检查数', 'Number of simultaneous Lean checks')}">${t('Lean 并发', 'Lean slots')}
+          <select id="leanSlots" name="lean_slots" aria-label="${t('Lean 并发', 'Lean slots')}">${concurrencyOptions(maxAgentsLimit, true)}</select>
         </label>`
             : ''
         }
       </div>
       <div hidden id="extraConfig">
         <label class="intakeEvaluation">
-          <span id="evaluationLabel">完成后由 Doctor 评估</span>
-          <small id="evaluationHint">本机日志分析，不消耗模型额度</small>
+          <span id="evaluationLabel">${t('完成后由 Doctor 评估', 'Doctor review on completion')}</span>
+          <small id="evaluationHint">${t('本机日志分析，不消耗模型额度', 'Local log analysis uses no model credits')}</small>
           <input type="checkbox" role="switch" name="evaluate_on_completion" id="evaluateOnCompletion"
             aria-labelledby="evaluationLabel" aria-describedby="evaluationHint">
         </label>
@@ -188,7 +189,7 @@ export function installIntake(
           .map(
             ([k, v]) => `<label>${v}
           <input name="${k}" type="number" ${k === fee ? 'min="0.01" step="0.01"' : 'min="1"'} ${k === 'min_remaining_percent' ? 'max="100"' : ''}
-            inputmode="${k === fee ? 'decimal' : 'numeric'}" ${k === 'max_turns' ? 'value="60" required' : 'placeholder="不限"'}></label>`,
+            inputmode="${k === fee ? 'decimal' : 'numeric'}" ${k === 'max_turns' ? 'value="60" required' : `placeholder="${t('不限', 'No limit')}"`}></label>`,
           )
           .join('')}</div>
         <div id="intakeModels" class="intakeGrid"></div>
@@ -197,9 +198,9 @@ export function installIntake(
     <div id="intakeDestinations" class="cnNotice" hidden></div>
     <div class="intakeFoot">
       <div id="intakeError" role="alert"></div>
-      <button type="button" id="clearCreate">清空</button>
-      <button type="button" id="undoClear" hidden>撤销清空</button>
-      <button type="submit" id="createSubmit" class="primary">创建项目</button>
+      <button type="button" id="clearCreate">${t('清空', 'Clear')}</button>
+      <button type="button" id="undoClear" hidden>${t('撤销清空', 'Undo clear')}</button>
+      <button type="submit" id="createSubmit" class="primary">${t('创建项目', 'Create project')}</button>
     </div></form>`
   let modelsUI, catalog
   const form = $('intake'),
@@ -208,7 +209,7 @@ export function installIntake(
     error = $('intakeError')
   function previewDraft(on) {
     problem.hidden = on
-    const label = on ? '编辑原文' : '预览公式'
+    const label = on ? t('编辑原文', 'Edit source') : t('预览公式', 'Preview math')
     $('draftPreview').hidden = !on
     $('draftPreview').innerHTML = on ? chatMarkdown(new Map(), {}, esc)(problem.value) : ''
     $('toggleDraft').title = label
@@ -234,7 +235,7 @@ export function installIntake(
     system = '',
     autoSystem = false,
     envRevision = 0
-  const systemLabel = (key) => (key === 'mathlib' ? 'Mathlib' : '基础 Lean')
+  const systemLabel = (key) => (key === 'mathlib' ? 'Mathlib' : t('基础 Lean', 'Basic Lean'))
   const preferred = () =>
     /纯\s*Lean|仅(?:使用|用)?(?:基础|原生)\s*Lean|(?:不用|不要|禁止|禁用|避免|无需|无须|不需要|不使用|不依赖|不允许|不导入|不引入|不得|without|avoid|no|not)\s*(?:导入|使用|依赖|引入|use|import|using)?\s*Mathlib|Lean\s+(?:only|core)/i.test(
       problem.value,
@@ -266,12 +267,14 @@ export function installIntake(
       const options = rows.presets.map((p) => ({ id: p.id, name: p.name, version: p.version }))
       if (preset) {
         const row = options.find((o) => o.id === preset.id)
-        preset = { ...preset, name: preset.name || row?.name || 'Lean 预设' }
+        preset = { ...preset, name: preset.name || row?.name || t('Lean 预设', 'Lean preset') }
         if (!row || row.version !== preset.version) options.unshift(preset)
       }
       presetSelect.replaceChildren(
-        ...systems.map((s) => new Option(s.name + (s.default ? ' · 默认' : ''), s.id)),
-        new Option('本机目录', ''),
+        ...systems.map(
+          (s) => new Option(systemLabel(s.id) + (s.default ? t(' · 默认', ' · Default') : ''), s.id),
+        ),
+        new Option(t('本机目录', 'Local folder'), ''),
         ...options.map((p) => new Option(p.name + ' · v' + p.version, p.id + '@' + p.version)),
       )
       presetSelect.hidden = !options.length && !systems.length
@@ -325,7 +328,7 @@ export function installIntake(
   function saveDraft() {
     if (session.onDraft) return
     const draft = { ...remember(), manual, files: files.map(({ name, path }) => ({ name, path })), requestID }
-    if (!store(session.key, draft)) $('draftLabel').textContent = '仅此页保留'
+    if (!store(session.key, draft)) $('draftLabel').textContent = t('仅此页保留', 'Saved only in this tab')
   }
   function update() {
     if (catalog) {
@@ -336,7 +339,10 @@ export function installIntake(
       )
       note.textContent = modelsUI.destinations(catalog, routes)
       if (form.elements[fee].value && modelsUI.needsPrices(catalog, routes))
-        note.textContent += '。请先设置 API 单价、上下文和最大输出。'
+        note.textContent += t(
+          '。请先设置 API 单价、上下文和最大输出。',
+          '. Set API prices, context size and output limit first.',
+        )
       note.hidden = !note.textContent
     }
     $('toggleDraft').hidden = !hasMath(problem.value)
@@ -344,8 +350,12 @@ export function installIntake(
     if (!manual && document.activeElement !== title)
       title.value = suggestTitle(problem.value, files[0]?.name, files[0]?.content?.slice(0, 4096))
     $('sourceInfo').textContent = [
-      !problem.value.trim() ? '默认范围 · 主要结果与必要引理' : '',
-      files.some((f) => /\.lean$/i.test(f.name)) ? 'Lean 附件仅作参考' : '',
+      !problem.value.trim()
+        ? t('默认范围 · 主要结果与必要引理', 'Default scope · Main results and required lemmas')
+        : '',
+      files.some((f) => /\.lean$/i.test(f.name))
+        ? t('Lean 附件仅作参考', 'Lean attachments are for reference only')
+        : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -363,12 +373,12 @@ export function installIntake(
         !$('envPath').value.trim()) ||
       (!$('storageField').hidden && !$('storagePath').value.trim())
     submit.textContent = preparing
-      ? '处理中…'
+      ? t('处理中…', 'Working…')
       : session?.edit || session?.onDraft
-        ? '保存修改'
+        ? t('保存修改', 'Save changes')
         : session?.start
-          ? '创建并运行'
-          : '创建项目'
+          ? t('创建并运行', 'Create and run')
+          : t('创建项目', 'Create project')
     form.querySelector('fieldset').disabled = preparing
     $('closeCreate').disabled = $('clearCreate').disabled = $('undoClear').disabled = preparing
     $('clearCreate').hidden =
@@ -384,7 +394,9 @@ export function installIntake(
     }
     requestID = ''
     error.textContent = ''
-    $('draftLabel').textContent = session?.start ? '启动将使用模型额度' : ''
+    $('draftLabel').textContent = session?.start
+      ? t('启动将使用模型额度', 'Starting uses your model allowance')
+      : ''
     update()
     saveDraft()
   }
@@ -415,7 +427,9 @@ export function installIntake(
       picker = $(id + 'Pick')
     const key = 'tenon.recent.' + kind,
       isEnv = kind === 'environment'
-    const note = isEnv ? '仅选择可信工程，将使用独立副本。' : '自动新建项目文件夹'
+    const note = isEnv
+      ? t('仅选择可信工程，将使用独立副本。', 'Choose a trusted project. Tenon uses a separate copy.')
+      : t('自动新建项目文件夹', 'Creates a new project folder')
     let timer,
       valid = '',
       required = false
@@ -426,9 +440,9 @@ export function installIntake(
       if (fixed) toggle(button, false)
       summary.textContent =
         isEnv && reuse.checked
-          ? '已核验工程'
+          ? t('已核验工程', 'Verified project')
           : message
-            ? '请检查目录'
+            ? t('请检查目录', 'Check the folder')
             : !value
               ? empty
               : [info?.name || pathName(value), info?.version, info?.mathlib ? 'Mathlib' : '']
@@ -438,7 +452,7 @@ export function installIntake(
         if (!fixed && preset) summary.textContent = preset.name + ' · v' + preset.version
         if (!fixed && system) summary.textContent = systemLabel(system)
         if (!fixed && !system && !preset && systems.length && !value && !message)
-          summary.textContent = '本机目录'
+          summary.textContent = t('本机目录', 'Local folder')
         input.disabled =
           picker.disabled =
           input.hidden =
@@ -449,7 +463,12 @@ export function installIntake(
       summary.title = value
       hint.textContent =
         message ||
-        [info?.dependencies?.length ? '依赖 ' + info.dependencies.join('、') : '', ...(info?.warnings || [])]
+        [
+          info?.dependencies?.length
+            ? t('依赖 ', 'Dependencies ') + info.dependencies.join(t('、', ', '))
+            : '',
+          ...(info?.warnings || []),
+        ]
           .filter(Boolean)
           .join(' · ') ||
         note
@@ -457,11 +476,15 @@ export function installIntake(
       if (isEnv && system) {
         const row = systems.find((s) => s.id === system)
         hint.textContent = row
-          ? ['Lean ' + row.version, ...(row.ready ? [] : ['首次使用需下载依赖'])].join(' · ')
+          ? [
+              'Lean ' + row.version,
+              ...(row.ready ? [] : [t('首次使用需下载依赖', 'First use requires downloading dependencies')]),
+            ].join(' · ')
           : ''
       }
       hint.toggleAttribute('data-error', !!message)
-      $(id + 'Clear').textContent = value || required || (isEnv && preset) ? '移除' : '取消'
+      $(id + 'Clear').textContent =
+        value || required || (isEnv && preset) ? t('移除', 'Remove') : t('取消', 'Cancel')
     }
     function reset(value = '', missing = false) {
       clearTimeout(timer)
@@ -469,7 +492,12 @@ export function installIntake(
       valid = ''
       input.value = value
       toggle(button, required)
-      status(null, missing ? '原环境不可用，请重新选择或移除。' : '')
+      status(
+        null,
+        missing
+          ? t('原环境不可用，请重新选择或移除。', 'Environment unavailable. Select another one or remove it.')
+          : '',
+      )
       $(id + 'Recent').replaceChildren(...read(key, []).map((p) => new Option(p, p)))
       if (value && !button.disabled) check()
     }
@@ -484,7 +512,10 @@ export function installIntake(
       )
         return true
       try {
-        if (!value) throw new Error('请选择' + label + '，或移除当前选择。')
+        if (!value)
+          throw new Error(
+            t('请选择', 'Select ') + label + t('，或移除当前选择。', ' or remove your current choice.'),
+          )
         const info = await post('/api/projects/inspect', { kind, path: value })
         if (current !== session || value !== input.value.trim() || button.disabled) return false
         valid = value
@@ -582,11 +613,11 @@ export function installIntake(
         (f, i) => `<div class="intakeFile" ${f.content ? '' : 'data-missing'}>
       <button type="button" data-preview="${i}" ${f.content ? '' : 'disabled'} title="${esc(f.path || f.name)}">
         ${ic('file', 15)}<b>${esc(f.original && !f.pdf ? f.original : f.name)}</b></button>
-      ${f.pages && !f.pdf ? `<small>${f.pages} 页</small>` : ''}${sourceChoice(f, i, esc)}
-      ${f.referenceOnly ? '<small>无文字层 · 仅存原件</small>' : !f.content ? '<small>请重新添加</small>' : many && i === main ? '<small>主文档</small>' : ''}
-      ${many && i > 0 && !f.referenceOnly ? action('main', i, '设为主文档', 'target') + action('up', i, '上移', 'prev') : ''}
-      ${i < files.length - 1 ? action('down', i, '下移', 'next') : ''}
-      ${action('remove', i, '移除 ' + esc(f.name), 'close')}</div>`,
+      ${f.pages && !f.pdf ? `<small>${f.pages} ${t('页', f.pages === 1 ? 'page' : 'pages')}</small>` : ''}${sourceChoice(f, i, esc)}
+      ${f.referenceOnly ? `<small>${t('无文字层 · 仅存原件', 'No text layer · Original only')}</small>` : !f.content ? `<small>${t('请重新添加', 'Add this file again')}</small>` : many && i === main ? `<small>${t('主文档', 'Main document')}</small>` : ''}
+      ${many && i > 0 && !f.referenceOnly ? action('main', i, t('设为主文档', 'Set as main'), 'target') + action('up', i, t('上移', 'Move up'), 'prev') : ''}
+      ${i < files.length - 1 ? action('down', i, t('下移', 'Move down'), 'next') : ''}
+      ${action('remove', i, t('移除 ', 'Remove ') + esc(f.name), 'close')}</div>`,
       )
       .join('')
     $('filesSize').textContent = files.length
@@ -601,7 +632,7 @@ export function installIntake(
     if (action === 'sourceFile') {
       preparing = true
       update()
-      $('draftLabel').textContent = '读取 TeX…'
+      $('draftLabel').textContent = t('读取 TeX…', 'Reading TeX…')
       try {
         const next = await switchSource(files[index])
         const problem = fileError([...files.filter((f, i) => i !== index && f.content), next])
@@ -614,7 +645,9 @@ export function installIntake(
       } finally {
         preparing = false
         update()
-        $('draftLabel').textContent = session?.start ? '启动将使用模型额度' : ''
+        $('draftLabel').textContent = session?.start
+          ? t('启动将使用模型额度', 'Starting uses your model allowance')
+          : ''
       }
       return
     }
@@ -665,7 +698,7 @@ export function installIntake(
         { name, size: file.size },
       ])
       if (existing < 0 && files.length >= 8) {
-        invalid.push(file.name + ' · 最多添加 8 个文件。')
+        invalid.push(file.name + t(' · 最多添加 8 个文件。', ' · Add up to 8 files.'))
         continue
       }
       if (reason) {
@@ -673,7 +706,7 @@ export function installIntake(
         continue
       }
       try {
-        if (isPDF(file)) $('draftLabel').textContent = '提取 PDF 文本…'
+        if (isPDF(file)) $('draftLabel').textContent = t('提取 PDF 文本…', 'Extracting PDF text…')
         const item = isPDF(file)
           ? { ...(await parsePDF(file, name, !session.onDraft)), path }
           : { name, path, content: (await readFiles([file]))[0].content, size: file.size }
@@ -684,13 +717,17 @@ export function installIntake(
         ])
         if (issue) throw new Error(issue)
         if ((!item.referenceOnly && !item.content.trim()) || item.content.includes('\x00'))
-          throw new Error('文件内容为空或含无效字符。')
+          throw new Error(
+            t('文件内容为空或含无效字符。', 'The file is empty or contains invalid characters.'),
+          )
         if (
           item.name.startsWith('.') ||
           /[\\:\x00-\x1f]/.test(item.name) ||
           new TextEncoder().encode(item.name).length > 255
         )
-          throw new Error('请缩短文件名，去掉特殊字符。')
+          throw new Error(
+            t('请缩短文件名，去掉特殊字符。', 'Shorten the filename and remove special characters.'),
+          )
         if (existing >= 0) files[existing] = item
         else {
           files.push(item)
@@ -722,25 +759,25 @@ export function installIntake(
         !path.split('/').some((part) => ignore.test(part)),
     )
     if (!candidates.length) {
-      error.textContent = '文件夹中未找到 ' + ext + ' 文件。'
+      error.textContent = t('文件夹中未找到 ', 'No ') + ext + t(' 文件。', ' files found in the folder.')
       return
     }
     const free = 8 - files.filter((f) => f.content).length
-    folderDialog.innerHTML = `<div class="intakeHead"><h2 id="folderHeading">选择参考文件</h2>
-      <button type="button" class="icon" aria-label="关闭">${ic('close')}</button></div>
+    folderDialog.innerHTML = `<div class="intakeHead"><h2 id="folderHeading">${t('选择参考文件', 'Choose reference files')}</h2>
+      <button type="button" class="icon" aria-label="${t('关闭', 'Close')}">${ic('close')}</button></div>
       <div class="folderFiles">${candidates
         .map(
           ({ file, path }, i) => `<label><input type="checkbox" value="${i}" ${i < free ? 'checked' : ''}>
         <span>${esc(path)}</span><small>${sizeLabel(file.size)}</small></label>`,
         )
         .join('')}</div>
-      <div class="intakeFoot"><small role="status"></small><button type="button" class="primary">添加所选</button></div>`
+      <div class="intakeFoot"><small role="status"></small><button type="button" class="primary">${t('添加所选', 'Add selected')}</button></div>`
     const confirm = folderDialog.querySelector('.primary'),
       info = folderDialog.querySelector('.intakeFoot small')
     const selected = () => Array.from(folderDialog.querySelectorAll(':checked'), (el) => candidates[el.value])
     folderDialog.onchange = () => {
       const n = selected().length
-      info.textContent = '已选 ' + n + ' / ' + free
+      info.textContent = t('已选 ', 'Selected ') + n + ' / ' + free
       confirm.disabled = !n || n > free
     }
     folderDialog.querySelector('.icon').onclick = () => folderDialog.close()
@@ -781,7 +818,10 @@ export function installIntake(
     try {
       chooseFiles(await dropped(roots))
     } catch {
-      error.textContent = '读取文件夹失败，请用“添加文件夹”重试。'
+      error.textContent = t(
+        '读取文件夹失败，请用“添加文件夹”重试。',
+        'Could not read this folder. Try Add folder.',
+      )
     } finally {
       preparing = false
       update()
@@ -825,11 +865,11 @@ export function installIntake(
           ]
             .map((k) => {
               if (catalog)
-                return `<label>${modelsUI.roles[k][1]}<select aria-label="${modelsUI.roles[k][1]} 模型" name="${k}"></select></label>`
+                return `<label>${modelsUI.roles[k][1]}<select aria-label="${modelsUI.roles[k][1]} ${t('模型', 'model')}" name="${k}"></select></label>`
               const current = draft.models?.[k]
               const values = new Set([...choices, ...(current ? [current] : [])])
               return `<label>${k[0].toUpperCase() + k.slice(1)}<select name="${k}">
-          <option value="">默认模型</option>${[...values].map((name) => `<option${current === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
+          <option value="">${t('默认模型', 'Default model')}</option>${[...values].map((name) => `<option${current === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
             })
             .join('')
     if (catalog)
@@ -935,10 +975,11 @@ export function installIntake(
       if (catalog) data.connection_version = catalog.version
       if (data.system_env === 'mathlib') {
         if (!(await view().presets.ensureSystem('mathlib'))) return
-        $('draftLabel').textContent = '准备环境中'
+        $('draftLabel').textContent = t('准备环境中', 'Preparing environment')
       }
       const { id } = await post('/api/projects', data)
-      if (!id) throw new Error('未取得项目编号，请检查项目列表。')
+      if (!id)
+        throw new Error(t('未取得项目编号，请检查项目列表。', 'Missing project ID. Check the project list.'))
       const { edit: editing, start, thread } = session
       environment.remember()
       location.remember()
@@ -955,11 +996,11 @@ export function installIntake(
         try {
           await post('/api/runs/' + id + '/action', { action: 'resume', expected_state: 'paused' })
         } catch (e) {
-          toast('项目已创建 · ' + e.message)
+          toast(t('项目已创建 · ', 'Project created · ') + e.message)
         }
         return
       }
-      toast(editing ? '委托已更新' : '项目已创建')
+      toast(editing ? t('委托已更新', 'Task updated') : t('项目已创建', 'Project created'))
     } catch (err) {
       error.textContent = err.message
       $('draftLabel').textContent = ''
@@ -974,7 +1015,7 @@ export function installIntake(
     const key =
       'tenon.intake.' +
       (initial ? 'from.' + (thread || 'preset') : edit ? 'edit.' + edit : copy ? 'copy.' + copy : 'new')
-    $('intakeTitle').textContent = edit || onDraft ? '编辑委托' : '新建项目'
+    $('intakeTitle').textContent = edit || onDraft ? t('编辑委托', 'Edit task') : t('新建项目', 'New project')
     $('draftLabel').textContent = ''
     cancelUndo()
     if (initial || session?.key !== key || view().connections) {
@@ -986,11 +1027,22 @@ export function installIntake(
           catalog = modelsUI.catalogOf(await post('/api/connections', { action: 'list' }))
           if (edit) {
             if (catalog.active && !catalog.choices.includes(template.model))
-              throw Error('请先在项目设置中确认当前模型连接。')
+              throw Error(
+                t(
+                  '请先在项目设置中确认当前模型连接。',
+                  'Confirm the current model connection in Project settings first.',
+                ),
+              )
             catalog.defaults = { model: template.model, roles: {}, efforts: {} }
           }
         }
-        if (edit && template.editable === false) throw new Error('项目已启动，可通过“以此新建”修改委托。')
+        if (edit && template.editable === false)
+          throw new Error(
+            t(
+              '项目已启动，可通过“以此新建”修改委托。',
+              'The project has started. Use “New from this” to revise the task.',
+            ),
+          )
         const source = initial?.reuse || (edit && template.reuse)
         const saved =
           initial || (session?.key === key ? { ...remember(), manual, files, requestID } : read(key, null))
@@ -1006,12 +1058,12 @@ export function installIntake(
         }
         const missing = (template.missing || []).map((name) => ({ name }))
         load(saved || { ...template, files: [...(template.files || []), ...missing] }, template.files)
-        if (start) $('draftLabel').textContent = '启动将使用模型额度'
+        if (start) $('draftLabel').textContent = t('启动将使用模型额度', 'Starting uses your model allowance')
         else if (saved && !initial)
           $('draftLabel').textContent = files.some((f) => !f.content)
-            ? '草稿已恢复 · 请补充附件'
-            : '草稿已恢复'
-        else if (copy) $('draftLabel').textContent = '独立副本'
+            ? t('草稿已恢复 · 请补充附件', 'Draft restored · Reattach files')
+            : t('草稿已恢复', 'Draft restored')
+        else if (copy) $('draftLabel').textContent = t('独立副本', 'Independent copy')
       } catch (err) {
         toast(err.message)
         return

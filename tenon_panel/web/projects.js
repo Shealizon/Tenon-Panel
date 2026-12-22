@@ -1,3 +1,4 @@
+import { t, systemMessage } from './i18n.js'
 // Project actions are always scoped to the specific row the user opened.
 import { catalog } from './entities.js'
 import { excerpt, marker, matches, words } from './search.js'
@@ -13,67 +14,72 @@ const bytes = (n) =>
     : (n / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' MiB'
 const number = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 const metrics = [
-  ['概览'],
+  [t('概览', 'Overview')],
   [
-    '验收',
+    t('验收', 'Acceptance'),
     'accepted',
-    (_, r) => (r.integrity ? '待复核' : r.accepted ? '已通过' : stateName[r.state] || '未验收'),
+    (_, r) =>
+      r.integrity
+        ? t('待复核', 'Pending review')
+        : r.accepted
+          ? t('已通过', 'Passed')
+          : stateName[r.state] || t('未验收', 'Not accepted'),
   ],
-  ['运行模式', 'mode', (m) => runModes[m]?.label || '历史模式'],
-  ['委托目标', 'targets'],
-  ['运行时长', 'active_s', duration],
-  ['模型请求', 'calls'],
-  ['Token', 'tokens'],
-  ['缓存命中', 'cache_hit_pct', (n) => number(n) + '%'],
-  ['标准额度', 'standard_credits'],
+  [t('运行模式', 'Run mode'), 'mode', (m) => runModes[m]?.label || t('历史模式', 'Past modes')],
+  [t('委托目标', 'Requested goals'), 'targets'],
+  [t('运行时长', 'Run time'), 'active_s', duration],
+  [t('模型请求', 'Model requests'), 'calls'],
+  [t('Token', 'Tokens'), 'tokens'],
+  [t('缓存命中', 'Cache hit rate'), 'cache_hit_pct', (n) => number(n) + '%'],
+  [t('标准额度', 'Standard credits'), 'standard_credits'],
   [
-    'API 预估费用',
+    t('API 预估费用', 'Estimated API cost'),
     'api_cents',
     (n, r) =>
       r.api_incomplete
-        ? '记录不完整'
+        ? t('记录不完整', 'Incomplete records')
         : '¥' + (n / 100).toLocaleString(undefined, { maximumFractionDigits: 5 }),
   ],
-  ['证明结果'],
-  ['已证明', 'proved'],
-  ['条件证明', 'conditional'],
-  ['证伪', 'refuted'],
-  ['未证明', 'pending'],
-  ['定义', 'definitions'],
-  ['受阻次数', 'issues'],
-  ['已解决', 'resolved'],
-  ['重新规划', 'replans'],
-  ['模型用量'],
-  ['缓存输入', 'cached_input'],
-  ['未缓存输入', 'uncached_input'],
-  ['输出', 'output'],
-  ['并发上限', 'max_agents'],
-  ['峰值并发', 'peak_agents'],
-  ['模型占用率', 'occupancy_pct', (n) => number(n) + '%'],
-  ['模型累计', 'model_s', duration],
-  ['运行效率'],
-  ['总跨度', 'elapsed_s', duration],
-  ['工程准备', 'setup_s', duration],
-  ['中断间隔', 'paused_s', duration],
-  ['Lean 检查累计', 'lean_s', duration],
-  ['Lean 排队累计', 'lean_wait_s', duration],
-  ['正式核验累计', 'verify_s', duration],
-  ['峰值内存', 'peak_rss_bytes', bytes],
-  ['CPU 累计', 'cpu_s', duration],
-  ['项目大小', 'size_bytes', bytes],
+  [t('证明结果', 'Proof results')],
+  [t('已证明', 'Proved'), 'proved'],
+  [t('条件证明', 'Conditional proof'), 'conditional'],
+  [t('证伪', 'Refuted'), 'refuted'],
+  [t('未证明', 'Unproved'), 'pending'],
+  [t('定义', 'Definitions'), 'definitions'],
+  [t('受阻次数', 'Blocks'), 'issues'],
+  [t('已解决', 'Resolved'), 'resolved'],
+  [t('重新规划', 'Replan'), 'replans'],
+  [t('模型用量', 'Model usage')],
+  [t('缓存输入', 'Cached input'), 'cached_input'],
+  [t('未缓存输入', 'Uncached input'), 'uncached_input'],
+  [t('输出', 'Output'), 'output'],
+  [t('并发上限', 'Slot limit'), 'max_agents'],
+  [t('峰值并发', 'Peak concurrency'), 'peak_agents'],
+  [t('模型占用率', 'Model utilization'), 'occupancy_pct', (n) => number(n) + '%'],
+  [t('模型累计', 'Total model time'), 'model_s', duration],
+  [t('运行效率', 'Efficiency')],
+  [t('总跨度', 'Elapsed time'), 'elapsed_s', duration],
+  [t('工程准备', 'Setup'), 'setup_s', duration],
+  [t('中断间隔', 'Pauses'), 'paused_s', duration],
+  [t('Lean 检查累计', 'Total Lean check time'), 'lean_s', duration],
+  [t('Lean 排队累计', 'Total Lean queue time'), 'lean_wait_s', duration],
+  [t('正式核验累计', 'Total verification time'), 'verify_s', duration],
+  [t('峰值内存', 'Peak memory'), 'peak_rss_bytes', bytes],
+  [t('CPU 累计', 'Total CPU time'), 'cpu_s', duration],
+  [t('项目大小', 'Project size'), 'size_bytes', bytes],
 ]
 export function comparisonNote([a, b]) {
   const warning = []
   if (b)
     for (const [k, name] of [
-      ['question_key', '题面'],
-      ['environment_key', '环境'],
+      ['question_key', t('题面', 'Problem')],
+      ['environment_key', t('环境', 'Environment')],
     ]) {
-      if (!a[k] || !b[k]) warning.push(name + '未确认')
-      else if (a[k] !== b[k]) warning.push(name + '不同')
+      if (!a[k] || !b[k]) warning.push(name + t('未确认', ' unconfirmed'))
+      else if (a[k] !== b[k]) warning.push(name + t('不同', ' differs'))
     }
-  if (a.partial || b?.partial) warning.push('计量记录不完整')
-  return warning.join('，')
+  if (a.partial || b?.partial) warning.push(t('计量记录不完整', 'Incomplete usage data'))
+  return warning.join(t('，', ', '))
 }
 export function installProjects({
   $,
@@ -101,7 +107,7 @@ export function installProjects({
     revision++
     modal.dataset.layout = layout
     modal.innerHTML = `<div class="pmHead"><h2 id="projectHeading">${esc(title)}</h2>
-      <button class="icon" data-project="cancel" aria-label="关闭">${ic('close')}</button></div>
+      <button class="icon" data-project="cancel" aria-label="${t('关闭', 'Close')}">${ic('close')}</button></div>
       <div class="pmBody">${body}</div><p class="pmError" role="alert"></p>`
     if (!modal.open) modal.showModal()
     else modal.querySelector('button').focus({ preventScroll: true })
@@ -127,26 +133,29 @@ export function installProjects({
   // One set of actions, inline when space permits and in the popover otherwise.
   function toggles(row, inline) {
     const action = (op, icon, label, reason) => {
-      const hint = row.state === 'preparing' ? '工程准备中，暂不可更改' : reason
+      const hint =
+        row.state === 'preparing'
+          ? t('工程准备中，暂不可更改', 'Project setup in progress. Changes are unavailable.')
+          : reason
       const props = `aria-pressed="${!!row[op]}" title="${hint || label}" ${hint ? 'disabled' : ''}`
       return inline
         ? `<button class="icon" data-project="${op}" data-id="${esc(row.id)}" aria-label="${label}" ${props}>${ic(icon, 17)}</button>`
         : btn(row.id, op, icon, label, props)
     }
     return (
-      action('favorite', 'star', row.favorite ? '取消收藏' : '收藏') +
+      action('favorite', 'star', row.favorite ? t('取消收藏', 'Unfavorite') : t('收藏', 'Favorite')) +
       action(
         'archived',
         'archive',
-        row.archived ? '取消归档' : '归档',
-        !row.archived && live(row.state) ? '请先暂停项目再归档' : '',
+        row.archived ? t('取消归档', 'Unarchive') : t('归档', 'Archive'),
+        !row.archived && live(row.state) ? t('请先暂停项目再归档', 'Pause before archiving') : '',
       )
     )
   }
   function tools(row, label) {
     return `<div class="pmTools">${toggles(row, true)}
       <button class="icon pmMore" data-project="menu" data-id="${esc(row.id)}" popovertarget="projectMenu"
-        aria-expanded="false" title="项目操作" aria-label="${esc(label)} 的项目操作">${ic('more')}</button></div>`
+        aria-expanded="false" title="${t('项目操作', 'Project actions')}" aria-label="${esc(label)} ${t('的项目操作', 'project actions')}">${ic('more')}</button></div>`
   }
   const menu = document.createElement('div')
   menu.id = 'projectMenu'
@@ -165,16 +174,16 @@ export function installProjects({
     button.setAttribute('aria-expanded', 'true')
     menu.setAttribute('aria-label', button.getAttribute('aria-label'))
     const compact = !button.parentNode.querySelector('[data-project=favorite]').offsetWidth
-    const folder = btn(id, 'folder', 'goal', '在 Finder 中显示')
+    const folder = btn(id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))
     const content =
       (compact ? toggles(row, false) : '') +
       (row.state === 'preparing'
         ? ''
-        : btn(id, 'rename', 'pencil', '重命名') +
-          btn(id, 'copy', 'copy', '以此新建') +
-          btn(id, 'compare', 'compare', '对比项目') +
-          btn(id, 'summary', 'gauge', '运行报告') +
-          btn(id, 'info', 'info', '项目信息')) +
+        : btn(id, 'rename', 'pencil', t('重命名', 'Rename')) +
+          btn(id, 'copy', 'copy', t('以此新建', 'New from this')) +
+          btn(id, 'compare', 'compare', t('对比项目', 'Compare projects')) +
+          btn(id, 'summary', 'gauge', t('运行报告', 'Run report')) +
+          btn(id, 'info', 'info', t('项目信息', 'Project details'))) +
       folder
     if (menu._html !== content) {
       const active = menu.contains(document.activeElement) && document.activeElement.dataset.project
@@ -233,24 +242,24 @@ export function installProjects({
     modal.close()
     toast(
       key === 'title'
-        ? '已重命名'
+        ? t('已重命名', 'Renamed')
         : key === 'favorite'
           ? value
-            ? '已收藏'
-            : '已取消收藏'
+            ? t('已收藏', 'Added to favorites')
+            : t('已取消收藏', 'Removed from favorites')
           : value
-            ? '已归档'
-            : '已取消归档',
+            ? t('已归档', 'Archived')
+            : t('已取消归档', 'Unarchived'),
     )
     if ($('choices')) refreshChoices()
     poll()
   }
   function rename(id) {
     show(
-      '重命名',
-      `<form><input aria-label="项目名称" name="title" required maxlength="80" autocomplete="off" value="${esc(name(id))}">
-      <div class="actions"><button class="secondary" type="button" data-project="cancel">取消</button>
-      <button class="primary" type="submit">保存</button></div></form>`,
+      t('重命名', 'Rename'),
+      `<form><input aria-label="${t('项目名称', 'Project name')}" name="title" required maxlength="80" autocomplete="off" value="${esc(name(id))}">
+      <div class="actions"><button class="secondary" type="button" data-project="cancel">${t('取消', 'Cancel')}</button>
+      <button class="primary" type="submit">${t('保存', 'Save')}</button></div></form>`,
     )
     const form = modal.querySelector('form'),
       input = form.elements.title
@@ -259,7 +268,7 @@ export function installProjects({
       e.preventDefault()
       if (!input.value.trim()) {
         input.focus()
-        return error(new Error('请输入项目名称'))
+        return error(new Error(t('请输入项目名称', 'Enter a project name')))
       }
       const submit = form.querySelector('[type=submit]')
       submit.disabled = true
@@ -274,51 +283,58 @@ export function installProjects({
   }
   const table = (
     rows,
-  ) => `<table><thead><tr><th scope="col">指标</th>${rows.map((r) => `<th scope="col">${esc(name(r.id))}<small>${esc(time(view().index.find((i) => i.id === r.id)?.created, true))}</small></th>`).join('')}</tr></thead>
+  ) => `<table><thead><tr><th scope="col">${t('指标', 'Metric')}</th>${rows.map((r) => `<th scope="col">${esc(name(r.id))}<small>${esc(time(view().index.find((i) => i.id === r.id)?.created, true))}</small></th>`).join('')}</tr></thead>
     <tbody>${metrics
       .filter(([, k]) => k !== 'api_cents' || rows.some((r) => r.api_cents != null))
       .map(([label, key, format = number]) =>
         !key
           ? `<tr class="pmGroup"><th scope="colgroup" colspan="${rows.length + 1}">${label}</th></tr>`
-          : `<tr><th scope="row" ${key === 'size_bytes' ? 'title="不含构建缓存及 Git 文件"' : ''}>${label}</th>${rows.map((r) => `<td>${r[key] == null ? '<span title="未记录" aria-label="未记录">—</span>' : esc(format(r[key], r))}</td>`).join('')}</tr>`,
+          : `<tr><th scope="row" ${key === 'size_bytes' ? `title="${t('不含构建缓存及 Git 文件', 'Excludes build cache and Git files')}"` : ''}>${label}</th>${rows.map((r) => `<td>${r[key] == null ? `<span title="${t('未记录', 'Not recorded')}" aria-label="${t('未记录', 'Not recorded')}">—</span>` : esc(format(r[key], r))}</td>`).join('')}</tr>`,
       )
       .join('')}</tbody></table>`
   async function report(ids, info = false) {
-    const title = info ? '项目信息' : ids.length > 1 ? '项目对比' : '运行报告'
+    const title = info
+      ? t('项目信息', 'Project details')
+      : ids.length > 1
+        ? t('项目对比', 'Project comparison')
+        : t('运行报告', 'Run report')
     const render = (body) => show(title, body, info ? 'info' : 'report')
-    const token = render('<p role="status">加载中…</p>')
+    const token = render(`<p role="status">${t('加载中…', 'Loading…')}</p>`)
     const rows = await Promise.all(ids.map((id) => api('summary', id)))
     if (revision !== token) return
     const [r] = rows,
       note = comparisonNote(rows)
     if (info) {
       const fields = [
-        ['名称', name(r.id)],
-        ['运行 ID', r.id],
-        ['保存位置', r.folder],
-        ['Lean 工作区', r.workspace],
-        ['项目大小', r.size_bytes != null ? bytes(r.size_bytes) : '未记录'],
+        [t('名称', 'Name'), name(r.id)],
+        [t('运行 ID', 'Run ID'), r.id],
+        [t('保存位置', 'Location'), r.folder],
+        [t('Lean 工作区', 'Lean workspace'), r.workspace],
+        [
+          t('项目大小', 'Project size'),
+          r.size_bytes != null ? bytes(r.size_bytes) : t('未记录', 'Not recorded'),
+        ],
       ]
       render(`<dl>${fields
         .filter(([, v]) => v)
         .map(
           ([label, v]) => `<dt>${label}</dt><dd><span>${esc(v)}</span>
-        <button class="icon" data-project="clipboard" aria-label="复制${label}">${ic('copy', 15)}</button></dd>`,
+        <button class="icon" data-project="clipboard" aria-label="${t('复制', 'Copy ')}${label}">${ic('copy', 15)}</button></dd>`,
         )
         .join('')}</dl>
-        <div class="pmActions">${btn(r.id, 'folder', 'goal', '在 Finder 中显示')}${btn(r.id, 'doctor', 'diagnose', '检查工程')}</div>`)
+        <div class="pmActions">${btn(r.id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))}${btn(r.id, 'doctor', 'diagnose', t('检查工程', 'Check project'))}</div>`)
     } else
       render(
-        (ids.length > 1 ? btn(ids[0], 'backPair', 'prev', '返回搜索') : '') +
+        (ids.length > 1 ? btn(ids[0], 'backPair', 'prev', t('返回搜索', 'Back to search')) : '') +
           (note ? `<p class="pmNotice">${esc(note)}</p>` : '') +
           table(rows),
       )
   }
   function compare(id) {
     show(
-      '选择对比项目',
+      t('选择对比项目', 'Choose projects to compare'),
       `<p class="pmPair">${esc(name(id))}</p>
-      <input type="search" autocomplete="off" name="compare" aria-label="搜索对比项目" placeholder="搜索其他项目…"><div class="pmList"></div>`,
+      <input type="search" autocomplete="off" name="compare" aria-label="${t('搜索对比项目', 'Search projects to compare')}" placeholder="${t('搜索其他项目…', 'Search other projects…')}"><div class="pmList"></div>`,
     )
     const input = modal.querySelector('input')
     compareId = id
@@ -334,38 +350,38 @@ export function installProjects({
           ${matches(tokens, name(r.id)) ? '' : `<small>${hl(excerpt(matches(tokens, r.id) ? r.id : r.statement, tokens, 48))}</small>`}
           <small>${esc(runModes[r.mode]?.label || '')}　${time(r.created, true)}</small></button>`,
           )
-          .join('') || '<p class="noResults">暂无可对比项目</p>'
+          .join('') || `<p class="noResults">${t('暂无可对比项目', 'No projects to compare')}</p>`
     }
     input.oninput()
     input.focus()
   }
   async function inspect(id) {
-    const render = (body) => show('检查工程', body, 'check')
-    const token = render('<p role="status">检查中…</p>')
+    const render = (body) => show(t('检查工程', 'Check project'), body, 'check')
+    const token = render(`<p role="status">${t('检查中…', 'Checking…')}</p>`)
     const result = await api('doctor', id)
     if (token !== revision) return
     const items = [...result.issues, ...result.warnings]
-    render(`<h3 class="pmHealth${items.length ? ' issue' : ''}" title="检查记录与工程结构，不运行 Lean">
-      ${items.length ? ic('alert', 18) + '发现 ' + items.length + ' 项问题' : ic('tick', 18) + '工程结构正常'}</h3>
+    render(`<h3 class="pmHealth${items.length ? ' issue' : ''}" title="${t('检查记录与工程结构，不运行 Lean', 'Check records and project structure without running Lean')}">
+      ${items.length ? ic('alert', 18) + t('发现 ', 'Found ') + items.length + t(' 项问题', items.length === 1 ? ' issue' : ' issues') : ic('tick', 18) + t('工程结构正常', 'Project structure is intact')}</h3>
       ${items.map((text) => `<p class="pmNotice">${esc(text)}</p>`).join('')}
-      <div class="pmActions">${btn(id, 'folder', 'goal', '在 Finder 中显示')}</div>`)
+      <div class="pmActions">${btn(id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))}</div>`)
   }
   async function exports(id) {
-    const render = (body) => show('导出', body, 'export')
-    const token = render('<p role="status">核对文件中…</p>')
+    const render = (body) => show(t('导出', 'Export'), body, 'export')
+    const token = render(`<p role="status">${t('核对文件中…', 'Checking files…')}</p>`)
     const data = await api('summary', id)
     if (token !== revision) return
     const ready = data.can_export
     const option = (op, icon, label, format) =>
       `<button data-project="${op}" data-id="${esc(id)}">${ic(icon, 17)}${label}<small>${format}</small></button>`
     render(`<div class="pmActions pmDownloads">
-      ${option('pdf', 'file', ready ? '数学证明报告' : '阶段报告', 'PDF')}
-      <label><input type="checkbox" id="includeStatistics">附运行统计</label>
-      ${ready ? option('project', 'lean', 'Lean 工程', 'ZIP') + option('full', 'archive', '完整成果', 'ZIP') : ''}
-      <details><summary>更多格式${ic('down', 15)}</summary>
-        ${option('tex', 'lean', 'TeX 源码', 'TEX')}${option('report', 'file', 'Markdown 与 JSON', 'ZIP')}
+      ${option('pdf', 'file', ready ? t('数学证明报告', 'Proof report') : t('阶段报告', 'Progress report'), 'PDF')}
+      <label><input type="checkbox" id="includeStatistics">${t('附运行统计', 'Include run statistics')}</label>
+      ${ready ? option('project', 'lean', t('Lean 工程', 'Lean project'), 'ZIP') + option('full', 'archive', t('完整成果', 'Full results'), 'ZIP') : ''}
+      <details><summary>${t('更多格式', 'More formats')}${ic('down', 15)}</summary>
+        ${option('tex', 'lean', t('TeX 源码', 'TeX source'), 'TEX')}${option('report', 'file', t('Markdown 与 JSON', 'Markdown and JSON'), 'ZIP')}
       </details>
-      </div>${ready ? '' : `<p class="pmNotice">${esc(data.export_error || '尚未验收，仅可导出报告')}</p>`}`)
+      </div>${ready ? '' : `<p class="pmNotice">${esc(data.export_error || t('尚未验收，仅可导出报告', 'Only reports are available before acceptance'))}</p>`}`)
   }
   async function download(id, kind) {
     const token = revision
@@ -374,26 +390,31 @@ export function installProjects({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, kind }),
     })
-    if (!response.ok) throw new Error((await response.json()).error || '导出失败')
+    if (!response.ok)
+      throw new Error(systemMessage((await response.json()).error) || t('导出失败', 'Export failed'))
     const a = document.createElement('a')
     a.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || id + '.zip'
     a.href = URL.createObjectURL(await response.blob())
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60000)
     if (revision === token) modal.close()
-    toast('已导出')
+    toast(t('已导出', 'Exported'))
   }
   async function preview(id, file, line) {
-    const token = show('参考资料', '<p role="status">正在读取原文…</p>', 'report')
+    const token = show(
+      t('参考资料', 'References'),
+      `<p role="status">${t('正在读取原文…', 'Reading source…')}</p>`,
+      'report',
+    )
     const data = await api('template', id)
     if (token !== revision) return
     const doc = data.files.find((f) => f.name === file)
-    if (!doc) throw new Error('未找到对应的原始附件')
+    if (!doc) throw new Error(t('未找到对应的原始附件', 'Original attachment not found'))
     const lines = doc.content.split(/\r?\n/),
       start = Math.max(0, Math.min(lines.length - 1, Number(line || 1) - 1))
     show(
       file,
-      '<div class="pmPage"><button class="subtle">上一段</button><span></span><button class="subtle">下一段</button></div><pre tabindex="0" class="pmText"></pre>',
+      `<div class="pmPage"><button class="subtle">${t('上一段', 'Previous passage')}</button><span></span><button class="subtle">${t('下一段', 'Next passage')}</button></div><pre tabindex="0" class="pmText"></pre>`,
       'report',
     )
     const [prev, next] = modal.querySelectorAll('.pmPage button')
@@ -402,7 +423,7 @@ export function installProjects({
       prev.disabled = base === 0
       next.disabled = base + 200 >= lines.length
       modal.querySelector('.pmPage span').textContent =
-        '第 ' + (base + 1) + '–' + Math.min(base + 200, lines.length) + ' 行'
+        t('第 ', 'Lines ') + (base + 1) + '–' + Math.min(base + 200, lines.length) + t(' 行', '')
       const pre = modal.querySelector('pre')
       pre.innerHTML = lines
         .slice(base, base + 200)
@@ -433,7 +454,7 @@ export function installProjects({
         await navigator.clipboard.writeText(button.previousElementSibling.textContent)
         button.innerHTML = ic('tick', 15)
       } catch {
-        error(new Error('请选中文本手动复制'))
+        error(new Error(t('请选中文本手动复制', 'Select the text and copy it manually')))
       }
       return
     }
@@ -481,7 +502,8 @@ export function installProjects({
       if (op === 'preview') await preview(id, file, line)
       if (op === 'export') await exports(id)
       if (['full', 'project', 'report', 'pdf', 'tex'].includes(op)) {
-        button.textContent = op === 'pdf' || op === 'full' ? '正在排版…' : '正在导出…'
+        button.textContent =
+          op === 'pdf' || op === 'full' ? t('正在排版…', 'Typesetting…') : t('正在导出…', 'Exporting…')
         const stats = modal.querySelector('#includeStatistics')?.checked
         await download(id, stats && ['full', 'pdf', 'tex'].includes(op) ? op + '-stats' : op)
       }
@@ -491,14 +513,14 @@ export function installProjects({
           modal.close()
         } catch {
           await report([id], true)
-          error(new Error('请复制路径后在本机打开。'))
+          error(new Error(t('请复制路径后在本机打开。', 'Copy the path and open it locally.')))
         }
       }
       if (op === 'quota') {
-        button.textContent = '正在查询…'
+        button.textContent = t('正在查询…', 'Checking…')
         await api('quota', id)
         await poll()
-        toast('额度已更新')
+        toast(t('额度已更新', 'Quota updated'))
       }
     } catch (err) {
       error(err)
@@ -528,7 +550,7 @@ export function installProjects({
         if (token === generation && $('choices')) refreshChoices()
       }
     } catch {
-      if (token === generation) toast('命题索引暂不可用')
+      if (token === generation) toast(t('命题索引暂不可用', 'Claim index unavailable'))
     }
   }
   return {
@@ -547,7 +569,8 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
   function update(el) {
     const ids = selected(el)
     picks.set(el.dataset.batch, new Set(ids))
-    el.querySelector('output').textContent = '已选 ' + ids.length + ' 项'
+    el.querySelector('output').textContent =
+      t('已选 ', 'Selected ') + ids.length + t(' 项', ids.length === 1 ? ' item' : ' items')
     el.querySelector('button').disabled = !ids.length
   }
   document.addEventListener('change', (e) => {
@@ -556,9 +579,15 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
   })
   function body(card, id, blocked = false) {
     const { rows, auto, archived, skipped } = card.params
-    const verb = archived ? '归档' : '恢复'
+    const verb = archived ? t('归档', 'Archive') : t('恢复', 'Restore')
     if (!rows.length)
-      return '<p class="pmAbsent">' + (auto ? '未发现重复项目' : '暂无可' + verb + '的项目') + '</p>'
+      return (
+        '<p class="pmAbsent">' +
+        (auto
+          ? t('未发现重复项目', 'No duplicate projects found')
+          : t(`暂无可${verb}的项目`, archived ? 'No projects to archive' : 'No projects to restore')) +
+        '</p>'
+      )
     const opts = picks.get(card.proposal)
     const chosen = (r) => (opts ? opts.has(r.id) : r.checked)
     const n = rows.filter(chosen).length
@@ -567,34 +596,44 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
       undo = !!card.undoErrors
     const changed = new Set(card.changed),
       success = undo ? card.restored.length : changed.size
-    const action = undo ? (archived ? '恢复' : '重新归档') : verb
+    const action = undo ? (archived ? t('恢复', 'Restore') : t('重新归档', 'Rearchive')) : verb
+    const done = t('已' + action, Boolean(undo) === Boolean(archived) ? 'Restored' : 'Archived')
     const errors = undo ? card.undoErrors : card.errors
     const failures = Object.keys(errors || {}).length
     const list = attempted ? rows.filter((r) => changed.has(r.id) || r.id in card.errors) : rows
     const undoButton =
       !undo && changed.size
-        ? btn('undoArchive', archived ? '恢复本批' : '撤销恢复', failures ? '' : 'history', attrs)
+        ? btn(
+            'undoArchive',
+            archived ? t('恢复本批', 'Restore batch') : t('撤销恢复', 'Undo restore'),
+            failures ? '' : 'history',
+            attrs,
+          )
         : ''
     const extra = failures
-      ? `<small role="status">成功 ${success} · 失败 ${failures}</small>`
+      ? `<small role="status">${t('成功', 'Succeeded')} ${success} ${t('· 失败', '· Failed')} ${failures}</small>`
       : attempted
         ? undoButton
-        : `<small>${list.length} 项${skipped ? ' · 跳过 ' + skipped + ' 项' : ''}</small>`
+        : `<small>${list.length} ${t('项', list.length === 1 ? 'item' : 'items')}${skipped ? t(' · 跳过 ', ' · Skipped ') + skipped + t(' 项', skipped === 1 ? ' item' : ' items') : ''}</small>`
     const retry = btn(
       undo ? 'undoArchive' : 'applyArchive',
-      '重试失败项',
+      t('重试失败项', 'Retry failed items'),
       'regenerate',
       attrs + ' data-retry',
       'primary',
     )
     return operation(
       'pmArchive',
-      action + (failures ? '未完成' : attempted ? '记录' : '预览'),
+      action +
+        (failures ? t('未完成', ' incomplete') : attempted ? t('记录', ' log') : t('预览', ' preview')),
       `
       <div>${list
         .map((r) => {
-          const error = undo && card.errors[r.id] ? '未' + verb : errors?.[r.id]
-          const state = error || (attempted ? '已' + action : r.reason)
+          const error =
+            undo && card.errors[r.id]
+              ? t('未' + verb, archived ? 'Not archived' : 'Not restored')
+              : errors?.[r.id]
+          const state = error || (attempted ? done : r.reason)
           const mode = runModes[r.mode]?.label,
             date = time(r.created, true)
           const mark = attempted
@@ -612,12 +651,13 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
           ? `<div class="pmArchiveActions">${undoButton}${retry}</div>`
           : attempted
             ? ''
-            : `<div class="pmArchiveActions"><output>已选 ${n} 项</output>${btn('applyArchive', '确认' + verb, '', attrs + (n ? '' : ' disabled'), 'primary')}</div>`
+            : `<div class="pmArchiveActions"><output>${t('已选', 'Selected')} ${n} ${t('项', n === 1 ? 'item' : 'items')}</output>${btn('applyArchive', t('确认', 'Confirm ') + verb, '', attrs + (n ? '' : ' disabled'), 'primary')}</div>`
       }`,
       {
         glyph: failures ? 'alert' : 'archive',
         extra,
-        receipt: attempted && !failures ? '已' + action + ' ' + success + ' 项' : '',
+        receipt:
+          attempted && !failures ? done + ' ' + success + t(' 项', success === 1 ? ' item' : ' items') : '',
         state: failures ? (undo ? 'undo-failed' : 'failed') : undo ? 'restored' : '',
         attrs: attempted ? '' : `data-batch="${esc(card.proposal)}"`,
       },
@@ -631,7 +671,7 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
       ids = undo || retry ? undefined : selected(el)
     const before = b.innerHTML
     b.style.width = b.offsetWidth + 'px'
-    b.innerHTML = '<i class="spinner" role="status" aria-label="处理中"></i>'
+    b.innerHTML = `<i class="spinner" role="status" aria-label="${t('处理中', 'Working')}"></i>`
     b.disabled = true
     el.inert = true
     try {

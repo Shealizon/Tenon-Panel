@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Exercise the shared listbox in the real page. No network, models or project writes.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -12,7 +13,7 @@ const presets = Array.from({ length: 18 }, (_, i) => ({
 const settings = { model: choices[0], access: 'confirm', calls: 0, tokens: 0 }
 const errors = []
 try {
-  const p = await browser.newPage({ viewport: { width: 1140, height: 755 }, reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { viewport: { width: 1140, height: 755 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(3500)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/*', (r) => {

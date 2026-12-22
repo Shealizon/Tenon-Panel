@@ -1,6 +1,6 @@
 # Tenon Panel
 
-[English](README.md) · [挂谷猜想在线回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1) · [手动安装](#手动安装) · [HTTP API](docs/API.md) · [Tenon 仓库合集](https://github.com/stars/Shealizon/lists/tenon)
+[English](README.md) · [挂谷猜想在线回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN) · [手动安装](#手动安装) · [HTTP API](docs/API.md) · [Tenon 仓库合集](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel 是多 Agent 协作的 Lean 4 证明框架 [Tenon](https://github.com/Shealizon/Tenon/blob/main/README.zh-CN.md) 的本地交互面板。** 你可以从一句话开始，和 Pilot 讨论一篇论文，一直追到某条引理的 Lean 证明。
 
@@ -12,11 +12,13 @@
 
 ## 试着看一份完整的证明
 
-你可以[从第一次提问开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1)，也可以[直接打开下图中的证明节点](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1)。在线示例只读，打开浏览器就能看，无需安装或配置模型。
+你可以[从第一次提问开始回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN)，也可以[直接打开下图中的证明节点](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1&lang=zh-CN)。在线示例只读，打开浏览器就能看，无需安装或配置模型。
 
-[![Hausdorff 维数结论依赖两条球覆盖估计，右侧显示 Lean 声明和证明路线。](docs/proof-graph.png)](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1)
+[![Hausdorff 维数结论依赖两条球覆盖估计，右侧显示 Lean 声明和证明路线。](docs/proof-graph.png)](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1&lang=zh-CN)
 
-*配图使用英文标注，实际面板和回放对话使用中文。*
+面板默认使用英文。点顶栏的「中文」切换为中文，点「EN」切回英文。浏览器会记住你的选择。回放中切换语言时，会保留当前事件、选中的命题和图谱焦点。
+
+打开[原始对话](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro&lang=zh-CN)，可以逐条展开英文译文。在图上点开命题，也可以对照它的陈述和证明路线。Lean 源码保持原样。
 
 为什么 Hausdorff 维数不能小于 3？假设它小于 3，在这个维数和 3 之间取一个指数 $s$。根据 **L04**，可以找到任意精细的有限球覆盖，使得 $\sum_i r_i^s < 1$。但 **L05** 证明，尺度足够小时，任何有限球覆盖都满足 $\sum_i r_i^s \ge 1$。点击任一节点，可以继续看这两条引理怎么证。
 
@@ -72,6 +74,10 @@ tenon-panel --interactive --open
 | 让智能体在后台启动只读服务，取得地址和进程号 | `tenon-panel --detach --json` |
 
 服务监听 `127.0.0.1`，自动选择端口。`tenon monitor` 使用相同的参数。面板和核心使用同一个 `TENON_HOME` 或 `--home`，可以用 `--run` 指定项目。
+
+## 翻译本地项目
+
+浏览器支持[设备端翻译](https://developer.chrome.com/docs/ai/translator-api)时，点击中文消息、命题或证明步骤下方的「翻译为英文」，即可在原文下方查看译文。首次使用时浏览器可能会下载语言包。翻译在本机完成，不调用项目配置的模型。
 
 ## 基本架构
 

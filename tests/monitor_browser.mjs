@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Optional: node tests/monitor_browser.mjs with Playwright and Chromium.
 // Intercept all requests. No running Tenon instance or project data needed.
 import { fileURLToPath } from 'node:url'
@@ -112,7 +113,7 @@ const details = new Map(
 )
 const errors = []
 try {
-  const p = await browser.newPage({ reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { reducedMotion: 'reduce' })
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(5500)
   await p.route('**/*', async (route) => {
@@ -135,7 +136,7 @@ try {
       return route.fulfill({
         path: fileURLToPath(new URL('../tenon_panel/web/' + name, import.meta.url)),
       })
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(name)) return route.abort()
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(name)) return route.abort()
     const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
     return route.fulfill({
       body: readFileSync(new URL('../tenon_panel/web/' + name, import.meta.url)),

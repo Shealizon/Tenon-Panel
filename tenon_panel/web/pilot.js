@@ -1,3 +1,4 @@
+import { t as tr, systemMessage } from './i18n.js'
 import { fileError, readFiles, formats, isPDF, parsePDF, sourceChoice, switchSource } from './studio.js'
 import { live, runModes, time } from './model.js'
 import { mathText, prepareMath } from './math.js'
@@ -6,61 +7,66 @@ import { installArchive } from './projects.js'
 import { enableQuoting } from './quotes.js'
 
 const pending = (r) => r && ['queued', 'thinking', 'searching', 'streaming', 'preparing'].includes(r.status)
-const modes = { project: '本项目', projects: '全部项目', presets: '预设', mathlib: 'Mathlib' }
+const modes = {
+  project: tr('本项目', 'This project'),
+  projects: tr('全部项目', 'All projects'),
+  presets: tr('预设', 'Presets'),
+  mathlib: 'Mathlib',
+}
 const projectDialogs = ['export', 'doctor', 'summary', 'compare', 'info', 'edit', 'copy']
 const actionNames = {
-  summary: '运行报告',
-  compare: '对比项目',
-  info: '项目信息',
-  edit: '编辑委托',
-  copy: '以此新建',
-  create: '创建项目',
-  pause: '立即暂停',
-  drain: '交接后暂停',
-  resume: '开始 / 继续证明',
-  stop: '终止运行',
-  mode: '更换运行模式',
-  concurrency: '调整模型并发',
-  lean_concurrency: '调整 Lean 并发',
-  budget: '调整预算',
-  navigate: '前往',
-  export: '导出',
-  settings: '打开设置',
-  amend: '修订委托',
-  references: '参考资料',
-  preset_audit: '核验 Lean 预设',
-  preset: '整理为 Lean 预设',
-  guide: '提交规划建议',
-  doctor: '检查工程',
-  rename: '修改项目名称',
-  archive: '归档',
-  favorite: '收藏',
+  summary: tr('运行报告', 'Run report'),
+  compare: tr('对比项目', 'Compare projects'),
+  info: tr('项目信息', 'Project details'),
+  edit: tr('编辑委托', 'Edit task'),
+  copy: tr('以此新建', 'New from this'),
+  create: tr('创建项目', 'Create project'),
+  pause: tr('立即暂停', 'Pause now'),
+  drain: tr('交接后暂停', 'Pause after handoff'),
+  resume: tr('开始 / 继续证明', 'Start or resume proof'),
+  stop: tr('终止运行', 'Stop run'),
+  mode: tr('更换运行模式', 'Change run mode'),
+  concurrency: tr('调整模型并发', 'Adjust model slots'),
+  lean_concurrency: tr('调整 Lean 并发', 'Adjust Lean slots'),
+  budget: tr('调整预算', 'Adjust budget'),
+  navigate: tr('前往', 'Go to'),
+  export: tr('导出', 'Export'),
+  settings: tr('打开设置', 'Open settings'),
+  amend: tr('修订委托', 'Revise task'),
+  references: tr('参考资料', 'References'),
+  preset_audit: tr('核验 Lean 预设', 'Verify a Lean preset'),
+  preset: tr('整理为 Lean 预设', 'Create a Lean preset'),
+  guide: tr('提交规划建议', 'Submit planning suggestion'),
+  doctor: tr('检查工程', 'Check project'),
+  rename: tr('修改项目名称', 'Rename project'),
+  archive: tr('归档', 'Archive'),
+  favorite: tr('收藏', 'Favorite'),
 }
 const limits = {
-  max_turns: '请求上限',
-  min_remaining_percent: '订阅保留 %',
-  max_responses: '响应上限',
-  max_tokens: 'Token 上限',
-  max_api_cents: 'API 费用上限',
+  max_turns: tr('请求上限', 'Request limit'),
+  min_remaining_percent: tr('订阅保留 %', 'Reserve %'),
+  max_responses: tr('响应上限', 'Response limit'),
+  max_tokens: tr('Token 上限', 'Token limit'),
+  max_api_cents: tr('API 费用上限', 'API cost limit'),
 }
 const budgetValue = (k, n) =>
   k === 'max_api_cents'
     ? '¥' + (n / 100).toFixed(2)
     : n.toLocaleString() + (k === 'min_remaining_percent' ? '%' : '')
 const pages = {
-  tree: '证明',
-  goals: '形式化目标',
-  source: '提交委托',
-  result: '交付',
-  journal: '运行日志',
-  pick: '选择项目',
-  library: 'Lean 库',
-  presets: 'Lean 预设',
-  home: '首页',
-  report: '核验详情',
-  replay: '回放',
-  settings: '设置',
-  references: '参考资料',
+  tree: tr('证明', 'Proof'),
+  goals: tr('形式化目标', 'Goals'),
+  source: tr('提交委托', 'Request'),
+  result: tr('交付', 'Delivery'),
+  journal: tr('运行日志', 'Run log'),
+  pick: tr('选择项目', 'Select project'),
+  library: tr('Lean 库', 'Lean library'),
+  presets: tr('Lean 预设', 'Lean preset'),
+  home: tr('首页', 'Home'),
+  report: tr('核验详情', 'Verification details'),
+  replay: tr('回放', 'Replay'),
+  settings: tr('设置', 'Settings'),
+  references: tr('参考资料', 'References'),
 }
 const imageFormats = ['image/png', 'image/jpeg', 'image/webp']
 const isImage = (f) => imageFormats.includes(f.type)
@@ -84,7 +90,17 @@ function legacyReplies(messages, project) {
     const count =
       paper[2].match(/[一二两三四五六七八九十\d]+\s*篇/)?.[0] ||
       (refs === 2 ? '两篇' : refs > 2 ? refs + '篇' : '')
-    return [paper[1] + count + '论文']
+    const action = { 补充: 'Add', 补齐: 'Add', 添加: 'Add', 查找: 'Find', 下载: 'Download' }[paper[1]]
+    const numeral = count.replace(/\s*篇$/, '')
+    const n =
+      { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }[numeral] ||
+      Number(numeral)
+    return [
+      tr(
+        paper[1] + count + '论文',
+        n ? `${action} ${n} ${n === 1 ? 'paper' : 'papers'}` : `${action} papers`,
+      ),
+    ]
   }
   if (project) return []
   const result = (m) =>
@@ -92,18 +108,25 @@ function legacyReplies(messages, project) {
     !/(?:无法|没有|未能|尚未)(?:确认|查到|找到|检索)|[？?]\s*$/.test(m.text)
   const recent = messages
     .slice(-5, -1)
-    .some((m) => (m.role === 'user' ? /形式化|生成委托/.test(m.text) : result(m)))
-  if (result(last) && !recent) return ['形式化这个结论', '分析证明路线']
-  return prior?.files?.length ? ['提取主要定理', '推荐证明范围'] : []
+    .some((m) =>
+      m.role === 'user' ? /形式化|生成委托|\bformalize\b|\bdraft a task\b/i.test(m.text) : result(m),
+    )
+  if (result(last) && !recent)
+    return [tr('形式化这个结论', 'Formalize this result'), tr('分析证明路线', 'Analyze the proof')]
+  return prior?.files?.length
+    ? [tr('提取主要定理', 'Extract main theorems'), tr('推荐证明范围', 'Suggest a scope')]
+    : []
 }
 async function withPhotos(existing, files) {
-  if (existing.length + files.length > 4) throw new Error('最多添加 4 张图片')
+  if (existing.length + files.length > 4) throw new Error(tr('最多添加 4 张图片', 'Add up to 4 images'))
   const photos = [...existing]
   for (const file of files) {
     if (!isImage(file) || file.size > 16 * 1024 * 1024)
-      throw new Error('请选择 16 MiB 内的 PNG、JPEG 或 WebP 图片')
+      throw new Error(
+        tr('请选择 16 MiB 内的 PNG、JPEG 或 WebP 图片', 'Choose a PNG, JPEG or WebP image up to 16 MiB'),
+      )
     const image = await createImageBitmap(file).catch(() => {
-      throw new Error('无法读取图片')
+      throw new Error(tr('无法读取图片', 'Cannot read this image'))
     })
     try {
       const canvas = document.createElement('canvas')
@@ -115,7 +138,7 @@ async function withPhotos(existing, files) {
         canvas.height = Math.max(1, Math.round(image.height * scale))
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
         data = canvas.toDataURL('image/png').split(',')[1]
-        if (!data) throw new Error('无法转换图片')
+        if (!data) throw new Error(tr('无法转换图片', 'Cannot convert this image'))
         scale *= 0.8
       } while (data.length > (4 * 1024 * 1024 * 4) / 3)
       photos.push({ data })
@@ -153,10 +176,10 @@ export function installPilot({
     btn(op, '', name, `title="${esc(label)}" aria-label="${esc(label)}" ${attrs}`, 'icon')
   const toolbar = $('pilotToolbar')
   toolbar.innerHTML = [
-    ['history', 'chatHistory', '历史对话'],
-    ['start', 'chatNew', '新对话'],
-    ['preferences', 'settings', 'Pilot 设置'],
-    ['search', 'search', '搜索结论'],
+    ['history', 'chatHistory', tr('历史对话', 'Chat history')],
+    ['start', 'chatNew', tr('新对话', 'New chat')],
+    ['preferences', 'settings', tr('Pilot 设置', 'Pilot settings')],
+    ['search', 'search', tr('搜索结论', 'Search results')],
   ]
     .map(
       ([op, glyph, label]) =>
@@ -168,7 +191,7 @@ export function installPilot({
   historyPanel.id = 'pilotHistory'
   historyPanel.popover = 'auto'
   historyPanel.setAttribute('role', 'dialog')
-  historyPanel.setAttribute('aria-label', '历史对话')
+  historyPanel.setAttribute('aria-label', tr('历史对话', 'Chat history'))
   document.body.append(historyPanel)
   historyButton.popoverTargetElement = historyPanel
   historyButton.setAttribute('aria-haspopup', 'dialog')
@@ -231,22 +254,22 @@ export function installPilot({
   }
   function popup(title, html, foot = '') {
     ++modalRev
-    modal.classList.toggle('searchModal', title === '搜索结论')
-    modal.innerHTML = `<div class="spaceHead"><h2 id="pilotTitle">${esc(title)}</h2>${icon('dismiss', 'close', '关闭')}</div>
+    modal.classList.toggle('searchModal', title === tr('搜索结论', 'Search results'))
+    modal.innerHTML = `<div class="spaceHead"><h2 id="pilotTitle">${esc(title)}</h2>${icon('dismiss', 'close', tr('关闭', 'Close'))}</div>
       <div class="spaceBody">${html}</div><p class="spaceError" role="alert"></p>${foot ? `<div class="spaceFoot">${foot}</div>` : ''}`
     if (!modal.open) modal.showModal()
   }
   function composition(home) {
-    return `<div id="ownerList" role="log" aria-label="对话"><div id="ownerHistory"></div>
+    return `<div id="ownerList" role="log" aria-label="${tr('对话', 'Chat')}"><div id="ownerHistory"></div>
       <div id="pilotStream"></div><div id="ownerDecisions"></div></div>
       <div id="pilotSuggestions"></div>
       <div id="ownerError" role="alert"></div>
       <div class="ownerCompose"><div id="ownerComposeBox">
         <div id="ownerClips"></div>
         <div class="ownerTools"><input id="ownerFiles" type="file" accept="${[...formats, ...imageFormats].join(',')}" multiple hidden>
-          ${icon('attach', 'attach', '添加文件', 'id="ownerAttach"')}
-          <textarea id="ownerText" aria-label="发送给研究助手" rows="1" maxlength="20000" placeholder="${home ? '输入问题或拖入论文…' : '询问助手…'}"></textarea>
-          ${btn('send', '', 'send', 'id="sendOwner" title="Enter 发送，Shift + Enter 换行" aria-label="发送"', '')}
+          ${icon('attach', 'attach', tr('添加文件', 'Add files'), 'id="ownerAttach"')}
+          <textarea id="ownerText" aria-label="${tr('发送给研究助手', 'Send to Pilot')}" rows="1" maxlength="20000" placeholder="${home ? tr('输入问题或拖入论文…', 'Ask a question or drop a paper here…') : tr('询问助手…', 'Ask Pilot…')}"></textarea>
+          ${btn('send', '', 'send', `id="sendOwner" title="${tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${tr('发送', 'Send')}"`, '')}
         </div>
       </div><small id="ownerMode"></small></div>`
   }
@@ -266,7 +289,7 @@ export function installPilot({
       set(
         'stage',
         `<section id="pilotHome" class="pilotLanding">
-        <div class="pilotGreeting"><h1>今天想研究什么？</h1></div>
+        <div class="pilotGreeting"><h1>${tr('今天想研究什么？', 'What would you like to research today?')}</h1></div>
         ${composition(true)}
         <div id="pilotRecent"></div>
       </section>`,
@@ -320,12 +343,12 @@ export function installPilot({
       const name = projectName(r)
       const turns =
         p.turns != null
-          ? `${p.turns.toLocaleString()}${p.limit ? ' / ' + p.limit.toLocaleString() : ''} 次请求`
+          ? `${p.turns.toLocaleString()}${p.limit ? ' / ' + p.limit.toLocaleString() : ''} ${tr('次请求', 'requests')}`
           : ''
       const counters = [
-        p.ready && p.ready + ' 项待办',
+        p.ready && p.ready + tr(' 项待办', ' ready'),
         turns,
-        p.tokens && p.tokens.toLocaleString() + ' Token',
+        p.tokens && p.tokens.toLocaleString() + tr(' Token', ' tokens'),
       ].filter(Boolean)
       const details = [name, p.reason, ...counters].filter(Boolean).join(' · ')
       const row = (kind, glyph, title, sub, attrs, tail) => ({
@@ -344,7 +367,7 @@ export function installPilot({
             'attention',
             'alert',
             name,
-            [p.blocked && p.blocked + ' 项受阻', p.reason].filter(Boolean).join(' · '),
+            [p.blocked && p.blocked + tr(' 项受阻', ' blocked'), p.reason].filter(Boolean).join(' · '),
             `data-pilot="attention" data-id="${esc(r.id)}" data-key="${esc(p.goal || '')}"`,
             status,
           ),
@@ -385,7 +408,7 @@ export function installPilot({
     set(
       'pilotRecent',
       rows.length
-        ? `<div class="psHead"><b>研究动态</b>${btn('projects', '全部项目', 'next')}</div>${rows.join('')}`
+        ? `<div class="psHead"><b>${tr('研究动态', 'Research updates')}</b>${btn('projects', tr('全部项目', 'All projects'), 'next')}</div>${rows.join('')}`
         : '',
     )
   }
@@ -498,7 +521,7 @@ export function installPilot({
             if (target.isConnected) target.src = url
           })
           .catch(() => {
-            target.alt = '图片不可用'
+            target.alt = tr('图片不可用', 'Image unavailable')
             target.parentElement.disabled = true
           })
       }
@@ -513,7 +536,7 @@ export function installPilot({
     const source = ref.data
       ? `src="data:image/png;base64,${ref.data}"`
       : `data-at="${id}" data-image="${esc(ref.image)}"`
-    return `<button type="button" data-pilot="enlarge" class="pilotImage" aria-label="预览图片"><img ${source} alt="图片"></button>`
+    return `<button type="button" data-pilot="enlarge" class="pilotImage" aria-label="${tr('预览图片', 'Preview image')}"><img ${source} alt="${tr('图片', 'Image')}"></button>`
   }
   function pictureStrip(refs, id) {
     return refs?.length ? `<div class="pictureStrip">${refs.map((ref) => photo(ref, id)).join('')}</div>` : ''
@@ -522,8 +545,8 @@ export function installPilot({
     if (!img.src) return
     const box = document.createElement('dialog')
     box.className = 'pictureZoom'
-    box.setAttribute('aria-label', '图片预览')
-    box.innerHTML = `<button aria-label="关闭">${ic('close', 20)}</button>`
+    box.setAttribute('aria-label', tr('图片预览', 'Image preview'))
+    box.innerHTML = `<button aria-label="${tr('关闭', 'Close')}">${ic('close', 20)}</button>`
     box.append(img.cloneNode())
     box.onclick = () => box.close()
     box.onclose = () => box.remove()
@@ -540,7 +563,12 @@ export function installPilot({
     if (d.reading || busy) return
     $('ownerError').textContent = ''
     if (index != null || incoming.some(isPDF) || incoming.some(isImage)) {
-      d.reading = index != null ? '读取 TeX…' : incoming.some(isPDF) ? '提取 PDF 文本…' : '处理图片…'
+      d.reading =
+        index != null
+          ? tr('读取 TeX…', 'Reading TeX…')
+          : incoming.some(isPDF)
+            ? tr('提取 PDF 文本…', 'Extracting PDF text…')
+            : tr('处理图片…', 'Processing images…')
       clips()
       fit()
     }
@@ -575,9 +603,9 @@ export function installPilot({
         (q) => q.at === item.at && q.kind === item.kind && q.target === item.target && q.quote === item.quote,
       )
     )
-      return toast('已引用此段')
+      return toast(tr('已引用此段', 'Already quoted'))
     if (d.quotes.length >= 8 || [...d.quotes, item].reduce((n, q) => n + [...q.quote].length, 0) > 12000)
-      return toast('最多引用 8 段，共 12,000 字')
+      return toast(tr('最多引用 8 段，共 12,000 字', 'Quote up to 8 passages totaling 12,000 characters'))
     d.quotes.push(item)
     d.nonce = ''
     saveQuotes()
@@ -604,11 +632,11 @@ export function installPilot({
   })
   const quoteLabel = (q) =>
     q.kind === 'message'
-      ? { user: '我的消息', pilot: 'Pilot', owner: 'Owner' }[q.role]
+      ? { user: tr('我的消息', 'My message'), pilot: 'Pilot', owner: 'Owner' }[q.role]
       : {
-          paper: '参考资料 · 第 ' + q.target?.split(':').at(-1) + ' 行',
-          lean: 'Lean 代码',
-          claim: '命题陈述',
+          paper: tr('参考资料 · 第 ', 'Source · Line ') + q.target?.split(':').at(-1) + tr(' 行', ''),
+          lean: tr('Lean 代码', 'Lean code'),
+          claim: tr('命题陈述', 'Claim'),
         }[q.kind]
   function quoteChip(q, i, id) {
     const label = quoteLabel(q),
@@ -620,7 +648,7 @@ export function installPilot({
     const preview =
       q.kind === 'lean' ? esc(title) : mathText(title.replace(/^\*\*(.+)\*\*$/u, '$1'), esc, true)
     return `<button type="button" class="quoteChip" data-pilot="previewQuote" data-index="${i}" ${id ? 'data-at="' + id + '"' : ''}
-      aria-label="查看引用 · ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
+      aria-label="${tr('查看引用 ·', 'View quote ·')} ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
   }
   function previewQuote(q) {
     const key = current.thread.id
@@ -628,8 +656,10 @@ export function installPilot({
     popup(
       quoteLabel(q),
       `<div class="chatBody quotePreview">${html}</div>`,
-      btn('dismiss', '关闭') +
-        (q.at || q.target ? '<button type="button" class="primary" id="quoteBack">定位原文</button>' : ''),
+      btn('dismiss', tr('关闭', 'Close')) +
+        (q.at || q.target
+          ? `<button type="button" class="primary" id="quoteBack">${tr('定位原文', 'Show original')}</button>`
+          : ''),
     )
     if ($('quoteBack'))
       $('quoteBack').onclick = async () => {
@@ -646,7 +676,7 @@ export function installPilot({
             if (current.messages[0]?.id === before) break
           }
           const line = $('ownerHistory').querySelector(`[data-message="${q.at}"]`)
-          if (!line) return toast('未找到原消息')
+          if (!line) return toast(tr('未找到原消息', 'Original message not found'))
           line.scrollIntoView({ block: 'center' })
           line.focus({ preventScroll: true })
           if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
@@ -659,20 +689,22 @@ export function installPilot({
   function clips() {
     const a = draft()
     const clip = (type, label, i) =>
-      `<span>${ic(type === 'claims' ? 'target' : 'file', 14)}<b>${esc(label)}</b>${icon('remove', 'close', '移除 ' + label, `data-clip="${type}" data-index="${i}"`)}</span>`
+      `<span>${ic(type === 'claims' ? 'target' : 'file', 14)}<b>${esc(label)}</b>${icon('remove', 'close', tr('移除 ', 'Remove ') + label, `data-clip="${type}" data-index="${i}"`)}</span>`
     set(
       'ownerClips',
-      (a.edit ? `<span>${ic('pencil', 14)}正在编辑${icon('cancelEdit', 'close', '取消编辑')}</span>` : '') +
+      (a.edit
+        ? `<span>${ic('pencil', 14)}${tr('正在编辑', 'Editing')}${icon('cancelEdit', 'close', tr('取消编辑', 'Cancel edit'))}</span>`
+        : '') +
         a.quotes
           .map(
             (q, i) =>
-              `<span class="quoteClip">${quoteChip(q, i)}${icon('remove', 'close', '移除引用', `data-clip="quotes" data-index="${i}"`)}</span>`,
+              `<span class="quoteClip">${quoteChip(q, i)}${icon('remove', 'close', tr('移除引用', 'Remove quote'), `data-clip="quotes" data-index="${i}"`)}</span>`,
           )
           .join('') +
         a.images
           .map(
             (ref, i) =>
-              `<span class="photoClip">${photo(ref, a.edit)}${icon('remove', 'close', '移除图片', `data-clip="images" data-index="${i}"`)}</span>`,
+              `<span class="photoClip">${photo(ref, a.edit)}${icon('remove', 'close', tr('移除图片', 'Remove image'), `data-clip="images" data-index="${i}"`)}</span>`,
           )
           .join('') +
         (a.kept || []).map((f, i) => clip('kept', f, i)).join('') +
@@ -682,8 +714,8 @@ export function installPilot({
             !f.pages
               ? clip('files', f.name, i)
               : `<span>${ic('file', 14)}
-        <button type="button" class="pdfRead" data-pilot="readPDF" data-index="${i}" title="预览解析文本"><b>${esc(f.pdf ? f.name : f.original)}</b>${f.pdf ? '' : `<small>${f.pages} 页</small>`}</button>
-        ${sourceChoice(f, i, esc)}${icon('remove', 'close', '移除 ' + f.name, `data-clip="files" data-index="${i}"`)}</span>`,
+        <button type="button" class="pdfRead" data-pilot="readPDF" data-index="${i}" title="${tr('预览解析文本', 'Preview extracted text')}"><b>${esc(f.pdf ? f.name : f.original)}</b>${f.pdf ? '' : `<small>${f.pages} ${tr('页', f.pages === 1 ? 'page' : 'pages')}</small>`}</button>
+        ${sourceChoice(f, i, esc)}${icon('remove', 'close', tr('移除 ', 'Remove ') + f.name, `data-clip="files" data-index="${i}"`)}</span>`,
           )
           .join('') +
         (a.reading ? `<span role="status"><i class="spinner"></i>${a.reading}</span>` : ''),
@@ -712,12 +744,15 @@ export function installPilot({
         !draft().images.length &&
         !draft().claims.length &&
         !draft().quotes.length)
-    b.setAttribute('aria-label', waiting && !running(current?.preset) ? '停止回复' : '发送')
+    b.setAttribute(
+      'aria-label',
+      waiting && !running(current?.preset) ? tr('停止回复', 'Stop response') : tr('发送', 'Send'),
+    )
     b.title = running(current?.preset)
-      ? '整理完成后可发送'
+      ? tr('整理完成后可发送', 'You can send a message when preparation finishes')
       : waiting
-        ? '停止回复'
-        : 'Enter 发送，Shift + Enter 换行'
+        ? tr('停止回复', 'Stop response')
+        : tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')
     set('sendOwner', ic(waiting && !running(current?.preset) ? 'stop' : 'send', 18))
   }
   function updateSuggestions() {
@@ -738,17 +773,21 @@ export function installPilot({
         .join('')
     const project = () =>
       f?.final
-        ? replies(['总结证明']) + btn('organize', '整理为预设')
-        : replies(f?.state === 'blocked' ? ['分析受阻原因', '受影响的命题'] : ['当前进展', '未证明依赖'])
+        ? replies([tr('总结证明', 'Summarize proof')]) + btn('organize', tr('整理为预设', 'Create preset'))
+        : replies(
+            f?.state === 'blocked'
+              ? [tr('分析受阻原因', 'Explain blockers'), tr('受影响的命题', 'Affected claims')]
+              : [tr('当前进展', 'Progress'), tr('未证明依赖', 'Unproved dependencies')],
+          )
     set(
       'pilotSuggestions',
       !fresh
         ? ''
         : context
           ? project()
-          : btn('attach', '分析论文', 'file') +
-            btn('findPaper', '查找论文', 'search') +
-            btn('create', '新建项目', 'plus'),
+          : btn('attach', tr('分析论文', 'Analyze a paper'), 'file') +
+            btn('findPaper', tr('查找论文', 'Find a paper'), 'search') +
+            btn('create', tr('新建项目', 'New project'), 'plus'),
     )
     if (!$('pilotReplies')) return
     let html = ''
@@ -756,8 +795,12 @@ export function installPilot({
     if (!pending(current) && last?.role !== 'user' && card?.type !== 'choice') {
       if (current?.preset) {
         html =
-          btn('suggest', current.preset.stage === 'failed' ? '分析失败原因' : '说明选取依据') +
-          btn('adjust', '提出修改', 'pencil')
+          btn(
+            'suggest',
+            current.preset.stage === 'failed'
+              ? tr('分析失败原因', 'Explain failure')
+              : tr('说明选取依据', 'Explain the selection'),
+          ) + btn('adjust', tr('提出修改', 'Suggest changes'), 'pencil')
       } else if (card?.type === 'action') {
         if (card.action === 'create' && card.run !== context) html = project()
       } else {
@@ -786,20 +829,20 @@ export function installPilot({
   // A preparation stays in its own thread. Closing the pane only changes which
   // task is visible. The server owns the progress, draft, and publication.
   const taskStages = {
-    source: '读取交付记录',
-    queue: '等待模型名额',
-    quota: '检查订阅额度',
-    curate: '筛选与分组',
-    closure: '补齐依赖',
-    merge: '检查合并冲突',
-    environment: '加载 Lean 环境',
-    build: '构建 Lean 模块',
-    audit: '试导入与公理检查',
-    check: '比对声明和源码',
-    ready: '待保存',
-    published: '已保存',
-    failed: '整理受阻',
-    expired: '预览已过期',
+    source: tr('读取交付记录', 'Reading delivery record'),
+    queue: tr('等待模型名额', 'Waiting for a model slot'),
+    quota: tr('检查订阅额度', 'Checking quota'),
+    curate: tr('筛选与分组', 'Selecting and grouping'),
+    closure: tr('补齐依赖', 'Resolving dependencies'),
+    merge: tr('检查合并冲突', 'Checking merge conflicts'),
+    environment: tr('加载 Lean 环境', 'Loading Lean environment'),
+    build: tr('构建 Lean 模块', 'Building Lean modules'),
+    audit: tr('试导入与公理检查', 'Testing imports and axioms'),
+    check: tr('比对声明和源码', 'Comparing declarations and source'),
+    ready: tr('待保存', 'Ready to save'),
+    published: tr('已保存', 'Saved'),
+    failed: tr('整理受阻', 'Blocked'),
+    expired: tr('预览已过期', 'Preview expired'),
   }
   const done = (t) => ['ready', 'published', 'failed', 'expired'].includes(t?.stage)
   const running = (t) => !!t && !done(t)
@@ -813,24 +856,29 @@ export function installPilot({
   function taskHeading() {
     if (!context || !active()) return
     const isTask = !!current?.preset
-    set('heading', isTask ? ic('library', 19) + '预设整理' : ic('chat', 19) + 'Pilot')
+    set(
+      'heading',
+      isTask ? ic('library', 19) + tr('预设整理', 'Preset preparation') : ic('chat', 19) + 'Pilot',
+    )
     const minimize = running(current?.preset)
     $('close').innerHTML = ic(minimize ? 'minus' : 'close')
-    $('close').title = minimize ? '最小化，后台继续整理' : '关闭侧栏'
+    $('close').title = minimize
+      ? tr('最小化，后台继续整理', 'Minimize and continue in background')
+      : tr('关闭侧栏', 'Close sidebar')
     $('close').setAttribute('aria-label', $('close').title)
     $('ownerText').placeholder = isTask
       ? minimize
-        ? '整理完成后可继续讨论…'
-        : '提问或说明修改要求…'
-      : '询问助手…'
+        ? tr('整理完成后可继续讨论…', 'Resume chat when preparation finishes…')
+        : tr('提问或说明修改要求…', 'Ask a question or describe changes…')
+      : tr('询问助手…', 'Ask Pilot…')
   }
   function steps(t) {
     const direct = t.request.mode === 'direct' && t.request.name && !t.request.id
     const groups = [
-      ['交付记录', ['source']],
-      ...(direct ? [] : [['Curator 整理', ['queue', 'quota', 'curate']]]),
-      ['依赖与合并', ['closure', 'merge']],
-      ['Lean 核验', ['environment', 'build', 'audit', 'check']],
+      [tr('交付记录', 'Delivery record'), ['source']],
+      ...(direct ? [] : [[tr('Curator 整理', 'Curator review'), ['queue', 'quota', 'curate']]]),
+      [tr('依赖与合并', 'Dependencies and merge'), ['closure', 'merge']],
+      [tr('Lean 核验', 'Lean verification'), ['environment', 'build', 'audit', 'check']],
     ]
     const index = groups.findIndex(([, states]) => states.includes(t.stage))
     const rows = groups
@@ -840,26 +888,28 @@ export function installPilot({
       })
       .join('')
     const phase =
-      t.stage === 'build' && t.modules ? `正在构建 ${t.modules} 个 Lean 模块` : taskStages[t.stage]
+      t.stage === 'build' && t.modules
+        ? `${tr('正在构建', 'Building')} ${t.modules} ${tr('个 Lean 模块', 'Lean modules')}`
+        : taskStages[t.stage]
     return `<div class="curatorProgress" role="status">
-      <div class="ctTitle">${ic('library', 18)}<b>${esc(t.name || t.request.name || (direct ? '本地核验' : 'Curator'))}</b><time data-elapsed="${esc(t.started)}"></time></div>
-      <ol aria-label="整理进度">${rows}</ol>
+      <div class="ctTitle">${ic('library', 18)}<b>${esc(t.name || t.request.name || (direct ? tr('本地核验', 'Local checks') : 'Curator'))}</b><time data-elapsed="${esc(t.started)}"></time></div>
+      <ol aria-label="${tr('整理进度', 'Preparation progress')}">${rows}</ol>
       <div class="ctPhase"><i class="spinner"></i>${esc(phase)}</div>
-      ${btn('minimize', '最小化，后台继续', 'minus')}</div>`
+      ${btn('minimize', tr('最小化，后台继续', 'Minimize and run in background'), 'minus')}</div>`
   }
   function taskCard(m) {
     const c = m.card,
       t = current.preset,
       attrs = `data-at="${m.id}"`
     if (c.type === 'saved')
-      return `<div class="ctSaved">${ic('tick', 16)}已保存
+      return `<div class="ctSaved">${ic('tick', 16)}${tr('已保存', 'Saved')}
       ${btn('viewPreset', c.name + ' · v' + c.version, 'external', attrs)}</div>`
     if (t?.key !== c.key && c.summary)
       return operation(
         'ctPast',
         mathText(c.name, esc, true),
         `<div class="chatBody">${mathText(c.summary)}</div>`,
-        { receipt: '历史预览', state: 'past' },
+        { receipt: tr('历史预览', 'Previous preview'), state: 'past' },
       )
     if (t?.key !== c.key) return `<small class="ctPast">${esc(c.name)} ${esc(m.text)}</small>`
     const r = t.result,
@@ -867,23 +917,25 @@ export function installPilot({
     const saved = t.stage === 'published'
     const stats = r
       ? [
-          ['已选', r.selected.length],
-          ['依赖', r.dependencies],
-          ['内部声明', r.internal],
-          ['同模块附带', r.extra],
-          ['新增', r.version > 1 && r.added],
-          ['复用', r.reused],
+          [tr('已选', 'Selected'), r.selected.length],
+          [tr('依赖', 'Dependencies'), r.dependencies],
+          [tr('内部声明', 'Internal declarations'), r.internal],
+          [tr('同模块附带', 'From same module'), r.extra],
+          [tr('新增', 'Added'), r.version > 1 && r.added],
+          [tr('复用', 'Reused'), r.reused],
         ]
           .filter(([, v]) => v)
           .map(([k, v]) => k + ' ' + v)
           .join(' · ')
       : ''
-    const title = r ? mathText(r.name, esc, true) + ' · v' + r.version : esc(c.name || '整理预设')
+    const title = r
+      ? mathText(r.name, esc, true) + ' · v' + r.version
+      : esc(c.name || tr('整理预设', 'Prepare preset'))
     return operation(
       'ctResult' + (failed ? ' ctFailed' : ''),
       title,
       `
-      <div class="ctTitle">${failed ? taskStages[t.stage] : 'Lean 核验通过'}<time>${elapsed(t.started, t.finished)}</time></div>
+      <div class="ctTitle">${failed ? taskStages[t.stage] : tr('Lean 核验通过', 'Lean checks passed')}<time>${elapsed(t.started, t.finished)}</time></div>
       ${r?.summary ? `<div class="chatBody">${mathText(r.summary)}</div>` : ''}
       ${stats ? `<small>${esc(stats)}</small>` : ''}
       ${t.error ? `<p>${esc(taskStages[t.steps.at(-1).stage])} · ${esc(t.error)}</p>` : ''}
@@ -896,16 +948,16 @@ export function installPilot({
               .join('')}</div>`
           : ''
       }
-      ${failed ? '' : `<div class="ctFiles">${btn('preview', '预览文件', 'file', attrs)}${saved ? '' : `<small>${time(r.expires * 1000).slice(0, 5)} 前有效</small>`}</div>`}
+      ${failed ? '' : `<div class="ctFiles">${btn('preview', tr('预览文件', 'Preview files'), 'file', attrs)}${saved ? '' : `<small>${tr('', 'Expires at ')}${time(r.expires * 1000).slice(0, 5)}${tr(' 前有效', '')}</small>`}</div>`}
       ${
         saved
           ? ''
-          : `<div class="ctActions">${btn('configure', failed ? '重新整理' : '调整范围', '', attrs)}
-      ${failed ? '' : btn('publish', '保存预设', '', attrs, 'primary')}</div>`
+          : `<div class="ctActions">${btn('configure', failed ? tr('重新整理', 'Try again') : tr('调整范围', 'Adjust scope'), '', attrs)}
+      ${failed ? '' : btn('publish', tr('保存预设', 'Save preset'), '', attrs, 'primary')}</div>`
       }`,
       {
         glyph: failed ? 'alert' : 'shield',
-        receipt: saved ? '预设已保存' : '',
+        receipt: saved ? tr('预设已保存', 'Preset saved') : '',
         state: failed ? 'failed' : '',
       },
     )
@@ -946,7 +998,9 @@ export function installPilot({
       if (!button) return
       button.toggleAttribute('data-new', !!count)
       button.toggleAttribute('data-replying', !!working && !count)
-      const status = [count && count + ' 条未读', working && '正在回复'].filter(Boolean).join(' · ')
+      const status = [count && count + tr(' 条未读', ' unread'), working && tr('正在回复', 'Replying')]
+        .filter(Boolean)
+        .join(' · ')
       const name = button.getAttribute('aria-label') || button.querySelector('span')?.textContent
       button.title = status ? name + ' · ' + status : name
       if (status) button.setAttribute('aria-description', status)
@@ -1062,10 +1116,10 @@ export function installPilot({
               return `<div class="ctNotice${finished ? ' arrived' : ''}">
             <button data-pilot="returnTask" ${attrs}>
             ${finished ? ic(ready ? 'shield' : 'alert', 19) : '<i class="spinner"></i>'}
-            <span><b>${ready ? '预设核验通过' : esc(taskStages[t.stage])}</b>
-            <small>${esc(t.name || '预设整理')}${finished ? '' : ` · <time data-elapsed="${esc(t.started)}"></time>`}</small></span>
-            ${finished ? '查看' : '返回'}${ic('next', 14)}</button>
-            ${finished ? icon('hideTask', 'close', '关闭提醒', attrs) : ''}</div>`
+            <span><b>${ready ? tr('预设核验通过', 'Preset verified') : esc(taskStages[t.stage])}</b>
+            <small>${esc(t.name || tr('预设整理', 'Preset preparation'))}${finished ? '' : ` · <time data-elapsed="${esc(t.started)}"></time>`}</small></span>
+            ${finished ? tr('查看', 'View') : tr('返回', 'Back')}${ic('next', 14)}</button>
+            ${finished ? icon('hideTask', 'close', tr('关闭提醒', 'Dismiss alert'), attrs) : ''}</div>`
             })
             .join(''),
         )
@@ -1080,7 +1134,7 @@ export function installPilot({
   async function openTask(run, id, data) {
     threads.set(run, id)
     if (runKey() !== run || view().through != null) await select(run, 'owner')
-    if (runKey() !== run) throw new Error('项目已不可用')
+    if (runKey() !== run) throw new Error(tr('项目已不可用', 'Project unavailable'))
     if (!active() || $('sheet').hidden) openSheet('owner')
     if (data) {
       ++requests
@@ -1089,7 +1143,8 @@ export function installPilot({
     watch()
   }
   async function organize(request, thread = '', at = null) {
-    if (runKey() !== request.run || view().through != null) throw new Error('请先返回原项目')
+    if (runKey() !== request.run || view().through != null)
+      throw new Error(tr('请先返回原项目', 'Return to the original project first'))
     const data = await api('organize', request.run, {
       thread,
       ...(at ? { at } : { request }),
@@ -1136,9 +1191,9 @@ export function installPilot({
         <span><b>${title}</b>${info ? `<small>${esc(info)}</small>` : ''}${text && text !== name ? `<small>${mathText(excerpt(text, tokens), hl, true)}</small>` : ''}</span>${ic('next', 14)}</button>`
       })
       .join('')
-    if (dialog) return items || emptySearch('无匹配结果')
-    return `<div class="pilotHits"><div class="hitHead">${ic('search', 15)}${esc(modes[card.scope])} · ${mathText(card.query, esc, true)}<b>${card.total} 项</b></div>
-      <div>${items || '<p>无匹配结果</p>'}</div></div>`
+    if (dialog) return items || emptySearch(tr('无匹配结果', 'No matches'))
+    return `<div class="pilotHits"><div class="hitHead">${ic('search', 15)}${esc(modes[card.scope])} · ${mathText(card.query, esc, true)}<b>${card.total} ${tr('项', card.total === 1 ? 'item' : 'items')}</b></div>
+      <div>${items || `<p>${tr('无匹配结果', 'No matches')}</p>`}</div></div>`
   }
   const emptySearch = (label) =>
     `<div class="queryEmpty" role="status">${ic('search', 22)}${esc(label)}</div>`
@@ -1188,7 +1243,7 @@ export function installPilot({
       })
       .filter(Boolean)
     return refs.length
-      ? `<details class="webSources"><summary>${ic('link', 15)}来源 · ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
+      ? `<details class="webSources"><summary>${ic('link', 15)}${tr('来源 ·', 'Sources ·')} ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
       : ''
   }
   function resources(card, last) {
@@ -1200,13 +1255,13 @@ export function installPilot({
           .map((f) => {
             const attr = `data-key="${esc(f.key)}" data-name="${esc(f.name)}"`,
               format = f.format === 'pdf' ? 'PDF' : 'TeX'
-            return `<span>${btn('paperRead', format, 'eye', attr + ' title="预览' + format + '"')}${icon('paperDownload', 'download', '下载' + format + '原件', attr)}</span>`
+            return `<span>${btn('paperRead', format, 'eye', attr + ` title="${tr('预览', 'Preview ')}` + format + '"')}${icon('paperDownload', 'download', tr(`下载${format}原件`, `Download original ${format}`), attr)}</span>`
           })
           .join('')
         return `<section class="researchPaper"><div>${ic('book', 18)}<div>
         ${url ? `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${mathText(p.title, esc, true)} ${ic('external', 14)}</a>` : esc(p.title)}
         <small>${esc([p.authors?.slice(0, 3).join(', '), p.arxiv && 'arXiv ' + p.arxiv].filter(Boolean).join(' · '))}</small></div></div>
-        <div class="paperActions">${files}${view().references ? btn('attachPaper', context ? '加入参考资料' : '加入文献库', 'book', `data-name="${esc(p.files[0].name)}"`) : ''}${!last || card.action || card.type === 'choice' ? '' : btn('suggest', '形式化主要结论', 'target', `data-answer="请形式化这篇论文（${esc(p.arxiv || p.title)}）的主要结论，使用已下载的附件"`)}</div></section>`
+        <div class="paperActions">${files}${view().references ? btn('attachPaper', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), 'book', `data-name="${esc(p.files[0].name)}"`) : ''}${!last || card.action || card.type === 'choice' ? '' : btn('suggest', tr('形式化主要结论', 'Formalize main results'), 'target', `data-answer="${tr('请形式化这篇论文（', 'Formalize the main results of this paper (')}${esc(p.arxiv || p.title)}${tr('）的主要结论，使用已下载的附件', ') using the downloaded files')}"`)}</div></section>`
       })
       .join('')
     const refs = card.sources?.some((s) => !card.papers?.some((p) => p.url === s.url))
@@ -1233,7 +1288,11 @@ export function installPilot({
       env =
         card.presetName ||
         p.environment?.split('/').pop() ||
-        (p.reuse ? '已核验工程' : p.system_env === 'basic' ? '基础 Lean' : 'Mathlib')
+        (p.reuse
+          ? tr('已核验工程', 'Verified project')
+          : p.system_env === 'basic'
+            ? tr('基础 Lean', 'Basic Lean')
+            : 'Mathlib')
     const values = [],
       diff = []
     function item(name, value, nonDefault, short) {
@@ -1241,18 +1300,29 @@ export function installPilot({
       if (nonDefault) diff.push(`<span>${esc(short || name + ' ' + value)}</span>`)
     }
     const mode = runModes[p.mode]?.label,
-      policy = { auto: '自动', solo: '单智能体直证', grouped: '分组', hierarchical: '分层协作' }[p.strategy]
-    item('运行模式', mode, p.mode !== 'economy', mode + '模式')
-    item('证明策略', policy, p.strategy !== 'auto', policy)
-    item('模型并发', p.max_agents, p.max_agents !== 4)
-    if (p.lean_slots != null) item('Lean 并发', p.lean_slots || '自动', !!p.lean_slots)
-    item('保存位置', p.location || 'Tenon 默认目录', p.location, '自定义目录')
-    if (p.environment) item('Lean 工程', p.environment)
+      policy = {
+        auto: tr('自动', 'Auto'),
+        solo: tr('单智能体直证', 'Single agent'),
+        grouped: tr('分组', 'Grouped'),
+        hierarchical: tr('分层协作', 'Hierarchical'),
+      }[p.strategy]
+    item(tr('运行模式', 'Run mode'), mode, p.mode !== 'economy', mode + tr('模式', ' mode'))
+    item(tr('证明策略', 'Proof strategy'), policy, p.strategy !== 'auto', policy)
+    item(tr('模型并发', 'Model slots'), p.max_agents, p.max_agents !== 4)
+    if (p.lean_slots != null)
+      item(tr('Lean 并发', 'Lean slots'), p.lean_slots || tr('自动', 'Auto'), !!p.lean_slots)
+    item(
+      tr('保存位置', 'Save to'),
+      p.location || tr('Tenon 默认目录', 'Tenon default folder'),
+      p.location,
+      tr('自定义目录', 'Custom folder'),
+    )
+    if (p.environment) item(tr('Lean 工程', 'Lean project'), p.environment)
     for (const [k, name] of Object.entries(limits)) {
       const value = p.budget[k],
-        val = value != null ? budgetValue(k, value) : '未设置'
+        val = value != null ? budgetValue(k, value) : tr('未设置', 'Unset')
       if (k === 'max_api_cents' && value == null && card.priorBudget?.[k] == null) continue
-      const label = k === 'min_remaining_percent' ? '订阅保留' : name
+      const label = k === 'min_remaining_percent' ? tr('订阅保留', 'Quota reserve') : name
       const prior = card.priorBudget?.[k]
       const changed = prior != null && prior !== value
       item(
@@ -1263,41 +1333,56 @@ export function installPilot({
       )
     }
     const roles = Object.entries(p.models)
-    if (!roles.length) item('角色模型', '默认')
+    if (!roles.length) item(tr('角色模型', 'Role models'), tr('默认', 'Default'))
     else
       for (const [role, model] of roles)
         item(role[0].toUpperCase() + role.slice(1), model?.replace(/^api:[^:]+:/, 'API · '))
-    if (roles.length) diff.push(`<span>${roles.length} 项模型调整</span>`)
-    item('Doctor 评估', p.evaluate_on_completion ? '开启' : '关闭', p.evaluate_on_completion, '完成后评估')
+    if (roles.length)
+      diff.push(
+        `<span>${roles.length} ${tr('项模型调整', roles.length === 1 ? 'model change' : 'model changes')}</span>`,
+      )
+    item(
+      tr('Doctor 评估', 'Doctor review'),
+      p.evaluate_on_completion ? tr('开启', 'On') : tr('关闭', 'Off'),
+      p.evaluate_on_completion,
+      tr('完成后评估', 'Review upon completion'),
+    )
     const e = card.estimate || {},
       range = (k, scale = 1) => e[k].map((n) => Math.ceil(n / scale).toLocaleString()).join('–')
     const estimate =
       e.count >= 3
-        ? `<dt>历史请求</dt><dd>${range('requests')} 次</dd>
-      <dt>Token</dt><dd>${range('tokens')}</dd><dt>活跃时长</dt><dd>${range('seconds', 60)} 分钟</dd>
-      <dt>建议请求上限</dt><dd>${e.suggested.toLocaleString()} 次</dd>
-      <dt>估算依据</dt><dd>${e.count} 个相近项目 · ${e.confidence}可信度</dd>`
-        : '<dt>用量预估</dt><dd>参考不足</dd>'
+        ? `<dt>${tr('历史请求', 'Past requests')}</dt><dd>${range('requests')} ${tr('次', 'requests')}</dd>
+      <dt>${tr('Token', 'Tokens')}</dt><dd>${range('tokens')}</dd><dt>${tr('活跃时长', 'Active time')}</dt><dd>${range('seconds', 60)} ${tr('分钟', 'min')}</dd>
+      <dt>${tr('建议请求上限', 'Suggested request limit')}</dt><dd>${e.suggested.toLocaleString()} ${tr('次', 'requests')}</dd>
+      <dt>${tr('估算依据', 'Based on')}</dt><dd>${e.count} ${tr('个相近项目 ·', 'similar projects ·')} ${esc(tr(e.confidence, { 低: 'low', 中: 'medium', 高: 'high' }[e.confidence] || e.confidence))}${tr('可信度', ' confidence')}</dd>`
+        : `<dt>${tr('用量预估', 'Usage estimate')}</dt><dd>${tr('参考不足', 'Insufficient data')}</dd>`
     const lines = p.files
-      .map((f) => btn('paperRead', f.name, 'file', `data-key="${esc(f.key)}" title="预览 ${esc(f.name)}"`))
+      .map((f) =>
+        btn(
+          'paperRead',
+          f.name,
+          'file',
+          `data-key="${esc(f.key)}" title="${tr('预览', 'Preview')} ${esc(f.name)}"`,
+        ),
+      )
       .join('')
     const extra = card.applied
-      ? btn('draftVisit', '打开项目', 'external', `data-id="${esc(card.project)}"`)
+      ? btn('draftVisit', tr('打开项目', 'Open project'), 'external', `data-id="${esc(card.project)}"`)
       : card.revision > 1
-        ? icon('draftUndo', 'history', '恢复上一版', attr)
+        ? icon('draftUndo', 'history', tr('恢复上一版', 'Restore previous version'), attr)
         : ''
     return operation(
       'commissionCard',
-      mathText(p.title || '新项目', esc, true),
+      mathText(p.title || tr('新项目', 'New project'), esc, true),
       `
       <section class="commissionText" tabindex="0">${mathText(p.problem)}</section>
       <section class="commissionFiles">${lines}<span>${ic('layers', 15)}${esc(env)}${card.toolchain ? ' · Lean ' + esc(card.toolchain) : ''}</span></section>
       ${diff.length ? `<section class="commissionDiff">${diff.join('')}</section>` : ''}
-      <details><summary>全部配置${ic('down', 14)}${e.count >= 3 ? `<small>预计 ${range('seconds', 60)} 分钟</small>` : ''}</summary>
+      <details><summary>${tr('全部配置', 'All settings')}${ic('down', 14)}${e.count >= 3 ? `<small>${tr('预计', 'Estimated')} ${range('seconds', 60)} ${tr('分钟', 'min')}</small>` : ''}</summary>
         <dl>${values.join('')}</dl><dl>${estimate}</dl></details>
-      ${!card.applied && card.domains?.length ? `<p class="cnNotice">任务内容和相关上下文将发送至 ${esc(card.domains.join('、'))}</p>` : ''}
-      ${card.applied ? '' : `<div class="draftButtons">${btn('draftEdit', '修改', 'pencil', attr)}${btn('draftConfirm', '确认并运行', 'arrow', attr, 'primary')}</div>`}`,
-      { receipt: card.applied ? '项目已创建' : '', glyph: 'target', extra },
+      ${!card.applied && card.domains?.length ? `<p class="cnNotice">${tr('任务内容和相关上下文将发送至', 'The task and relevant context will be sent to')} ${esc(card.domains.join(tr('、', ', ')))}</p>` : ''}
+      ${card.applied ? '' : `<div class="draftButtons">${btn('draftEdit', tr('修改', 'Edit'), 'pencil', attr)}${btn('draftConfirm', tr('确认并运行', 'Confirm and run'), 'arrow', attr, 'primary')}</div>`}`,
+      { receipt: card.applied ? tr('项目已创建', 'Project created') : '', glyph: 'target', extra },
     )
   }
   async function documentAction(button) {
@@ -1313,7 +1398,7 @@ export function installPilot({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'download_file', run: context, thread: current.thread.id, key }),
     })
-    if (!r.ok) throw new Error((await r.json()).error || '下载失败')
+    if (!r.ok) throw new Error(systemMessage((await r.json()).error) || tr('下载失败', 'Download failed'))
     const a = document.createElement('a'),
       href = URL.createObjectURL(await r.blob())
     a.href = href
@@ -1329,7 +1414,7 @@ export function installPilot({
     }
     if (context === run && (current?.thread?.id ?? threads.get(run)) === thread)
       await select(id, run ? '' : 'owner')
-    else toast('项目已创建')
+    else toast(tr('项目已创建', 'Project created'))
   }
   // Share the card's geometry with the submitted commission. Only the page
   // change belongs in this callback. Preparing Lean continues independently.
@@ -1383,7 +1468,7 @@ export function installPilot({
     try {
       if (card.params.system_env === 'mathlib' && !(await view().presets.ensureSystem('mathlib'))) return
       if (context !== run || current?.thread?.id !== thread) return
-      button.innerHTML = '<i class="spinner"></i>提交中'
+      button.innerHTML = `<i class="spinner"></i>${tr('提交中', 'Submitting…')}`
       saved('confirm.' + thread, card.proposal)
       const result = await change('confirm_draft', { start: true })
       await handoff(button, () => visitCreated(result.id, run, thread))
@@ -1405,19 +1490,24 @@ export function installPilot({
   }
   const feedbackTypes = {
     bug: 'Bug',
-    feature: '功能建议',
-    performance: '性能',
-    cost: '成本',
-    quality: '质量',
-    workflow: '流程',
-    ux: '体验',
+    feature: tr('功能建议', 'Feature request'),
+    performance: tr('性能', 'Performance'),
+    cost: tr('成本', 'Cost'),
+    quality: tr('质量', 'Quality'),
+    workflow: tr('流程', 'Workflow'),
+    ux: tr('体验', 'User experience'),
   }
   const feedbackCommands = {
     editFeedback: 'edit_feedback',
     cancelFeedback: 'cancel_feedback',
     confirmFeedback: 'confirm_feedback',
   }
-  const feedbackFields = { title: '标题', detail: '描述', evidence: '复现步骤', suggestion: '建议' }
+  const feedbackFields = {
+    title: tr('标题', 'Title'),
+    detail: tr('描述', 'Description'),
+    evidence: tr('复现步骤', 'Steps to reproduce'),
+    suggestion: tr('建议', 'Suggestion'),
+  }
   const feedbackText = (p) =>
     ['detail', 'evidence', 'suggestion']
       .filter((k) => p[k])
@@ -1446,7 +1536,10 @@ export function installPilot({
         delete box.dataset.submission
         hydrateImages()
       } catch {
-        box.textContent = '未能读取提交内容，请重新展开'
+        box.textContent = tr(
+          '未能读取提交内容，请重新展开',
+          'Could not read the submission. Expand it again.',
+        )
       } finally {
         box.removeAttribute('aria-busy')
       }
@@ -1455,19 +1548,20 @@ export function installPilot({
   )
   function feedbackCard(card, id) {
     if (card.applied) {
-      const receipt = '反馈已提交 · #' + card.receipt,
+      const receipt = tr('反馈已提交 · #', 'Feedback submitted · #') + card.receipt,
         p = card.summary
       if (!p) return `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
       const copy = p.copy ? `<section data-submission="${esc(card.proposal)}"></section>` : ''
       return operation(
         'feedbackReceipt',
         esc(p.title),
-        `<p>${esc(feedbackTypes[p.category])}${p.images ? ` · ${p.images} 张图片` : ''}</p>` + copy,
+        `<p>${esc(feedbackTypes[p.category])}${p.images ? ` · ${p.images} ${tr('张图片', p.images === 1 ? 'image' : 'images')}` : ''}</p>` +
+          copy,
         { receipt },
       )
     }
     if (card.cancelled || card.superseded)
-      return `<small class="feedbackStatus" role="status">${card.cancelled ? '反馈已取消' : '反馈已更新'}</small>`
+      return `<small class="feedbackStatus" role="status">${card.cancelled ? tr('反馈已取消', 'Feedback canceled') : tr('反馈已更新', 'Feedback updated')}</small>`
     if (card.run !== context) return ''
     const p = card.params,
       attrs = `data-at="${id}" ${pending(current) ? 'disabled' : ''}`
@@ -1477,7 +1571,7 @@ export function installPilot({
       `
       <div><strong>${esc(p.title)}</strong>${feedbackText(p)}</div>
       ${pictureStrip(p.images, id)}
-      <div>${btn('cancelFeedback', '取消', '', attrs + ' aria-label="取消反馈"')}${btn('editFeedback', '修改', 'pencil', attrs)}${btn('confirmFeedback', '提交反馈', 'arrow', attrs, 'primary')}</div>`,
+      <div>${btn('cancelFeedback', tr('取消', 'Cancel'), '', attrs + ` aria-label="${tr('取消反馈', 'Cancel feedback')}"`)}${btn('editFeedback', tr('修改', 'Edit'), 'pencil', attrs)}${btn('confirmFeedback', tr('提交反馈', 'Submit feedback'), 'arrow', attrs, 'primary')}</div>`,
       { glyph: 'chat' },
     )
   }
@@ -1496,8 +1590,8 @@ export function installPilot({
     const p = m.card.params
     let photos = [...p.images]
     popup(
-      '修改反馈',
-      `<form id="feedbackForm"><label class="spaceField">类别<select name="category">
+      tr('修改反馈', 'Edit feedback'),
+      `<form id="feedbackForm"><label class="spaceField">${tr('类别', 'Category')}<select name="category">
       ${Object.entries(feedbackTypes)
         .map(
           ([key, label]) =>
@@ -1515,10 +1609,10 @@ export function installPilot({
         )
         .join('')}
       <input id="feedbackFiles" type="file" accept="${imageFormats.join(',')}" multiple hidden>
-      <button type="button" class="subtle" id="addPhoto">${ic('attach', 15)}添加图片</button>
+      <button type="button" class="subtle" id="addPhoto">${ic('attach', 15)}${tr('添加图片', 'Add image')}</button>
       <div class="pictureStrip" id="feedbackPhotos"></div>
       </form>`,
-      `<button class="primary" form="feedbackForm" id="applyFeedback">保存修改</button>`,
+      `<button class="primary" form="feedbackForm" id="applyFeedback">${tr('保存修改', 'Save changes')}</button>`,
     )
     const rev = modalRev,
       files = $('feedbackFiles'),
@@ -1530,7 +1624,7 @@ export function installPilot({
         photos
           .map(
             (f, i) =>
-              `<span class="photoClip">${photo(f, m.id)}<button type="button" aria-label="移除图片" data-delete="${i}">${ic('close', 15)}</button></span>`,
+              `<span class="photoClip">${photo(f, m.id)}<button type="button" aria-label="${tr('移除图片', 'Remove image')}" data-delete="${i}">${ic('close', 15)}</button></span>`,
           )
           .join(''),
       )
@@ -1587,10 +1681,10 @@ export function installPilot({
       if (!card.applied && current.preset?.key !== card.task) return ''
       return operation(
         'ctRevision',
-        '调整预设',
+        tr('调整预设', 'Edit preset'),
         `<div>${mathText(card.params.instruction)}</div>
-        ${card.applied ? '' : `<small>Curator · 使用模型额度</small>${btn('revise', card.params.reselect ? '确认重选范围' : '确认调整', 'arrow', `data-at="${id}"`)}`}`,
-        { glyph: 'layers', receipt: card.applied ? '调整已提交' : '' },
+        ${card.applied ? '' : `<small>${tr('Curator · 使用模型额度', 'Curator · Uses model credits')}</small>${btn('revise', card.params.reselect ? tr('确认重选范围', 'Confirm new scope') : tr('确认调整', 'Confirm changes'), 'arrow', `data-at="${id}"`)}`}`,
+        { glyph: 'layers', receipt: card.applied ? tr('调整已提交', 'Changes submitted') : '' },
       )
     }
     if (card.type === 'choice')
@@ -1605,13 +1699,17 @@ export function installPilot({
     if (projectDialogs.includes(command) && card.run)
       return `<button class="subtle pilotLink" data-project="${command}" data-id="${esc(card.run)}">${esc(actionNames[command])}${ic('arrow', 15)}</button>`
     if (command === 'create' || command === 'amend') {
-      const label = command === 'amend' ? '核对修订' : '确认委托'
+      const label = command === 'amend' ? tr('核对修订', 'Review revisions') : tr('确认委托', 'Confirm task')
       const past = card.revision && card.revision !== view().run?.revision
       return operation(
         'pilotEdit',
         esc(card.params.title || actionNames[command]),
         `<div>${mathText(value)}</div>${past ? '' : `<div class="proposalCTA">${btn('review', label, 'arrow', attrs)}</div>`}`,
-        { glyph: 'target', receipt: past ? '已有新版本' : '', state: past ? 'past' : '' },
+        {
+          glyph: 'target',
+          receipt: past ? tr('已有新版本', 'Newer version available') : '',
+          state: past ? 'past' : '',
+        },
       )
     }
     if (['settings', 'navigate', 'preset', 'preset_audit', 'references'].includes(command)) {
@@ -1623,28 +1721,28 @@ export function installPilot({
   // Only local labels and measured durations are presented. Never render text
   // from intermediate model turns, searches or tool payloads as process steps.
   const phases = {
-    queued: '排队中',
-    thinking: '正在思考',
-    writing: '生成回复',
-    source: '查阅原文',
-    history: '查阅对话',
-    activity: '读取项目进展',
-    read: '读取 Lean 声明',
-    lookup: '检索资料',
-    web_search: '检索公开资料',
-    references: '查阅项目资料',
-    search_blocked: '本地检查未通过，未联网',
-    paper_search: '查找论文',
-    paper_fetch: '获取论文',
-    draft: '整理委托',
+    queued: tr('排队中', 'Queued'),
+    thinking: tr('正在思考', 'Thinking'),
+    writing: tr('生成回复', 'Writing reply'),
+    source: tr('查阅原文', 'Reading the source'),
+    history: tr('查阅对话', 'Reviewing messages'),
+    activity: tr('读取项目进展', 'Reading project progress'),
+    read: tr('读取 Lean 声明', 'Reading Lean declarations'),
+    lookup: tr('检索资料', 'Looking up references'),
+    web_search: tr('检索公开资料', 'Searching public sources'),
+    references: tr('查阅项目资料', 'Reviewing project references'),
+    search_blocked: tr('本地检查未通过，未联网', 'Local checks failed. Search skipped.'),
+    paper_search: tr('查找论文', 'Find a paper'),
+    paper_fetch: tr('获取论文', 'Retrieving paper'),
+    draft: tr('整理委托', 'Preparing task'),
   }
   function spent(ms) {
     const s = Math.floor(ms / 1000)
     return s >= 60
-      ? Math.floor(s / 60) + ' 分 ' + String(s % 60).padStart(2, '0') + ' 秒'
+      ? Math.floor(s / 60) + tr(' 分 ', ' min ') + String(s % 60).padStart(2, '0') + tr(' 秒', ' s')
       : s
-        ? s + ' 秒'
-        : '不足 1 秒'
+        ? s + tr(' 秒', ' s')
+        : tr('不足 1 秒', 'Under 1 second')
   }
   function processBody(steps, live = false) {
     const total = steps.reduce((n, s) => n + s.ms, 0),
@@ -1654,11 +1752,13 @@ export function installPilot({
         (
           s,
           i,
-        ) => `<li ${live && i === last ? 'aria-current="step"' : ''}><span>${phases[s.kind] || '处理中'}</span>
+        ) => `<li ${live && i === last ? 'aria-current="step"' : ''}><span>${phases[s.kind] || tr('处理中', 'Working')}</span>
       <time>${s.ms < 1000 && (!live || i !== last) ? (s.ms || '&lt;1') + ' ms' : spent(s.ms)}</time></li>`,
       )
       .join('')
-    const title = live ? phases[steps[last].kind] || '处理中' : '处理过程'
+    const title = live
+      ? phases[steps[last].kind] || tr('处理中', 'Working')
+      : tr('处理过程', 'Processing steps')
     return `<summary>${live ? '<span class="ownerDots"><i></i><i></i><i></i></span>' : ''}
       ${title}<time>${live && total < 1000 ? '' : spent(total)}</time>${ic('next', 13)}</summary><ol>${rows}</ol>`
   }
@@ -1737,7 +1837,7 @@ export function installPilot({
           : pending(data)
             ? data.preview
               ? `<div class="ownerLine">${ic('chat')}<div class="chatBody streaming">${studio.renderNote(data.preview)}</div></div>`
-              : `<div class="ownerStatus"><span class="ownerDots"><i></i><i></i><i></i></span>${data.status === 'queued' ? '排队中' : data.status === 'preparing' ? '准备工程' : '正在思考'}</div>`
+              : `<div class="ownerStatus"><span class="ownerDots"><i></i><i></i><i></i></span>${data.status === 'queued' ? tr('排队中', 'Queued') : data.status === 'preparing' ? tr('准备工程', 'Preparing project') : tr('正在思考', 'Thinking')}</div>`
             : '',
       )
     }
@@ -1765,22 +1865,25 @@ export function installPilot({
       ? m.files
           .map(
             (f) => `<span class="sentFile">${ic('file', 14)}<span>${esc(f.name)}</span>
-      ${view().references ? icon('attachPaper', 'book', context ? '加入参考资料' : '加入文献库', `data-name="${esc(f.name)}"`) : ''}</span>`,
+      ${view().references ? icon('attachPaper', 'book', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), `data-name="${esc(f.name)}"`) : ''}</span>`,
           )
           .join('')
       : ''
     const citations = m.quotes?.map((q, i) => quoteChip(q, i, m.id)).join('') || ''
-    const body = `${citations}<div class="chatBody">${content}${docs}${pictureStrip(m.images, m.id)}</div>`
+    const attachments = docs + pictureStrip(m.images, m.id)
+    const body = attachments
+      ? `${citations}<div class="chatBody">${content ? `<div data-translate>${content}</div>` : ''}${attachments}</div>`
+      : `${citations}<div class="chatBody" data-translate>${content}</div>`
     const change = !current?.preset && !pending(current)
     const redo = change && m.role === 'pilot' && messages[index - 1]?.role === 'user'
     const action = user
       ? change
-        ? icon('edit', 'pencil', '编辑消息', attrs)
+        ? icon('edit', 'pencil', tr('编辑消息', 'Edit message'), attrs)
         : ''
-      : (redo ? icon('redo', 'regenerate', '重新生成回复', attrs) : '') +
-        icon('fork', 'branch', '从此处分支', attrs)
+      : (redo ? icon('redo', 'regenerate', tr('重新生成回复', 'Regenerate reply'), attrs) : '') +
+        icon('fork', 'branch', tr('从此处分支', 'Branch chat'), attrs)
     const meta = `<small class="pilotMeta"><time title="${esc(time(m.time, true))}">${esc(time(m.time))}</time>
-      ${m.text ? icon('copy', 'copy', '复制原文', attrs) : ''}${action}</small>`
+      ${m.text ? icon('copy', 'copy', tr('复制原文', 'Copy original text'), attrs) : ''}${action}</small>`
     const card = resources(m.card, last) + (choice ? '' : cardBody(m, last))
     const process = m.activity?.length
       ? `<details class="pilotProcess" data-process="${m.id}">${processBody(m.activity)}</details>`
@@ -1811,7 +1914,9 @@ export function installPilot({
       attached.delete(context)
     }
     const history = $('ownerHistory')
-    const html = (data.more ? btn('older', '更早消息', 'history') : '') + data.messages.map(message).join('')
+    const html =
+      (data.more ? btn('older', tr('更早消息', 'Earlier messages'), 'history') : '') +
+      data.messages.map(message).join('')
     if (history._html !== html) {
       // Preserve all disclosures, including sources, mathlib hits and draft
       // settings. Older messages can be prepended, so use the message ID.
@@ -1850,7 +1955,8 @@ export function installPilot({
     set(
       'ownerError',
       !pending(data) && data.messages.at(-1)?.role === 'user'
-        ? esc(data.error) + btn('retry', data.error ? '重试' : '重新回答', 'regenerate')
+        ? esc(data.error) +
+            btn('retry', data.error ? tr('重试', 'Retry') : tr('重新回答', 'Try again'), 'regenerate')
         : esc(data.error),
     )
     if (context) set('ownerMode', '')
@@ -1974,13 +2080,13 @@ export function installPilot({
   }
   async function send(value, replay) {
     if (!current || busy || draft().reading || pending(current)) return
-    if (!view().connected) return fail(new Error('请检查连接'))
+    if (!view().connected) return fail(new Error(tr('请检查连接', 'Check your connection')))
     const d = draft(),
       run = context,
       original = draftKey(),
       sent = d.text,
       input = $('ownerText')
-    if (d.edit && value) return fail(new Error('请先完成编辑'))
+    if (d.edit && value) return fail(new Error(tr('请先完成编辑', 'Finish editing first')))
     const message = [...d.claims.map((k) => `[[claim:${k}]]`), value ?? d.text.trim()]
       .filter(Boolean)
       .join(' ')
@@ -2048,7 +2154,7 @@ export function installPilot({
       remember(id, thread)
       current = null
     } catch (e) {
-      toast('项目已创建，对话未绑定 · ' + e.message)
+      toast(tr('项目已创建，对话未绑定 · ', 'Project created without linking the chat · ') + e.message)
     }
   }
   function attach(key) {
@@ -2093,10 +2199,10 @@ export function installPilot({
   async function history(q = '', archive = false, position, searching = !!q) {
     const ctx = context
     historyPanel.innerHTML = `<div class="threadHead">
-      <strong ${searching ? 'hidden' : ''}>${archive ? '已归档' : '历史对话'}</strong>
-      <input id="threadQuery" placeholder="搜索标题、消息" type="search" maxlength="256" value="${esc(q)}" aria-label="搜索对话" ${searching ? '' : 'hidden'}>
-      ${icon('threadSearch', searching ? 'close' : 'search', searching ? '收起搜索' : '搜索对话', `aria-expanded="${searching}"`)}
-      ${icon('archiveList', 'archive', archive ? '返回历史对话' : '查看归档', `aria-pressed="${archive}" data-archive="${archive}"`)}
+      <strong ${searching ? 'hidden' : ''}>${archive ? tr('已归档', 'Archived') : tr('历史对话', 'Chat history')}</strong>
+      <input id="threadQuery" placeholder="${tr('搜索标题、消息', 'Search titles and messages')}" type="search" maxlength="256" value="${esc(q)}" aria-label="${tr('搜索对话', 'Search chats')}" ${searching ? '' : 'hidden'}>
+      ${icon('threadSearch', searching ? 'close' : 'search', searching ? tr('收起搜索', 'Close search') : tr('搜索对话', 'Search chats'), `aria-expanded="${searching}"`)}
+      ${icon('archiveList', 'archive', archive ? tr('返回历史对话', 'Back to chat history') : tr('查看归档', 'View archive'), `aria-pressed="${archive}" data-archive="${archive}"`)}
       </div><div id="threadList"></div>`
     positionHistory()
     const input = $('threadQuery'),
@@ -2114,7 +2220,10 @@ export function installPilot({
       } catch (error) {
         if (valid(rev)) {
           list.inert = false
-          set('threadList', emptySearch(error.message) + btn('reloadHistory', '重新打开', 'chatHistory'))
+          set(
+            'threadList',
+            emptySearch(error.message) + btn('reloadHistory', tr('重新打开', 'Reopen'), 'chatHistory'),
+          )
         }
         return
       }
@@ -2129,11 +2238,18 @@ export function installPilot({
             const row = `data-thread="${esc(t.id)}"`
             return `<div data-here="${t.id === current?.thread.id}">
           <button class="pilotThread subtle" data-pilot="thread" ${row}>${t.kind === 'preset' ? ic('library', 15) : ''}<span>${hl(t.title)}</span>${t.match ? `<small>${hl(excerpt(t.match, words(query), 55))}</small>` : ''}</button>
-          ${icon('star', 'star', t.favorite ? '取消收藏' : '收藏', row + ` data-bool="${t.favorite}" aria-pressed="${t.favorite}"`)}
-          ${icon('rename', 'pencil', '重命名', row)}
-          ${icon('archive', 'archive', archive ? '恢复' : '归档', row + ` data-bool="${t.archived}"`)}</div>`
+          ${icon('star', 'star', t.favorite ? tr('取消收藏', 'Unfavorite') : tr('收藏', 'Favorite'), row + ` data-bool="${t.favorite}" aria-pressed="${t.favorite}"`)}
+          ${icon('rename', 'pencil', tr('重命名', 'Rename'), row)}
+          ${icon('archive', 'archive', archive ? tr('恢复', 'Restore') : tr('归档', 'Archive'), row + ` data-bool="${t.archived}"`)}</div>`
           })
-          .join('') || emptySearch(query ? '未找到对话' : archive ? '暂无归档' : '暂无对话'),
+          .join('') ||
+          emptySearch(
+            query
+              ? tr('未找到对话', 'No matches')
+              : archive
+                ? tr('暂无归档', 'No archived chats')
+                : tr('暂无对话', 'No chats yet'),
+          ),
       )
       replyBadges()
       if (position) {
@@ -2186,13 +2302,15 @@ export function installPilot({
     const ctx = runKey(),
       state = restore || states.get(ctx) || { q: '', scope: ctx ? 'project' : 'projects' }
     popup(
-      '搜索结论',
-      `<div class="pilotFilter"><select id="pilotScope" aria-label="检索范围">${Object.entries(modes)
+      tr('搜索结论', 'Search results'),
+      `<div class="pilotFilter"><select id="pilotScope" aria-label="${tr('检索范围', 'Search scope')}">${Object.entries(
+        modes,
+      )
         .filter(([k]) => ctx || ['projects', 'presets'].includes(k))
         .map(([k, v]) => `<option value="${k}"${k === state.scope ? ' selected' : ''}>${v}</option>`)
         .join('')}</select>
-      <input id="pilotQ" type="search" value="${esc(state.q)}" placeholder="名称、关键词…" autocomplete="off" maxlength="256" aria-label="搜索关键词"></div>
-      <div class="queryInfo"><span id="hitCount" role="status"></span><small>↑ ↓ 选择　↵ 打开</small></div>
+      <input id="pilotQ" type="search" value="${esc(state.q)}" placeholder="${tr('名称、关键词…', 'Name or keyword…')}" autocomplete="off" maxlength="256" aria-label="${tr('搜索关键词', 'Search keywords')}"></div>
+      <div class="queryInfo"><span id="hitCount" role="status"></span><small>${tr('↑ ↓ 选择　↵ 打开', '↑ ↓ Select   ↵ Open')}</small></div>
       <div id="pilotResults" class="pilotHits"></div>`,
     )
     const key = modalRev,
@@ -2216,10 +2334,10 @@ export function installPilot({
         list.inert = false
         list.removeAttribute('aria-busy')
         set('hitCount', 'Mathlib')
-        set('pilotResults', emptySearch('输入声明名'))
+        set('pilotResults', emptySearch(tr('输入声明名', 'Enter a declaration name')))
         return
       }
-      set('hitCount', '检索中…')
+      set('hitCount', tr('检索中…', 'Searching…'))
       const read = async (more) => {
         if (!valid(rev)) return
         try {
@@ -2232,12 +2350,20 @@ export function installPilot({
           card = more ? { ...data, results: card.results.concat(data.results) } : data
           const { results, total } = card
           const recent = !q.trim() && scope === 'projects'
-          set('hitCount', recent ? '最近项目' : q.trim() ? `${total} 项结果` : `${total} 项`)
+          set(
+            'hitCount',
+            recent
+              ? tr('最近项目', 'Recent projects')
+              : q.trim()
+                ? `${total} ${tr('项结果', total === 1 ? 'result' : 'results')}`
+                : `${total} ${tr('项', total === 1 ? 'item' : 'items')}`,
+          )
           const shown = results.length
           const top = more ? list.scrollTop : 0
           set(
             'pilotResults',
-            hits(card, true) + (shown < total ? `<button class="queryMore">显示更多</button>` : ''),
+            hits(card, true) +
+              (shown < total ? `<button class="queryMore">${tr('显示更多', 'Show more')}</button>` : ''),
           )
           list.inert = false
           const next = list.querySelector('.queryMore')
@@ -2253,8 +2379,11 @@ export function installPilot({
           restore = null
         } catch (error) {
           if (valid(rev)) {
-            set('hitCount', '检索失败')
-            set('pilotResults', emptySearch(error.message) + btn('retrySearch', '重试', 'history'))
+            set('hitCount', tr('检索失败', 'Search failed'))
+            set(
+              'pilotResults',
+              emptySearch(error.message) + btn('retrySearch', tr('重试', 'Retry'), 'history'),
+            )
           }
         } finally {
           if (valid(rev)) {
@@ -2296,12 +2425,13 @@ export function installPilot({
     }
     const choices = [...new Set([s.model, ...(view().choices || [])])]
     popup(
-      '助手设置',
-      `<label class="spaceField">模型<select id="pilotModel">${choices.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-      <label class="spaceField">订阅保留 %<input id="pilotFloor" type="number" placeholder="不限" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
-      <label class="spaceField">操作权限<select id="pilotAccess"><option value="confirm">变更前确认</option><option value="read">只读</option></select></label>
-      <small>${s.project_floor ? '本项目至少保留 ' + s.project_floor + '% · ' : ''}助手累计 ${s.calls} 次请求${s.tokens != null ? ' · ' + s.tokens.toLocaleString() + ' Token' : ''}</small>`,
-      (context ? btn('settings', '项目设置', 'settings') : '') + btn('applyPrefs', '保存', '', '', 'primary'),
+      tr('助手设置', 'Assistant settings'),
+      `<label class="spaceField">${tr('模型', 'Model')}<select id="pilotModel">${choices.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+      <label class="spaceField">${tr('订阅保留 %', 'Reserve %')}<input id="pilotFloor" type="number" placeholder="${tr('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
+      <label class="spaceField">${tr('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${tr('变更前确认', 'Confirm changes')}</option><option value="read">${tr('只读', 'Read-only')}</option></select></label>
+      <small>${s.project_floor ? tr('本项目至少保留 ', 'Project reserve ') + s.project_floor + '% · ' : ''}${tr('助手累计', 'Pilot total')} ${s.calls} ${tr('次请求', s.calls === 1 ? 'request' : 'requests')}${s.tokens != null ? ' · ' + s.tokens.toLocaleString() + tr(' Token', ' tokens') : ''}</small>`,
+      (context ? btn('settings', tr('项目设置', 'Project settings'), 'settings') : '') +
+        btn('applyPrefs', tr('保存', 'Save'), '', '', 'primary'),
     )
     $('pilotAccess').value = s.access || 'confirm'
   }
@@ -2309,16 +2439,17 @@ export function installPilot({
   async function requireWrite() {
     const then = context
     const { settings } = await api('settings', context)
-    if (settings.access === 'read') throw new Error('助手处于只读模式')
-    if (then !== runKey() || !view().connected || view().through != null) throw new Error('请先返回实时项目')
+    if (settings.access === 'read') throw new Error(tr('助手处于只读模式', 'Pilot is in read-only mode'))
+    if (then !== runKey() || !view().connected || view().through != null)
+      throw new Error(tr('请先返回实时项目', 'Return to the live project first'))
   }
   async function create(card, start = false) {
     if (card) await requireWrite()
     const d = draft(),
       p = card?.params
-    if (d.reading) throw new Error('请等待文档解析完成')
+    if (d.reading) throw new Error(tr('请等待文档解析完成', 'Wait for the documents to finish processing'))
     const thread = !context && current?.messages.length ? current.thread.id : ''
-    if (thread && pending(current)) throw new Error('请先停止当前回复')
+    if (thread && pending(current)) throw new Error(tr('请先停止当前回复', 'Stop the current reply first'))
     if (!thread && !d.files.length && !d.text && !card) return studio.newProject()
     const all = thread ? (await apiThread('files')).files : []
     const docs = new Map(all.map((f) => [f.name, f]))
@@ -2336,10 +2467,16 @@ export function installPilot({
     return studio.newProject({ initial, thread, start })
   }
   function changeTitle({ action: a, params: p }) {
-    if (a === 'archive') return p.value === 'true' ? '归档项目' : '恢复归档项目'
-    if (a === 'favorite') return p.value === 'true' ? '收藏项目' : '取消收藏'
+    if (a === 'archive')
+      return p.value === 'true' ? tr('归档项目', 'Archive project') : tr('恢复归档项目', 'Restore project')
+    if (a === 'favorite')
+      return p.value === 'true' ? tr('收藏项目', 'Favorite project') : tr('取消收藏', 'Unfavorite')
     if (a === 'guide' && p.operation)
-      return { priority: '优先推进', release: '恢复常规调度', replan: '重新规划' }[p.operation]
+      return {
+        priority: tr('优先推进', 'Prioritize'),
+        release: tr('恢复常规调度', 'Restore normal scheduling'),
+        replan: tr('重新规划', 'Replan'),
+      }[p.operation]
     return actionNames[a]
   }
   function changeDetail({ action: a, before, params: p }) {
@@ -2352,18 +2489,23 @@ export function installPilot({
     if (a === 'budget')
       return Object.entries(p)
         .map(([k, v]) => {
-          const amount = (n) => (n == null ? '不限' : budgetValue(k, n))
-          return pair(amount(before[k]), amount(v), k === 'min_remaining_percent' ? '订阅保留' : limits[k])
+          const amount = (n) => (n == null ? tr('不限', 'No limit') : budgetValue(k, n))
+          return pair(
+            amount(before[k]),
+            amount(v),
+            k === 'min_remaining_percent' ? tr('订阅保留', 'Quota reserve') : limits[k],
+          )
         })
         .join('')
     if (a === 'mode') return pair(runModes[before]?.label || before, runModes[p.value]?.label)
-    if (a === 'lean_concurrency') return pair(Number(before) || '自动', Number(p.value) || '自动')
+    if (a === 'lean_concurrency')
+      return pair(Number(before) || tr('自动', 'Auto'), Number(p.value) || tr('自动', 'Auto'))
     if (a === 'rename' || a === 'concurrency') return pair(before || projectName(view().run), p.value)
     if (a === 'guide') {
       const item = p.goal && view().f?.nodes.has(p.goal) && view().entities.claim(p.goal)
       const scope = item
         ? item.id + ' ' + item.label
-        : p.goal || (p.operation === 'replan' ? '全部受阻分支' : '')
+        : p.goal || (p.operation === 'replan' ? tr('全部受阻分支', 'All blocked branches') : '')
       return (scope ? `<b>${esc(scope)}</b>` : '') + `<p>${esc(p.value)}</p>`
     }
     return ''
@@ -2371,14 +2513,16 @@ export function installPilot({
   function briefStatus(key) {
     const record = view().run?.planning?.receipts?.[key]
     if (!record || record.status === 'recorded')
-      return { phase: 'recorded', label: '已记录', glyph: 'clock', detail: '' }
+      return { phase: 'recorded', label: tr('已记录', 'Recorded'), glyph: 'clock', detail: '' }
     const { status, detail, count } = record
     const label = {
-      received: 'Manager 已读取',
-      active: '已优先安排',
-      applied: count ? `已解除 ${count} 项阻塞` : '已执行',
-      skipped: '未执行',
-      finished: '优先安排已结束',
+      received: tr('Manager 已读取', 'Read by Manager'),
+      active: tr('已优先安排', 'Prioritized'),
+      applied: count
+        ? `${tr('已解除', 'Cleared')} ${count} ${tr('项阻塞', 'blockers')}`
+        : tr('已执行', 'Applied'),
+      skipped: tr('未执行', 'Skipped'),
+      finished: tr('优先安排已结束', 'Priority ended'),
     }[status]
     return {
       phase: status,
@@ -2388,38 +2532,54 @@ export function installPilot({
     }
   }
   function actionCard(card, attrs) {
-    if (!card.risk && !card.applied) return '<small class="pilotBound">旧版提议，请重新生成</small>'
+    if (!card.risk && !card.applied)
+      return `<small class="pilotBound">${tr('旧版提议，请重新生成', 'Old proposal. Generate it again.')}</small>`
     const title = changeTitle(card),
       a = card.action,
       high = card.risk === 2
     const plan = a === 'guide' && card.params.operation
     const guide = plan
       ? card.state === 'running'
-        ? '下次调度时处理，在途任务保持不变'
-        : '继续运行后处理'
-      : '供 Manager 下次规划参考'
-    const impact = card.impact || { drain: '在途任务完成后暂停', resume: '继续使用模型额度', guide }[a]
+        ? tr(
+            '下次调度时处理，在途任务保持不变',
+            'Applies at the next scheduling step. In-flight tasks continue.',
+          )
+        : tr('继续运行后处理', 'Applies when you resume')
+      : tr('供 Manager 下次规划参考', 'For the next planning step by Manager')
+    const impact =
+      card.impact ||
+      {
+        drain: tr('在途任务完成后暂停', 'Pause after in-flight tasks finish'),
+        resume: tr('继续使用模型额度', 'Resume using model credits'),
+        guide,
+      }[a]
     const action = high
-      ? '查看影响'
+      ? tr('查看影响', 'Review impact')
       : {
-          guide: plan ? '确认提交' : '确认发送',
-          resume: '确认继续',
-          drain: '确认暂停',
-          archive: card.params.value === 'true' ? '确认归档' : '确认恢复',
-        }[a] || '确认修改'
+          guide: plan ? tr('确认提交', 'Confirm submission') : tr('确认发送', 'Confirm send'),
+          resume: tr('确认继续', 'Confirm resume'),
+          drain: tr('确认暂停', 'Confirm pause'),
+          archive:
+            card.params.value === 'true'
+              ? tr('确认归档', 'Confirm archive')
+              : tr('确认恢复', 'Confirm restore'),
+        }[a] || tr('确认修改', 'Confirm changes')
     const detail = changeDetail(card)
     const receipt = {
-      drain: '已请求交接后暂停',
-      resume: '已请求继续',
-      pause: '已请求暂停',
-      stop: '已请求终止',
-      budget: '预算已更新',
-      mode: '运行模式已更新',
-      rename: '项目已重命名',
-      concurrency: '并发已更新',
-      lean_concurrency: 'Lean 并发已更新',
-      favorite: card.params.value === 'true' ? '已收藏' : '已取消收藏',
-      archive: card.params.value === 'true' ? '已归档' : '已恢复',
+      drain: tr('已请求交接后暂停', 'Requested pause after handoff'),
+      resume: tr('已请求继续', 'Resume requested'),
+      pause: tr('已请求暂停', 'Pause requested'),
+      stop: tr('已请求终止', 'Stop requested'),
+      budget: tr('预算已更新', 'Budget updated'),
+      mode: tr('运行模式已更新', 'Run mode updated'),
+      rename: tr('项目已重命名', 'Project renamed'),
+      concurrency: tr('并发已更新', 'Concurrency updated'),
+      lean_concurrency: tr('Lean 并发已更新', 'Lean slots updated'),
+      favorite:
+        card.params.value === 'true'
+          ? tr('已收藏', 'Added to favorites')
+          : tr('已取消收藏', 'Removed from favorites'),
+      archive: card.params.value === 'true' ? tr('已归档', 'Archived') : tr('已恢复', 'Restored'),
     }[a]
     const status = card.applied && a === 'guide' ? briefStatus(card.proposal) : null
     return operation(
@@ -2437,7 +2597,7 @@ export function installPilot({
             attrs: `data-brief="${esc(card.proposal)}"`,
           }
         : {
-            receipt: card.applied ? receipt || '已提交' : '',
+            receipt: card.applied ? receipt || tr('已提交', 'Submitted') : '',
             glyph: a === 'guide' ? 'branch' : 'settings',
             attrs: high && !card.applied ? 'data-risk="high"' : '',
           },
@@ -2461,7 +2621,7 @@ export function installPilot({
             if ($('ownerList')) $('ownerList').scrollTop = top
           },
           () => navigate('home'),
-          '返回对话',
+          tr('返回对话', 'Back to chat'),
         )
       return Object.hasOwn(pages, p.value) ? navigate(p.value) : navigate('node', p.value)
     }
@@ -2475,7 +2635,9 @@ export function installPilot({
         card.state !== run.state ||
         (card.revision && card.revision !== run.revision)
       )
-        throw new Error('项目状态已变，请重新生成建议')
+        throw new Error(
+          tr('项目状态已变，请重新生成建议', 'Project state changed. Request another suggestion.'),
+        )
       return a === 'amend' ? view().references.amend(p.value) : view().presets.save()
     }
     return confirmAction(m)
@@ -2484,9 +2646,12 @@ export function installPilot({
     const { card } = m,
       { run } = view(),
       thread = current.thread.id
-    if (!view().connected || view().through != null) throw new Error('请先返回实时项目')
+    if (!view().connected || view().through != null)
+      throw new Error(tr('请先返回实时项目', 'Return to the live project first'))
     if (!run || run.id !== card.run || run.state !== card.state || run.revision !== card.revision)
-      throw new Error('项目状态已变，请重新生成建议')
+      throw new Error(
+        tr('项目状态已变，请重新生成建议', 'Project state changed. Request another suggestion.'),
+      )
     if (card.action === 'budget') checkBudget(card.params)
     const result = await apiThread('confirm_action', { at: m.id, proposal: card.proposal, challenge })
     const same = () => current?.thread.id === thread && runKey() === run.id && active()
@@ -2494,19 +2659,24 @@ export function installPilot({
       if (!same() || modal.open || document.querySelector('dialog[open]')) return
       proposal = { m, challenge: result.challenge }
       const stop = card.action === 'stop'
-      const label = stop ? '确认终止' : card.action === 'pause' ? '确认暂停' : '确认修改'
+      const label = stop
+        ? tr('确认终止', 'Confirm stop')
+        : card.action === 'pause'
+          ? tr('确认暂停', 'Confirm pause')
+          : tr('确认修改', 'Confirm changes')
       popup(
         changeTitle(card),
         `<p>${esc(projectName(run))}</p><div class="pilotChange">${changeDetail(card)}</div>
         <p class="proposalWarning">${ic('alert', 16)}${esc(card.impact)}</p>`,
-        btn('dismiss', '取消') + btn('apply', label, '', '', stop ? 'primary irreversible' : 'primary'),
+        btn('dismiss', tr('取消', 'Cancel')) +
+          btn('apply', label, '', '', stop ? 'primary irreversible' : 'primary'),
       )
       return
     }
     if (same()) {
       if (challenge && proposal?.m === m) modal.close()
       sync(m, result.card)
-      toast('已提交')
+      toast(tr('已提交', 'Submitted'))
     }
     await poll()
   }
@@ -2552,7 +2722,7 @@ export function installPilot({
     if ((op === 'remove' || op === 'attach') && draft().reading) return
     if (op === 'findPaper') {
       if (!input.value) {
-        input.value = '查找论文 '
+        input.value = tr('查找论文 ', 'Find a paper on ')
         input.oninput()
       }
       input.focus()
@@ -2570,7 +2740,7 @@ export function installPilot({
     if (op === 'viewPreset' && m) return view().presets.jump(m.card.id, m.card.version)
     if (op === 'adjust') {
       input.focus()
-      input.placeholder = '例如，按定义和引理重新分组'
+      input.placeholder = tr('例如，按定义和引理重新分组', 'For example, regroup definitions and lemmas')
       return
     }
     if (op === 'revise' && m) {
@@ -2580,7 +2750,8 @@ export function installPilot({
     if (op === 'publish' || op === 'configure' || op === 'preview') {
       const t = current?.preset,
         r = t?.result
-      if (!t || (at && t.key !== m?.card?.key) || running(t)) throw new Error('整理结果已变化')
+      if (!t || (at && t.key !== m?.card?.key) || running(t))
+        throw new Error(tr('整理结果已变化', 'Results changed'))
       if (op === 'configure') return view().presets.reconfigure(t.request, current.thread.id)
       if (op === 'preview') {
         const file = r.focus?.[Number(b.dataset.fileIndex || 0)]
@@ -2590,7 +2761,7 @@ export function installPilot({
           file?.line,
         )
       }
-      if (pending(current)) throw new Error('请等待助手回复')
+      if (pending(current)) throw new Error(tr('请等待助手回复', 'Wait for Pilot to reply'))
       b.disabled = true
       try {
         await load('publish', { token: r.token })
@@ -2619,7 +2790,7 @@ export function installPilot({
       if (!field.value) {
         field.value = idea
         field.oninput()
-      } else toast('已保留现有草稿')
+      } else toast(tr('已保留现有草稿', 'Existing draft kept'))
       field.focus()
       return
     }
@@ -2643,7 +2814,7 @@ export function installPilot({
         min_remaining_percent: floor.value === '' ? null : Number(floor.value),
       })
       modal.close()
-      return toast('已保存')
+      return toast(tr('已保存', 'Saved'))
     }
     if (op === 'retrySearch') return $('pilotQ').oninput()
     if (op === 'hit') {
@@ -2714,9 +2885,9 @@ export function installPilot({
       ]
       historyPanel.hidePopover()
       popup(
-        '重命名对话',
-        `<input id="threadName" aria-label="对话名称" maxlength="80" value="${esc(title)}">`,
-        btn('name', '保存', '', `data-thread="${esc(thread)}"`, 'primary'),
+        tr('重命名对话', 'Rename chat'),
+        `<input id="threadName" aria-label="${tr('对话名称', 'Chat name')}" maxlength="80" value="${esc(title)}">`,
+        btn('name', tr('保存', 'Save'), '', `data-thread="${esc(thread)}"`, 'primary'),
       )
       $('threadName').select()
       return
@@ -2738,7 +2909,7 @@ export function installPilot({
     }
     if (op === 'copy' && m) {
       await navigator.clipboard.writeText(m.text)
-      return toast('已复制')
+      return toast(tr('已复制', 'Copied'))
     }
     if (op === 'edit' && m?.role === 'user') return changeEdit(m)
     if (op === 'cancelEdit') return changeEdit()
@@ -2770,5 +2941,10 @@ export function installPilot({
       fold?.removeAttribute('aria-busy')
     }
   })
-  return { home, mount, start, bind, attach, organize, watch, replyBadges }
+  const hasPendingAttachments = () =>
+    attached.size > 0 ||
+    [...drafts.values()].some(
+      (d) => d.edit || d.reading || d.files?.length || d.images?.length || d.claims?.length || d.kept?.length,
+    )
+  return { home, mount, start, bind, attach, organize, watch, replyBadges, hasPendingAttachments }
 }

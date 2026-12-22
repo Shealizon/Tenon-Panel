@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js'
 // One divider for all readers. Keep it mounted outside the pane so a gesture
 // can cross the collapse threshold in either direction without losing capture.
 export function installSplitter({ handle, pane, scroller, dock, onFold, onManual, onResizeEnd }) {
@@ -40,7 +41,7 @@ export function installSplitter({ handle, pane, scroller, dock, onFold, onManual
       if (!folded && savedTop != null) scroller.scrollTop = savedTop
     }
     handle.setAttribute('aria-valuenow', size)
-    handle.setAttribute('aria-valuetext', folded ? '已折叠' : size + ' 像素')
+    handle.setAttribute('aria-valuetext', folded ? tr('已折叠', 'Collapsed') : size + tr(' 像素', ' pixels'))
     if (changed) onFold()
   }
   function restore() {

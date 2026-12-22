@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Isolated PDF intake through the real HTTP server. Only the external archive
 // and the model reply are stubbed. No request is made to a third party.
 import assert from 'node:assert/strict'
@@ -46,7 +47,7 @@ try {
   const [port, folder, available] = init.toString().trim().split('|')
   if (available === 'True') {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-    p = await browser.newPage({ viewport: { width: 1080, height: 780 }, reducedMotion: 'reduce' })
+    p = await chinesePage(browser, { viewport: { width: 1080, height: 780 }, reducedMotion: 'reduce' })
     p.setDefaultTimeout(5200)
     const errors = [],
       documents = []

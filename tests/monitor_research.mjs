@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Real monitor, conversation, paper store and draft versions. All external
 // traffic is simulated using the same tiny TeX and PDF as web_fixtures.py.
 import assert from 'node:assert/strict'
@@ -83,7 +84,7 @@ try {
   const [port] = await once(server.stdout, 'data')
   const base = 'http://127.0.0.1:' + port.toString().trim() + '/'
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  p = await browser.newPage({ viewport: { width: 1120, height: 800 }, reducedMotion: 'reduce' })
+  p = await chinesePage(browser, { viewport: { width: 1120, height: 800 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(8000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/api/pilot', (route) => {

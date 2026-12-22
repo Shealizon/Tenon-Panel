@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js'
 // Common behavior for local search surfaces. Always mark escaped text, not markup.
 import { highlight } from './library.js'
 export const fold = (s) =>
@@ -174,10 +175,9 @@ const back = document.createElement('button')
 back.id = 'searchReturn'
 back.hidden = true
 back.type = 'button'
-back.title = '返回搜索结果'
+back.title = tr('返回搜索结果', 'Back to search results')
 back.setAttribute('aria-label', back.title)
-back.innerHTML =
-  '<svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l-6 7 6 7M3 12h18"/></svg><span>返回搜索</span>'
+back.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l-6 7 6 7M3 12h18"/></svg><span>${tr('返回搜索', 'Back to search')}</span>`
 document.querySelector('header .tools')?.prepend(back)
 back.onclick = () => history.back()
 document.addEventListener(
@@ -188,8 +188,8 @@ document.addEventListener(
   true,
 )
 function labelBack(label) {
-  back.querySelector('span').textContent = label || '返回搜索'
-  back.title = label || '返回搜索结果'
+  back.querySelector('span').textContent = label || tr('返回搜索', 'Back to search')
+  back.title = label || tr('返回搜索结果', 'Back to search results')
   back.setAttribute('aria-label', back.title)
 }
 export function followResult(restore, visit, label) {

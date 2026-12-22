@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Pilot completion, visibility and history badges in an isolated live panel.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -41,7 +42,7 @@ try {
   const [port, id] = config.toString().trim().split(' ')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   const tabs = await browser.newContext({ viewport: { width: 1100, height: 730 }, reducedMotion: 'reduce' })
-  const p = await tabs.newPage()
+  const p = await chinesePage(tabs)
   const errors = [],
     requests = []
   p.on('pageerror', (e) => errors.push(e.message))
@@ -119,7 +120,7 @@ try {
   await waitRead()
 
   // Two tabs share state without fetching transcripts into the closed panel.
-  const peer = await tabs.newPage()
+  const peer = await chinesePage(tabs)
   peer.setDefaultTimeout(10000)
   peer.on('pageerror', (e) => errors.push(e.message))
   await peer.goto('http://127.0.0.1:' + port + '/?run=' + id)

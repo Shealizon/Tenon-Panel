@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Isolated monitor, mocked scheduling and Pilot, no live projects or external calls.
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
@@ -65,7 +66,7 @@ const errors = []
 try {
   const url = 'http://127.0.0.1:' + String((await once(server.stdout, 'data'))[0]).trim()
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ viewport: { width: 1180, height: 740 } })
+  const p = await chinesePage(browser, { viewport: { width: 1180, height: 740 } })
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(6000)
   const shot = (name) =>

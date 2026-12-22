@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Offline browser test. The live run and its historical prefix are fixtures.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ let etag = '"first"',
   hits = 0,
   missing = false
 try {
-  const p = await browser.newPage({ reducedMotion: 'no-preference' })
+  const p = await chinesePage(browser, { reducedMotion: 'no-preference' })
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(5000)
   await p.clock.install({ time: new Date('2026-01-01T01:02:00Z') })
@@ -46,7 +47,7 @@ try {
     }
     if (path.includes('/api/')) return route.fulfill({ json: { blocks: [] } })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.abort()
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.abort()
     const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
     let body = readFileSync(new URL('../tenon_panel/web/' + file, import.meta.url), 'utf8')
     // Identical HTML could hide a redundant projection or render pass.

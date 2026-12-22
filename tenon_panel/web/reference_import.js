@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 // An import stays in the library or project where it began. Each entry commits separately, so a failed
 // download never rolls back a sibling or forces successful files to re-upload.
 import { formats, fileError, isPDF, readFiles } from './studio.js'
@@ -13,7 +14,7 @@ async function upload(file) {
     body: file,
   })
   const { error: reason, origin, content } = await res.json()
-  if (!res.ok) throw new Error(reason || 'PDF 读取失败')
+  if (!res.ok) throw new Error(reason || t('PDF 读取失败', 'Could not read PDF'))
   return { name: file.name + '.txt', origin, content }
 }
 
@@ -21,14 +22,14 @@ const isBib = (f) => /\.(bib|ris)$/i.test(f.name)
 const isLink = (x) => x.arxiv || /^https:\/\/.*\.pdf($|[?#])/i.test(x.url || '')
 const describe = (x) => [x.authors?.join(', '), x.year, x.arxiv || x.doi].filter(Boolean).join(' · ')
 const statuses = {
-  waiting: '待识别',
-  pending: '识别中',
-  ready: '已识别',
-  review: '待确认',
-  existing: '已存在',
-  failed: '识别失败',
-  adding: '添加中',
-  done: '已添加',
+  waiting: t('待识别', 'Pending'),
+  pending: t('识别中', 'Matching'),
+  ready: t('已识别', 'Matched'),
+  review: t('待确认', 'Needs confirmation'),
+  existing: t('已存在', 'Already added'),
+  failed: t('识别失败', 'No match'),
+  adding: t('添加中', 'Adding'),
+  done: t('已添加', 'Added'),
 }
 const queue = (item, status = 'ready', selected = true) => ({
   item,
@@ -36,8 +37,8 @@ const queue = (item, status = 'ready', selected = true) => ({
   checked: !item.existing && selected,
 })
 const title = (x) => x.title || x.arxiv || x.doi || x.url || x.text || ''
-const noteFields = `<label>标题<input name="title" maxlength="350" placeholder="笔记标题"></label>
-  <label>正文<textarea name="text" rows="7" placeholder="粘贴原文或笔记"></textarea></label>`
+const noteFields = `<label>${t('标题', 'Title')}<input name="title" maxlength="350" placeholder="${t('笔记标题', 'Note title')}"></label>
+  <label>${t('正文', 'Text')}<textarea name="text" rows="7" placeholder="${t('粘贴原文或笔记', 'Paste text or notes')}"></textarea></label>`
 
 export function installImporter(ctx) {
   const {
@@ -60,8 +61,12 @@ export function installImporter(ctx) {
   return function add(value = '', target = null) {
     const run = current(),
       tabs = target
-        ? { upload: '上传原件' }
-        : { upload: '文件上传', identify: '识别文献', ...(run === '@library' ? {} : { copy: '文献库' }) }
+        ? { upload: t('上传原件', 'Upload original') }
+        : {
+            upload: t('文件上传', 'Upload files'),
+            identify: t('识别文献', 'Identify papers'),
+            ...(run === '@library' ? {} : { copy: t('文献库', 'Papers') }),
+          }
     const data = { upload: [], identify: [], copy: [] }
     let tab = value ? 'identify' : 'upload',
       busy = false,
@@ -69,9 +74,13 @@ export function installImporter(ctx) {
       asNote = false
     const picker = `<input type="file" id="refFiles" multiple hidden accept="${formats.join(',')}${target ? '' : ',.bib,.ris'}">
       <input type="file" id="refFolder" multiple hidden webkitdirectory>
-      ${btn('files', '选择文件', 'file')}${btn('folder', '选择文件夹', 'goal')}`
+      ${btn('files', t('选择文件', 'Choose files'), 'file')}${btn('folder', t('选择文件夹', 'Choose folder'), 'goal')}`
     dialog(
-      target ? '补充原件' : run === '@library' ? '添加文献' : '添加参考资料',
+      target
+        ? t('补充原件', 'Add original')
+        : run === '@library'
+          ? t('添加文献', 'Add paper')
+          : t('添加参考资料', 'Add reference'),
       `
       ${
         target
@@ -84,20 +93,20 @@ export function installImporter(ctx) {
         ${target ? `<strong class="refCut">${mathText(target.title, esc, true)}</strong>` : ''}
         <div class="refPick">${picker}</div>
         <div id="refDrop">
-          ${ic('attach', 27)}<strong>拖放文件至此</strong>
-          <small>PDF、TeX、Markdown、Lean、TXT${target ? '' : '、BibTeX、RIS'}</small>
+          ${ic('attach', 27)}<strong>${t('拖放文件至此', 'Drop files here')}</strong>
+          <small>${t('PDF、TeX、Markdown、Lean、TXT', 'PDF, TeX, Markdown, Lean, TXT')}${target ? '' : t('、BibTeX、RIS', ', BibTeX, RIS')}</small>
         </div>
       </div>
       <div data-page="identify">
-        <div class="refRow">${btn('mode', '按文献信息识别', '', 'lookup')}${btn('mode', '粘贴原文', '', 'note')}</div>
-        <div id="refLookup"><textarea rows="7" maxlength="1048576" aria-label="待识别文献" placeholder="粘贴 arXiv 编号、DOI、链接、题名或整段参考文献…">${esc(value)}</textarea>
-          <small>按题名或编号联网查询</small>
+        <div class="refRow">${btn('mode', t('按文献信息识别', 'Match by citation'), '', 'lookup')}${btn('mode', t('粘贴原文', 'Paste text'), '', 'note')}</div>
+        <div id="refLookup"><textarea rows="7" maxlength="1048576" aria-label="${t('待识别文献', 'Papers to identify')}" placeholder="${t('粘贴 arXiv 编号、DOI、链接、题名或整段参考文献…', 'Paste arXiv IDs, DOIs, links, titles or references…')}">${esc(value)}</textarea>
+          <small>${t('按题名或编号联网查询', 'Search online by title or ID')}</small>
         </div>
         <div id="refNote" hidden>${noteFields}</div>
       </div>
       <div data-page="copy"><div id="refProjects"></div></div>
-      <div id="refTray" hidden><div class="refRow"><span id="refSummary" role="status"></span>${btn('toggleAll', '全选')}${btn('reset', '清空')}</div><div id="refEntries"></div></div>`,
-      '添加',
+      <div id="refTray" hidden><div class="refRow"><span id="refSummary" role="status"></span>${btn('toggleAll', t('全选', 'Select all'))}${btn('reset', t('清空', 'Clear'))}</div><div id="refEntries"></div></div>`,
+      t('添加', 'Add'),
     )
     const form = $('refForm'),
       primary = form.querySelector('.primary'),
@@ -110,7 +119,7 @@ export function installImporter(ctx) {
     form.dataset.import = ''
     primary.insertAdjacentHTML(
       'beforebegin',
-      `<label id="refAuto"><input type="checkbox" checked><span>自动解析</span></label>`,
+      `<label id="refAuto"><input type="checkbox" checked><span>${t('自动解析', 'Parse automatically')}</span></label>`,
     )
     const auto = $('refAuto').querySelector('input')
     const rows = () => data[tab]
@@ -138,24 +147,32 @@ export function installImporter(ctx) {
         (tab === 'upload' && (!list.length || list.some((r) => r.file && !r.invalid)))
       )
       $('refAuto').lastElementChild.textContent =
-        tab === 'upload' && list.some((r) => !r.file) ? '解析本地文件' : '自动解析'
+        tab === 'upload' && list.some((r) => !r.file)
+          ? t('解析本地文件', 'Read local files')
+          : t('自动解析', 'Parse automatically')
       const toggle = tray.querySelector('[data-refs=toggleAll]')
-      toggle.textContent = count === ready.length ? '取消全选' : '全选'
+      toggle.textContent = count === ready.length ? t('取消全选', 'Deselect all') : t('全选', 'Select all')
       toggle.hidden = !ready.length
       tray.querySelector('[data-refs=reset]').hidden = tab === 'copy'
-      const stats = [count ? `已选 ${count}` : `共 ${list.length} 项`]
+      const stats = [
+        count
+          ? `${t('已选', 'Selected')} ${count}`
+          : `${t('共', 'Total')} ${list.length} ${t('项', 'items')}`,
+      ]
       for (const k of ['pending', 'done', 'review', 'failed', 'existing']) {
         const n = list.filter((r) => r.status === k).length
-        if (n) stats.push((k === 'failed' ? '失败' : statuses[k]) + ' ' + n)
+        if (n) stats.push((k === 'failed' ? t('失败', 'Failed') : statuses[k]) + ' ' + n)
       }
-      $('refSummary').textContent = waiting ? '按书目题名或编号联网查询' : stats.join(' · ')
+      $('refSummary').textContent = waiting
+        ? t('按书目题名或编号联网查询', 'Search online by title or ID')
+        : stats.join(' · ')
       primary.textContent = busy
-        ? '处理中…'
+        ? t('处理中…', 'Working…')
         : detect
-          ? '识别文献'
+          ? t('识别文献', 'Identify papers')
           : !note && count
-            ? '添加 ' + count + ' 项'
-            : '添加'
+            ? t('添加 ', 'Add ') + count + t(' 项', count === 1 ? ' item' : ' items')
+            : t('添加', 'Add')
       primary.disabled = busy || (!note && !detect && !count) || (lookupMode && !lookup.value.trim())
     }
     function entry(row, i) {
@@ -165,15 +182,18 @@ export function installImporter(ctx) {
         status !== 'failed'
           ? ''
           : row.invalid
-            ? action('skip', '移除')
+            ? action('skip', t('移除', 'Remove'))
             : row.askPilot
-              ? `<small>存为题录后交给 Pilot 解析，计入模型用量</small>${action('confirmPilot', '确认')}${action('cancelPilot', '取消')}`
-              : action('retry', '重试') +
-                (row.item.text ? action('pilot', 'Pilot 深度解析') + action('metadata', '仅存题录') : '')
+              ? `<small>${t('存为题录后交给 Pilot 解析，计入模型用量', 'Save citations for Pilot to analyze. This uses model credits.')}</small>${action('confirmPilot', t('确认', 'Confirm'))}${action('cancelPilot', t('取消', 'Cancel'))}`
+              : action('retry', t('重试', 'Retry')) +
+                (row.item.text
+                  ? action('pilot', t('Pilot 深度解析', 'Detailed analysis by Pilot')) +
+                    action('metadata', t('仅存题录', 'Save citations only'))
+                  : '')
       const info = row.error || row.info || describe(item)
       const decision =
         options?.length && status !== 'done'
-          ? `<select data-option="${i}" aria-label="选择对应文献"><option value="">选择匹配项</option>${options
+          ? `<select data-option="${i}" aria-label="${t('选择对应文献', 'Choose the matching paper')}"><option value="">${t('选择匹配项', 'Choose a match')}</option>${options
               .map(
                 (x, j) =>
                   `<option value="${j}" ${row.item === x ? 'selected' : ''}>${esc([title(x), describe(x)].filter(Boolean).join(' · '))}</option>`,
@@ -182,12 +202,12 @@ export function installImporter(ctx) {
           : ''
       const edit =
         status === 'failed' && item.text && !row.askPilot
-          ? `<input data-fix="${i}" aria-label="更正检索内容" value="${esc(item.text)}" maxlength="4000">`
+          ? `<input data-fix="${i}" aria-label="${t('更正检索内容', 'Edit search')}" value="${esc(item.text)}" maxlength="4000">`
           : ''
       return `<div class="refImportRow" data-i="${i}" data-state="${status}">
         <label><input type="checkbox" ${status === 'ready' ? '' : 'disabled'} ${row.checked ? 'checked' : ''}>
           <span><strong>${mathText(title(item), esc, true)}</strong>${info ? `<small>${esc(info)}</small>` : ''}</span></label>
-        <span class="refState">${status === 'failed' && failedAdd ? '添加失败' : status === 'ready' ? (row.file || row.from ? '' : !isLink(item) ? '仅题录' : statuses.ready) : statuses[status]}</span>
+        <span class="refState">${status === 'failed' && failedAdd ? t('添加失败', 'Could not add') : status === 'ready' ? (row.file || row.from ? '' : !isLink(item) ? t('仅题录', 'Citation only') : statuses.ready) : statuses[status]}</span>
         ${decision || edit || controls ? `<div class="refDecision">${decision}${edit}${controls}</div>` : ''}
       </div>`
     }
@@ -208,12 +228,14 @@ export function installImporter(ctx) {
         view()
           .index.filter((r) => r.id !== run)
           .map((r) => btn('project', esc(projectName(r)), 'goal', r.id, 'refOption'))
-          .join('') + btn('project', '无归属文献', 'book', '@library', 'refOption')
+          .join('') + btn('project', t('无归属文献', 'Unassigned papers'), 'book', '@library', 'refOption')
       draw()
     }
     async function chooseProject(from) {
       source = from
-      projects.innerHTML = btn('projects', '切换项目', 'prev') + blank('正在读取资料…')
+      projects.innerHTML =
+        btn('projects', t('切换项目', 'Switch project'), 'prev') +
+        blank(t('正在读取资料…', 'Loading references…'))
       try {
         const { items } = await api('list', {}, from)
         if (!valid() || source !== from) return
@@ -221,12 +243,19 @@ export function installImporter(ctx) {
           .filter((d) => !d.projects?.length)
           .map((item) => ({ ...queue(item, 'ready', false), from }))
         projects.innerHTML =
-          btn('projects', '切换项目', 'prev') +
-          (data.copy.length ? '' : blank(from === '@library' ? '没有未分配的文献' : '此项目没有资料'))
+          btn('projects', t('切换项目', 'Switch project'), 'prev') +
+          (data.copy.length
+            ? ''
+            : blank(
+                from === '@library'
+                  ? t('没有未分配的文献', 'No unassigned papers')
+                  : t('此项目没有资料', 'No references in this project'),
+              ))
         if (tab === 'copy') draw()
       } catch (e) {
         if (valid() && source === from)
-          projects.innerHTML = btn('projects', '切换项目', 'prev') + blank(esc(e.message))
+          projects.innerHTML =
+            btn('projects', t('切换项目', 'Switch project'), 'prev') + blank(esc(e.message))
       }
     }
     function fail(row, e, adding = false) {
@@ -243,10 +272,11 @@ export function installImporter(ctx) {
           row = { file, ...queue(item), info: file.webkitRelativePath || '' }
         if (!target && isBib(file)) {
           try {
-            if (file.size > 1024 ** 2) throw new Error('单份书目上限 1 MiB')
+            if (file.size > 1024 ** 2)
+              throw new Error(t('单份书目上限 1 MiB', 'Citation files must be 1 MiB or smaller'))
             const text = (await readFiles([file]))[0].content
             const { items } = await api('identify', { text }, run)
-            if (!items.length) throw new Error('未找到书目条目')
+            if (!items.length) throw new Error(t('未找到书目条目', 'No citations found'))
             additions.push(...items.map((x) => queue(x, 'waiting', false)))
             continue
           } catch (e) {
@@ -286,7 +316,7 @@ export function installImporter(ctx) {
         if (!valid() || !data[origin].includes(row)) break
         try {
           const { items } = await api('recognize', { item: row.item }, run)
-          if (!items.length) throw new Error('未匹配到文献')
+          if (!items.length) throw new Error(t('未匹配到文献', 'No matching papers'))
           if (items.length > 1 || items[0].uncertain) Object.assign(row, { status: 'review', options: items })
           else {
             const item = items[0]
@@ -297,7 +327,12 @@ export function installImporter(ctx) {
                 (item.arxiv ? other.item.arxiv === item.arxiv : item.doi && other.item.doi === item.doi),
             )
             Object.assign(row, queue(item))
-            if (duplicate) Object.assign(row, { status: 'existing', checked: false, info: '本批次重复' })
+            if (duplicate)
+              Object.assign(row, {
+                status: 'existing',
+                checked: false,
+                info: t('本批次重复', 'Duplicate in this batch'),
+              })
           }
         } catch (e) {
           fail(row, e)
@@ -333,7 +368,14 @@ export function installImporter(ctx) {
       const failures = list.length - completed.length
       if (!valid()) {
         if (completed.length && view().dialog === 'references') reload()
-        toast('已添加 ' + completed.length + ' 项' + (failures ? '，失败 ' + failures + ' 项' : ''))
+        toast(
+          t('已添加 ', 'Added ') +
+            completed.length +
+            t(' 项', completed.length === 1 ? ' item' : ' items') +
+            (failures
+              ? t('，失败 ', ', failed ') + failures + t(' 项', failures === 1 ? ' item' : ' items')
+              : ''),
+        )
         return
       }
       if (failures && list[0].note) throw new Error(list[0].error)
@@ -351,7 +393,10 @@ export function installImporter(ctx) {
           return showAdded(completed[0])
       }
       reload(target?.id || '')
-      if (!remaining) toast('已添加 ' + completed.length + ' 项')
+      if (!remaining)
+        toast(
+          t('已添加 ', 'Added ') + completed.length + t(' 项', completed.length === 1 ? ' item' : ' items'),
+        )
     }
     async function runWork(fn) {
       if (!valid() || busy) return
@@ -375,12 +420,12 @@ export function installImporter(ctx) {
         if (tab === 'identify' && asNote) {
           const title = form.elements.title.value.trim(),
             content = form.elements.text.value
-          if (!title || !content.trim()) throw new Error('请填写标题和正文')
+          if (!title || !content.trim()) throw new Error(t('请填写标题和正文', 'Fill in the title and text'))
           return commit([{ item: { title }, note: { name: '笔记.txt', content } }])
         }
         if (tab === 'identify' && !rows().length) {
           const { items } = await api('identify', { text: lookup.value.trim() }, run)
-          if (!items.length) throw new Error('未找到书目条目')
+          if (!items.length) throw new Error(t('未找到书目条目', 'No citations found'))
           data.identify = items.map((x) => queue(x, 'waiting', false))
           draw()
         }
@@ -430,7 +475,7 @@ export function installImporter(ctx) {
         runWork(async () => {
           if (fix && fix.value !== row.item.text) {
             const { items } = await api('identify', { text: fix.value }, run)
-            if (items.length !== 1) throw new Error('请更正单条题录')
+            if (items.length !== 1) throw new Error(t('请更正单条题录', 'Edit a single citation'))
             row.item = items[0]
             row.failedAdd = false
           }

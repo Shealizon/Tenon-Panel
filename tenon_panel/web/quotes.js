@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 // Resolve the selection on demand. Keep the article renderer and streamed
 // deltas free of per-character annotations. A formula is a single source span.
 import { spans } from './math.js'
@@ -17,7 +18,7 @@ function picked(root, range, raw) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       if (n.nodeType === 3) return NodeFilter.FILTER_ACCEPT
-      if (n.matches('.sentFile,.pictureStrip,svg')) return NodeFilter.FILTER_REJECT
+      if (n.matches('.sentFile,.pictureStrip,.translation,svg')) return NodeFilter.FILTER_REJECT
       return n.matches(atom) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
     },
   })
@@ -119,7 +120,7 @@ export function enableQuoting({ ic, messages, attach, toast }) {
   tool.type = 'button'
   tool.id = 'quoteTool'
   tool.hidden = true
-  tool.innerHTML = ic('quote', 16) + '引用到对话'
+  tool.innerHTML = ic('quote', 16) + t('引用到对话', 'Quote in chat')
   document.body.append(tool)
   let selected, frame
   function hide() {
@@ -132,7 +133,8 @@ export function enableQuoting({ ic, messages, attach, toast }) {
       return hide()
     const range = selection.getRangeAt(0)
     const root = element(range.commonAncestorContainer)?.closest(sourceSelector)
-    if (!root || !root.isConnected) return hide()
+    if (!root || !root.isConnected || element(range.commonAncestorContainer)?.closest('.translation'))
+      return hide()
     const rect = range.getBoundingClientRect()
     if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return hide()
     selected = { root, range: range.cloneRange() }
@@ -165,7 +167,7 @@ export function enableQuoting({ ic, messages, attach, toast }) {
     if (!selected?.root.isConnected) return hide()
     const item = excerpt(selected.root, selected.range, messages())
     hide()
-    if (!item?.quote) return toast('请在同一段正文中选择内容')
+    if (!item?.quote) return toast(t('请在同一段正文中选择内容', 'Select a passage within one paragraph'))
     getSelection().removeAllRanges()
     attach(item)
   }

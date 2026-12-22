@@ -963,6 +963,8 @@
 }
 .userLine > div {
   max-width: 88%;
+}
+.userLine > .chatBody {
   background: var(--soft);
   color: #213963;
   border-radius: 15px 15px 4px 15px;
@@ -1397,4 +1399,19 @@
   line-height: 1.7;
   margin: 0;
   user-select: text;
+}
+
+:root:lang(en) #createSubmit {
+  width: auto;
+  min-width: 110px;
+}
+@media (max-width: 502px) {
+  :root:lang(en) #intakeModels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root:lang(en) #intakeModels > label {
+    display: grid;
+    grid-template-columns: 75px minmax(0, 1fr);
+    align-items: center;
+  }
 }

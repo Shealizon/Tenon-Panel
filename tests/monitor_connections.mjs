@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // In-memory responses only. Never open a project, save a credential or probe a model.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -68,7 +69,7 @@ const shot = async (p, k) => {
     await p.screenshot({ path: process.env.SCREENSHOTS + '/connections-' + k + '.png' })
 }
 try {
-  const p = await browser.newPage({ viewport: { width: 1120, height: 775 }, reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { viewport: { width: 1120, height: 775 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(4000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.route('**/*', (r) => {

@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Real monitor, Pilot history, draft and catalog. Hold the kernel gate open
 // so the browser can leave and reopen the task without timing assumptions.
 import assert from 'node:assert/strict'
@@ -53,7 +54,7 @@ try {
     manageable: true,
   }
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  p = await browser.newPage({ viewport: { width: 1140, height: 800 }, reducedMotion: 'reduce' })
+  p = await chinesePage(browser, { viewport: { width: 1140, height: 800 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(7500)
   p.on('pageerror', (e) => errors.push(e.message))
   // Projected event timeline for the small sealed test receipt.

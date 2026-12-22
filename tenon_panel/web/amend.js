@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 // Each revision closes the current assignment. Only an explicit resume starts work.
 export async function amend({ view, post, ic, esc, poll, toast, studio }, suggestion = '') {
   const run = view().run
@@ -13,12 +14,12 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
   const button = (id, text, cls = 'subtle') => `<button class="${cls}" data-rv="${id}">${text}</button>`
   const body = (title, content, foot = '') => {
     dialog.innerHTML = `<div class="spaceHead"><h2 id="revisionTitle">${ic('file', 17)}${title}</h2>
-      <button class="icon" data-rv="close" aria-label="关闭">${ic('close')}</button></div>
+      <button class="icon" data-rv="close" aria-label="${t('关闭', 'Close')}">${ic('close')}</button></div>
       <div class="spaceBody">${content}</div><p class="spaceError" role="alert"></p>
       ${foot ? `<div class="spaceFoot">${foot}</div>` : ''}`
   }
   const value = (x) => esc(String(x || ''))
-  body('委托版本', '<span class="spinner"></span>')
+  body(t('委托版本', 'Task versions'), '<span class="spinner"></span>')
   dialog.showModal()
   let info,
     draft,
@@ -35,18 +36,18 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
       .map((h) =>
         button(
           h.version,
-          `<b>v${h.version}</b><span>${new Date(h.updated).toLocaleString('zh-CN', { hour12: false })}</span>
-      <small>${h.count} 个节点</small>${ic('next', 14)}`,
+          `<b>v${h.version}</b><span>${new Date(h.updated).toLocaleString(t('zh-CN', 'en-GB'), { hour12: false })}</span>
+      <small>${h.count} ${t('个节点', h.count === 1 ? 'node' : 'nodes')}</small>${ic('next', 14)}`,
           'revRow',
         ),
       )
       .join('')
     body(
-      `${edit ? '修订委托' : '当前委托'} <small>v${info.version}</small>`,
-      `<textarea aria-label="委托内容" spellcheck="false" ${edit ? '' : 'readonly'}>${value(draft)}</textarea>
+      `${edit ? t('修订委托', 'Revise task') : t('当前委托', 'Current task')} <small>v${info.version}</small>`,
+      `<textarea aria-label="${t('委托内容', 'Task description')}" spellcheck="false" ${edit ? '' : 'readonly'}>${value(draft)}</textarea>
       ${
         edit && info.items.length
-          ? `<details ${keep.size ? 'open' : ''}><summary>保留原目标 · <span id="retainCount">${keep.size}</span>${ic('down', 16)}</summary>
+          ? `<details ${keep.size ? 'open' : ''}><summary>${t('保留原目标 ·', 'Keep original goals ·')} <span id="retainCount">${keep.size}</span>${ic('down', 16)}</summary>
         ${info.items
           .map(
             (
@@ -57,17 +58,20 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
           .join('')}</details>`
           : ''
       }
-      ${history ? `<h3>历史版本</h3>${history}` : ''}`,
+      ${history ? `<h3>${t('历史版本', 'Version history')}</h3>${history}` : ''}`,
       edit
-        ? `<small id="revisionHint"></small>${button('close', '取消')}${button('save', '保存 v' + (info.version + 1), 'primary')}`
-        : `<small>暂停后可修订</small>${(run.actions || []).includes('drain') ? button('drain', '交接后暂停', 'primary') : button('close', '关闭')}`,
+        ? `<small id="revisionHint"></small>${button('close', t('取消', 'Cancel'))}${button('save', t('保存 v', 'Save v') + (info.version + 1), 'primary')}`
+        : `<small>${t('暂停后可修订', 'Pause to revise')}</small>${(run.actions || []).includes('drain') ? button('drain', t('交接后暂停', 'Pause after handoff'), 'primary') : button('close', t('关闭', 'Close'))}`,
     )
     const update = () => {
       if (!edit) return
       const n = dialog.querySelector('#retainCount')
       if (n) n.textContent = keep.size
       dialog.querySelector('#revisionHint').textContent =
-        (keep.size ? '仅新增目标重新形式化' : '重新形式化全部目标') + ' · 保存后暂停'
+        (keep.size
+          ? t('仅新增目标重新形式化', 'Formalize only the new goals')
+          : t('重新形式化全部目标', 'Formalize all goals again')) +
+        t(' · 保存后暂停', ' · Pause after saving')
       dialog.querySelector('[data-rv="save"]').disabled =
         !draft.trim() || (draft.trim() === info.problem && keep.size === info.items.length)
     }
@@ -85,35 +89,35 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
     update()
   }
   const state = {
-    done: '已核验',
-    prove: '待证明',
-    compose: '待合成',
-    blocked: '受阻',
-    waiting: '等待依赖',
-    split: '待拆分',
-    refuted: '已证伪',
+    done: t('已核验', 'Verified'),
+    prove: t('待证明', 'To prove'),
+    compose: t('待合成', 'To compose'),
+    blocked: t('受阻', 'Blocked'),
+    waiting: t('等待依赖', 'Waiting on dependencies'),
+    split: t('待拆分', 'To split'),
+    refuted: t('已证伪', 'Refuted'),
   }
   const past = async (version) => {
     const data = await request('view', { version })
     body(
-      '委托 v' + version,
-      `<p class="revText">${value(data.problem)}</p><h3>历史节点 · ${data.nodes.length}</h3>` +
+      t('委托 v', 'Task v') + version,
+      `<p class="revText">${value(data.problem)}</p><h3>${t('历史节点 ·', 'Past nodes ·')} ${data.nodes.length}</h3>` +
         data.nodes
           .map(
             (
               n,
             ) => `<details><summary><b>${value(data.items.find((i) => i.goal === n.goal)?.short_name || n.goal)}</b>
-        <small>${value(state[n.state] || '历史记录')}</small>${ic('down', 16)}</summary>
+        <small>${value(state[n.state] || t('历史记录', 'History'))}</small>${ic('down', 16)}</summary>
         <p class="revText">${value(n.statement)}</p>
         ${n.blocked ? `<p>${value(n.blocked)}</p>` : ''}${n.header ? `<pre>${value(n.header)}</pre>` : ''}
         ${(data.citations || [])
           .filter((c) => c.goal === n.goal)
-          .map((c) => `<small>参考资料 · 第 ${c.line} 行 </small>`)
+          .map((c) => `<small>${t('参考资料 · 第', 'Source · Line')} ${c.line}${t(' 行', '')} </small>`)
           .join('')}
-        ${n.children?.length ? `<small>依赖　${value(n.children.join(' · '))}</small>` : ''}</details>`,
+        ${n.children?.length ? `<small>${t('依赖', 'Dependencies')}　${value(n.children.join(' · '))}</small>` : ''}</details>`,
           )
           .join(''),
-      `<small>只读 · 已存检查点</small>${button('back', '返回')}`,
+      `<small>${t('只读 · 已存检查点', 'Read-only · Checkpoint saved')}</small>${button('back', t('返回', 'Back'))}`,
     )
   }
   dialog.oncancel = (e) => {
@@ -134,7 +138,7 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
       busy = true
       b.disabled = true
       if (key === 'save') {
-        b.textContent = '保存中…'
+        b.textContent = t('保存中…', 'Saving…')
         const r = await request('revise', {
           problem: draft,
           version: info.version,
@@ -142,11 +146,15 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
           keep: [...keep],
         })
         close()
-        toast('已保存委托 v' + r.version + '，继续运行后开始处理')
+        toast(
+          t('已保存委托 v', 'Saved task v') +
+            r.version +
+            t('，继续运行后开始处理', '. Resume the run to apply changes.'),
+        )
         await poll()
       } else await past(Number(key))
     } catch (e) {
-      if (key === 'save') b.textContent = '保存 v' + (info.version + 1)
+      if (key === 'save') b.textContent = t('保存 v', 'Save v') + (info.version + 1)
       error(e)
     } finally {
       b.disabled = false
@@ -158,7 +166,7 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
     draft = (info.can_edit && suggestion) || info.problem
     editor()
   } catch (e) {
-    body('委托版本', '')
+    body(t('委托版本', 'Task versions'), '')
     error(e)
   }
 }

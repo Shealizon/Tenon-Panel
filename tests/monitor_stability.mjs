@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Hit the original coordinates with the mouse; locator.click would follow a moving control.
 // Uses the real front-end and local fixtures. No project or model connections.
 import { chromium } from 'playwright'
@@ -88,7 +89,7 @@ try {
     [1440, 900],
     [375, 667],
   ]) {
-    const p = await browser.newPage({
+    const p = await chinesePage(browser, {
       viewport: { width, height },
       reducedMotion: width > 500 ? 'no-preference' : 'reduce',
     })

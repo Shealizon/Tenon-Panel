@@ -588,3 +588,15 @@
   opacity: 1;
   color: #485b7b;
 }
+
+@media (max-width: 385px) {
+  :root:lang(en) .modeOptions button {
+    gap: 5px;
+    padding: 11px 7px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  :root:lang(en) .limitRow em {
+    overflow-wrap: anywhere;
+  }
+}

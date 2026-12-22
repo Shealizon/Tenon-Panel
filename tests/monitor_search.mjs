@@ -1,10 +1,11 @@
+import { chinesePage } from './locale.mjs'
 // Integrated navigation and UI exercise, all requests intercepted.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { run } from './monitor_timeline.mjs'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-const p = await browser.newPage({ viewport: { width: 1140, height: 740 }, reducedMotion: 'reduce' })
+const p = await chinesePage(browser, { viewport: { width: 1140, height: 740 }, reducedMotion: 'reduce' })
 const project = {
   id: '20261214-001122-0123456789',
   title: '加法',

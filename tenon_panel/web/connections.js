@@ -1,3 +1,4 @@
+import { t, systemMessage } from './i18n.js'
 import { roles, catalogOf, modelChoices, roleRow, effortNames, destinations } from './models.js'
 
 const presets = {
@@ -5,7 +6,11 @@ const presets = {
   'opencode-go': { name: 'OpenCode Go', base_url: 'https://opencode.ai/inference/go/openai/v1', efforts: [] },
   openai: { name: '', base_url: '', efforts: [] },
 }
-const prices = { input_price: '输入', cache_price: '缓存命中', output_price: '输出' }
+const prices = {
+  input_price: t('输入', 'Input'),
+  cache_price: t('缓存命中', 'Cached'),
+  output_price: t('输出', 'Output'),
+}
 const effortKeys = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 export async function connectionSettings({ ic, esc, post, modal, popup, context, s, refresh, onHome }) {
@@ -16,12 +21,12 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     pending = false,
     confirmation = ''
   popup(
-    '设置',
+    t('设置', 'Settings'),
     `<div class="settingsNav cnTabs">
     <button data-tab="pilot">${ic('chat', 16)}Pilot</button>
-    ${s.homepage ? `<button data-tab="homepage">${ic('target', 16)}主页推荐</button>` : ''}
-    <button data-tab="connections">${ic('link', 16)}模型连接</button>
-    <button data-tab="defaults">${ic('agent', 16)}默认模型</button>
+    ${s.homepage ? `<button data-tab="homepage">${ic('target', 16)}${t('主页推荐', 'Home feed')}</button>` : ''}
+    <button data-tab="connections">${ic('link', 16)}${t('模型连接', 'Model connections')}</button>
+    <button data-tab="defaults">${ic('agent', 16)}${t('默认模型', 'Default model')}</button>
     </div><div class="cnScroll"></div>`,
     '<small role="status"></small>',
   )
@@ -41,7 +46,7 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
   function consent(message) {
     foot.querySelector('small').textContent = message
     const save = foot.querySelector('.primary')
-    if (save) save.textContent = message ? '确认保存' : '保存'
+    if (save) save.textContent = message ? t('确认保存', 'Confirm save') : t('保存', 'Save')
   }
   function feedback(message = '') {
     foot.querySelector('small').textContent = message
@@ -68,12 +73,12 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
   }
   function pilot() {
     const api = !!data.active && data.active !== 'codex'
-    const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + ' Token' : ''
-    const cost = s.api_cents > 0 ? ' · API 约 ¥' + (s.api_cents / 100).toFixed(2) : ''
-    scroll.innerHTML = `<label class="spaceField">对话模型<select id="pilotModel" aria-label="Pilot 模型"></select></label>
-      <label class="spaceField">订阅保留 %<input id="pilotFloor" type="number" placeholder="不限" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
-      <label class="spaceField">操作权限<select id="pilotAccess"><option value="confirm">变更前确认</option><option value="read">只读</option></select></label>
-      <small>${!api && s.project_floor ? '本项目至少保留 ' + s.project_floor + '% · ' : ''}累计 ${s.calls} 次请求${total}${cost}${s.usage_incomplete ? ' · 用量不完整' : ''}</small>`
+    const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
+    const cost = s.api_cents > 0 ? t(' · API 约 ¥', ' · API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
+    scroll.innerHTML = `<label class="spaceField">${t('对话模型', 'Chat model')}<select id="pilotModel" aria-label="${t('Pilot 模型', 'Pilot model')}"></select></label>
+      <label class="spaceField">${t('订阅保留 %', 'Reserve %')}<input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
+      <label class="spaceField">${t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
+      <small>${!api && s.project_floor ? t('本项目至少保留 ', 'Project reserve ') + s.project_floor + '% · ' : ''}${t('累计', 'Total')} ${s.calls} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' · 用量不完整', ' · Incomplete usage') : ''}</small>`
     find('#pilotAccess').value = s.access || 'confirm'
     find('#pilotFloor').closest('label').hidden = api
     const d = data.defaults
@@ -87,18 +92,27 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     )
     foot.insertAdjacentHTML(
       'beforeend',
-      (context ? '<button class="subtle" data-pilot="settings">项目设置</button>' : '') +
-        '<button class="primary" data-pilot="applyPrefs">保存</button>',
+      (context
+        ? `<button class="subtle" data-pilot="settings">${t('项目设置', 'Project settings')}</button>`
+        : '') + `<button class="primary" data-pilot="applyPrefs">${t('保存', 'Save')}</button>`,
     )
     find('#pilotModel').onchange = () => {
       consent(destinations(data, [find('#pilotModel').value || inherit]))
     }
-    feedback('模型变更对新对话生效')
+    feedback(t('模型变更对新对话生效', 'Model changes apply to new chats'))
   }
   function homepage() {
     const h = s.homepage
-    const names = { activity: '项目动态', attention: '异常与待办', ideas: '智能建议', research: '研究前沿' }
-    const notes = { ideas: 'Pilot 使用项目标题与进度', research: '仅向 arXiv 发送公开关键词' }
+    const names = {
+      activity: t('项目动态', 'Project activity'),
+      attention: t('异常与待办', 'Alerts and tasks'),
+      ideas: t('智能建议', 'Suggestions'),
+      research: t('研究前沿', 'New research'),
+    }
+    const notes = {
+      ideas: t('Pilot 使用项目标题与进度', 'Pilot uses project titles and progress'),
+      research: t('仅向 arXiv 发送公开关键词', 'Only public keywords go to arXiv'),
+    }
     scroll.innerHTML = `<div class="cnFeed">${Object.entries(names)
       .map(
         ([k, label]) =>
@@ -106,16 +120,21 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
         aria-label="${label}" ${h[k] ? 'checked' : ''}></label>`,
       )
       .join('')}</div>
-      <label class="spaceField" id="feedTerms">公开关键词<input id="feedKeywords" value="${esc(h.keywords)}" maxlength="128" placeholder="如 Algebra, Fourier analysis"></label>
-      <label class="spaceField">优先显示<select id="feedPriority">${Object.entries(names)
+      <label class="spaceField" id="feedTerms">${t('公开关键词', 'Public keywords')}<input id="feedKeywords" value="${esc(h.keywords)}" maxlength="128" placeholder="${t('如 Algebra, Fourier analysis', 'e.g. Algebra, Fourier analysis')}"></label>
+      <label class="spaceField">${t('优先显示', 'Show first')}<select id="feedPriority">${Object.entries(
+        names,
+      )
         .map(([k, label]) => `<option value="${k}" ${k === h.priority ? 'selected' : ''}>${label}</option>`)
         .join('')}</select></label>
-      <div id="feedExternal"><label class="spaceField">更新频率<select id="feedHours">
-        <option value="1">每小时</option><option value="6">每 6 小时</option><option value="24">每天</option><option value="168">每周</option>
+      <div id="feedExternal"><label class="spaceField">${t('更新频率', 'Refresh')}<select id="feedHours">
+        <option value="1">${t('每小时', 'Hourly')}</option><option value="6">${t('每 6 小时', 'Every 6 hours')}</option><option value="24">${t('每天', 'Daily')}</option><option value="168">${t('每周', 'Weekly')}</option>
       </select></label>
-      <label class="spaceField">每日次数 / 类<input id="feedDaily" type="number" min="1" max="24" value="${h.daily}" required></label></div>`
+      <label class="spaceField">${t('每日次数 / 类', 'Daily per category')}<input id="feedDaily" type="number" min="1" max="24" value="${h.daily}" required></label></div>`
     find('#feedHours').value = h.hours
-    foot.insertAdjacentHTML('beforeend', '<button class="primary" data-action="homepage">保存</button>')
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="primary" data-action="homepage">${t('保存', 'Save')}</button>`,
+    )
     function sync() {
       const ideas = find('[data-feed-key=ideas]').checked,
         research = find('[data-feed-key=research]').checked
@@ -129,10 +148,13 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       priority.closest('label').hidden = [...priority.options].filter((o) => !o.disabled).length < 2
       feedback(
         ideas
-          ? '仅在主页更新，每条建议用 1 次模型请求。'
+          ? t(
+              '仅在主页更新，每条建议用 1 次模型请求。',
+              'Updates on the home screen. Each suggestion uses one model request.',
+            )
           : research
-            ? '仅在主页检索，不调用模型。'
-            : '仅使用本机记录',
+            ? t('仅在主页检索，不调用模型。', 'Searches only on the home screen and uses no model requests.')
+            : t('仅使用本机记录', 'Uses local records only'),
       )
     }
     find('.cnFeed').onchange = sync
@@ -156,9 +178,9 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     if (alive()) modal.close()
   }
   function defaults() {
-    scroll.innerHTML = `${data.active ? '<label class="spaceField">系统连接<select id="cnActive" aria-label="系统连接"></select></label>' : ''}
-      <label class="spaceField">默认模型<select id="cnDefault" aria-label="默认模型"></select></label>
-      <div class="cnSection">角色模型</div>${Object.keys(roles)
+    scroll.innerHTML = `${data.active ? `<label class="spaceField">${t('系统连接', 'System connection')}<select id="cnActive" aria-label="${t('系统连接', 'System connection')}"></select></label>` : ''}
+      <label class="spaceField">${t('默认模型', 'Default model')}<select id="cnDefault" aria-label="${t('默认模型', 'Default model')}"></select></label>
+      <div class="cnSection">${t('角色模型', 'Role models')}</div>${Object.keys(roles)
         .map((k) => roleRow(ic, k))
         .join('')}`
     const active = find('#cnActive')
@@ -167,7 +189,10 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       for (const c of data.connections) active.add(new Option(c.name, c.id))
       active.value = data.active
     }
-    foot.insertAdjacentHTML('beforeend', '<button class="primary" data-action="defaults">保存</button>')
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="primary" data-action="defaults">${t('保存', 'Save')}</button>`,
+    )
     showDefaults()
   }
   const inputs = () => [...scroll.querySelectorAll('[data-role]')]
@@ -200,10 +225,11 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
   function defaultNote() {
     const changed = find('#cnActive') && find('#cnActive').value !== data.active
     const warning = changed
-      ? destinations(data, [find('#cnDefault').value]) || '切换后，原项目需确认新连接。'
+      ? destinations(data, [find('#cnDefault').value]) ||
+        t('切换后，原项目需确认新连接。', 'Existing projects will ask you to confirm the new connection.')
       : ''
     consent(warning)
-    if (!warning) feedback('已创建项目保留原配置')
+    if (!warning) feedback(t('已创建项目保留原配置', 'Existing projects keep their settings'))
   }
   function readDefaults() {
     const entries = (fn) =>
@@ -219,36 +245,47 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     }
   }
   function connections() {
-    const active = (id) => (id === data.active ? '<small class="cnActive">使用中</small>' : '')
-    const status = { local: '跟随本机登录', managed: '已登录', 'signed-out': '未登录' }[data.codex_login]
+    const active = (id) =>
+      id === data.active ? `<small class="cnActive">${t('使用中', 'Active')}</small>` : ''
+    const status = {
+      local: t('跟随本机登录', 'Local sign-in'),
+      managed: t('已登录', 'Signed in'),
+      'signed-out': t('未登录', 'Signed out'),
+    }[data.codex_login]
     scroll.innerHTML =
       `<button class="cnConnection" data-action="account" ${status ? '' : 'disabled'}>${ic('agent', 17)}
-      <span>Codex<small>${status || '本机订阅'}</small></span>${active('codex')}${status ? ic('next', 14) : ''}</button>` +
+      <span>Codex<small>${status || t('本机订阅', 'Local subscription')}</small></span>${active('codex')}${status ? ic('next', 14) : ''}</button>` +
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
-      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} · ${c.has_key ? '密钥已保存' : '无密钥'}</small></span>
-      ${active(c.id)}<small>${c.models.length} 个模型</small>${ic('next', 14)}</button>`,
+      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} · ${c.has_key ? t('密钥已保存', 'Key saved') : t('无密钥', 'No key')}</small></span>
+      ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')
     if (data.active)
-      foot.insertAdjacentHTML('beforeend', '<button class="subtle" data-tab="defaults">切换连接</button>')
-    foot.insertAdjacentHTML('beforeend', '<button class="primary" data-action="new">添加连接</button>')
+      foot.insertAdjacentHTML(
+        'beforeend',
+        `<button class="subtle" data-tab="defaults">${t('切换连接', 'Switch connection')}</button>`,
+      )
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="primary" data-action="new">${t('添加连接', 'Add connection')}</button>`,
+    )
   }
   function account() {
     const local = data.codex_login === 'local',
       managed = data.codex_login === 'managed'
     scroll.innerHTML = `<div class="cnAccount">
-      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><small>${local ? '跟随本机登录' : managed ? '已登录' : '未登录'}</small></div>
-      <p>凭证保存在本机 Tenon 后台。切换账号对所有项目生效。</p>
+      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><small>${local ? t('跟随本机登录', 'Local sign-in') : managed ? t('已登录', 'Signed in') : t('未登录', 'Signed out')}</small></div>
+      <p>${t('凭证保存在本机 Tenon 后台。切换账号对所有项目生效。', 'Tenon stores credentials locally. Switching accounts affects all projects.')}</p>
       <div class="cnLogin" role="status"></div>
-      <div class="cnActions"><button data-action="login" class="primary">${managed ? '切换账号' : '浏览器登录'}</button>
-      <button data-action="device" class="subtle">设备码登录</button></div></div>`
+      <div class="cnActions"><button data-action="login" class="primary">${managed ? t('切换账号', 'Switch account') : t('浏览器登录', 'Browser sign-in')}</button>
+      <button data-action="device" class="subtle">${t('设备码登录', 'Device code')}</button></div></div>`
     foot.insertAdjacentHTML(
       'beforeend',
-      `${managed ? '<button class="subtle" data-action="codex_logout">退出登录</button>' : ''}
-      ${!local ? '<button class="subtle" data-action="codex_local">跟随本机</button>' : ''}
-      <button class="subtle" data-action="cancel">返回</button>`,
+      `${managed ? `<button class="subtle" data-action="codex_logout">${t('退出登录', 'Sign out')}</button>` : ''}
+      ${!local ? `<button class="subtle" data-action="codex_local">${t('跟随本机', 'Use local login')}</button>` : ''}
+      <button class="subtle" data-action="cancel">${t('返回', 'Back')}</button>`,
     )
   }
   function cancelLogin() {
@@ -263,9 +300,9 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     const target = find('.cnLogin'),
       job = (login = {})
     find('.cnActions').hidden = true
-    target.textContent = '正在启动授权…'
+    target.textContent = t('正在启动授权…', 'Starting sign-in…')
     foot.querySelectorAll('[data-action^=codex_]').forEach((b) => (b.hidden = true))
-    foot.querySelector('[data-action=cancel]').textContent = '取消登录'
+    foot.querySelector('[data-action=cancel]').textContent = t('取消登录', 'Cancel sign-in')
     async function tick() {
       try {
         const status = job.ticket
@@ -276,22 +313,23 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
           if (status.ticket) call('codex_cancel', { ticket: status.ticket }).catch(() => {})
           return
         }
-        if (status.status === 'failed') throw Error(status.error || '登录失败，请重试')
+        if (status.status === 'failed')
+          throw Error(systemMessage(status.error) || t('登录失败，请重试', 'Sign-in failed. Try again.'))
         if (status.status === 'complete') {
           const view = await call('list')
           if (job !== login || !alive()) return
           login = null
           apply(view)
           render(tab)
-          feedback('已登录')
+          feedback(t('已登录', 'Signed in'))
           return
         }
         if (status.status === 'waiting' && !target.querySelector('a')) {
           const url = new URL(status.url)
-          if (url.origin !== 'https://auth.openai.com') throw Error('授权地址无效')
+          if (url.origin !== 'https://auth.openai.com') throw Error(t('授权地址无效', 'Invalid sign-in URL'))
           target.innerHTML = `${status.code ? '<strong>' + esc(status.code) + '</strong>' : ''}
-            <a target="_blank" rel="noopener noreferrer">打开 OpenAI 授权页 ${ic('next', 14)}</a>
-            <small>等待授权 · 完成后自动更新</small>`
+            <a target="_blank" rel="noopener noreferrer">${t('打开 OpenAI 授权页', 'Open OpenAI sign-in')} ${ic('next', 14)}</a>
+            <small>${t('等待授权 · 完成后自动更新', 'Waiting for approval · Updates automatically')}</small>`
           const link = target.querySelector('a')
           link.href = url.href
           if (modal.contains(document.activeElement) || document.activeElement === document.body)
@@ -318,25 +356,25 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
   }
   function editor() {
     const { id, provider, name, base_url, limit, stream, has_key, models } = editing
-    scroll.innerHTML = `<label class="spaceField">接口类型<select id="cnProvider" ${id ? 'disabled' : ''}><option value="deepseek">DeepSeek</option>
-      ${data.active ? '<option value="opencode-go">OpenCode Go · 订阅</option>' : ''}
-      <option value="openai">OpenAI 兼容</option></select></label>
-      <label class="spaceField">名称<input id="cnName" maxlength="64" value="${esc(name)}" placeholder="连接名称"></label>
+    scroll.innerHTML = `<label class="spaceField">${t('接口类型', 'Provider')}<select id="cnProvider" ${id ? 'disabled' : ''}><option value="deepseek">DeepSeek</option>
+      ${data.active ? `<option value="opencode-go">${t('OpenCode Go · 订阅', 'OpenCode Go · Subscription')}</option>` : ''}
+      <option value="openai">${t('OpenAI 兼容', 'OpenAI compatible')}</option></select></label>
+      <label class="spaceField">${t('名称', 'Name')}<input id="cnName" maxlength="64" value="${esc(name)}" placeholder="${t('连接名称', 'Connection name')}"></label>
       <label class="spaceField">Base URL<input id="cnUrl" type="url" value="${esc(base_url)}" placeholder="https://…/v1" autocomplete="off" spellcheck="false"></label>
       <label class="spaceField">API Key<input id="cnKey" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false"
-        placeholder="${has_key ? '已保存，留空不变' : '仅保存在系统钥匙串'}"></label>
-      <div class="cnPair"><label>并发<input id="cnLimit" type="number" min="1" value="${limit}"></label>
-      <label><input type="checkbox" id="cnStream" ${stream ? 'checked' : ''}>流式响应</label></div>
-      <div class="cnSection">模型<button class="subtle" data-action="test">获取列表</button>
-      <button class="subtle" data-action="add">添加模型</button></div>
+        placeholder="${has_key ? t('已保存，留空不变', 'Blank keeps saved key') : t('仅保存在系统钥匙串', 'System keychain only')}"></label>
+      <div class="cnPair"><label>${t('并发', 'Concurrency')}<input id="cnLimit" type="number" min="1" value="${limit}"></label>
+      <label><input type="checkbox" id="cnStream" ${stream ? 'checked' : ''}>${t('流式响应', 'Stream responses')}</label></div>
+      <div class="cnSection">${t('模型', 'Models')}<button class="subtle" data-action="test">${t('获取列表', 'Fetch list')}</button>
+      <button class="subtle" data-action="add">${t('添加模型', 'Add model')}</button></div>
       <div id="cnModels"></div>`
     find('#cnProvider').value = provider
     find('#cnUrl').readOnly = !!id || provider !== 'openai'
     for (const m of models.length ? models : [{}]) addModel(m)
     foot.insertAdjacentHTML(
       'beforeend',
-      `${id ? '<button class="subtle" data-action="delete">删除</button>' : ''}
-      <button class="subtle" data-action="cancel">取消</button><button class="primary" data-action="save">保存</button>`,
+      `${id ? `<button class="subtle" data-action="delete">${t('删除', 'Delete')}</button>` : ''}
+      <button class="subtle" data-action="cancel">${t('取消', 'Cancel')}</button><button class="primary" data-action="save">${t('保存', 'Save')}</button>`,
     )
     requestAnimationFrame(() => key()?.focus({ preventScroll: true }))
   }
@@ -348,20 +386,22 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       label,
       price = false,
     ) => `<label>${label}<input name="${key}" type="number" min="${price ? 0 : 1}" step="${price ? 'any' : 1}"
-      placeholder="${price ? '未设' : '默认'}" value="${esc(m[key])}"></label>`
+      placeholder="${price ? t('未设', 'Unset') : t('默认', 'Default')}" value="${esc(m[key])}"></label>`
     find('#cnModels').insertAdjacentHTML(
       'beforeend',
       `<div class="cnModel">
-      <div><input name="model" aria-label="模型 ID" spellcheck="false" placeholder="模型 ID" value="${esc(m.model)}">
-      <button class="subtle" data-action="probe" title="发送一次小额测试请求">测试</button>
-      <button class="icon" aria-label="移除模型" data-action="remove">${ic('close', 14)}</button></div>
-      <details><summary>能力与价格${ic('down', 14)}</summary>
-      <div class="cnPair"><select name="format" aria-label="响应格式"><option value="json">JSON</option>
-      <option value="schema">JSON Schema</option><option value="text">文本</option></select>
-      <label><input type="checkbox" name="images" ${m.images ? 'checked' : ''}>图片</label></div>
-      <div>${input('context_window', '上下文')}${input('max_tokens', '最大输出')}</div>
-      <small>支持的思考强度</small><div class="cnEfforts">${effortKeys.map((e) => `<label><input type="checkbox" name="effort" value="${e}" ${efforts.includes(e) ? 'checked' : ''}>${effortNames[e] || e}</label>`).join('')}</div>
-      <small>价格 · 元 / 百万 Token</small><div>${Object.keys(prices)
+      <div><input name="model" aria-label="${t('模型 ID', 'Model ID')}" spellcheck="false" placeholder="${t('模型 ID', 'Model ID')}" value="${esc(m.model)}">
+      <button class="subtle" data-action="probe" title="${t('发送一次小额测试请求', 'Send one small test request')}">${t('测试', 'Test')}</button>
+      <button class="icon" aria-label="${t('移除模型', 'Remove model')}" data-action="remove">${ic('close', 14)}</button></div>
+      <details><summary>${t('能力与价格', 'Capabilities and pricing')}${ic('down', 14)}</summary>
+      <div class="cnPair"><select name="format" aria-label="${t('响应格式', 'Response format')}"><option value="json">JSON</option>
+      <option value="schema">JSON Schema</option><option value="text">${t('文本', 'Text')}</option></select>
+      <label><input type="checkbox" name="images" ${m.images ? 'checked' : ''}>${t('图片', 'Images')}</label></div>
+      <div>${input('context_window', t('上下文', 'Context'))}${input('max_tokens', t('最大输出', 'Max output'))}</div>
+      <small>${t('支持的思考强度', 'Reasoning effort')}</small><div class="cnEfforts">${effortKeys.map((e) => `<label><input type="checkbox" name="effort" value="${e}" ${efforts.includes(e) ? 'checked' : ''}>${effortNames[e] || e}</label>`).join('')}</div>
+      <small>${t('价格 · 元 / 百万 Token', 'Price in CNY per million tokens')}</small><div>${Object.keys(
+        prices,
+      )
         .map((k) => input(k, prices[k], true))
         .join('')}</div>
       </details></div>`,
@@ -411,7 +451,7 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     confirmation = button
     feedback(message)
     button.dataset.original = button.textContent
-    button.textContent = '确认' + button.textContent
+    button.textContent = t('确认', 'Confirm ') + button.textContent
     return false
   }
   const controller = new AbortController(),
@@ -459,8 +499,22 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
         return
       if (action === 'account') return render(tab, { provider: 'codex' })
       if (action === 'login' || action === 'device') return startLogin(action === 'device')
-      if (action === 'codex_logout' && !confirm(button, '移除本机 Tenon 的登录凭证。')) return
-      if (action === 'codex_local' && !confirm(button, '改用本机 Codex 登录，移除 Tenon 的登录凭证。')) return
+      if (
+        action === 'codex_logout' &&
+        !confirm(button, t('移除本机 Tenon 的登录凭证。', 'Remove local Tenon credentials.'))
+      )
+        return
+      if (
+        action === 'codex_local' &&
+        !confirm(
+          button,
+          t(
+            '改用本机 Codex 登录，移除 Tenon 的登录凭证。',
+            'Use the local Codex login and remove Tenon credentials.',
+          ),
+        )
+      )
+        return
       if (action === 'new')
         return render(tab, { ...presets.deepseek, provider: 'deepseek', limit: 4, stream: true, models: [] })
       if (action === 'cancel') return render(tab)
@@ -475,8 +529,25 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
         find('#cnModels').lastElementChild.querySelector('input').focus()
         return
       }
-      if (action === 'delete' && !confirm(button, '删除后依赖此连接的项目将无法调用模型。')) return
-      if (action === 'probe' && !confirm(button, '将发送一次测试请求，可能产生费用。')) return
+      if (
+        action === 'delete' &&
+        !confirm(
+          button,
+          t(
+            '删除后依赖此连接的项目将无法调用模型。',
+            'Projects using this connection will lose model access.',
+          ),
+        )
+      )
+        return
+      if (
+        action === 'probe' &&
+        !confirm(
+          button,
+          t('将发送一次测试请求，可能产生费用。', 'One test request will be sent. Charges may apply.'),
+        )
+      )
+        return
       const body = { version: data.version }
       if (action === 'defaults') body.defaults = readDefaults()
       else if (action === 'delete') body.id = editing.id
@@ -484,7 +555,9 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       invalidate()
       pending = true
       const original = button.textContent
-      button.textContent = ['probe', 'test'].includes(action) ? '连接中…' : '处理中…'
+      button.textContent = ['probe', 'test'].includes(action)
+        ? t('连接中…', 'Connecting…')
+        : t('处理中…', 'Working…')
       const locked = [scroll, foot, find('.cnTabs')]
       for (const el of locked) el.inert = true
       try {
@@ -500,12 +573,16 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
               addModel(m)
               existing.add(m.model)
             }
-          feedback('已获取 ' + response.models.length + ' 个模型')
-        } else if (action === 'probe') feedback('测试通过')
+          feedback(
+            t('已获取 ', 'Fetched ') +
+              response.models.length +
+              t(' 个模型', response.models.length === 1 ? ' model' : ' models'),
+          )
+        } else if (action === 'probe') feedback(t('测试通过', 'Test passed'))
         else {
           apply(response)
           render(tab)
-          feedback(action === 'delete' ? '已删除' : '已保存')
+          feedback(action === 'delete' ? t('已删除', 'Deleted') : t('已保存', 'Saved'))
         }
       } catch (err) {
         if (alive()) error.textContent = err.message

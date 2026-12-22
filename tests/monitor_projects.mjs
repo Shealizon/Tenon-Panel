@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Offline project picker. Follow a different project's progress while reading a completed run.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -35,7 +36,7 @@ const index = states.map((state, i) => ({
 assert.deepEqual(states.toSorted(), Object.keys(stateName).sort())
 const errors = []
 try {
-  const p = await browser.newPage({ viewport: { width: 1250, height: 840 } })
+  const p = await chinesePage(browser, { viewport: { width: 1250, height: 840 } })
   p.setDefaultTimeout(5000)
   p.on('pageerror', (e) => errors.push(e.message))
   const local = (route) => {
@@ -62,7 +63,7 @@ try {
       })
     if (path.startsWith('/api/')) return json({ blocks: [] })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
+    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.fulfill({ status: 404, json: {} })
     const mime = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml' }
     return route.fulfill({
       contentType: mime[file.split('.').at(-1)] + '; charset=utf-8',
@@ -456,7 +457,7 @@ try {
   await p.click('#close')
   assert.ok(await p.locator('#sheet').isHidden())
   // A touch device has no hover gesture. The trigger must be discoverable before a tap.
-  const touch = await browser.newPage({
+  const touch = await chinesePage(browser, {
     viewport: { width: 375, height: 740 },
     hasTouch: true,
     reducedMotion: 'reduce',

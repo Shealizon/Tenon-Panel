@@ -1,12 +1,13 @@
+import { t as tr } from './i18n.js'
 // The index describes the current workspace. The reader only projects blocks
 // known at the playhead. A saved draft is never a historical source snapshot.
 export const stateText = {
-  accepted: '已验收',
-  verified: '节点已核验',
-  conditional: '条件核验通过',
-  source: '项目源码',
-  signature: '仅声明',
-  draft: '草稿 · 未核验',
+  accepted: tr('已验收', 'Accepted'),
+  verified: tr('节点已核验', 'Node verified'),
+  conditional: tr('条件核验通过', 'Conditional check passed'),
+  source: tr('项目源码', 'Project source'),
+  signature: tr('仅声明', 'Signature only'),
+  draft: tr('草稿 · 未核验', 'Unverified draft'),
 }
 export function libraryView(run, frame, records, entities) {
   const byId = new Map(),
@@ -101,8 +102,18 @@ function declarationScopes(blocks, byId) {
   return { project: [...project], direct, dependencies: [...dependencies], all: blocks }
 }
 
-const scopeLabels = { project: '本项目成果', direct: '直接依赖', dependencies: '全部依赖', all: '全部声明' }
-const kindLabels = { all: '全部', theorem: '命题', definition: '定义' }
+const scopeLabels = {
+  project: tr('本项目成果', 'This project'),
+  direct: tr('直接依赖', 'Direct dependencies'),
+  dependencies: tr('全部依赖', 'All dependencies'),
+  all: tr('全部声明', 'All declarations'),
+}
+const scopeNames = { project: 'Project', direct: 'Direct', dependencies: 'Dependencies', all: 'All' }
+const kindLabels = {
+  all: tr('全部', 'All'),
+  theorem: tr('命题', 'Claims'),
+  definition: tr('定义', 'Definitions'),
+}
 export function newFilters({ scope, kind, order, query = '', page = 0 } = {}) {
   return {
     query: query.slice(0, 160),
@@ -114,7 +125,7 @@ export function newFilters({ scope, kind, order, query = '', page = 0 } = {}) {
     top: 0,
   }
 }
-const compare = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' }).compare
+const compare = new Intl.Collator(tr('zh-CN', 'en-US'), { numeric: true, sensitivity: 'base' }).compare
 const title = (b) => b.label.id + ' ' + b.label.label
 const moduleName = (b) => b.workspace + ' / ' + b.module
 export function results(view, filters) {
@@ -181,22 +192,22 @@ export function highlight(words, escape) {
 export function libraryControls({ ic }) {
   return `<div class="shelfControls">
       <label class="sheetSearch">${ic('search', 17)}
-        <input id="librarySearch" type="search" maxlength="160" autocomplete="off" placeholder="编号、名称、声明、文件" aria-label="搜索 Lean 库">
+        <input id="librarySearch" type="search" maxlength="160" autocomplete="off" placeholder="${tr('编号、名称、声明、文件', 'ID, name, declaration or file')}" aria-label="${tr('搜索 Lean 库', 'Search Lean library')}">
       </label>
-      <div id="libraryScopes" role="group" aria-label="声明范围">
+      <div id="libraryScopes" role="group" aria-label="${tr('声明范围', 'Declaration scope')}">
         ${Object.entries(scopeLabels)
           .map(
             ([key, name]) =>
-              `<button data-scope-filter="${key}" aria-controls="libraryList">${name}</button>`,
+              `<button data-scope-filter="${key}" aria-controls="libraryList" title="${name}" aria-label="${name}">${tr(name, scopeNames[key])}</button>`,
           )
           .join('')}
       </div>
       <div class="shelfBar">
-        <div id="libraryKinds" role="group" aria-label="类型"></div>
+        <div id="libraryKinds" role="group" aria-label="${tr('类型', 'Type')}"></div>
         <label class="order">${ic('sort', 15)}
-          <select id="libraryOrder" aria-label="排列方式">
-            <option value="module">按模块</option><option value="id">按编号</option>
-            <option value="name">按名称</option><option value="updated">最近更新</option>
+          <select id="libraryOrder" aria-label="${tr('排列方式', 'Sort by')}">
+            <option value="module">${tr('按模块', 'Module')}</option><option value="id">${tr('按编号', 'ID')}</option>
+            <option value="name">${tr('按名称', 'Name')}</option><option value="updated">${tr('最近更新', 'Recently updated')}</option>
           </select>${ic('down', 13)}
         </label>
       </div>
@@ -213,23 +224,25 @@ export function libraryRows(view, filters, tools, truncated, limits = []) {
     )
     .join('')
   const note = truncated
-    ? `<div class="indexNotice">${ic('alert', 14)}${esc(limits.join('、') || '索引不完整')}</div>`
+    ? `<div class="indexNotice">${ic('alert', 14)}${esc(limits.join(tr('、', ', ')) || tr('索引不完整', 'Incomplete index'))}</div>`
     : ''
   if (!groups.length) {
     const filtering = words.length || filters.kind !== 'all'
     const text = !view.blocks.length
       ? view.past
-        ? '此时暂无声明'
-        : '暂无声明'
+        ? tr('此时暂无声明', 'No declarations at this point')
+        : tr('暂无声明', 'No declarations')
       : filtering
-        ? '无匹配声明'
+        ? tr('无匹配声明', 'No matching declarations')
         : filters.scope === 'project'
-          ? '暂无项目成果'
-          : '暂无依赖'
+          ? tr('暂无项目成果', 'No project results yet')
+          : tr('暂无依赖', 'No dependencies')
     const more = outside
-      ? `<button class="subtle" data-scope-filter="all">${words.length ? '搜索全部声明' : '查看全部声明'}${ic('next', 14)}</button>`
+      ? `<button class="subtle" data-scope-filter="all">${words.length ? tr('搜索全部声明', 'Search all declarations') : tr('查看全部声明', 'Show all declarations')}${ic('next', 14)}</button>`
       : ''
-    const reset = filtering ? '<button class="subtle" data-action="clearFilters">清除筛选</button>' : ''
+    const reset = filtering
+      ? `<button class="subtle" data-action="clearFilters">${tr('清除筛选', 'Clear filters')}</button>`
+      : ''
     return {
       kinds,
       body:
@@ -245,17 +258,17 @@ export function libraryRows(view, filters, tools, truncated, limits = []) {
   const page = (filters.page = Math.min(last, filters.page || 0))
   const pager =
     last > 0
-      ? `<div class="libPages" role="group" aria-label="声明分页">
-    <button data-lib-page="${page - 1}" ${page ? '' : 'disabled'} aria-label="上一页">${ic('prev', 14)}</button>
+      ? `<div class="libPages" role="group" aria-label="${tr('声明分页', 'Declaration pages')}">
+    <button data-lib-page="${page - 1}" ${page ? '' : 'disabled'} aria-label="${tr('上一页', 'Previous page')}">${ic('prev', 14)}</button>
     <span aria-live="polite">${page + 1} / ${last + 1}</span>
-    <button data-lib-page="${page + 1}" ${page < last ? '' : 'disabled'} aria-label="下一页">${ic('next', 14)}</button>
+    <button data-lib-page="${page + 1}" ${page < last ? '' : 'disabled'} aria-label="${tr('下一页', 'Next page')}">${ic('next', 14)}</button>
   </div>`
       : ''
   const allClosed = groups.every((g) => !g.open)
   const groupTools =
     filters.order === 'module' && groups.length > 1
       ? `<div class="moduleTools">
-    <span>${groups.length} 个模块</span>${pager}<button data-expand-groups="${allClosed}">${ic(allClosed ? 'expandRows' : 'foldRows', 14)}${allClosed ? '全部展开' : '全部收起'}</button></div>`
+    <span>${groups.length} ${tr('个模块', groups.length === 1 ? 'module' : 'modules')}</span>${pager}<button data-expand-groups="${allClosed}">${ic(allClosed ? 'expandRows' : 'foldRows', 14)}${allClosed ? tr('全部展开', 'Expand all') : tr('全部收起', 'Collapse all')}</button></div>`
       : pager
   function row(b) {
     const checked = ['accepted', 'verified'].includes(b.status)
@@ -264,7 +277,7 @@ export function libraryRows(view, filters, tools, truncated, limits = []) {
       : b.status === 'conditional'
         ? `<small class="rowState conditional">${stateText[b.status]}</small>`
         : b.status === 'draft' || b.status === 'signature'
-          ? `<small class="rowState">${b.status === 'draft' ? '草稿' : '仅声明'}</small>`
+          ? `<small class="rowState">${b.status === 'draft' ? tr('草稿', 'Draft') : tr('仅声明', 'Signature only')}</small>`
           : ''
     const extra =
       words.length &&

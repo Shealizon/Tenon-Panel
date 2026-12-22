@@ -440,3 +440,44 @@ button.cnConnection:hover span {
     transition: transform 0.16s ease-out;
   }
 }
+
+/* Keep all four settings tabs readable when the home feed is enabled. */
+:root:lang(en) .cnTabs button {
+  flex: 1 1 auto;
+  padding-inline: 5px;
+}
+@media (max-width: 560px) {
+  :root:lang(en) .cnTabs svg {
+    display: none;
+  }
+}
+@media (max-width: 461px) {
+  :root:lang(en) .cnTabs:has([data-tab='homepage']) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root:lang(en) .cnTabs button {
+    white-space: normal;
+    line-height: 1.25;
+    padding: 5px;
+  }
+  :root:lang(en) .cnScroll .spaceField .tnChoice {
+    padding-inline: 8px;
+  }
+  :root:lang(en) .cnPair {
+    flex-wrap: wrap;
+  }
+  :root:lang(en) .cnPair label {
+    white-space: nowrap;
+  }
+  :root:lang(en) .cnPair label:has(#cnLimit) {
+    width: 100%;
+    justify-content: space-between;
+  }
+  :root:lang(en) .cnPair #cnLimit {
+    width: 65%;
+  }
+  :root:lang(en) .cnScroll:has(#cnDefault) {
+    --label: 90px;
+  }
+}

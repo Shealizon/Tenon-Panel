@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Isolated, interactive project. No automatic model calls or network retrieval.
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
@@ -38,7 +39,7 @@ let browser
 try {
   const url = 'http://127.0.0.1:' + String((await once(server.stdout, 'data'))[0]).trim()
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ viewport: { width: 1310, height: 780 } })
+  const p = await chinesePage(browser, { viewport: { width: 1310, height: 780 } })
   p.setDefaultTimeout(7000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('response', (r) => {
@@ -256,7 +257,7 @@ By definition.
     await p.setViewportSize({ width, height })
     await p.click('[data-refs=all]')
     await p.click('[data-refs=add]')
-    const pdfPage = await browser.newPage()
+    const pdfPage = await chinesePage(browser)
     await pdfPage.setContent(
       '<h1>Theorem 1</h1><p>Every point has a position.</p>' +
         '<h1 style="break-before:page">Theorem 2</h1><p>A unique passage on the second page.</p>' +

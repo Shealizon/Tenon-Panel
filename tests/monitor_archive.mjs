@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Real local monitor and isolated journals. No model, network or proof work.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -50,7 +51,7 @@ try {
   const [port] = await once(proc.stdout, 'data')
   const base = 'http://127.0.0.1:' + port.toString().trim() + '/'
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ viewport: { width: 1110, height: 775 }, reducedMotion: 'reduce' })
+  const p = await chinesePage(browser, { viewport: { width: 1110, height: 775 }, reducedMotion: 'reduce' })
   const errors = []
   p.on('pageerror', (err) => errors.push(err.message))
   p.setDefaultTimeout(15000)

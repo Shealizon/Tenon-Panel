@@ -1,3 +1,5 @@
+import { enableTranslations } from './translate.js'
+import { t as tr, isEnglish, installLanguage, keepLanguage, systemMessage } from './i18n.js'
 import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
 import { chatMarkdown } from './markdown.js'
 import {
@@ -130,7 +132,49 @@ function set(id, html) {
   el._html = html
   el.innerHTML = html
 }
+void enableTranslations()
+installLanguage(() => {
+  if (
+    (pilot?.hasPendingAttachments?.() || studio?.hasPendingAttachments?.()) &&
+    !confirm(
+      tr(
+        '切换语言会刷新页面，未保存的草稿或附件可能丢失。仍要切换吗？',
+        'Changing language reloads the page. Unsaved drafts or attachments may be lost. Continue?',
+      ),
+    )
+  )
+    return false
+  if (run) updateURL()
+  // A language change reloads the localized modules. Keep transient reading
+  // preferences in this tab without exposing private searches in shared links.
+  try {
+    sessionStorage.setItem(
+      'tenon.languageSwitch',
+      JSON.stringify({
+        path: location.pathname,
+        run: run?.id,
+        speed,
+        playing,
+        shelf: dialog === 'claims' ? shelf : null,
+      }),
+    )
+  } catch {
+    // The current event, node, panel and graph focus are already in the URL.
+  }
+})
 const readingPlaces = new Map()
+function previousView() {
+  try {
+    const info = JSON.parse(sessionStorage.getItem('tenon.languageSwitch'))
+    sessionStorage.removeItem('tenon.languageSwitch')
+    if (info?.path === location.pathname && info.run === new URL(location.href).searchParams.get('run'))
+      return info
+  } catch {
+    // Storage can be disabled in a private window.
+  }
+  return {}
+}
+const languageView = previousView()
 let params = new URL(location.href).searchParams
 // Preserve shared links from before the two proof views were unified.
 if (['local', 'trace'].includes(params.get('view')) && params.has('focus') && !params.has('panel')) {
@@ -145,7 +189,7 @@ let initialTarget = params.get('target') || ''
 let selected = params.get('run') || '',
   initialId = Number(params.get('event')),
   initialPage = params.get('scene'),
-  autoplay = params.get('play') === '1'
+  autoplay = params.get('play') === '1' || languageView.playing === true
 let run = null,
   index = [],
   f = null,
@@ -155,7 +199,7 @@ let run = null,
   target = '',
   marks = [],
   playing = false,
-  speed = 1,
+  speed = [1, 2, 4].includes(languageView.speed) ? languageView.speed : 1,
   timeout = 0
 let connected = false,
   pollTimer = 0,
@@ -218,19 +262,19 @@ const entityIcons = {
   user: 'person',
 }
 const kindNames = {
-  theorem: '定理',
-  corollary: '推论',
-  lemma: '引理',
-  proposition: '命题',
-  definition: '定义',
-  group: '分组',
-  project: '项目',
-  owner: '委托负责人',
-  manager: '证明规划者',
-  prover: '证明者',
-  doctor: '故障诊断',
-  user: '用户',
-  system: '系统',
+  theorem: tr('定理', 'Theorem'),
+  corollary: tr('推论', 'Corollary'),
+  lemma: tr('引理', 'Lemma'),
+  proposition: tr('命题', 'Proposition'),
+  definition: tr('定义', 'Definition'),
+  group: tr('分组', 'Group'),
+  project: tr('项目', 'Project'),
+  owner: tr('委托负责人', 'Project owner'),
+  manager: tr('证明规划者', 'Proof manager'),
+  prover: tr('证明者', 'Prover'),
+  doctor: tr('故障诊断', 'Doctor'),
+  user: tr('用户', 'User'),
+  system: tr('系统', 'System'),
 }
 function entity(e, format = esc) {
   const icon = entityIcons[e.kind],
@@ -249,33 +293,34 @@ function nodeStatus(n) {
   if (n.negativeCase && n.status !== 'refuted')
     return (
       {
-        blocked: '反例检验受阻',
-        awaiting_review: '反例待复核',
-        pending: '反例待检验',
-        rejected: '反例未通过',
-        paused: '检验暂停',
-        failed: '检验失败',
-        interrupted: '检验中断',
-      }[n.status] || '检验反例中'
+        blocked: tr('反例检验受阻', 'Counterexample blocked'),
+        awaiting_review: tr('反例待复核', 'Counterexample under review'),
+        pending: tr('反例待检验', 'Awaiting counterexample check'),
+        rejected: tr('反例未通过', 'Counterexample rejected'),
+        paused: tr('检验暂停', 'Check paused'),
+        failed: tr('检验失败', 'Check failed'),
+        interrupted: tr('检验中断', 'Check interrupted'),
+      }[n.status] || tr('检验反例中', 'Checking counterexample')
     )
-  if (n.verdict === 'conditional' && n.status === 'blocked') return '条件通过 · 依赖受阻'
+  if (n.verdict === 'conditional' && n.status === 'blocked')
+    return tr('条件通过 · 依赖受阻', 'Conditional · Dependency blocked')
   if (n.verdict === 'conditional' && n.status !== n.verdict)
     return (
-      '条件通过 · ' +
+      tr('条件通过 · ', 'Conditional · ') +
       (n.status === 'applying'
-        ? '正式核验中'
+        ? tr('正式核验中', 'Verifying')
         : n.status === 'delivered'
-          ? '待正式核验'
+          ? tr('待正式核验', 'Awaiting verification')
           : statusName[n.status])
     )
-  if (n.definition && n.status === 'proving') return '正在实现'
-  if (n.manager?.status === 'revising' && n.status === 'planning') return '调整方案'
-  if (n.handoff) return '等待交接'
-  if (n.issues.length && n.status === 'pending') return '待调整'
+  if (n.definition && n.status === 'proving') return tr('正在实现', 'Implementing')
+  if (n.manager?.status === 'revising' && n.status === 'planning') return tr('调整方案', 'Revising plan')
+  if (n.handoff) return tr('等待交接', 'Awaiting handoff')
+  if (n.issues.length && n.status === 'pending') return tr('待调整', 'Needs revision')
   if (n.status === 'pending' && ['waiting', 'blocked', 'abandoned'].includes(n.manager?.status))
     return n.scopeStatus
-  if (n.definition && n.status === 'pending') return '待实现'
-  return statusName[n.status] || '待证明'
+  if (n.definition && n.status === 'pending') return tr('待实现', 'Pending implementation')
+  return statusName[n.status] || tr('待证明', 'Unproved')
 }
 function reference(n, full = false) {
   if (!n) return ''
@@ -298,7 +343,7 @@ function relatedTasks(key, role = 'prover') {
   )
 }
 function actorRef(task, cls = 'ref') {
-  return `<button class="${cls}" data-prover="${esc(task.verifier || task.id)}" title="定位到运行日志中的这次任务">${entity(entities.actor(task.agent, task.role, task.level))}${ic('next', 14)}</button>`
+  return `<button class="${cls}" data-prover="${esc(task.verifier || task.id)}" title="${tr('定位到运行日志中的这次任务', 'Show this task in the run log')}">${entity(entities.actor(task.agent, task.role, task.level))}${ic('next', 14)}</button>`
 }
 function mark(kind) {
   // A folded manuscript becomes the check at delivery. The etched lines share
@@ -391,7 +436,7 @@ function blockLink(b, cls = 'ref') {
   return `<button class="${cls}" data-block="${esc(b.id)}" title="${esc(b.name)}">${entity(b.label)}</button>`
 }
 function fullCode(attrs) {
-  return `<button class="icon readProof" ${attrs} aria-label="阅读完整代码" title="阅读完整代码">${ic('external', 16)}</button>`
+  return `<button class="icon readProof" ${attrs} aria-label="${tr('阅读完整代码', 'Read full code')}" title="${tr('阅读完整代码', 'Read full code')}">${ic('external', 16)}</button>`
 }
 function signature(n, s, which = 'copyHeader') {
   const mod = which.startsWith('module'),
@@ -403,14 +448,16 @@ function signature(n, s, which = 'copyHeader') {
       ? `data-query="${esc(n.decl)}"`
       : `data-proof="${esc(goal)}"`
   const label = n.reader
-    ? sectionTitle('lean', 'Lean 声明')
+    ? sectionTitle('lean', tr('Lean 声明', 'Lean declaration'))
     : mod && b
       ? entity(b.label)
-      : ic('lean', 16) + `<span>${esc(mod ? n.decl : n.file || 'Lean 声明')}</span>`
-  const pending = n.decl ? '缺少声明记录' : '待登记声明'
+      : ic('lean', 16) + `<span>${esc(mod ? n.decl : n.file || tr('Lean 声明', 'Lean declaration'))}</span>`
+  const pending = n.decl
+    ? tr('缺少声明记录', 'Missing declaration')
+    : tr('待登记声明', 'Awaiting declaration')
   return `<div class="signature" data-inline data-reader="${esc(b?.id)}"><div class="codeTop">${label}
     <div class="codeTools">${fullCode(open)}
-      <button class="icon" aria-label="复制声明" title="复制声明" data-action="${which}" data-key="${esc(n.key)}" ${s ? '' : 'disabled'}>${ic('copy', 16)}</button>
+      <button class="icon" aria-label="${tr('复制声明', 'Copy declaration')}" title="${tr('复制声明', 'Copy declaration')}" data-action="${which}" data-key="${esc(n.key)}" ${s ? '' : 'disabled'}>${ic('copy', 16)}</button>
     </div></div>
     ${s ? `<pre dir="ltr"><code>${syntax(typeset(s, n.reader))}</code></pre>` : `<div class="pendingLine">${f.active ? pulse() : ic('lean')}${pending}</div>`}</div>`
 }
@@ -466,8 +513,8 @@ function linkCode(code, block, library, canExpand) {
     const expandable = readableDef(b) && canExpand(b.id)
     if (!expandable && (!library || b.kind === 'definition')) continue
     const action = expandable
-      ? `data-definition="${esc(b.id)}" title="在下方查看 ${esc(b.name)}"`
-      : `data-block="${esc(b.id)}" title="在 Lean 库中查看 ${esc(b.name)}"`
+      ? `data-definition="${esc(b.id)}" title="${tr('在下方查看', 'View below')} ${esc(b.name)}"`
+      : `data-block="${esc(b.id)}" title="${tr('在 Lean 库中查看', 'View in Lean library')} ${esc(b.name)}"`
     html += syntax(source.slice(at, match.index))
     html += `<button class="refToken" data-kind="${b.kind}" ${action}>${esc(token)}</button>`
     at = match.index + token.length
@@ -484,7 +531,7 @@ function renderDefinitions(panel, root, scope) {
   const scroller = panel.closest('#sheetBody,#stage')
   const reset = document.createElement('button')
   reset.className = 'foldAll'
-  reset.textContent = '全部收起'
+  reset.textContent = tr('全部收起', 'Collapse all')
   reset.onclick = () => {
     for (const key of openDefinitions) if (key.startsWith(scope + '/')) openDefinitions.delete(key)
     panel.querySelectorAll('.defBody,.defGroup').forEach((body) => (body.hidden = true))
@@ -547,7 +594,7 @@ function renderDefinitions(panel, root, scope) {
       list.id = 'definitions-' + ++nextDefinition
       toggle.className = 'defGroupToggle'
       toggle.style.setProperty('--depth', path.length)
-      toggle.innerHTML = `${ic('layers', 16)}相关定义 <small>${entries.length} 项</small>${ic('down', 15)}`
+      toggle.innerHTML = `${ic('layers', 16)}${tr('相关定义', 'Related definitions')} <small>${entries.length} ${tr('项', 'items')}</small>${ic('down', 15)}`
       box.append(toggle, list)
       expandGroup = disclosure(toggle, list, scope + '/' + [...path, '@group'].join('/'))
     }
@@ -558,10 +605,10 @@ function renderDefinitions(panel, root, scope) {
       row.className = 'defBlock'
       row.style.setProperty('--depth', path.length)
       row.innerHTML = `<div class="defLine">
-        <button class="defHead" title="展开或收起定义" aria-label="展开或收起 ${esc(b.label.label)}">${ic('next', 15)}</button>
+        <button class="defHead" title="${tr('展开或收起定义', 'Toggle definitions')}" aria-label="${tr('展开或收起', 'Toggle')} ${esc(b.label.label)}">${ic('next', 15)}</button>
         <button class="ref" title="${esc(b.name)}">${entity(b.label)}</button><small>${esc(b.file)}:${b.line}</small>
         <div class="codeTools">${fullCode(`data-block="${esc(b.id)}"`)}
-          <button class="icon copyDef" title="复制定义" aria-label="复制 ${esc(b.name)} 的定义">${ic('copy', 15)}</button>
+          <button class="icon copyDef" title="${tr('复制定义', 'Copy definition')}" aria-label="${tr('复制', 'Copy')} ${esc(b.name)} ${tr('的定义', 'definition')}">${ic('copy', 15)}</button>
         </div></div><div class="defBody" id="definition-${++nextDefinition}" hidden></div>`
       list.append(row)
       const body = row.querySelector('.defBody')
@@ -603,13 +650,13 @@ function interruption() {
   const issue = quotaIssue(f.state, f.detail)
   if (issue && projects && !f.historical && run.manageable) {
     if (run.budget?.quota_fresh) return ''
-    return `<button class="attention" data-project="quota">${ic('gauge')}<strong>额度读取失败</strong><span>${esc(issue)}</span>重新读取 ${ic('next', 15)}</button>`
+    return `<button class="attention" data-project="quota">${ic('gauge')}<strong>${tr('额度读取失败', 'Could not read quota')}</strong><span>${esc(issue)}</span>${tr('重新读取', 'Retry')} ${ic('next', 15)}</button>`
   }
   if (issue)
-    return `<button class="attention" data-action="journal">${ic('gauge')}<strong>额度读取失败</strong><span>${esc(issue)}</span>${ic('next', 15)}</button>`
+    return `<button class="attention" data-action="journal">${ic('gauge')}<strong>${tr('额度读取失败', 'Could not read quota')}</strong><span>${esc(issue)}</span>${ic('next', 15)}</button>`
   if (!f.historical && run.budget && budgetStop(f.state, f.detail)) {
     if (studio && run.interactive) return ''
-    return `<button class="attention" data-action="budget">${ic('gauge')}<strong>预算暂停</strong>${ic('next', 15)}</button>`
+    return `<button class="attention" data-action="budget">${ic('gauge')}<strong>${tr('预算暂停', 'Budget reached')}</strong>${ic('next', 15)}</button>`
   }
   if (!f.historical && run.interactive) {
     if (['waiting', 'pausing', 'stopping'].includes(f.state)) return ''
@@ -617,11 +664,14 @@ function interruption() {
   }
   const msg = {
     waiting: f.question || f.detail,
-    pausing: f.request === 'drain' ? '等待任务交接' : '保存进度中',
+    pausing:
+      f.request === 'drain'
+        ? tr('等待任务交接', 'Waiting for task handoff')
+        : tr('保存进度中', 'Saving progress'),
     paused: f.detail,
     failed: f.detail,
     blocked: f.detail || f.tasks.find((t) => t.reason)?.reason,
-    interrupted: '后台进程已退出',
+    interrupted: tr('后台进程已退出', 'Background process exited'),
   }[f.state]
   if (
     f.ready ||
@@ -633,28 +683,32 @@ function interruption() {
   if (!f.historical && run.manageable && projects) {
     const blocker = f.tasks.find((t) => t.status === 'blocked' || t.reason)
     if ((f.state === 'blocked' || f.state === 'failed') && blocker)
-      return `<button class="attention" data-node="${esc(blocker.key)}">${ic('alert')}<strong>${esc(entities.claim(blocker.key).id)} 受阻</strong><span>${mathText(blocker.reason || msg, esc, true)}</span>${ic('next', 15)}</button>`
+      return `<button class="attention" data-node="${esc(blocker.key)}">${ic('alert')}<strong>${esc(entities.claim(blocker.key).id)} ${tr('受阻', 'Blocked')}</strong><span>${mathText(blocker.reason || msg, esc, true)}</span>${ic('next', 15)}</button>`
     if (f.state === 'interrupted')
-      return `<button class="attention" data-project="doctor">${ic('diagnose')}<strong>运行中断</strong>检查工程 ${ic('next', 15)}</button>`
+      return `<button class="attention" data-project="doctor">${ic('diagnose')}<strong>${tr('运行中断', 'Run interrupted')}</strong>${tr('检查工程', 'Check project')} ${ic('next', 15)}</button>`
   }
   return `<button class="attention ${f.state === 'failed' ? 'bad' : ''}" data-action="journal">${ic(f.state === 'paused' ? 'pause' : 'info')}
     <strong>${stateName[f.state]}</strong>${msg ? `<span>${esc(msg)}</span>` : ''}${ic('next', 15)}</button>`
 }
 function environments() {
   const items = run.environments || []
-  const label = `<span class="fieldName">${ic('layers', 17)}环境</span>`
+  const label = `<span class="fieldName">${ic('layers', 17)}${tr('环境', 'Environment')}</span>`
   if (!items.length) {
     const pending =
       run.preset?.name ||
-      (run.system_env === 'mathlib' ? 'Mathlib' : run.system_env === 'basic' ? '基础 Lean' : '项目环境')
-    return `<div class="fieldLine">${label}${run.events[0]?.kind === 'setup' ? esc(pending) : '未记录'}</div>`
+      (run.system_env === 'mathlib'
+        ? 'Mathlib'
+        : run.system_env === 'basic'
+          ? tr('基础 Lean', 'Basic Lean')
+          : tr('项目环境', 'Project environment'))
+    return `<div class="fieldLine">${label}${run.events[0]?.kind === 'setup' ? esc(pending) : tr('未记录', 'Not recorded')}</div>`
   }
   const name = run.preset
     ? run.preset.name + ' · v' + run.preset.version
     : items.length === 1
       ? items[0].name
-      : items.length + ' 个工作区'
-  const lean = (v) => (v ? 'Lean ' + esc(v) : 'Lean 版本未记录')
+      : items.length + tr(' 个工作区', ' workspaces')
+  const lean = (v) => (v ? 'Lean ' + esc(v) : tr('Lean 版本未记录', 'Lean version unknown'))
   const same = items.every((w) => w.version === items[0].version)
   return `<details class="environment" data-reading="${esc(run.id)}">
     <summary class="fieldLine">${label}<span class="fieldValue"><b>${esc(name)}</b>
@@ -662,10 +716,10 @@ function environments() {
     <div class="envList">${items
       .map(
         (w) => `<div>
-      <b>${w.package ? 'Lake 工程' : '工作区'}　${esc(w.package || w.name)}</b>
-      ${items.length > 1 && w.package && w.package !== w.name ? `<span>工作区 ${esc(w.name)}</span>` : ''}
+      <b>${w.package ? tr('Lake 工程', 'Lake Project') : tr('工作区', 'Workspace')}　${esc(w.package || w.name)}</b>
+      ${items.length > 1 && w.package && w.package !== w.name ? `<span>${tr('工作区', 'Workspace')} ${esc(w.name)}</span>` : ''}
       ${same ? '' : `<span>${lean(w.version)}</span>`}
-      <p>${!w.dependencies ? '未记录依赖清单' : w.dependencies.length ? '依赖　' + esc(w.dependencies.join('、')) : '无额外依赖'}</p>
+      <p>${!w.dependencies ? tr('未记录依赖清单', 'No dependency manifest recorded') : w.dependencies.length ? tr('依赖　', 'Dependencies ') + esc(w.dependencies.join(tr('、', ', '))) : tr('无额外依赖', 'No extra dependencies')}</p>
     </div>`,
       )
       .join('')}</div>
@@ -691,10 +745,10 @@ function revisionButton(cls = '') {
     return ''
   const canRevise = ['paused', 'completed', 'stopped', 'failed', 'blocked'].includes(run.state)
   if (!canRevise && !(run.revision > 1)) return ''
-  return `<button class="${cls}" data-action="revise" aria-label="${canRevise ? '修订委托' : '历史版本'}">${ic(canRevise ? 'pencil' : 'clock', 15)}${canRevise ? '修订委托' : '历史版本'}${run.revision > 1 ? ' · v' + run.revision : ''}</button>`
+  return `<button class="${cls}" data-action="revise" aria-label="${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}">${ic(canRevise ? 'pencil' : 'clock', 15)}${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}${run.revision > 1 ? ' · v' + run.revision : ''}</button>`
 }
 function requestBody(text) {
-  return '<div class="chatBody requestPreview" tabindex="0">' + renderText(text) + '</div>'
+  return '<div class="chatBody requestPreview" data-translate tabindex="0">' + renderText(text) + '</div>'
 }
 function source() {
   const source = run.input || {},
@@ -705,45 +759,51 @@ function source() {
     preview = renderable && rawRequest !== run.id
   const summary =
     source.kind === 'case'
-      ? '预设案例'
+      ? tr('预设案例', 'Preset example')
       : source.kind === 'plan'
-        ? '已有计划'
+        ? tr('已有计划', 'Existing plan')
         : source.kind === 'paper' &&
             (!source.files?.length || source.files.some((name) => /\.tex$/i.test(name)))
-          ? '论文委托'
-          : '用户委托'
+          ? tr('论文委托', 'Paper')
+          : tr('用户委托', 'User request')
   const place = source.source?.replace(file, '').trim()
   const uploads = source.files?.length ? source.files : null
   const settings = [
     runModes[run.mode]?.label,
-    { auto: '自动选择', solo: '整组直证', grouped: '关联分组', hierarchical: '分层协作', direct: '逐项证明' }[
-      run.strategy
-    ],
-    '模型并发 ' + run.max_agents,
-    run.max_agents_limit > 4 ? 'Lean 并发 ' + (run.lean_slots || '自动') : '',
-    run.budget?.min_remaining_percent ? '订阅保留 ' + run.budget.min_remaining_percent + '%' : '',
+    {
+      auto: tr('自动选择', 'Automatic'),
+      solo: tr('整组直证', 'Direct proof'),
+      grouped: tr('关联分组', 'Related groups'),
+      hierarchical: tr('分层协作', 'Layered'),
+      direct: tr('逐项证明', 'One at a time'),
+    }[run.strategy],
+    tr('模型并发 ', 'Model slots ') + run.max_agents,
+    run.max_agents_limit > 4 ? tr('Lean 并发 ', 'Lean slots ') + (run.lean_slots || tr('自动', 'Auto')) : '',
+    run.budget?.min_remaining_percent
+      ? tr('订阅保留 ', 'Reserve quota ') + run.budget.min_remaining_percent + '%'
+      : '',
   ].filter(Boolean)
   return `<article class="paper intro" data-request="${esc(run.id)}">
     <div class="requestFrame" data-commission-target>
       <div class="requestHead">
         ${mark('request')}<label class="label" for="requestText">${summary}</label>${revisionButton('pmSource')}
-        ${f.state === 'preparing' ? '' : manage() ? `<button class="pmSource" aria-label="${run.can_edit ? '编辑委托' : '以此新建'}" data-project="${run.can_edit ? 'edit' : 'copy'}">${ic(run.can_edit ? 'pencil' : 'copy', 15)}${run.can_edit ? '编辑委托' : '以此新建'}</button>` : '<span>只读</span>'}${renderable ? button('toggleRequest', preview ? 'lean' : 'eye', preview ? '查看委托原文' : '预览公式') : ''}${button('copyRequest', 'copy', '复制委托内容')}
+        ${f.state === 'preparing' ? '' : manage() ? `<button class="pmSource" aria-label="${run.can_edit ? tr('编辑委托', 'Edit task') : tr('以此新建', 'Use as template')}" data-project="${run.can_edit ? 'edit' : 'copy'}">${ic(run.can_edit ? 'pencil' : 'copy', 15)}${run.can_edit ? tr('编辑委托', 'Edit task') : tr('以此新建', 'Use as template')}</button>` : tr('<span>只读</span>', '<span>Read only</span>')}${renderable ? button('toggleRequest', preview ? 'lean' : 'eye', preview ? tr('查看委托原文', 'Show original request') : tr('预览公式', 'Preview formulas')) : ''}${button('copyRequest', 'copy', tr('复制委托内容', 'Copy request'))}
       </div>
       ${preview ? requestBody(text) : ''}<textarea id="requestText" ${preview ? 'hidden' : ''} readonly spellcheck="false" dir="auto">\n${esc(text)}</textarea>
       <div class="requestMeta">
         ${
           uploads
-            ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}文件</span>
+            ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}${tr('文件', 'File')}</span>
           <div class="fieldValue">${uploads.map((name) => `<b>${material(name)}</b>`).join('')}</div></div>`
             : file
-              ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}${source.kind === 'case' && isTex ? '原文' : '文件'}</span>
+              ? `<div class="fieldLine"><span class="fieldName">${ic('file', 17)}${source.kind === 'case' && isTex ? tr('原文', 'Original') : tr('文件', 'File')}</span>
           <div class="fieldValue"><b>${material(file)}</b>${place && place !== '用户问题' ? `<span>${esc(place)}</span>` : ''}</div></div>`
               : ''
         }
         ${environments()}
         ${
           manage()
-            ? `<div class="fieldLine"><span class="fieldName">${ic('settings', 17)}运行</span>
+            ? `<div class="fieldLine"><span class="fieldName">${ic('settings', 17)}${tr('运行', 'Run')}</span>
           <button data-action="budget" class="pmSource">${esc(settings.join(' · '))}${ic('next', 14)}</button></div>`
             : ''
         }
@@ -752,13 +812,13 @@ function source() {
     <div class="localCue" id="requestCue"></div></article>`
 }
 const setupLabels = {
-  files: '准备工程文件',
-  environment: '检查环境配置',
-  claim: '核对预热环境',
-  copy: '复制依赖',
-  import: '检查 Lean 导入',
-  ready: '环境就绪',
-  project: '写入工程文件',
+  files: tr('准备工程文件', 'Preparing project files'),
+  environment: tr('检查环境配置', 'Checking configuration'),
+  claim: tr('核对预热环境', 'Checking warm environment'),
+  copy: tr('复制依赖', 'Copying dependencies'),
+  import: tr('检查 Lean 导入', 'Check Lean Import'),
+  ready: tr('环境就绪', 'Environment ready'),
+  project: tr('写入工程文件', 'Writing project files'),
 }
 function setupProgress(compact = false) {
   const first = f.events[0]
@@ -777,16 +837,22 @@ function setupProgress(compact = false) {
     elapsedMs,
     events,
   })
-  const label = (e) => setupLabels[e.data.task] || '准备工程'
+  const label = (e) => setupLabels[e.data.task] || tr('准备工程', 'Set up project')
   const stage = events.at(-1)
   if (compact) {
     const text = ['environment', 'claim', 'copy', 'import'].includes(stage.data.task)
-      ? '准备环境中'
+      ? tr('准备环境中', 'Preparing environment')
       : label(stage)
     return `<button class="cue setupCue" data-action="journal">${pulse()}<span>${text}</span>${timer}${ic('next', 15)}</button>`
   }
   const ok = end?.kind === 'prepared'
-  const title = active ? '准备工程' : ok ? '工程就绪' : f.state === 'stopped' ? '已取消准备' : '准备失败'
+  const title = active
+    ? tr('准备工程', 'Set up project')
+    : ok
+      ? tr('工程就绪', 'Project ready')
+      : f.state === 'stopped'
+        ? tr('已取消准备', 'Setup cancelled')
+        : tr('准备失败', 'Setup failed')
   const rows = events
     .map((e, i) => {
       const next = events[i + 1] || end
@@ -801,12 +867,16 @@ function setupProgress(compact = false) {
 function requestCue() {
   if (f.state === 'preparing') return setupProgress(true)
   if (f.state === 'setup_failed')
-    return `<div class="setupIssue">${ic('alert', 16)}<span>${esc(f.detail || '工程准备失败')}</span>${manage() ? '<button class="pmSource" data-project="copy">修改并重试</button>' : ''}</div>`
+    return `<div class="setupIssue">${ic('alert', 16)}<span>${esc(systemMessage(f.detail) || tr('工程准备失败', 'Project setup failed'))}</span>${manage() ? tr('<button class="pmSource" data-project="copy">修改并重试</button>', '<button class="pmSource" data-project="copy">Edit and retry</button>') : ''}</div>`
   if (f.pages.includes('goals'))
-    return `<button class="primary" data-page="goals">查看形式化目标 ${ic('arrow')}</button>`
+    return `<button class="primary" data-page="goals">${tr('查看形式化目标', 'View formal goals')} ${ic('arrow')}</button>`
   if (f.active)
-    return cue(run.owner === 'llm' ? 'owner' : 'manager', run.owner === 'llm' ? '理解委托' : '读取目标', true)
-  return f.state === 'prepared' && !run.interactive ? tag('已收到委托', 'tick') : ''
+    return cue(
+      run.owner === 'llm' ? 'owner' : 'manager',
+      run.owner === 'llm' ? tr('理解委托', 'Read request') : tr('读取目标', 'Reading goals'),
+      true,
+    )
+  return f.state === 'prepared' && !run.interactive ? tag(tr('已收到委托', 'Request received'), 'tick') : ''
 }
 function current() {
   const issue =
@@ -840,22 +910,22 @@ function replanBranch(n) {
     !n.countercheck &&
     !n.negativeCase &&
     !['accepted', 'refuted'].includes(n.status)
-    ? `<button class="subtle replanBranch" data-studio="replan" data-goal="${esc(n.key)}">${ic('branch', 15)}重新规划此分支</button>`
+    ? `<button class="subtle replanBranch" data-studio="replan" data-goal="${esc(n.key)}">${ic('branch', 15)}${tr('重新规划此分支', 'Replan this branch')}</button>`
     : ''
 }
 function goalProgress(n) {
   const index = n.children.length && !n.archived ? (explorer?.indexFor(f) ?? proofIndex(f)) : null
   const ids = index?.premises(n.key) ?? [],
     done = ids.filter((k) => f.nodes.get(k).status === 'accepted').length
-  const counts = `直接依赖 · 已核验 ${done} · 未核验 ${ids.length - done}`
+  const counts = `${tr('直接依赖', 'Direct dependencies')} · ${tr('已核验', 'Verified')} ${done} · ${tr('未核验', 'Unverified')} ${ids.length - done}`
   const leaves = index?.trace(n.key).leaves ?? []
   const first = f.nodes.get(
     leaves.find((k) => ['blocked', 'refuted', 'failed'].includes(f.nodes.get(k).status)) ?? leaves[0],
   )
   return `<div class="goalProgress">
-    <button data-node="${esc(n.key)}" title="查看目标详情">${goalState(n, true)}</button>
-    ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">直接依赖 ${done}/${ids.length}</button>` : ''}
-    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="所有未证明叶子依赖">依赖缺口 ${leaves.length}${ic('next', 13)}</button>` : ''}
+    <button data-node="${esc(n.key)}" title="${tr('查看目标详情', 'View goal details')}">${goalState(n, true)}</button>
+    ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">${tr('直接依赖', 'Direct dependencies')} ${done}/${ids.length}</button>` : ''}
+    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="${tr('所有未证明叶子依赖', 'Unproved leaves')}">${tr('依赖缺口', 'Missing dependencies')} ${leaves.length}${ic('next', 13)}</button>` : ''}
     ${
       first
         ? `<button class="goalGap" data-node="${esc(first.key)}" title="${esc(first.statement)}">
@@ -868,7 +938,7 @@ function goalProgress(n) {
 function switcher() {
   if (f.targets.length < 2) return ''
   const selected = current()?.key
-  return `<div class="targets" role="group" aria-label="切换委托目标">${f.targets
+  return `<div class="targets" role="group" aria-label="${tr('切换委托目标', 'Switch requested goal')}">${f.targets
     .map((key) => {
       const n = f.nodes.get(key),
         item = entities.claim(key)
@@ -885,7 +955,11 @@ function origin(n) {
 function sourceLink(n) {
   const source = origin(n)
   if (!source) return ''
-  if (source === '用户问题') return '<button class="pmSource" data-page="source">提交委托</button>'
+  if (source === '用户问题')
+    return tr(
+      '<button class="pmSource" data-page="source">提交委托</button>',
+      '<button class="pmSource" data-page="source">Submit request</button>',
+    )
   const lines = source.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
   if (!lines) return material(source)
   const ranges = run.input?.ranges || []
@@ -899,11 +973,15 @@ function sourceLink(n) {
       if (start > end) continue
       const first = start - r.start + 1
       links.push(
-        material(r.name, first, `${r.name} 第 ${first}${end > start ? '–' + (end - r.start + 1) : ''} 行`),
+        material(
+          r.name,
+          first,
+          `${r.name} ${tr('第', 'Line ')} ${first}${end > start ? '–' + (end - r.start + 1) : ''} ${tr('行', '')}`,
+        ),
       )
     }
   }
-  return links.join('、') || esc(source)
+  return links.join(tr('、', ', ')) || esc(source)
 }
 function statementBody(text) {
   // Keep unmarked legacy statements literal: e.g. * and _ in products
@@ -914,17 +992,17 @@ function statementBody(text) {
 function goals() {
   const n = current()
   if (!n)
-    return `<article class="paper">${f.active ? cue('manager', '整理目标', true) : empty('暂无形式化目标')}</article>`
+    return `<article class="paper">${f.active ? cue('manager', tr('整理目标', 'Defining goals'), true) : empty(tr('暂无形式化目标', 'No formal goals yet'))}</article>`
   const raw = rawGoal === run.id + '/' + n.key
   const assumptions = f.scope?.assumptions
   return `<article class="paper goalView">
     <div class="goalHead">
-      <div class="eyebrow">${ic('target')}<b>形式化目标</b>
-        ${button('toggleGoal', raw ? 'eye' : 'lean', raw ? '预览目标' : '查看目标原文')}</div>
+      <div class="eyebrow">${ic('target')}<b>${tr('形式化目标', 'Formal goal')}</b>
+        ${button('toggleGoal', raw ? 'eye' : 'lean', raw ? tr('预览目标', 'Preview goal') : tr('查看目标原文', 'View original goal'))}</div>
       ${
         assumptions
           ? `<details class="pmStatement" data-reading="${esc(run.id + '/assumptions')}">
-        <summary>${ic('shield', 16)}项目假设${ic('down', 15)}</summary>
+        <summary>${ic('shield', 16)}${tr('项目假设', 'Project assumptions')}${ic('down', 15)}</summary>
         <div class="chatBody" tabindex="0">${statementBody(assumptions)}</div></details>`
           : ''
       }
@@ -935,14 +1013,18 @@ function goals() {
     ${signature(n, n.header)}
     <div class="goalFoot">
     ${origin(n) ? `<div class="pmOrigin">${ic('book', 16)}${sourceLink(n)}</div>` : ''}
-    ${n.modules.length ? `<button class="subtle" data-node="${esc(n.key)}">${ic('file')}${n.modules.length} 个辅助声明 ${ic('next', 14)}</button>` : ''}
+    ${n.modules.length ? `<button class="subtle" data-node="${esc(n.key)}">${ic('file')}${n.modules.length} ${tr('个辅助声明', 'helper declarations')} ${ic('next', 14)}</button>` : ''}
     <div class="localCue">${
       f.pages.includes('tree')
-        ? `<button class="primary" data-page="tree">查看证明 ${ic('tree')}</button>`
+        ? `<button class="primary" data-page="tree">${tr('查看证明', 'View proof')} ${ic('tree')}</button>`
         : f.active
           ? cue(
               f.actor || (!n.header ? 'manager' : 'owner'),
-              !n.header ? '准备声明' : run.fixed?.includes(n.key) ? '沿用已有声明' : '声明已登记',
+              !n.header
+                ? tr('准备声明', 'Preparing declaration')
+                : run.fixed?.includes(n.key)
+                  ? tr('沿用已有声明', 'Existing declaration')
+                  : tr('声明已登记', 'Declaration registered'),
               !!f.actor,
             )
           : ''
@@ -954,26 +1036,26 @@ function result() {
   if (f.integrity)
     return `<article class="paper outcome">
     ${mark('warn')}
-    <h1>${f.integrity === 'missing' ? '交付记录待重建' : '当前工程需要复核'}</h1>
-    <p class="warning">${f.integrity === 'missing' ? '缺少交付报告' : '工程与验收记录不一致'}</p>
+    <h1>${f.integrity === 'missing' ? tr('交付记录待重建', 'Rebuild delivery record') : tr('当前工程需要复核', 'Project requires review')}</h1>
+    <p class="warning">${f.integrity === 'missing' ? tr('缺少交付报告', 'Missing delivery report') : tr('工程与验收记录不一致', 'Project and verification record differ')}</p>
     ${manage() ? '' : `<code>tenon doctor --run ${esc(run.id)}</code>`}
-    <div class="actions">${f.pages.includes('tree') ? `<button class="secondary" data-page="tree">${ic('tree')}查看证明</button>` : ''}
+    <div class="actions">${f.pages.includes('tree') ? `<button class="secondary" data-page="tree">${ic('tree')}${tr('查看证明', 'View proof')}</button>` : ''}
       ${
         manage()
-          ? `<button class="secondary" data-project="report">${ic('download', 17)}导出报告</button>
-      <button class="primary" data-project="doctor">${ic('diagnose')}检查工程</button>`
-          : `<button class="primary" data-action="journal">查看运行日志 ${ic('next', 15)}</button>`
+          ? `<button class="secondary" data-project="report">${ic('download', 17)}${tr('导出报告', 'Export report')}</button>
+      <button class="primary" data-project="doctor">${ic('diagnose')}${tr('检查工程', 'Check project')}</button>`
+          : `<button class="primary" data-action="journal">${tr('查看运行日志', 'Open run log')} ${ic('next', 15)}</button>`
       }</div>
   </article>`
   const message = f.final
-    ? '证明已通过 Lean 核验'
+    ? tr('证明已通过 Lean 核验', 'Proof verified Lean Verification')
     : f.refuted
       ? total > 1
-        ? '存在已反驳的结论'
-        : '原结论已被反驳'
+        ? tr('存在已反驳的结论', 'Some claims were refuted')
+        : tr('原结论已被反驳', 'Original claim refuted')
       : f.targets.some((k) => f.nodes.get(k)?.status === 'accepted')
-        ? '已交付部分结果'
-        : '交付目标受阻'
+        ? tr('已交付部分结果', 'Partial delivery')
+        : tr('交付目标受阻', 'Delivery blocked')
   const can = manage(),
     done = f.final
   const blocked =
@@ -986,11 +1068,11 @@ function result() {
     ${mark(f.final ? 'result' : 'warn')}
     <h1>${esc(message)}</h1>${switcher()}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
-      <time title="运行时长">${ic('clock', 15)}${runElapsed(f)}</time></div>
+      <time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time></div>
     ${
       blocked
         ? `<button class="pmBlocker" data-node="${esc(blocked.key)}">
-      <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} 受阻</b>
+      <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} ${tr('受阻', 'Blocked')}</b>
       <span>${mathText(mathSummary(messageText(blocked.reason), 85), esc, true)}</span>${ic('next', 16)}</button>`
         : !done && f.detail
           ? `<p class="warning">${esc(f.detail)}</p>`
@@ -999,17 +1081,17 @@ function result() {
     ${
       can
         ? `<div class="actions">
-      ${done ? action('workspace', 'goal', '打开 Lean 工程', 'primary') : `<button class="primary" data-page="tree">${ic('tree')}查看证明</button>`}
-      ${action('export', 'download', '导出', 'secondary')}</div>`
+      ${done ? action('workspace', 'goal', tr('打开 Lean 工程', 'Open Lean Project'), 'primary') : `<button class="primary" data-page="tree">${ic('tree')}${tr('查看证明', 'View proof')}</button>`}
+      ${action('export', 'download', tr('导出', 'Export'), 'secondary')}</div>`
         : ''
     }
-    ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}整理为 Lean 预设</button>` : ''}
+    ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}${tr('整理为 Lean 预设', 'Save as Lean Preset')}</button>` : ''}
     <div class="pmLinks">
-      <button data-action="report">${ic('shield', 16)}核验详情</button>
-      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}证明详情</button>` : ''}
-      ${can ? action('summary', 'gauge', '运行报告') : ''}
-      ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}查看证明</button>` : ''}
-      ${revisionButton()}${can ? action('copy', 'copy', '以此新建') : ''}
+      <button data-action="report">${ic('shield', 16)}${tr('核验详情', 'Verification details')}</button>
+      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('证明详情', 'Proof details')}</button>` : ''}
+      ${can ? action('summary', 'gauge', tr('运行报告', 'Run report')) : ''}
+      ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}${tr('查看证明', 'View proof')}</button>` : ''}
+      ${revisionButton()}${can ? action('copy', 'copy', tr('以此新建', 'Use as template')) : ''}
     </div>
   </article>`
 }
@@ -1106,8 +1188,8 @@ function updateBranch(b, n, { level, shared }) {
   if (b.className !== classes) b.className = classes
   mapAttr(b, 'aria-label', [claim.id, claim.label, state].join(' '))
   const html = `${entity(claim)}
-      <span class="marks">${shared ? `<span class="reuse" title="多处复用">${ic('shared', 14)}</span>` : ''}
-      ${caution || queued || held ? `<span class="problem">${held && hot ? '条件通过' : state}</span>` : ''}<span class="symbol">${indicator}</span></span>`
+      <span class="marks">${shared ? `<span class="reuse" title="${tr('多处复用', 'Shared')}">${ic('shared', 14)}</span>` : ''}
+      ${caution || queued || held ? `<span class="problem">${held && hot ? tr('条件通过', 'Conditional') : state}</span>` : ''}<span class="symbol">${indicator}</span></span>`
   if (html !== b._html) b.innerHTML = b._html = html
   const worker = hot
     ? `<button class="worker" ${task ? `data-prover="${esc(task.verifier || task.id)}"` : 'data-action="journal"'}>
@@ -1122,7 +1204,7 @@ function updateBranch(b, n, { level, shared }) {
 function activeClaims() {
   const items = f.inFlight
   if (!items.length) return ''
-  return `<div class="claimStrip" role="group" aria-label="正在处理的命题">
+  return `<div class="claimStrip" role="group" aria-label="${tr('正在处理的命题', 'Active claims')}">
     ${items
       .map((n) => {
         const label = entities.claim(n.key)
@@ -1184,7 +1266,7 @@ function graph() {
   diagram = null
   return explorer?.prepare(run, f, entities, target)
     ? explorer.shell
-    : `<div class="pxEmpty">${f.targets.length ? '请刷新面板以加载证明图' : '正在整理证明目标'}</div>`
+    : `<div class="pxEmpty">${f.targets.length ? tr('请刷新面板以加载证明图', 'Refresh to load the graph') : tr('正在整理证明目标', 'Preparing proof goals')}</div>`
 }
 let density = '',
   mapIndex = null,
@@ -1248,8 +1330,8 @@ function arrangeMap(map, box, width, height, stamp, active, viewData, focus) {
   map.style.height = diagram.height + 'px'
   map.style.setProperty('--point', (diagram.size || 0) + 'px')
   const toggle = $('mapDensity')
-  set('mapDensity', ic(dots ? 'entry' : 'layers', 15) + (dots ? '卡片' : '节点'))
-  toggle.title = toggle.ariaLabel = dots ? '切换到卡片' : '切换到节点'
+  set('mapDensity', ic(dots ? 'entry' : 'layers', 15) + (dots ? tr('卡片', 'Cards') : tr('节点', 'Graph')))
+  toggle.title = toggle.ariaLabel = dots ? tr('切换到卡片', 'Show cards') : tr('切换到节点', 'Show graph')
   mapAttr(mesh, 'width', String(diagram.width))
   mapAttr(mesh, 'height', String(diagram.height))
   const plain = [],
@@ -1729,7 +1811,7 @@ const empty = (text) => `<p class="quiet">${esc(text)}</p>`
 const jump = (e) =>
   run.events_truncated
     ? `<time>${time(e.time)}</time>`
-    : `<button class="jump" data-event="${e.id}" title="从此处回放" aria-label="回到 ${time(e.time)}">${time(e.time)} ${ic('rewind', 13)}</button>`
+    : `<button class="jump" data-event="${e.id}" title="${tr('从此处回放', 'Replay from here')}" aria-label="${tr('回到', 'Back to')} ${time(e.time)}">${time(e.time)} ${ic('rewind', 13)}</button>`
 const roleTaskKey = (t) => run.goals[t.goal]?.refutes || t.goal
 const isDone = (t) => ['completed', 'accepted'].includes(t.status)
 function eventIcon(e) {
@@ -1794,13 +1876,15 @@ function duration(ms) {
   if (!Number.isFinite(ms) || ms < 0) return ''
   if (ms < 1000) return ms ? ms + ' ms' : '<1 ms'
   const seconds = Math.floor(ms / 1000)
-  if (seconds < 60) return (ms / 1000).toFixed(1).replace(/\.0$/, '') + ' 秒'
-  if (seconds < 3600) return Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒'
-  return Math.floor(seconds / 3600) + ' 小时 ' + Math.floor((seconds % 3600) / 60) + ' 分'
+  if (seconds < 60) return (ms / 1000).toFixed(1).replace(/\.0$/, '') + tr(' 秒', ' s')
+  if (seconds < 3600) return Math.floor(seconds / 60) + tr(' 分 ', ' min ') + (seconds % 60) + tr(' 秒', ' s')
+  return (
+    Math.floor(seconds / 3600) + tr(' 小时 ', ' h ') + Math.floor((seconds % 3600) / 60) + tr(' 分', ' min')
+  )
 }
 const pollPeriod = () => (run?.state === 'preparing' ? 400 : run && live(run.state) ? 1100 : 4000)
 const taskHint = (ms) =>
-  `任务耗时（${ms < 600000 ? '秒' : ms < 3600000 ? '分:秒' : '时:分:秒'}），含排队，扣除暂停及条件核验后的等待`
+  `${tr('任务耗时（', 'Task duration (')}${ms < 600000 ? tr('秒', 's') : ms < 3600000 ? tr('分:秒', 'mm:ss') : tr('时:分:秒', 'hh:mm:ss')}${tr('），', '), ')}${tr('含排队，扣除暂停及条件核验后的等待', 'includes queue time and excludes pauses and waits after conditional checks')}`
 let clocks = new Map(),
   dockSecond = -1
 function taskTime(t) {
@@ -1808,10 +1892,13 @@ function taskTime(t) {
   if (!t.active && t.start != null && t.start === t.end && !ms) {
     const point = t.events[0]
     if (!Number.isFinite(point?.ms))
-      return point?.time ? `<time class="instant" title="发生时间">${time(point.time)}</time>` : ''
+      return point?.time
+        ? `<time class="instant" title="${tr('发生时间', 'Event time')}">${time(point.time)}</time>`
+        : ''
     ms = point.ms
   }
-  if (!Number.isFinite(ms) || ms < 0) return '<time title="计时记录不完整">—</time>'
+  if (!Number.isFinite(ms) || ms < 0)
+    return tr('<time title="计时记录不完整">—</time>', '<time title="Incomplete timing data">—</time>')
   const key = run.id + '/' + t.id,
     tick = connected && !f.historical && (t.timing || clocks.has(key))
   const attrs = tick ? ` data-clock="${esc(key)}" data-timer="${ms}"${t.timing ? ' data-ticking' : ''}` : ''
@@ -1822,7 +1909,10 @@ function updateElapsed() {
     value = runElapsed(f)
   if (timer.textContent !== value) {
     timer.textContent = value
-    timer.title = value === '--:--:--' ? '计时记录不完整' : '累计运行时长'
+    timer.title =
+      value === '--:--:--'
+        ? tr('计时记录不完整', 'Incomplete timing data')
+        : tr('累计运行时长', 'Active runtime')
   }
 }
 // Track just the rows on screen, including a preparation clock shared by
@@ -1868,11 +1958,13 @@ function eventLabel(e) {
   const d = e.data
   let title = e.label
   if (e.kind === 'tool_call') {
-    title = title.replace(/未通过$/, '')
-    if (d.tool === 'proof.edit') title = d.revision != null ? '保存草稿 v' + d.revision : '保存草稿'
+    title = title.replace(isEnglish() ? / failed$/i : /未通过$/, '')
+    if (d.tool === 'proof.edit')
+      title =
+        d.revision != null ? tr('保存草稿 v', 'Save draft v') + d.revision : tr('保存草稿', 'Save draft')
   }
   if (!longEvent(e)) return `<strong>${esc(title)}</strong>`
-  return `<button class="eventInfo" data-detail="${e.id}" aria-expanded="${details.has(e.id)}" title="展开或收起任务说明">
+  return `<button class="eventInfo" data-detail="${e.id}" aria-expanded="${details.has(e.id)}" title="${tr('展开或收起任务说明', 'Toggle task details')}">
     <strong>${esc(title)}</strong>${ic('next', 13)}</button>`
 }
 // Resolve names in hand-offs against this frame. A short name shared by
@@ -1909,11 +2001,13 @@ function messageText(text) {
   return String(text)
     .replace(/\[\[(?:(?:claim|block|role|def):)?([^\]\n]+)\]\]/g, '$1')
     .replace(/原声明的否定 (\S+-refutation) 已通过正式核验/g, (line, key) =>
-      run.goals[key]?.refutes ? '原声明的否定已通过正式核验。' : line,
+      run.goals[key]?.refutes
+        ? tr('原声明的否定已通过正式核验。', 'The negation passed verification.')
+        : line,
     )
 }
 function mentions(text, atEvent = f.cut) {
-  return mathText(text, (s) => mentionLinks(s, atEvent))
+  return mathText(systemMessage(text), (s) => mentionLinks(s, atEvent))
 }
 function mentionLinks(text, atEvent) {
   const { claims, pattern } = (mentionCache ??= mentionIndex())
@@ -1950,7 +2044,7 @@ function mentionLinks(text, atEvent) {
       const claim = claims.get(token),
         b = lib?.byName.get(token)
       if (b === null || claim === null) {
-        link = `<button class="lookup" data-query="${esc(token)}" title="在 Lean 库中搜索">${esc(token)}${ic('search', 12)}</button>`
+        link = `<button class="lookup" data-query="${esc(token)}" title="${tr('在 Lean 库中搜索', 'Search Lean library')}">${esc(token)}${ic('search', 12)}</button>`
       } else if (claim) link = reference(claim)
       else if (b)
         link =
@@ -1975,23 +2069,31 @@ const phaseIcon = (status) =>
   })[status] || 'entry'
 const taskOpen = (t) => folds.get(t.id) ?? false
 function taskVerb(t, key) {
-  if (t.role === 'doctor') return '诊断'
-  if (t.role === 'prover') return f.nodes.get(key)?.definition ? '实现' : t.goal === key ? '证明' : '检验反例'
-  if (isManager(t.role) && key !== t.goal) return '规划反例检验'
-  if (t.key?.startsWith('replan:')) return '重新规划'
-  if (t.key?.startsWith('compose:')) return '安排合成'
+  if (t.role === 'doctor') return tr('诊断', 'Diagnosis')
+  if (t.role === 'prover')
+    return f.nodes.get(key)?.definition
+      ? tr('实现', 'Implementation')
+      : t.goal === key
+        ? tr('证明', 'Proof')
+        : tr('检验反例', 'Check counterexample')
+  if (isManager(t.role) && key !== t.goal) return tr('规划反例检验', 'Plan counterexample check')
+  if (t.key?.startsWith('replan:')) return tr('重新规划', 'Replan')
+  if (t.key?.startsWith('compose:')) return tr('安排合成', 'Schedule composition')
   return (
     {
-      规划证明路线: '规划',
-      拆分目标: '拆分',
-      分配证明任务: '分派',
-      登记声明: '登记',
-      '登记 Lean 声明': '登记',
-      '登记 Lean 声明和辅助模块': '登记',
-      关联已有证明: '关联',
-      调整证明路线: '重新规划',
-      恢复任务: '恢复',
-      登记否定命题: '发起反例检验',
+      [tr('规划证明路线', 'Plan a proof')]: tr('规划', 'Plan'),
+      [tr('拆分目标', 'Split goal')]: tr('拆分', 'Split'),
+      [tr('分配证明任务', 'Assign proof task')]: tr('分派', 'Assign'),
+      [tr('登记声明', 'Register declaration')]: tr('登记', 'Register'),
+      [tr('登记 Lean 声明', 'Register Lean declaration')]: tr('登记', 'Register'),
+      [tr('登记 Lean 声明和辅助模块', 'Register Lean declaration and supporting modules')]: tr(
+        '登记',
+        'Register',
+      ),
+      [tr('关联已有证明', 'Link existing proof')]: tr('关联', 'Link'),
+      [tr('调整证明路线', 'Revise proof route')]: tr('重新规划', 'Replan'),
+      [tr('恢复任务', 'Resume task')]: tr('恢复', 'Resume'),
+      [tr('登记否定命题', 'Register negated claim')]: tr('发起反例检验', 'Check counterexample'),
     }[t.title] || t.title
   )
 }
@@ -2005,48 +2107,53 @@ function eventLinks(e) {
     const refs = keys.map((k) => reference(f.nodes.get(k))).join('')
     return refs ? `<div class="references revision">${label} ${refs}</div>` : ''
   }
-  if (e.kind === 'manager_state') return links('上级', e.data.parents || [e.data.parent])
-  if (e.kind === 'route_wait') return links('待交接', e.data.waiting_for)
+  if (e.kind === 'manager_state') return links(tr('上级', 'Parent'), e.data.parents || [e.data.parent])
+  if (e.kind === 'route_wait') return links(tr('待交接', 'Awaiting handoff'), e.data.waiting_for)
   if (e.kind === 'dispatch_wait' && e.data.owner && e.data.owner !== e.data.goal)
-    return links('相关命题', [e.data.owner])
-  if (e.kind === 'refutation_reconnected') return links('调用方', [e.data.parent])
-  if (e.kind === 'proof_batch') return links('同组', e.data.goals)
-  if (e.kind === 'model_recovery' && e.data.goals?.length > 1) return links('涉及', e.data.goals)
-  if (e.kind === 'batch_checked') return links('待修正', e.data.failed)
-  if (e.kind === 'proof_handoff') return links('交接', e.data.goals) + links('已送验', e.data.preserved)
-  if (e.kind === 'issue_opened' || e.kind === 'issue_resolved') return links('来自', [e.data.source])
+    return links(tr('相关命题', 'Related claims'), [e.data.owner])
+  if (e.kind === 'refutation_reconnected') return links(tr('调用方', 'Used by'), [e.data.parent])
+  if (e.kind === 'proof_batch') return links(tr('同组', 'Group'), e.data.goals)
+  if (e.kind === 'model_recovery' && e.data.goals?.length > 1)
+    return links(tr('涉及', 'Involves'), e.data.goals)
+  if (e.kind === 'batch_checked') return links(tr('待修正', 'Needs changes'), e.data.failed)
+  if (e.kind === 'proof_handoff')
+    return links(tr('交接', 'Handoff'), e.data.goals) + links(tr('已送验', 'Submitted'), e.data.preserved)
+  if (e.kind === 'issue_opened' || e.kind === 'issue_resolved')
+    return links(tr('来自', 'From'), [e.data.source])
   if (e.kind === 'route')
     return (
-      links('依赖', e.data.children) +
-      links('移出', e.data.removed) +
-      links('影响', e.data.affected) +
-      (e.data.reason ? `<p>调整原因　${mentions(e.data.reason, e.id)}</p>` : '')
+      links(tr('依赖', 'Dependencies'), e.data.children) +
+      links(tr('移出', 'Removed'), e.data.removed) +
+      links(tr('影响', 'Affected'), e.data.affected) +
+      (e.data.reason
+        ? `<p>${tr('调整原因　', 'Reason for revision ')}${mentions(e.data.reason, e.id)}</p>`
+        : '')
     )
   if (e.kind === 'replanned') {
     const { previous = [], children = [] } = e.data
     return (
       links(
-        '移出',
+        tr('移出', 'Removed'),
         previous.filter((k) => !children.includes(k)),
       ) +
       links(
-        '加入',
+        tr('加入', 'Added'),
         children.filter((k) => !previous.includes(k)),
       ) +
       links(
-        '沿用',
+        tr('沿用', 'Retained'),
         children.filter((k) => previous.includes(k)),
       )
     )
   }
-  if (e.kind === 'conditional') return links('依赖', e.data.premises)
+  if (e.kind === 'conditional') return links(tr('依赖', 'Dependencies'), e.data.premises)
   if (e.kind === 'commission')
     return links(
-      '目标',
+      tr('目标', 'Goal'),
       f.scope?.items?.map((item) => item.goal),
     )
   if (e.kind === 'split' || (e.kind === 'tool_call' && e.data.tool === 'plan.split'))
-    return links('依赖', e.data.children)
+    return links(tr('依赖', 'Dependencies'), e.data.children)
   return ''
 }
 function taskResult(t, phase, open) {
@@ -2066,13 +2173,13 @@ function taskResult(t, phase, open) {
     .join('')
   const extra =
     keys.length > 3
-      ? `<button class="moreTargets" data-more="${t.id}" aria-label="查看其余 ${keys.length - 3} 项">+${keys.length - 3}</button>`
+      ? `<button class="moreTargets" data-more="${t.id}" aria-label="${tr('查看其余', 'Show remaining')} ${keys.length - 3} ${tr('项', 'items')}">+${keys.length - 3}</button>`
       : ''
   if (!outcome && !summary && !short) return ''
   return `<div class="taskResult" id="result-${t.id}"${t.dispatch?.detail ? ' title="' + esc(t.dispatch.detail) + '"' : ''}>
     ${outcome && outcome !== t.title ? `<strong>${esc(outcome)}</strong>` : ''}
     ${summary ? `<span class="resultText">${mentions(mathSummary(summary, open ? 210 : 100), t.end)}</span>` : ''}
-    ${t.audit && t.active && t.audit.total && t.audit.phase !== 'build' ? '<progress class="auditMeter" aria-label="下游调用检查" max="' + Number(t.audit.total) + '" value="' + Number(t.audit.done) + '"></progress>' : ''}
+    ${t.audit && t.active && t.audit.total && t.audit.phase !== 'build' ? tr('<progress class="auditMeter" aria-label="下游调用检查" max="', '<progress class="auditMeter" aria-label="Downstream check" max="') + Number(t.audit.total) + '" value="' + Number(t.audit.done) + '"></progress>' : ''}
     ${short && !open ? `<div class="revision resultRefs">${short}${extra}</div>` : ''}
   </div>`
 }
@@ -2093,7 +2200,7 @@ function stepRow(t, e, previous) {
     <i>${ic(icon, 14)}</i>
     <div class="eventTitle">
       <div class="eventAction">${eventLabel(e)}${object}${answer ? `<span class="stepAnswer">${esc(answer)}</span>` : ''}</div>
-      <div class="eventTiming">${ms ? `<time title="步骤耗时">${esc(ms)}</time>` : ''}${jump(e)}</div>
+      <div class="eventTiming">${ms ? `<time title="${tr('步骤耗时', 'Step duration')}">${esc(ms)}</time>` : ''}${jump(e)}</div>
     </div>
     ${model ? `<div class="cnNotice">${esc([model, e.data.effort].filter(Boolean).join(' · '))}</div>` : ''}
     ${eventLinks(e)}
@@ -2113,12 +2220,17 @@ function taskRow(t) {
     held = t.status === 'conditional'
   const label =
     t.status === 'running' && isManager(t.role) && goal
-      ? '正在规划'
+      ? tr('正在规划', 'Planning')
       : goal?.definition && t.status === 'proving'
-        ? '正在实现'
+        ? tr('正在实现', 'Implementing')
         : statusName[t.status] ||
           stateName[t.status] ||
-          { running: '进行中', completed: '已完成', released: '已释放', superseded: '已替换' }[t.status] ||
+          {
+            running: tr('进行中', 'Active'),
+            completed: tr('已完成', 'Completed'),
+            released: tr('已释放', 'Released'),
+            superseded: tr('已替换', 'Replaced'),
+          }[t.status] ||
           ''
   const decision = isManager(t.role) ? t.events.findLast((e) => e.kind === 'conflict_resolved') : undefined
   const dispatch =
@@ -2134,14 +2246,15 @@ function taskRow(t) {
       ? dispatch
       : decision?.data.goals || [t.groupRoot || key]
   const objects = [...new Set(keys.map((k) => f.nodes.get(run.goals[k]?.refutes || k)).filter(Boolean))]
-  const count = t.groupGoals?.length > 1 ? '等 ' + t.groupGoals.length + ' 项' : ''
+  const count =
+    t.groupGoals?.length > 1 ? tr('等 ', 'Group of ') + t.groupGoals.length + tr(' 项', ' items') : ''
   const title =
     count && t.mode
       ? t.mode === 'solo'
-        ? '直证'
-        : '分组证明'
+        ? tr('直证', 'Direct proof')
+        : tr('分组证明', 'Group proof')
       : dispatch?.length && objects.length
-        ? '分派'
+        ? tr('分派', 'Assign')
         : goal
           ? taskVerb(t, key)
           : t.title
@@ -2149,8 +2262,8 @@ function taskRow(t) {
     t.halt ||
     t.status === 'paused' ||
     (t.batch && t.status === 'interrupted') ||
-    t.title === '预算暂停' ||
-    t.title === '额度读取失败'
+    t.title === tr('预算暂停', 'Budget reached') ||
+    t.title === tr('额度读取失败', 'Could not read quota')
   const transferred = t.status === 'rejected' && t.events.findLast((e) => e.kind === 'rejected')?.data.handoff
   const state = queued
     ? 'queued'
@@ -2180,14 +2293,14 @@ function taskRow(t) {
             : ic(done ? 'tick' : halted ? 'pause' : 'alert', 12)
   const parent = open && t.parent && collaboration().tasks.find((task) => task.id === t.parent)
   const actor = entities.actor(t.agent, t.role, t.level)
-  const targets = objects.map((n) => entities.claim(n.key).id).join('、')
+  const targets = objects.map((n) => entities.claim(n.key).id).join(tr('、', ', '))
   const result = taskResult(t, label, open)
   const receipt = t.batch && t.events.at(-1)?.data
   const waits =
     open && t.batch
       ? [
-          ['等待 Lean', receipt?.lean_queue_ms],
-          ['等待写入', receipt?.writer_wait_ms],
+          [tr('等待 Lean', 'Waiting for Lean'), receipt?.lean_queue_ms],
+          [tr('等待写入', 'Pending write'), receipt?.writer_wait_ms],
         ]
           .filter(([, ms]) => ms >= 100)
           .map(([label, ms]) => `<span>${label} ${esc(duration(ms))}</span>`)
@@ -2207,9 +2320,9 @@ function taskRow(t) {
       ${result}
       ${
         open && (!t.batch || waits)
-          ? `<div class="taskSteps">${t.batch ? '' : '<span>' + t.events.length + ' 个步骤</span>'}
-        ${t.queueMs ? `<span>等待模型 ${esc(duration(t.queueMs))}</span>` : waits}
-        ${parent ? `<button class="originTask" data-focus-task="${parent.id}">${ic('branch', 14)}来自${esc(parent.title)}${ic('next', 13)}</button>` : ''}
+          ? `<div class="taskSteps">${t.batch ? '' : '<span>' + t.events.length + tr(' 个步骤</span>', ' steps</span>')}
+        ${t.queueMs ? `<span>${tr('等待模型', 'Waiting for model')} ${esc(duration(t.queueMs))}</span>` : waits}
+        ${parent ? `<button class="originTask" data-focus-task="${parent.id}">${ic('branch', 14)}${tr('来自', 'From')}${esc(parent.title)}${ic('next', 13)}</button>` : ''}
       </div>`
           : ''
       }
@@ -2236,9 +2349,9 @@ function historyRows(items) {
   const end = Math.min(items.length, start + historySize)
   folds.set('historyAnchor', start ? items[start].id : null)
   const pager = `<div class="historyPager">
-    <button data-offset="${Math.max(0, start - historySize)}" ${start ? '' : 'disabled'}>${ic('prev', 14)}较新</button>
+    <button data-offset="${Math.max(0, start - historySize)}" ${start ? '' : 'disabled'}>${ic('prev', 14)}${tr('较新', 'Newer')}</button>
     <span>${start + 1}–${end} / ${items.length}</span>
-    <button data-offset="${end}" ${end === items.length ? 'disabled' : ''}>更早${ic('next', 14)}</button>
+    <button data-offset="${end}" ${end === items.length ? 'disabled' : ''}>${tr('更早', 'Older')}${ic('next', 14)}</button>
   </div>`
   return pager + items.slice(start, end).map(taskRow).join('') + pager
 }
@@ -2272,14 +2385,14 @@ function journal() {
   const queues = []
   function capacity(pool, name, items) {
     const lean = pool === 'lean',
-      label = lean ? 'Lean ' : '模型'
+      label = lean ? 'Lean ' : tr('模型', 'Model ')
     const live = resources?.[pool]
     if (lean && !live) {
       // The supervisor may still be writing its first snapshot.
       if (f.historical || !(run.max_agents_limit > 4)) return ''
       return `<div class="resourceRow" data-pool="lean">
-        <span class="usage" title="等待 Lean 调度数据"><span></span>Lean 占用 <b>—</b></span>
-        <span>${ic('clock', 15)}等待 Lean <b>—</b></span>
+        <span class="usage" title="${tr('等待 Lean 调度数据', 'Waiting for Lean scheduler data')}"><span></span>${tr('Lean 占用', 'Lean slots in use')} <b>—</b></span>
+        <span>${ic('clock', 15)}${tr('等待', 'Waiting for')} Lean <b>—</b></span>
       </div>`
     }
     const limit = live?.limit ?? (Number(run.max_agents) || 4),
@@ -2300,17 +2413,17 @@ function journal() {
       )
     const hint = live
       ? [
-          `${label}并发 · ${lean ? run.lean_slots || '自动' : run.max_agents}`,
-          `生效 ${limit} · 使用 ${used} · 等待 ${count}`,
-          live.reason || (used > limit ? '等待在途任务结束' : ''),
+          `${label}${tr('并发', 'concurrency')} · ${lean ? run.lean_slots || tr('自动', 'Auto') : run.max_agents}`,
+          `${tr('生效', 'Active')} ${limit} · ${tr('使用', 'Use')} ${used} · ${tr('等待', 'Waiting')} ${count}`,
+          live.reason || (used > limit ? tr('等待在途任务结束', 'Waiting for active tasks to finish') : ''),
         ]
           .filter(Boolean)
           .join('\n')
-      : '只有正在调用模型的任务占用并发名额'
-    const title = '等待' + (lean ? ' Lean' : '模型')
+      : tr('只有正在调用模型的任务占用并发名额', 'Only active model calls occupy slots')
+    const title = lean ? tr('等待 Lean', 'Waiting for Lean') : tr('等待模型', 'Waiting for model')
     return `<div class="resourceRow" data-pool="${pool}"${used > limit ? ' data-shrinking' : ''}>
       <span class="usage" role="group" tabindex="0" aria-label="${esc(hint)}" data-hint="${esc(hint)}">
-        <span class="slots" aria-hidden="true">${slots}</span>${label}占用 <b>${used} / ${limit}</b>
+        <span class="slots" aria-hidden="true">${slots}</span>${label}${tr('占用', 'slots in use')} <b>${used} / ${limit}</b>
       </span>
       ${items.length > preview ? heading(name, 'clock', title, count, open) : `<span>${ic('clock', 15)}${title} <b>${count}</b></span>`}
     </div>`
@@ -2323,7 +2436,7 @@ function journal() {
       : ''
   const liveTasks = running.length
     ? `<section class="parallel ongoing">
-    <div class="split">${ic('branch', 15)}正在推进<b>${running.length}</b></div>
+    <div class="split">${ic('branch', 15)}${tr('正在推进', 'Working')}<b>${running.length}</b></div>
     ${running.map((t) => `<div class="lane">${taskRow(t)}</div>`).join('')}
   </section>`
     : ''
@@ -2338,7 +2451,7 @@ function journal() {
   }
   const pending = waiting.length
     ? `<section class="dependencyList">
-    ${heading('waiting', 'dependencies', waiting.some((n) => n.manager) ? '等待推进' : '等待依赖', waiting.length, deps)}
+    ${heading('waiting', 'dependencies', waiting.some((n) => n.manager) ? tr('等待推进', 'Queued') : tr('等待依赖', 'Waiting for dependencies'), waiting.length, deps)}
     <div id="waitingList" ${deps ? '' : 'hidden'}>${
       deps
         ? waiting
@@ -2347,7 +2460,7 @@ function journal() {
                 ? taskRow(held.get(n.key))
                 : `<div>
       ${reference(n)}${ic('dependencies', 14)}
-      <div class="references">${n.handoff ? '等待交接 ' + reference(f.nodes.get(n.handoff)) : outstanding(n).map(reference).join('') || esc(n.scopeStatus)}</div>
+      <div class="references">${n.handoff ? tr('等待交接 ', 'Awaiting handoff ') + reference(f.nodes.get(n.handoff)) : outstanding(n).map(reference).join('') || esc(n.scopeStatus)}</div>
     </div>`,
             )
             .join('')
@@ -2358,11 +2471,11 @@ function journal() {
   const latest = !past && !folds.has('history') && history[0]
   const older = run.historyDeferred
     ? `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>
-    ${run.historyLoading ? '<i class="spinner"></i>读取中' : '读取完整记录'}</button>`
+    ${run.historyLoading ? tr('<i class="spinner"></i>读取中', '<i class="spinner"></i>Loading') : tr('读取完整记录', 'Load full history')}</button>`
     : ''
   const log = history.length
     ? `<section class="past">
-    ${heading('history', 'history', run.historyDeferred ? '近期记录' : '历史记录', history.length, past)}
+    ${heading('history', 'history', run.historyDeferred ? tr('近期记录', 'Recent activity') : tr('历史记录', 'History'), history.length, past)}
     ${latest ? taskRow(latest) : ''}
     <div id="historyList" ${past ? '' : 'hidden'}>${past ? historyRows(history) + older : ''}</div>
   </section>`
@@ -2370,7 +2483,7 @@ function journal() {
   return `<div class="timeline">${meter}${f.state === 'preparing' ? setup : ''}
     ${queues.join('')}
     ${liveTasks}${backlog('submitted', submitted, 'delivered')}${backlog('ready', ready, 'ready')}
-    ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup ? '' : empty('暂无运行日志')}
+    ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup ? '' : empty(tr('暂无运行日志', 'No events yet'))}
   </div>`
 }
 function updateFollow() {
@@ -2378,8 +2491,11 @@ function updateFollow() {
   el.hidden = dialog !== 'journal' || (!f?.active && !playing)
   if (el.hidden) return
   el.setAttribute('aria-pressed', String(following))
-  el.title = following ? '停止自动滚动' : '跟随最新任务'
-  set('follow', ic(following ? 'eye' : 'down', 14) + (following ? '跟随中' : '跟随进度'))
+  el.title = following ? tr('停止自动滚动', 'Stop following') : tr('跟随最新任务', 'Follow latest task')
+  set(
+    'follow',
+    ic(following ? 'eye' : 'down', 14) + (following ? tr('跟随中', 'Following') : tr('跟随进度', 'Follow')),
+  )
 }
 function focusTask(id) {
   const el = $(id)
@@ -2449,25 +2565,28 @@ function report() {
     esc,
   )
   const body = `<div class="chatBody">${render(note)}</div>`
-  return `${note ? sectionTitle('journal', '交付说明') + body : ''}
-    ${f.scope?.assumptions ? sectionTitle('book', '允许的假设') + `<p>${prose(f.scope.assumptions)}</p>` : ''}
-    ${sectionTitle('shield', '验收范围')}<p>${run.validation === 'lean' ? 'Lean 声明与实际引用 · 未复核原文语义' : 'Lean 核验、实际引用及原文复核'}</p>
-    ${sectionTitle('target', '委托的命题')}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
+  return `${note ? sectionTitle('journal', tr('交付说明', 'Delivery notes')) + body : ''}
+    ${f.scope?.assumptions ? sectionTitle('book', tr('允许的假设', 'Allowed assumptions')) + `<p>${prose(f.scope.assumptions)}</p>` : ''}
+    ${sectionTitle('shield', tr('验收范围', 'Verification scope'))}<p>${run.validation === 'lean' ? tr('Lean 声明与实际引用 · 未复核原文语义', 'Lean declarations and references · source meaning not reviewed') : tr('Lean 核验、实际引用及原文复核', 'Lean verification, proof references and source review')}</p>
+    ${sectionTitle('target', tr('委托的命题', 'Requested claim'))}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
 }
 function info(n, assigned, planner) {
   const original = origin(n)
   const lines = original?.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
   const fields = [
-    [n.definition ? '实现者' : '证明者', assigned.map((t) => actorRef(t)).join(' ')],
-    ['规划任务', planner && !n.manager ? actorRef(planner) : ''],
-    ['原文', manage() ? sourceLink(n) : esc(lines?.[1] || original)],
-    ['行号', manage() ? '' : esc(lines?.[2])],
-    ['Lean 文件', esc(n.file)],
-    ['声明名', esc(n.decl)],
+    [
+      n.definition ? tr('实现者', 'Implementer') : tr('证明者', 'Prover'),
+      assigned.map((t) => actorRef(t)).join(' '),
+    ],
+    [tr('规划任务', 'Planning task'), planner && !n.manager ? actorRef(planner) : ''],
+    [tr('原文', 'Original'), manage() ? sourceLink(n) : esc(lines?.[1] || original)],
+    [tr('行号', 'Line'), manage() ? '' : esc(lines?.[2])],
+    [tr('Lean 文件', 'Lean file'), esc(n.file)],
+    [tr('声明名', 'Declaration name'), esc(n.decl)],
   ].filter(([, value]) => value)
   if (!fields.length) return ''
-  return `<section class="sources">${sectionTitle('info', '信息')}<dl>
-    ${fields.map(([name, value]) => `<dt>${name}</dt><dd${name === '声明名' ? ' dir="ltr"' : ''}>${value}</dd>`).join('')}
+  return `<section class="sources">${sectionTitle('info', tr('信息', 'Details'))}<dl>
+    ${fields.map(([name, value]) => `<dt>${name}</dt><dd${name === tr('声明名', 'Declaration name') ? ' dir="ltr"' : ''}>${value}</dd>`).join('')}
   </dl></section>`
 }
 function relation(icon, title, links) {
@@ -2479,11 +2598,11 @@ function planView(n) {
   if (!n.manager && !n.via && !n.issues.length) return ''
   const steps = (list) =>
     list?.length
-      ? `<ol class="planSteps">${list.map((s) => `<li><p>${mentions(s)}</p></li>`).join('')}</ol>`
+      ? `<ol class="planSteps">${list.map((s) => `<li><p data-translate>${mentions(s)}</p></li>`).join('')}</ol>`
       : ''
   const older = n.routes.length
     ? `<details class="priorPlans" data-key="${esc(n.key)}">
-    <summary>历史方案 · ${n.routes.length} 版 ${ic('down', 14)}</summary>
+    <summary>${tr('历史方案', 'Previous plans')} · ${n.routes.length} ${tr('版', 'versions')} ${ic('down', 14)}</summary>
     ${[...n.routes]
       .reverse()
       .map(
@@ -2491,7 +2610,7 @@ function planView(n) {
       <strong>v${esc(r.version)}</strong>
       <p>${mentions(r.via)}</p>${steps(r.steps)}
       <div class="references">${r.children.map((k) => reference(f.nodes.get(k))).join('')}</div>
-      ${r.reason ? `<p class="reason">调整原因　${mentions(r.reason)}</p>` : ''}
+      ${r.reason ? `<p class="reason">${tr('调整原因　', 'Reason for revision ')}${mentions(r.reason)}</p>` : ''}
     </section>`,
       )
       .join('')}
@@ -2499,19 +2618,19 @@ function planView(n) {
     : ''
   return `<section class="planView">
     <div class="planHeading">
-      ${sectionTitle('route', n.definition ? '实现方案' : '证明路线')}
+      ${sectionTitle('route', n.definition ? tr('实现方案', 'Implementation plan') : tr('证明路线', 'Proof plan'))}
       ${(n.version && n.manager) || n.routes.length ? `<span>v${esc(n.version)}</span>` : ''}
       ${n.manager ? '<div class="scopeState" id="nodeManager"></div>' : ''}
     </div>
     ${n.issues
       .map(
         (issue) => `<div class="planIssue">
-      <div class="references">${ic('alert', 15)}问题反馈 ${reference(f.nodes.get(issue.source))}</div>
+      <div class="references">${ic('alert', 15)}${tr('问题反馈', 'Reported issue')} ${reference(f.nodes.get(issue.source))}</div>
       ${issue.detail ? `<p>${mentions(issue.detail)}</p>` : ''}
     </div>`,
       )
       .join('')}
-    ${n.via ? `<p>${mentions(n.via)}</p>` : ''}
+    ${n.via ? `<p data-translate>${mentions(n.via)}</p>` : ''}
     ${steps(n.steps)}${older}
   </section>`
 }
@@ -2528,14 +2647,14 @@ function conditionDetails(n) {
   }
   const status =
     n.status === 'applying'
-      ? 'Lean 正在核验完整证明。'
+      ? tr('Lean 正在核验完整证明。', 'Lean Verifying the full proof.')
       : n.status === 'blocked'
-        ? '依赖受阻'
+        ? tr('依赖受阻', 'Dependency blocked')
         : !sub.direct.length
-          ? '等待正式核验'
+          ? tr('等待正式核验', 'Awaiting verification')
           : sub.actual
-            ? '核验前提'
-            : '规划依赖'
+            ? tr('核验前提', 'Required premises')
+            : tr('规划依赖', 'Planned dependencies')
   const leaf = traceState.leaf
   const row = (key) => {
     const item = f.nodes.get(key)
@@ -2545,12 +2664,14 @@ function conditionDetails(n) {
     let info = ''
     if (active) {
       const { paths, count } = sub.paths(key, traceState.limit)
-      const evidence = { mixed: '核验前提与规划依赖', recorded: '核验前提', planned: '规划依赖' }[
-        sub.source(key)
-      ]
+      const evidence = {
+        mixed: tr('核验前提与规划依赖', 'Premises and dependencies'),
+        recorded: tr('核验前提', 'Required premises'),
+        planned: tr('规划依赖', 'Planned dependencies'),
+      }[sub.source(key)]
       info = concluded
-        ? `<div class="traceSummary">前提已通过或移出路线<button data-trace-update>更新</button></div>`
-        : `<div class="traceSummary">${evidence} · ${count === Number.MAX_SAFE_INTEGER ? '≥ ' : ''}${count} 条路径</div>
+        ? `<div class="traceSummary">${tr('前提已通过或移出路线', 'Premises proved or removed from plan')}<button data-trace-update>${tr('更新', 'Update')}</button></div>`
+        : `<div class="traceSummary">${evidence} · ${count === Number.MAX_SAFE_INTEGER ? '≥ ' : ''}${count} ${tr('条路径', ' paths')}</div>
         ${paths
           .map(
             (path) =>
@@ -2562,10 +2683,10 @@ function conditionDetails(n) {
                 .join(ic('next', 12))}</div>`,
           )
           .join('')}
-        ${count > paths.length ? '<button class="pxDetail" data-more-paths>更多路径</button>' : ''}`
+        ${count > paths.length ? tr('<button class="pxDetail" data-more-paths>更多路径</button>', '<button class="pxDetail" data-more-paths>More paths</button>') : ''}`
     }
     return `<div><button class="traceLeaf" data-leaf="${esc(key)}" aria-expanded="${active}">${entity(entities.claim(key))}<small>${esc(nodeStatus(item))}</small>${ic('down', 13)}</button>
-      ${active ? `<div class="traceInfo">${info}<button class="pxDetail" data-node="${esc(key)}">命题详情 ${ic('next', 13)}</button></div>` : ''}</div>`
+      ${active ? `<div class="traceInfo">${info}<button class="pxDetail" data-node="${esc(key)}">${tr('命题详情', 'Claim details')} ${ic('next', 13)}</button></div>` : ''}</div>`
   }
   const resolved = leaf && f.nodes.has(leaf) && !leaves.includes(leaf)
   return `<div class="conditionNote">
@@ -2574,20 +2695,20 @@ function conditionDetails(n) {
     ${
       leaves.length || resolved
         ? `<details class="nodeTrace" data-key="${esc(n.key)}" ${traceState.open ? 'open' : ''}>
-      <summary>所有未证明叶子依赖 <span>${leaves.length}</span>${ic('down', 14)}</summary>
+      <summary>${tr('所有未证明叶子依赖', 'Unproved leaves')} <span>${leaves.length}</span>${ic('down', 14)}</summary>
       ${traceState.open ? (resolved ? row(leaf) : '') + leaves.map(row).join('') : ''}</details>`
         : ''
     }
   </div>`
 }
 function nodeView(n) {
-  if (!n) return empty('该时刻暂无此命题')
+  if (!n) return empty(tr('该时刻暂无此命题', 'Claim unavailable at this point'))
   const usedBy = f.tasks.filter((t) => t.children.includes(n.key))
-  const summary = `<section class="goalText">${sectionTitle('target', '目标')}
-    <div class="prose chatBody" data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
+  const summary = `<section class="goalText">${sectionTitle('target', tr('目标', 'Goal'))}
+    <div class="prose chatBody" data-translate data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
   return `${summary}
-    ${n.archived ? '<p class="warning">旧方案 · 已移出当前证明树</p>' : ''}
-    ${n.reason ? `<p class="warning" data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
+    ${n.archived ? tr('<p class="warning">旧方案 · 已移出当前证明树</p>', '<p class="warning">Previous plan · Removed from current proof</p>') : ''}
+    ${n.reason ? `<p class="warning" data-translate data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
     ${replanBranch(n)}
     ${!n.archived && (n.verdict === 'conditional' || (page === 'goals' && n.children.length)) ? conditionDetails(n) : ''}
     ${
@@ -2595,17 +2716,17 @@ function nodeView(n) {
         ? `<section class="statement">
       ${signature({ ...n, reader: true }, n.header)}
       ${n.modules.map((m, i) => signature({ ...m, key: n.key }, m.header, 'module' + i)).join('')}
-      ${n.negative ? sectionTitle('alert', '否定命题') + signature({ ...n, file: 'Lean 声明' }, n.negative, 'copyNegative') : ''}
+      ${n.negative ? sectionTitle('alert', tr('否定命题', 'Negation')) + signature({ ...n, file: tr('Lean 声明', 'Lean declaration') }, n.negative, 'copyNegative') : ''}
     </section>`
         : ''
     }
     ${planView(n)}
     <div class="relations">${relation(
       'alert',
-      '反例检验',
+      tr('反例检验', 'Counterexample check'),
       (n.checks || []).map((c) => reference(f.nodes.get(c))),
-    )}${relation('alert', '检验对象', f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
-      ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? '本层依赖' : '依赖命题', n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? '使用此项' : '用于证明', usedBy.map(reference))}</div>
+    )}${relation('alert', tr('检验对象', 'Tested claim'), f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
+      ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? tr('本层依赖', 'Local dependencies') : tr('依赖命题', 'Depends on'), n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? tr('使用此项', 'Used by') : tr('用于证明', 'Used to prove'), usedBy.map(reference))}</div>
     ${references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
     <div id="nodeInfo"></div>`
 }
@@ -2647,17 +2768,17 @@ const projectStates = {
   setup_failed: ['alert', 'error'],
   prepared: ['clock', 'quiet'],
   starting: ['play', 'live'],
-  running: ['activity', 'live', '运行中'],
-  pausing: ['pause', 'hold', '暂停中'],
+  running: ['activity', 'live', tr('运行中', 'Running')],
+  pausing: ['pause', 'hold', tr('暂停中', 'Pausing')],
   paused: ['pause', 'hold'],
-  waiting: ['chat', 'hold', '待决定'],
-  stopping: ['stop', 'hold', '停止中'],
+  waiting: ['chat', 'hold', tr('待决定', 'Needs input')],
+  stopping: ['stop', 'hold', tr('停止中', 'Stopping')],
   stopped: ['stop', 'quiet'],
   completed: ['tick', 'done'],
-  review: ['alert', 'hold', '待复核'],
-  blocked: ['alert', 'hold', '受阻'],
-  failed: ['alert', 'error', '失败'],
-  interrupted: ['alert', 'error', '已中断'],
+  review: ['alert', 'hold', tr('待复核', 'Needs review')],
+  blocked: ['alert', 'hold', tr('受阻', 'Blocked')],
+  failed: ['alert', 'error', tr('失败', 'Failed')],
+  interrupted: ['alert', 'error', tr('已中断', 'Interrupted')],
 }
 function projectStatus(project, format = esc) {
   const current = project.id === run?.id
@@ -2669,7 +2790,7 @@ function projectStatus(project, format = esc) {
         : project.state
   const [icon, tone, label = stateName[state]] = Object.hasOwn(projectStates, state)
     ? projectStates[state]
-    : ['info', 'quiet', '未知']
+    : ['info', 'quiet', tr('未知', 'Unknown')]
   const mark = icon === 'activity' ? activityGlyph() : ic(icon, 16)
   return {
     label,
@@ -2697,7 +2818,10 @@ function showPendingPick(id = pendingPick) {
       .querySelector('svg')
       ?.insertAdjacentHTML(
         'beforebegin',
-        '<i class="spinner pmLoading" role="status" aria-label="正在打开项目"></i>',
+        tr(
+          '<i class="spinner pmLoading" role="status" aria-label="正在打开项目"></i>',
+          '<i class="spinner pmLoading" role="status" aria-label="Opening project"></i>',
+        ),
       )
   }
 }
@@ -2754,8 +2878,8 @@ function refreshChoices() {
       <small class="pmMeta">
         <time datetime="${esc(r.created)}" title="${stamp}"><span>${date} </span>${clock}</time>
         ${mode ? `<span class="pmMode ${r.mode}" role="img" aria-label="${mode.label}" title="${mode.label}">${ic(r.mode, 15)}</span>` : ''}
-        ${r.favorite ? `<span class="pmFavorite" role="img" aria-label="已收藏" title="已收藏">${ic('star', 14)}</span>` : ''}
-        ${r.archived ? `<span class="pmArchived" role="img" aria-label="已归档" title="已归档">${ic('archive', 15)}</span>` : ''}
+        ${r.favorite ? `<span class="pmFavorite" role="img" aria-label="${tr('已收藏', 'Starred')}" title="${tr('已收藏', 'Starred')}">${ic('star', 14)}</span>` : ''}
+        ${r.archived ? `<span class="pmArchived" role="img" aria-label="${tr('已归档', 'Archived')}" title="${tr('已归档', 'Archived')}">${ic('archive', 15)}</span>` : ''}
         ${status.html}
       </small>${context ? `<small class="queryExcerpt">${hl(excerpt(context, terms, 50))}</small>` : ''}</button>
       ${projects?.tools(r, label) || ''}</div>`
@@ -2763,19 +2887,19 @@ function refreshChoices() {
     .join('')
   const focused = document.activeElement
   const noMatch = query
-    ? '未找到项目'
+    ? tr('未找到项目', 'Project not found')
     : {
-        all: '暂无项目',
-        star: '暂无收藏',
-        live: '暂无运行中的项目',
-        held: '暂无待处理项目',
-        done: '暂无已完成项目',
-        archive: '暂无归档项目',
+        all: tr('暂无项目', 'No projects yet'),
+        star: tr('暂无收藏', 'No starred projects'),
+        live: tr('暂无运行中的项目', 'No active projects'),
+        held: tr('暂无待处理项目', 'No pending projects'),
+        done: tr('暂无已完成项目', 'No completed projects'),
+        archive: tr('暂无归档项目', 'No archived projects'),
       }[filter]
   const html =
     rows || `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}</div>`
   const liveNow = index.some((r) => live(r.state))
-  set('followRun', ic('target') + '跟随当前运行' + (!selected ? ic('tick') : ''))
+  set('followRun', ic('target') + tr('跟随当前运行', 'Follow active run') + (!selected ? ic('tick') : ''))
   if ($('choices')._html === html && $('followRun').hidden === !liveNow) return markCurrentProject()
   const edge = Math.max(
     box.getBoundingClientRect().top,
@@ -2807,13 +2931,26 @@ function refreshChoices() {
 // The shelf and graph use the same frame. Never search later events during replay.
 let shelf
 const claimTabs = {
-  all: '全部',
-  blocked: '受阻',
-  accepted: '已证明',
-  conditional: '条件证明',
-  refuted: '已证伪',
-  pending: '未证明',
-  definition: '定义',
+  all: tr('全部', 'All'),
+  blocked: tr('受阻', 'Blocked'),
+  accepted: tr('已证明', 'Proved'),
+  conditional: tr('条件证明', 'Conditional'),
+  refuted: tr('已证伪', 'Refuted'),
+  pending: tr('未证明', 'Open'),
+  definition: tr('定义', 'Definition'),
+}
+if (
+  languageView.shelf &&
+  Object.hasOwn(claimTabs, languageView.shelf.tab) &&
+  typeof languageView.shelf.query === 'string'
+) {
+  shelf = {
+    run: languageView.run,
+    query: languageView.shelf.query.slice(0, 256),
+    tab: languageView.shelf.tab,
+    common: !!languageView.shelf.common,
+    limit: 50,
+  }
 }
 function showBlocked() {
   if (!f.tasks.some((t) => t.status === 'blocked')) return openSheet('journal', '', { link: true })
@@ -2828,12 +2965,14 @@ function showClaims() {
     set(
       'sheetBody',
       `<div class="shelfControls"><label class="sheetSearch">${ic('search', 17)}
-      <input id="proofQuery" type="search" maxlength="256" autocomplete="off" aria-label="搜索命题" placeholder="编号、名称、陈述或声明">
+      <input id="proofQuery" type="search" maxlength="256" autocomplete="off" aria-label="${tr('搜索命题', 'Search claims')}" placeholder="${tr('编号、名称、陈述或声明', 'ID, name, statement or declaration')}">
       <small id="claimCount" aria-live="polite"></small></label>
-      <div class="pmFilters" role="group" aria-label="命题筛选">${Object.entries(claimTabs)
+      <div class="pmFilters" role="group" aria-label="${tr('命题筛选', 'Filter claims')}">${Object.entries(
+        claimTabs,
+      )
         .map(([key, text]) => `<button data-claim-tab="${key}">${text}</button>`)
         .join('')}
-        <button id="claimShared" aria-label="共用依赖" title="共用依赖">${ic('shared', 16)}</button></div></div>
+        <button id="claimShared" aria-label="${tr('共用依赖', 'Shared dependency')}" title="${tr('共用依赖', 'Shared dependency')}">${ic('shared', 16)}</button></div></div>
       <div id="claimResults"></div>`,
     )
     const input = $('proofQuery')
@@ -2914,7 +3053,7 @@ function showClaims() {
     else rows.push(key)
   }
   if (shared && !q) rows.sort((a, b) => index.parents.get(b).length - index.parents.get(a).length)
-  $('claimCount').textContent = rows.length + ' 项'
+  $('claimCount').textContent = rows.length + tr(' 项', ' items')
   const html = rows
     .slice(0, limit)
     .map((key) => {
@@ -2927,21 +3066,33 @@ function showClaims() {
         : tab === 'blocked' && n.reason
           ? shortText(n.reason, 80)
           : shared
-            ? index.parents.get(key).length + ' 处引用'
+            ? index.parents.get(key).length + tr(' 处引用', ' uses')
             : esc(n.decl || n.key)
       const status = nodeStatus(n),
         tone = n.active ? 'busy' : n.status === 'blocked' ? 'blocked' : claimBucket(n)
       return `<button class="claimResult" data-node="${esc(key)}" title="${esc(n.statement)}">
-      <span>${entity({ ...ref, label }, hl)}<small>${n.archived ? '旧方案 · ' : n.countercheck ? '反例检验 · ' : ''}${description}</small></span>
+      <span>${entity({ ...ref, label }, hl)}<small>${n.archived ? tr('旧方案 · ', 'Previous plan · ') : n.countercheck ? tr('反例检验 · ', 'Counterexample check · ') : ''}${description}</small></span>
       <span class="claimStatus" data-tone="${tone}" title="${esc(status)}">${n.active ? '<i class="spinner"></i>' : ''}<span>${esc(status)}</span></span>
       ${ic('next', 15)}</button>`
     })
     .join('')
   set(
     'claimResults',
-    html + (rows.length > limit ? '<button class="pxDetail" data-more-claims>显示更多</button>' : '') ||
+    html +
+      (rows.length > limit
+        ? tr(
+            '<button class="pxDetail" data-more-claims>显示更多</button>',
+            '<button class="pxDetail" data-more-claims>Show more</button>',
+          )
+        : '') ||
       empty(
-        q ? '无匹配命题' : tab === 'blocked' ? '暂无受阻项' : tab === 'definition' ? '暂无定义' : '暂无命题',
+        q
+          ? tr('无匹配命题', 'No matching claims')
+          : tab === 'blocked'
+            ? tr('暂无受阻项', 'No blocked claims')
+            : tab === 'definition'
+              ? tr('暂无定义', 'No definitions')
+              : tr('暂无命题', 'No claims yet'),
       ),
   )
 }
@@ -2968,7 +3119,7 @@ function markReading() {
 const canWiden = () => inLibrary() || dialog === 'presets' || dialog === 'references'
 function wideButton() {
   $('wide').hidden = !canWiden()
-  $('wide').title = wide ? '恢复分栏' : '放大阅读'
+  $('wide').title = wide ? tr('恢复分栏', 'Restore split view') : tr('放大阅读', 'Expand')
   $('wide').setAttribute('aria-label', $('wide').title)
   $('wide').setAttribute('aria-pressed', String(wide))
   set('wide', ic(wide ? 'narrow' : 'widen', 16))
@@ -2998,17 +3149,20 @@ function refreshSheet() {
     if (!$('attachClaim').hidden) set('attachClaim', ic('attach', 17))
     const b = currentBlock()
     const title = {
-      claims: ['layers', '命题库'],
-      references: ['book', '文献库'],
-      presets: ['library', 'Lean 库'],
-      owner: ['chat', pilot ? 'Pilot' : run?.owner === 'llm' ? 'Owner' : '待确认事项'],
-      journal: ['journal', '运行日志'],
-      node: ['target', '命题详情'],
-      library: ['library', 'Lean 库'],
-      block: ['lean', '声明详情'],
-      proof: ['lean', '完整代码'],
-      report: ['shield', '核验详情'],
-      pick: ['goal', '选择项目'],
+      claims: ['layers', tr('命题库', 'Claims')],
+      references: ['book', tr('文献库', 'Papers')],
+      presets: ['library', tr('Lean 库', 'Lean library')],
+      owner: [
+        'chat',
+        pilot ? 'Pilot' : run?.owner === 'llm' ? 'Owner' : tr('待确认事项', 'Awaiting confirmation'),
+      ],
+      journal: ['journal', tr('运行日志', 'Run log')],
+      node: ['target', tr('命题详情', 'Claim details')],
+      library: ['library', tr('Lean 库', 'Lean library')],
+      block: ['lean', tr('声明详情', 'Declaration details')],
+      proof: ['lean', tr('完整代码', 'Full source')],
+      report: ['shield', tr('核验详情', 'Verification details')],
+      pick: ['goal', tr('选择项目', 'Projects')],
     }[dialog]
     const state = n ? tag(nodeStatus(n), n.status === 'accepted' ? 'tick' : '', n.verdict) : ''
     set(
@@ -3025,14 +3179,18 @@ function refreshSheet() {
     if (!$('leanTabs').hidden)
       set(
         'leanTabs',
-        `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">本项目</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">预设</button>`,
+        `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">${tr('本项目', 'This project')}</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">${tr('预设', 'Preset')}</button>`,
       )
     $('back').hidden = !historyStack.length && dialog !== 'node' && (!inLibrary() || dialog === 'library')
-    $('back').title = historyStack.length ? '返回' : dialog === 'node' ? '返回命题库' : '返回 Lean 库'
+    $('back').title = historyStack.length
+      ? tr('返回', 'Back')
+      : dialog === 'node'
+        ? tr('返回命题库', 'Back to claims')
+        : tr('返回 Lean 库', 'Back to Lean library')
     $('back').innerHTML = ic('prev')
     $('close').innerHTML = ic('close')
-    $('close').title = '关闭侧栏'
-    $('close').setAttribute('aria-label', '关闭侧栏')
+    $('close').title = tr('关闭侧栏', 'Close sidebar')
+    $('close').setAttribute('aria-label', tr('关闭侧栏', 'Close sidebar'))
     updateFollow()
     if (dialog === 'claims') showClaims()
     if (dialog === 'journal') drawJournal()
@@ -3046,7 +3204,8 @@ function refreshSheet() {
       const history = box.querySelector('.priorPlans')
       if (history && history.dataset.key === previous) history.open = true
     }
-    if (dialog === 'report') set('sheetBody', f?.ready ? report() : empty('暂无交付记录'))
+    if (dialog === 'report')
+      set('sheetBody', f?.ready ? report() : empty(tr('暂无交付记录', 'No delivery record')))
     if (dialog === 'library') showLibrary()
     if (dialog === 'proof' || dialog === 'block') set('sheetBody', libraryWarning() + blockBody(b))
   }
@@ -3112,16 +3271,16 @@ function openSheet(type, key = '', opts = {}) {
     set(
       'sheetBody',
       `<div class="shelfControls"><label class="sheetSearch">${ic('search', 17)}
-        <input id="search" type="search" name="projects" autocomplete="off" placeholder="搜索项目、命题编号、文件…" aria-label="搜索项目">
+        <input id="search" type="search" name="projects" autocomplete="off" placeholder="${tr('搜索项目、命题编号、文件…', 'Search projects, claim IDs, files…')}" aria-label="${tr('搜索项目', 'Search projects')}">
       </label>${
         projects
           ? `<div class="pmFilters">${Object.entries({
-              all: '最近',
-              star: '收藏',
-              live: '运行中',
-              held: '待处理',
-              done: '已完成',
-              archive: '归档',
+              all: tr('最近', 'Recent'),
+              star: tr('收藏', 'Starred'),
+              live: tr('运行中', 'Running'),
+              held: tr('待处理', 'Pending'),
+              done: tr('已完成', 'Completed'),
+              archive: tr('归档', 'Archived'),
             })
               .map(([k, v]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${v}</button>`)
               .join('')}</div>`
@@ -3366,18 +3525,21 @@ async function fetchLibrary(force = false) {
 }
 function libraryWarning() {
   if (!libFailed || (!inventory && !goalPreview?.source)) return ''
-  return `<div class="indexNotice" role="status">${ic('alert', 14)}${inventory ? '刷新失败，显示上次索引' : '索引暂不可用'}
-    <button data-action="reloadLibrary" ${libLoading ? 'disabled' : ''}>${libLoading ? '<i class="spinner"></i>重连中' : '重新读取'}</button></div>`
+  return `<div class="indexNotice" role="status">${ic('alert', 14)}${inventory ? tr('刷新失败，显示上次索引', 'Refresh failed. Showing the last index.') : tr('索引暂不可用', 'Index unavailable')}
+    <button data-action="reloadLibrary" ${libLoading ? 'disabled' : ''}>${libLoading ? tr('<i class="spinner"></i>重连中', '<i class="spinner"></i>Reconnecting') : tr('重新读取', 'Retry')}</button></div>`
 }
 function libraryPlaceholder() {
   if (awaitingProject())
     return run.state === 'preparing'
-      ? '<div class="mutedLoad"><i class="spinner"></i>准备环境中</div>'
-      : empty('工程尚未就绪')
+      ? tr(
+          '<div class="mutedLoad"><i class="spinner"></i>准备环境中</div>',
+          '<div class="mutedLoad"><i class="spinner"></i>Preparing environment</div>',
+        )
+      : empty(tr('工程尚未就绪', 'Project not ready'))
   return libFailed && !libLoading
-    ? empty('Lean 库读取失败') +
-        `<button class="subtle" data-action="reloadLibrary">${ic('rewind', 15)}重新读取</button>`
-    : `<div class="mutedLoad"><i class="spinner"></i>正在读取 Lean 库…</div>`
+    ? empty(tr('Lean 库读取失败', 'Lean library unavailable')) +
+        `<button class="subtle" data-action="reloadLibrary">${ic('rewind', 15)}${tr('重新读取', 'Retry')}</button>`
+    : `<div class="mutedLoad"><i class="spinner"></i>${tr('正在读取 Lean 库…', 'Loading Lean library…')}</div>`
 }
 function listBody() {
   if (!inventory || !lib || !$('libraryScopes')) return
@@ -3385,7 +3547,7 @@ function listBody() {
   for (const button of $('libraryScopes').children) {
     const scope = button.dataset.scopeFilter
     button.setAttribute('aria-pressed', String(scope === filters.scope))
-    button.title = `${button.textContent} · ${lib.scopes[scope].length} 项`
+    button.title = `${button.textContent} · ${lib.scopes[scope].length} ${tr('项', 'items')}`
   }
   set('libraryKinds', kinds)
   set('libraryList', libraryWarning() + body)
@@ -3460,8 +3622,8 @@ function previewGoal() {
   if (!src) return ''
   copyString = src.code
   return `<div class="blockIntro"><div class="blockLine"><code>${esc(src.name)}</code>
-    <span class="blockStatus">项目源码</span></div><div class="location">${esc(src.file)}</div></div>
-    <div class="signature"><div class="codeTop">${sectionTitle('lean', 'Lean 源码')}<div class="codeTools">${button('copyProof', 'copy', '复制代码')}</div></div>
+    <span class="blockStatus">${tr('项目源码', 'Project source')}</span></div><div class="location">${esc(src.file)}</div></div>
+    <div class="signature"><div class="codeTop">${sectionTitle('lean', tr('Lean 源码', 'Lean Source'))}<div class="codeTools">${button('copyProof', 'copy', tr('复制代码', 'Copy code'))}</div></div>
     <pre class="blockCode"><code>${syntax(src.code)}</code></pre></div>`
 }
 function blockLinks(icon, title, blocks, owner) {
@@ -3473,7 +3635,7 @@ function blockLinks(icon, title, blocks, owner) {
   const all = links.length > 8
   return `<section class="blockLinks">${sectionTitle(icon, title)}
     <div class="references">${links.slice(0, 8).join('')}</div>
-    ${all ? `<details><summary>其余 ${links.length - 8} 项 ${ic('down', 14)}</summary><div class="references">${links.slice(8).join('')}</div></details>` : ''}
+    ${all ? `<details><summary>${tr('其余', 'More')} ${links.length - 8} ${tr('项', 'items')} ${ic('down', 14)}</summary><div class="references">${links.slice(8).join('')}</div></details>` : ''}
     ${definitions ? `<div class="signature" data-inline data-incoming data-reader="${esc(owner.id)}"></div>` : ''}
   </section>`
 }
@@ -3488,11 +3650,11 @@ function blockBody(b) {
       copyString = header || ''
       return `<div class="blockIntro">${reference(n)}</div>${
         header
-          ? `<div class="signature"><div class="codeTop">${sectionTitle('lean', '仅声明')}<div class="codeTools">${button('copyProof', 'copy', '复制声明')}</div></div><pre class="blockCode"><code>${syntax(header)}</code></pre></div>`
-          : empty('暂无 Lean 声明')
+          ? `<div class="signature"><div class="codeTop">${sectionTitle('lean', tr('仅声明', 'Declaration only'))}<div class="codeTools">${button('copyProof', 'copy', tr('复制声明', 'Copy declaration'))}</div></div><pre class="blockCode"><code>${syntax(header)}</code></pre></div>`
+          : empty(tr('暂无 Lean 声明', 'None Lean Declaration'))
       }`
     }
-    return empty('该时刻暂无此声明')
+    return empty(tr('该时刻暂无此声明', 'Declaration unavailable at this point'))
   }
   const neg = b.goals.some((k) => run.goals[k]?.refutes)
   const bound = [...new Set(b.goals.map((k) => run.goals[k]?.refutes || k))]
@@ -3503,18 +3665,29 @@ function blockBody(b) {
   const status = lib.past ? b.status : body?.status || b.status
   const checked = ['verified', 'accepted'].includes(status)
   const statusLabel =
-    status === 'draft' && b.revision ? '草稿 v' + b.revision + ' · 未核验' : stateText[status]
+    status === 'draft' && b.revision
+      ? tr('草稿 v', 'Draft v') + b.revision + tr(' · 未核验', ' · Unverified')
+      : stateText[status]
   const codeStatus = `<span class="blockStatus ${checked ? 'pass' : status === 'draft' ? 'issueLabel' : status === 'conditional' ? 'conditional' : ''}">${checked ? ic('shield', 15) : ic(status === 'draft' ? 'alert' : status === 'conditional' ? 'dependencies' : 'file', 14)}${esc(statusLabel)}</span>`
   const intro = `<section class="blockIntro"><div class="blockLine"><code>${esc(b.name)}</code>${codeStatus}</div>
-    <div class="location">${esc(b.workspace + ' / ' + b.file)}${b.line && !b.restricted ? ' · ' + b.line + (b.end > b.line ? '–' + b.end : '') + ' 行' : ''}</div>
-    ${relation('target', neg ? '原命题' : bound.length ? (b.kind === 'definition' ? '对应任务' : '对应命题') : '所属命题', reverse)}</section>`
+    <div class="location">${esc(b.workspace + ' / ' + b.file)}${b.line && !b.restricted ? ' · ' + b.line + (b.end > b.line ? '–' + b.end : '') + tr(' 行', '') : ''}</div>
+    ${relation('target', neg ? tr('原命题', 'Original claim') : bound.length ? (b.kind === 'definition' ? tr('对应任务', 'Related task') : tr('对应命题', 'Related claim')) : tr('所属命题', 'Parent claim'), reverse)}</section>`
   if (error && !body)
-    return intro + empty('源码读取失败') + '<button class="subtle" data-action="retryBlock">重试</button>'
+    return (
+      intro +
+      empty(tr('源码读取失败', 'Could not load source')) +
+      tr(
+        '<button class="subtle" data-action="retryBlock">重试</button>',
+        '<button class="subtle" data-action="retryBlock">Retry</button>',
+      )
+    )
   if (!body) {
     readBlock(b)
     if (goalPreview?.key === keyInSheet && goalPreview.source && dialog === 'proof' && through == null)
       return previewGoal()
-    return intro + `<div class="mutedLoad"><i class="spinner"></i>正在读取代码…</div>`
+    return (
+      intro + `<div class="mutedLoad"><i class="spinner"></i>${tr('正在读取代码…', 'Loading code…')}</div>`
+    )
   }
   const context = !lib.past && body.file_code && body.file_code.trim() !== body.code.trim()
   const file = context && fileMode
@@ -3530,13 +3703,13 @@ function blockBody(b) {
       : syntax(text)
   }
   const notice = b.stale
-    ? '依赖已变更，仅显示声明'
+    ? tr('依赖已变更，仅显示声明', 'Dependencies changed. Showing declaration only.')
     : b.restricted
-      ? '回放仅显示声明'
+      ? tr('回放仅显示声明', 'Declaration only during replay')
       : status === 'conditional'
-        ? '依赖通过后复核实际引用'
+        ? tr('依赖通过后复核实际引用', 'Recheck references after dependencies pass')
         : lib.past && status === 'source'
-          ? '当前源码 · 无历史快照'
+          ? tr('当前源码 · 无历史快照', 'Current source · No snapshot')
           : ''
   const refs = [...new Set(b.refs.map((r) => lib.byId.get(r.id)))].filter(Boolean)
   const incoming = lib.incoming.get(b.id) || []
@@ -3544,15 +3717,15 @@ function blockBody(b) {
     intro +
     `${notice ? `<p class="readerNote">${esc(notice)}</p>` : ''}
     <div class="signature" data-inline data-reader="${esc(b.id)}"><div class="codeTop">
-      ${sectionTitle('lean', file ? '文件上下文' : status === 'signature' ? 'Lean 声明' : status === 'conditional' ? '条件核验代码' : '完整代码')}
+      ${sectionTitle('lean', file ? tr('文件上下文', 'File context') : status === 'signature' ? tr('Lean 声明', 'Lean declaration') : status === 'conditional' ? tr('条件核验代码', 'Conditional proof') : tr('完整代码', 'Full source'))}
       <div class="codeTools">
-        ${context ? button('context', 'file', file ? '仅看当前声明' : '查看文件上下文', file ? 'on' : '') : ''}
-        ${button('copyProof', 'copy', file ? '复制文件' : '复制代码')}
+        ${context ? button('context', 'file', file ? tr('仅看当前声明', 'Show declaration only') : tr('查看文件上下文', 'Show file context'), file ? 'on' : '') : ''}
+        ${button('copyProof', 'copy', file ? tr('复制文件', 'Copy file') : tr('复制代码', 'Copy code'))}
       </div></div>
       <pre class="blockCode" dir="ltr" ${file ? 'data-file' : ''}>${source}</pre>
     </div>
-    ${blockLinks('dependencies', '引用', refs)}
-    ${blockLinks('shared', '被引用', incoming, b)}`
+    ${blockLinks('dependencies', tr('引用', 'References'), refs)}
+    ${blockLinks('shared', tr('被引用', 'Referenced by'), incoming, b)}`
   )
 }
 
@@ -3560,9 +3733,9 @@ async function copy(s) {
   if (!s) return
   try {
     await navigator.clipboard.writeText(s)
-    toast('已复制')
+    toast(tr('已复制', 'Copied'))
   } catch {
-    toast('浏览器禁止复制，可选中文本手动复制。')
+    toast(tr('浏览器禁止复制，可选中文本手动复制。', 'Select the text and copy it manually.'))
   }
 }
 function toast(text) {
@@ -3576,7 +3749,7 @@ function referenceButton() {
   const b = $('references')
   if (!b) return
   b.hidden = !references || (!!run && !run.manageable) || through != null
-  const label = '文献库'
+  const label = tr('文献库', 'Papers')
   b.title = label
   b.setAttribute('aria-label', label)
   if (!b.hidden) set('references', ic('book', 18) + '<span>' + label + '</span>')
@@ -3591,31 +3764,34 @@ function controls() {
   const replay = through != null
   const action =
     override && override !== f.stage
-      ? `<button class="toNow" data-action="return">${ic('arrow', 15)}回到${f.active ? '当前进度' : stages[f.stage]}</button>`
+      ? `<button class="toNow" data-action="return">${ic('arrow', 15)}${tr('回到', 'Back to ')}${f.active ? tr('当前进度', 'current progress') : stages[f.stage]}</button>`
       : ''
   const reason = run.historyLoading
-    ? '正在加载回放记录'
+    ? tr('正在加载回放记录', 'Loading replay')
     : run.historyDeferred
       ? ''
       : run.events_truncated
-        ? '部分事件未能读取，暂时无法回放'
+        ? tr('部分事件未能读取，暂时无法回放', 'Some events could not be loaded. Replay unavailable.')
         : marks.length < 2
-          ? '还没有可回放的进展'
+          ? tr('还没有可回放的进展', 'Nothing to replay yet')
           : ''
   const footer = reason
     ? `<span class="replayHint" tabindex="0" aria-label="${reason}" data-hint="${reason}">
-      <button class="icon replay" disabled aria-label="回放过程">${run.historyLoading ? '<i class="spinner"></i>' : ic('rewind', 17)}</button></span>`
-    : button('replay', 'rewind', '回放过程', 'replay')
+      <button class="icon replay" disabled aria-label="${tr('回放过程', 'Replay run')}">${run.historyLoading ? '<i class="spinner"></i>' : ic('rewind', 17)}</button></span>`
+    : button('replay', 'rewind', tr('回放过程', 'Replay run'), 'replay')
   if (!replay) {
     if (studio && run.interactive) {
-      set('dockBody', studio.controls(action, footer, button('link', 'link', '复制当前页面链接')))
+      set(
+        'dockBody',
+        studio.controls(action, footer, button('link', 'link', tr('复制当前页面链接', 'Copy page link'))),
+      )
       studio.sync()
       return
     }
     set(
       'dockBody',
-      `<div class="rest">${f.active ? `<span class="live">${pulse()}实时</span>` : ''}${action}${footer}
-      ${button('link', 'link', '复制当前页面链接')}</div>`,
+      `<div class="rest">${f.active ? `<span class="live">${pulse()}${tr('实时', 'Live')}</span>` : ''}${action}${footer}
+      ${button('link', 'link', tr('复制当前页面链接', 'Copy page link'))}</div>`,
     )
     return
   }
@@ -3629,14 +3805,14 @@ function controls() {
     set(
       'dockBody',
       `<div class="player">
-      <span class="mode">回放</span>${button('prev', 'prev', '上一时刻')}${button('play', 'play', '播放', 'play')}${button('next', 'next', '下一时刻')}
-      <div class="transport"><div><span id="moment"></span><time id="clock" title="事件时间"></time></div>
-      <input id="seek" type="range" min="0" step="1" aria-label="回放关键时刻"></div>
-      <button data-action="speed" id="speed" title="回放速度"></button>${button('link', 'link', '复制此刻链接')}${button('exit', 'close', '退出回放')}</div>`,
+      <span class="mode">${tr('回放', 'Replay')}</span>${button('prev', 'prev', tr('上一时刻', 'Previous step'))}${button('play', 'play', tr('播放', 'Play'), 'play')}${button('next', 'next', tr('下一时刻', 'Next step'))}
+      <div class="transport"><div><span id="moment"></span><time id="clock" title="${tr('事件时间', 'Event time')}"></time></div>
+      <input id="seek" type="range" min="0" step="1" aria-label="${tr('回放关键时刻', 'Replay milestones')}"></div>
+      <button data-action="speed" id="speed" title="${tr('回放速度', 'Playback speed')}"></button>${button('link', 'link', tr('复制此刻链接', 'Copy link to this moment'))}${button('exit', 'close', tr('退出回放', 'Exit replay'))}</div>`,
     )
     $('seek').oninput = (e) => seek(marks[Number(e.target.value)].id)
   }
-  $('moment').textContent = marks[idx]?.id === through ? marks[idx].label : '事件 ' + through
+  $('moment').textContent = marks[idx]?.id === through ? marks[idx].label : tr('事件 ', 'Event ') + through
   $('clock').textContent = time(event?.time)
   $('speed').textContent = speed + '×'
   $('seek').max = Math.max(1, marks.length - 1)
@@ -3647,7 +3823,7 @@ function controls() {
   b('prev').disabled = through <= marks[0].id
   b('next').disabled = last
   b('play').innerHTML = ic(playing ? 'pause' : last ? 'rewind' : 'play')
-  b('play').title = playing ? '暂停回放' : last ? '重新播放' : '播放'
+  b('play').title = playing ? tr('暂停回放', 'Pause') : last ? tr('重新播放', 'Restart') : tr('播放', 'Play')
   b('play').setAttribute('aria-label', b('play').title)
 }
 function releaseGoals() {
@@ -3742,7 +3918,11 @@ function render() {
   document.body.dataset.page = page
   document.body.toggleAttribute('data-frozen', !connected || (through != null && !playing))
   document.title =
-    (through != null ? '回放 · ' : '') + stages[page] + ' · ' + entities.project.label + ' | Tenon'
+    (through != null ? tr('回放 · ', 'Replay · ') : '') +
+    stages[page] +
+    ' · ' +
+    entities.project.label +
+    ' | Tenon'
   set(
     'pick',
     entity({
@@ -3754,10 +3934,10 @@ function render() {
       ic('down', 15),
   )
   $('claims').hidden = $('journal').hidden = $('library').hidden = false
-  set('claims', ic('layers', 18) + '<span>命题库</span>')
-  set('library', ic('library', 18) + '<span>Lean 库</span>')
-  set('journal', ic('journal', 19) + '<span>运行日志</span>')
-  $('journal').setAttribute('aria-label', '运行日志')
+  set('claims', ic('layers', 18) + tr('<span>命题库</span>', '<span>Claims</span>'))
+  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean library</span>'))
+  set('journal', ic('journal', 19) + tr('<span>运行日志</span>', '<span>Run log</span>'))
+  $('journal').setAttribute('aria-label', tr('运行日志', 'Run log'))
   set(
     'nav',
     f.pages
@@ -3807,7 +3987,7 @@ function renderAlert() {
   refreshBudget()
   const warning =
     !connected && (run || $('pilotHome'))
-      ? `<button data-action="retry" class="attention bad">${ic('alert')}连接中断<span>重新连接</span></button>`
+      ? `<button data-action="retry" class="attention bad">${ic('alert')}${tr('连接中断', 'Disconnected')}<span>${tr('重新连接', 'Reconnect')}</span></button>`
       : f
         ? interruption()
         : ''
@@ -3839,7 +4019,7 @@ function updateURL() {
   if (dialog === 'journal' && focusedTask) u.searchParams.set('task', focusedTask)
   if (target && f?.targets.includes(target)) u.searchParams.set('target', target)
   if (page === 'tree' && run) explorer?.write(u.searchParams)
-  history.replaceState(history.state, '', u)
+  history.replaceState(history.state, '', keepLanguage(u))
 }
 function pause() {
   playing = false
@@ -4167,7 +4347,7 @@ document.addEventListener('click', (e) => {
           if (f.nodes.has(key)) openSheet('node', key, { link: true })
           if (historyStack.at(-1)?.type === 'claims') historyStack.at(-1).searchResult = history.state?.result
         },
-        '返回命题库',
+        tr('返回命题库', 'Back to claims'),
       )
     }
     if (d.gaps != null) traceState = { run: run.id, key: d.node, open: true, leaf: '', limit: 6 }
@@ -4352,7 +4532,7 @@ async function loadStudio() {
           $('home').disabled = false
           $('home').onclick = goHome
         }
-        $('newProject').innerHTML = ic('plus', 16) + '新建项目'
+        $('newProject').innerHTML = ic('plus', 16) + tr('新建项目', 'New project')
       })
       .catch((err) => {
         loadingStudio = null
@@ -4403,9 +4583,9 @@ function showHome(fresh = false) {
   document.title = 'Tenon · Pilot'
   $('dock').hidden = $('claims').hidden = $('journal').hidden = true
   $('library').hidden = false
-  set('library', ic('library', 18) + '<span>Lean 库</span>')
+  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean library</span>'))
   set('nav', '')
-  set('pick', ic('goal', 17) + '项目' + ic('down', 15))
+  set('pick', ic('goal', 17) + tr('项目', 'Projects') + ic('down', 15))
   renderAlert()
   pilot.home(fresh)
   if (initialPanel === 'presets') {
@@ -4420,7 +4600,7 @@ function showHome(fresh = false) {
 }
 async function navigate(where, key = '', id = '') {
   if (id && id !== run?.id) {
-    if (!index.some((item) => item.id === id)) return toast('项目已不可用')
+    if (!index.some((item) => item.id === id)) return toast(tr('项目已不可用', 'Project unavailable'))
     await select(id)
     if (run?.id !== id) return
   }
@@ -4429,10 +4609,10 @@ async function navigate(where, key = '', id = '') {
   if (where === 'references' && references && (!run || run.manageable))
     return openSheet('references', '', { link: true })
   if (where === 'pick' || where === 'presets') return openSheet(where, '', { link: true })
-  if (!run) return toast('请先选择项目')
+  if (!run) return toast(tr('请先选择项目', 'Select a project first'))
   if (where === 'settings') return budgetPanel?.open()
   if (where === 'node' || where === 'locate') {
-    if (!f.nodes.has(key)) return toast('当前项目中未找到该命题')
+    if (!f.nodes.has(key)) return toast(tr('当前项目中未找到该命题', 'Claim not found in this project'))
     if (where === 'node' || f.nodes.get(key).archived || !f.pages.includes('tree'))
       return openSheet('node', key, { link: true })
     releaseGoals()
@@ -4446,7 +4626,7 @@ async function navigate(where, key = '', id = '') {
     return openSheet('library', '', { filters: newFilters({ scope: 'all', query: key }), link: true })
   if (['report', 'journal', 'block'].includes(where)) return openSheet(where, key, { link: true })
   if (where === 'replay') return togglePlay()
-  if (!f.pages.includes(where)) return toast('当前阶段暂不可用')
+  if (!f.pages.includes(where)) return toast(tr('当前阶段暂不可用', 'Stage unavailable'))
   releaseGoals()
   override = where
   render()
@@ -4472,7 +4652,7 @@ function blank(message, extra) {
   document.body.dataset.page = 'empty'
   $('dock').hidden = $('claims').hidden = $('journal').hidden = $('library').hidden = true
   set('nav', '')
-  set('pick', '选择项目' + ic('down', 15))
+  set('pick', tr('选择项目', 'Projects') + ic('down', 15))
   if (studio && connected && !index.length && !selected) {
     set('stage', studio.empty())
     renderAlert()
@@ -4482,8 +4662,8 @@ function blank(message, extra) {
   set(
     'stage',
     `<article class="paper intro">${mark('source')}<h1>${esc(message)}</h1>${extra ? `<p class="aside">${esc(extra)}</p>` : ''}
-    ${!connected || !index.length ? '<button class="secondary" data-action="retry">重新读取</button>' : ''}
-    ${index.length ? '<button class="secondary" data-action="pick">选择项目</button>' : ''}</article>`,
+    ${!connected || !index.length ? tr('<button class="secondary" data-action="retry">重新读取</button>', '<button class="secondary" data-action="retry">Retry</button>') : ''}
+    ${index.length ? tr('<button class="secondary" data-action="pick">选择项目</button>', '<button class="secondary" data-action="pick">Projects</button>') : ''}</article>`,
   )
   renderAlert()
 }
@@ -4542,9 +4722,9 @@ async function loadHistory(play, task) {
   const data = { ...current, goals: { ...current.goals } }
   await fillHistory(data, code, (percent) => {
     const hint = document.querySelector('.replayHint')
-    if (hint) hint.dataset.hint = '正在加载回放记录 ' + percent + '%'
+    if (hint) hint.dataset.hint = tr('正在加载回放记录 ', 'Loading replay ') + percent + '%'
     const button = box.querySelector('[data-action=loadHistory]')
-    if (button) button.textContent = '读取中 ' + percent + '%'
+    if (button) button.textContent = tr('读取中 ', 'Loading ') + percent + '%'
   })
   current.historyLoading = false
   if (run !== current) return
@@ -4555,7 +4735,7 @@ async function loadHistory(play, task) {
   if (data.events_truncated) {
     controls()
     if (dialog === 'journal') drawJournal()
-    toast('记录读取失败，可重试')
+    toast(tr('记录读取失败，可重试', 'Could not read the log. Try again.'))
   } else {
     run = { ...data, historyLoading: false, historyDeferred: false }
     snapshotVersion = { joined: true }
@@ -4618,7 +4798,7 @@ async function poll() {
         if (code !== sequence) return
       }
       connected = true
-      blank('暂无委托')
+      blank(tr('暂无委托', 'No requests yet'))
       return
     }
     // One validator for the current snapshot. Never cache failed history assembly.
@@ -4627,7 +4807,7 @@ async function poll() {
     const data = await read('/api/runs/' + encodeURIComponent(id) + cursor, version, 15000).catch((err) => {
       if (err.status === 404 && pick === null && code === sequence) {
         connected = true
-        blank('未找到项目')
+        blank(tr('未找到项目', 'Project not found'))
         return null
       }
       throw err
@@ -4659,7 +4839,7 @@ async function poll() {
     } else if (version.joined && !preview) {
       const loading = !run && stage.querySelector('.quiet')
       await fillHistory(data, code, (percent) => {
-        if (loading) loading.textContent = '正在加载回放记录 ' + percent + '%'
+        if (loading) loading.textContent = tr('正在加载回放记录 ', 'Loading replay ') + percent + '%'
       })
     }
     if (data.interactive) await loadStudio()
@@ -4704,7 +4884,13 @@ async function poll() {
     if (changed && initialId) {
       const event = run.events.find((e) => e.id === initialId)
       if (marks.length && event) through = event.id
-      else toast('该时刻不在可回放的记录内，已显示当前进度。')
+      else
+        toast(
+          tr(
+            '该时刻不在可回放的记录内，已显示当前进度。',
+            'That moment is outside the replay. Showing current progress.',
+          ),
+        )
       initialId = 0
     }
     render()
@@ -4766,13 +4952,13 @@ async function poll() {
     if (code !== sequence) return
     if (pendingPick !== null) {
       showPendingPick(null)
-      toast('项目加载失败，请重新点击')
+      toast(tr('项目加载失败，请重新点击', 'Could not load the project. Try again.'))
       return
     }
     connected = false
     snapshotVersion = null
     if (!run && $('pilotHome')) renderAlert()
-    else if (!run) blank('暂时无法读取委托', '正在重新连接…')
+    else if (!run) blank(tr('暂时无法读取委托', 'Request unavailable'), tr('正在重新连接…', 'Reconnecting…'))
     else {
       pause()
       renderAlert()

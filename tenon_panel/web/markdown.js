@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js'
 // Chat Markdown. Only this renderer and existing project references can emit
 // HTML. Model text, code and filenames are data, including during streaming.
 import { prepareMath } from './math.js'
@@ -16,12 +17,13 @@ export function chatMarkdown(nodes, refs, esc) {
     if (!kind || kind === 'claim') {
       const n = nodes.get(key) || numbers.get(key)
       if (n) return reference(n)
-      if (kind) return `<span title="当前视图中暂无此命题">${esc(key)}</span>`
+      if (kind)
+        return `<span title="${tr('当前视图中暂无此命题', 'Claim unavailable in this view')}">${esc(key)}</span>`
     }
     const block = lib?.byName.get(key) || lib?.byId.get(key)
     if (block && (kind !== 'def' || block.kind === 'definition')) return blockLink(block)
     return kind
-      ? `<button class="lookup" data-query="${esc(key)}" title="在 Lean 库中搜索">${esc(key)}</button>`
+      ? `<button class="lookup" data-query="${esc(key)}" title="${tr('在 Lean 库中搜索', 'Search Lean library')}">${esc(key)}</button>`
       : ''
   }
 

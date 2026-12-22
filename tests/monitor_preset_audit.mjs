@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Run against the interactive HTTP handler with an isolated catalog. Use a synthetic Lean project and a temporary catalog.
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
@@ -47,7 +48,7 @@ let browser
 try {
   const port = String((await once(server.stdout, 'data'))[0]).trim()
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ viewport: { width: 1300, height: 840 } })
+  const p = await chinesePage(browser, { viewport: { width: 1300, height: 840 } })
   p.setDefaultTimeout(12000)
   const shot = async (id) => {
     if (process.env.SCREENSHOTS) {

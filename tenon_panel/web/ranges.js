@@ -1,8 +1,9 @@
+import { t as tr, isEnglish } from './i18n.js'
 // Only positive depths are preferences. Zero switches a direction off; Infinity
 // keeps following a growing branch, independently of its current last level.
-const labels = { down: '依赖', up: '用于证明' }
+const labels = { down: tr('依赖', 'Depends on'), up: tr('用于证明', 'Used by') }
 const storage = (dir) => 'tenon.proof.depth.' + dir
-const depthText = (n) => (n === Infinity ? '∞' : n + ' 层')
+const depthText = (n) => (n === Infinity ? '∞' : n + tr(' 层', n === 1 ? ' level' : ' levels'))
 function saved(dir) {
   try {
     const value = Number(localStorage.getItem(storage(dir)))
@@ -56,30 +57,30 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     const label = labels[dir]
     return `<div class="rangePair" data-dir="${dir}">
       <button type="button" data-toggle="${dir}">${arrow}${label}<b></b></button>
-      <button type="button" data-depth="${dir}" aria-label="调整${label}层级" aria-expanded="false"
+      <button type="button" data-depth="${dir}" aria-label="${tr(`调整${label}层级`, dir === 'down' ? 'Adjust dependency depth' : 'Adjust caller depth')}" aria-expanded="false"
         aria-haspopup="dialog" aria-controls="rangePopup">${ic('down', 14)}</button>
     </div>`
   }
   function mount(el) {
     host = el
     scale = null
-    host.innerHTML = `<div class="rangeBar" role="group" aria-label="关系筛选">
+    host.innerHTML = `<div class="rangeBar" role="group" aria-label="${tr('关系筛选', 'Graph filters')}">
       <button type="button" class="rangeCode" data-range="center">${ic('target', 15)}<em></em><span></span></button>${pair('down')}${pair('up')}
-      <button type="button" data-range="clear" aria-label="取消选中" title="取消选中">${ic('close', 16)}</button>
+      <button type="button" data-range="clear" aria-label="${tr('取消选中', 'Deselect')}" title="${tr('取消选中', 'Deselect')}">${ic('close', 16)}</button>
     </div>
     <div id="rangePopup" role="dialog" aria-labelledby="rangeTitle" hidden>
       <div class="rangeHeader">
         <strong id="rangeTitle"></strong>
         <div class="rangeStep">
-          <button type="button" data-range="minus" aria-label="减少一层">${ic('minus', 14)}</button>
-          <input inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="显示层级">
-          <button type="button" data-range="plus" aria-label="增加一层">${ic('plus', 14)}</button>
+          <button type="button" data-range="minus" aria-label="${tr('减少一层', 'One level less')}">${ic('minus', 14)}</button>
+          <input inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${tr('显示层级', 'Visible depth')}">
+          <button type="button" data-range="plus" aria-label="${tr('增加一层', 'One level more')}">${ic('plus', 14)}</button>
         </div>
         <span class="rangeCount"></span>
       </div>
       <div class="rangeTrack" role="slider" tabindex="0" aria-valuemin="0" aria-labelledby="rangeTitle">
         <div class="rangeRail" aria-hidden="true">
-          <div class="rangeLine"></div><span data-range="all" title="全部层级，随项目更新">∞</span>
+          <div class="rangeLine"></div><span data-range="all" title="${tr('全部层级，随项目更新', 'All levels, including new branches')}">∞</span>
         </div>
       </div>
     </div>`
@@ -118,23 +119,30 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
         limit = drag && dir === direction ? scale.max : state.max[dir]
       const depth = drag && dir === direction ? drag.value : state[dir]
       const shown = depth && limit && depth !== Infinity ? Math.min(depth, limit) : depth || preferred[dir]
-      button.querySelector('b').textContent = depthText(shown)
+      const badge = button.querySelector('b')
+      badge.textContent = depthText(shown)
+      if (isEnglish() && shown !== Infinity) {
+        const unit = document.createElement('span')
+        unit.className = 'depthUnit'
+        unit.textContent = badge.textContent.slice(String(shown).length)
+        badge.replaceChildren(String(shown), unit)
+      }
       button.setAttribute('aria-pressed', !!depth)
       button.disabled = !limit && !depth
       trigger(dir).disabled = !limit
       button.parentElement.title =
         !limit && depth
-          ? '关闭筛选'
+          ? tr('关闭筛选', 'Filter off')
           : !limit
             ? dir === 'down'
-              ? '无直接依赖'
-              : '暂无引用'
+              ? tr('无直接依赖', 'No direct dependencies')
+              : tr('暂无引用', 'No uses yet')
             : labels[dir] +
               ' · ' +
-              (shown === Infinity ? '全部层级' : depthText(shown)) +
-              '（最多 ' +
+              (shown === Infinity ? tr('全部层级', 'All levels') : depthText(shown)) +
+              tr('（最多 ', ' (max ') +
               limit +
-              ' 层）'
+              tr(' 层）', limit === 1 ? ' level)' : ' levels)')
     }
     if (!direction) return
     if (!drag && scale?.max !== state.max[direction]) {
@@ -149,11 +157,17 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       all = depth === Infinity
     const text = all ? '∞' : String(depth)
     if (document.activeElement !== input) input.value = text
-    find('.rangeCount').textContent = '可见 ' + state.count.toLocaleString() + ' 项'
+    find('.rangeCount').textContent =
+      tr('可见 ', 'Visible · ') +
+      state.count.toLocaleString() +
+      tr(' 项', state.count === 1 ? ' item' : ' items')
     find('[data-range=minus]').disabled = !depth
     find('[data-range=plus]').disabled = all
     slider.setAttribute('aria-valuenow', all ? scale.max + 1 : depth)
-    slider.setAttribute('aria-valuetext', all ? '全部层级' : depth ? depthText(depth) : '关闭')
+    slider.setAttribute(
+      'aria-valuetext',
+      all ? tr('全部层级', 'All levels') : depth ? depthText(depth) : tr('关闭', 'Off'),
+    )
     slider.style.setProperty('--progress', scale.point(depth) * 100 + '%')
     slider.classList.toggle('all', all)
   }
@@ -169,11 +183,12 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     const pinned = !!(next.down || next.up)
     const center = find('.rangeCode'),
       close = find('[data-range=clear]')
-    center.querySelector('em').textContent = pinned ? '聚焦' : '选中'
+    center.querySelector('em').textContent = pinned ? tr('聚焦', 'Focus') : tr('选中', 'Selected')
     center.lastElementChild.textContent = next.code
     center.classList.toggle('pinned', pinned)
-    center.title = center.ariaLabel = (pinned ? '查看聚焦节点 ' : '查看节点 ') + next.code
-    close.title = close.ariaLabel = pinned ? '退出聚焦' : '取消选中'
+    center.title = center.ariaLabel =
+      (pinned ? tr('查看聚焦节点 ', 'View focused node ') : tr('查看节点 ', 'View node ')) + next.code
+    close.title = close.ariaLabel = pinned ? tr('退出聚焦', 'Exit focus') : tr('取消选中', 'Deselect')
     paint()
   }
   function commit(dir, depth) {

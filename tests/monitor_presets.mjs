@@ -1,3 +1,4 @@
+import { chinesePage } from './locale.mjs'
 // Offline browser exercise. Never contacts a model, writes a project or launches Lean.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -74,7 +75,7 @@ const systems = [
   { id: 'basic', name: '基础 Lean', ready: true, system: true, version: '4.35.0' },
 ]
 try {
-  const p = await browser.newPage({ viewport: { width: 1260, height: 840 } })
+  const p = await chinesePage(browser, { viewport: { width: 1260, height: 840 } })
   p.setDefaultTimeout(4300)
   p.on('pageerror', (e) => {
     errors.push(e.message)

@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js'
 import {
   isManager,
   managerState,
@@ -15,19 +16,19 @@ import {
 // Stable task IDs span model calls, tool invocations, verification and retries.
 // Journals without task IDs are matched to their turn or assigned job.
 const proofSteps = {
-  assigned: '领取任务',
-  building: '构建 Lean 依赖',
-  proving: '开始处理证明',
-  delivered: '已交回候选',
-  applying: '开始核验',
-  accepted: '核验通过',
-  rejected: '核验未通过',
-  awaiting_review: '等待复核',
-  conditional_checking: '开始条件核验',
-  conditional: '条件核验通过',
-  invalidated: '条件核验失效',
-  released: '已释放任务',
-  superseded: '退回候选',
+  assigned: tr('领取任务', 'Task assigned'),
+  building: tr('构建 Lean 依赖', 'Building Lean dependencies'),
+  proving: tr('开始处理证明', 'Proof started'),
+  delivered: tr('已交回候选', 'Candidate returned'),
+  applying: tr('开始核验', 'Verification started'),
+  accepted: tr('核验通过', 'Verified'),
+  rejected: tr('核验未通过', 'Verification failed'),
+  awaiting_review: tr('等待复核', 'Awaiting review'),
+  conditional_checking: tr('开始条件核验', 'Conditional check started'),
+  conditional: tr('条件核验通过', 'Conditional check passed'),
+  invalidated: tr('条件核验失效', 'Conditional result invalidated'),
+  released: tr('已释放任务', 'Task released'),
+  superseded: tr('退回候选', 'Candidate returned for revision'),
 }
 const ongoing = new Set([
   ...Object.values(taskPhase),
@@ -44,108 +45,119 @@ const ongoing = new Set([
   'interrupting',
 ])
 const halt = {
-  paused: '已暂停',
-  failed: '运行失败',
-  interrupted: '运行中断',
-  blocked: '本项目受阻',
-  stopped: '已停止',
-  waiting: '等待决定',
+  paused: tr('已暂停', 'Paused'),
+  failed: tr('运行失败', 'Run failed'),
+  interrupted: tr('运行中断', 'Run interrupted'),
+  blocked: tr('本项目受阻', 'Project blocked'),
+  stopped: tr('已停止', 'Stopped'),
+  waiting: tr('等待决定', 'Awaiting a decision'),
 }
 const plans = {
-  intake: '确认委托范围',
-  plan: '规划证明路线',
-  delivery: '整理交付',
-  escalation: '处理规划请求',
-  chat: '答复消息',
-  conflict: '裁决声明冲突',
-  steering: '处理补充要求',
-  diagnose: '诊断阻塞原因',
+  intake: tr('确认委托范围', 'Confirm scope'),
+  plan: tr('规划证明路线', 'Plan a proof'),
+  delivery: tr('整理交付', 'Prepare delivery'),
+  escalation: tr('处理规划请求', 'Review planning request'),
+  chat: tr('答复消息', 'Reply to message'),
+  conflict: tr('裁决声明冲突', 'Resolve declaration conflict'),
+  steering: tr('处理补充要求', 'Handle new instructions'),
+  diagnose: tr('诊断阻塞原因', 'Diagnose blocker'),
 }
 const diagnoses = {
-  retry_prover: '建议重试证明',
-  retry_format: '建议修正响应格式',
-  replan: '建议调整路线',
-  defer: '建议暂缓合成',
-  retry_caller: '建议复验下游调用',
-  acquire: '建议补充文献',
-  stop: '建议停止',
+  retry_prover: tr('建议重试证明', 'Suggest retrying the proof'),
+  retry_format: tr('建议修正响应格式', 'Suggest correcting the response format'),
+  replan: tr('建议调整路线', 'Suggest a different proof route'),
+  defer: tr('建议暂缓合成', 'Suggest deferring composition'),
+  retry_caller: tr('建议复验下游调用', 'Suggest rechecking downstream use'),
+  acquire: tr('建议补充文献', 'Suggest adding references'),
+  stop: tr('建议停止', 'Suggest stopping'),
 }
-const repairs = { correct: '修正响应格式', rebuild: '重建会话' }
+const repairs = {
+  correct: tr('修正响应格式', 'Correct response format'),
+  rebuild: tr('重建会话', 'Rebuild session'),
+}
 const dispatchReasons = {
   decision: statusName.contested,
-  decl: '等待声明发布',
-  file: '等待文件发布',
-  import: '等待依赖发布',
-  capacity: '等待核验资源',
-  legacy: '等待工作区交接',
+  decl: tr('等待声明发布', 'Waiting for a declaration'),
+  file: tr('等待文件发布', 'Waiting for a file'),
+  import: tr('等待依赖发布', 'Waiting for a dependency'),
+  capacity: tr('等待核验资源', 'Waiting for a verification slot'),
+  legacy: tr('等待工作区交接', 'Waiting for workspace handoff'),
 }
 const capacityReasons = {
-  模型名额: '等待模型名额',
-  内存保护: '等待内存释放',
-  提前准备名额: '等待准备名额',
-  单任务模式: '等待上一任务',
+  模型名额: tr('等待模型名额', 'Waiting for a model slot'),
+  内存保护: tr('等待内存释放', 'Waiting for memory'),
+  提前准备名额: tr('等待准备名额', 'Waiting for a preparation slot'),
+  单任务模式: tr('等待上一任务', 'Waiting for the previous task'),
 }
-const phases = { prepare: '准备工程', verify: '构建与核验', publish: '写入工程' }
-const batchResult = { isolate: '分批复核', preserve: '候选已保留', retry: '退回重试' }
+const phases = {
+  prepare: tr('准备工程', 'Prepare project'),
+  verify: tr('构建与核验', 'Build and verify'),
+  publish: tr('写入工程', 'Write to project'),
+}
+const batchResult = {
+  isolate: tr('分批复核', 'Recheck in batches'),
+  preserve: tr('候选已保留', 'Candidate retained'),
+  retry: tr('退回重试', 'Returned for retry'),
+}
 const batchIssue = {
-  StaleCandidate: '工程已更新',
-  DependencyError: '依赖受阻',
-  CallerError: '下游检查受阻',
-  VerificationLimit: '核验资源受限',
+  StaleCandidate: tr('工程已更新', 'Project updated'),
+  DependencyError: tr('依赖受阻', 'Dependency blocked'),
+  CallerError: tr('下游检查受阻', 'Downstream check blocked'),
+  VerificationLimit: tr('核验资源受限', 'Verification resources limited'),
 }
 const tools = {
-  'reference.list': '查看资料库',
-  'reference.search': '检索资料库',
-  'reference.acquire': '获取参考文献',
-  'reference.index': '查阅文献索引',
-  'reference.read': '阅读文献',
-  'reference.annotate': '补充文献注释',
-  'reference.cite': '记录引用',
-  'source.read': '阅读原文',
-  'source.search': '检索原文',
-  'lean.check': '试编译',
-  'lean.definition': '查阅定义',
-  'lean.types': '批量查类型',
-  'lean.search': '检索 Lean 声明',
-  'lean.diagnostics': '查阅编译诊断',
-  'task.propose': '提交任务建议',
-  'lean.goals': '检查证明目标',
-  'proof.edit': '保存草稿',
-  'proof.declare': '登记 Lean 声明',
-  'claim.create': '拟定辅助命题',
-  'definition.create': '拟定定义',
-  'leanblock.use': '复用已有声明',
-  'leanblock.reset': '撤回草稿中的辅助项',
-  'plan.split': '拆分目标',
-  'plan.route': '提交方案',
-  'plan.bind': '关联已有证明',
-  'task.assign': '分配证明任务',
-  'task.block': '标记受阻',
-  'task.resume': '恢复任务',
-  'task.refute': '登记否定命题',
+  'reference.list': tr('查看资料库', 'Browse papers'),
+  'reference.search': tr('检索资料库', 'Search papers'),
+  'reference.acquire': tr('获取参考文献', 'Fetch a paper'),
+  'reference.index': tr('查阅文献索引', 'Browse paper index'),
+  'reference.read': tr('阅读文献', 'Read paper'),
+  'reference.annotate': tr('补充文献注释', 'Annotate paper'),
+  'reference.cite': tr('记录引用', 'Record citation'),
+  'source.read': tr('阅读原文', 'Read source text'),
+  'source.search': tr('检索原文', 'Search source text'),
+  'lean.check': tr('试编译', 'Trial compilation'),
+  'lean.definition': tr('查阅定义', 'Look up a definition'),
+  'lean.types': tr('批量查类型', 'Look up types'),
+  'lean.search': tr('检索 Lean 声明', 'Search Lean declarations'),
+  'lean.diagnostics': tr('查阅编译诊断', 'Read compiler diagnostics'),
+  'task.propose': tr('提交任务建议', 'Suggest a task'),
+  'lean.goals': tr('检查证明目标', 'Inspect goals'),
+  'proof.edit': tr('保存草稿', 'Save draft'),
+  'proof.declare': tr('登记 Lean 声明', 'Register Lean declaration'),
+  'claim.create': tr('拟定辅助命题', 'Propose a lemma'),
+  'definition.create': tr('拟定定义', 'Propose a definition'),
+  'leanblock.use': tr('复用已有声明', 'Reuse existing declaration'),
+  'leanblock.reset': tr('撤回草稿中的辅助项', 'Remove draft helpers'),
+  'plan.split': tr('拆分目标', 'Split goal'),
+  'plan.route': tr('提交方案', 'Submit plan'),
+  'plan.bind': tr('关联已有证明', 'Link existing proof'),
+  'task.assign': tr('分配证明任务', 'Assign proof task'),
+  'task.block': tr('标记受阻', 'Mark as blocked'),
+  'task.resume': tr('恢复任务', 'Resume task'),
+  'task.refute': tr('登记否定命题', 'Register negated claim'),
 }
 // Receipts nested in preparation or verification must not end that phase.
 const receipts = {
-  'proof.read': '读取草稿',
-  'proof.submit': '提交证明',
-  'file.read': '读取文件',
-  'file.search': '检索文件',
-  'file.list': '查看文件目录',
-  'verify.status': '查看核验进度',
+  'proof.read': tr('读取草稿', 'Read draft'),
+  'proof.submit': tr('提交证明', 'Submit proof'),
+  'file.read': tr('读取文件', 'Read file'),
+  'file.search': tr('检索文件', 'Search files'),
+  'file.list': tr('查看文件目录', 'Browse directory'),
+  'verify.status': tr('查看核验进度', 'Check verification progress'),
 }
 const actions = {
-  split: '拆分目标',
-  declare: '登记 Lean 声明',
-  declare_bundle: '登记 Lean 声明和辅助模块',
-  commission: '确认委托范围',
-  brief: '补充执行要求',
-  delivery_note: '整理交付',
-  delivery_note_skipped: '未生成交付说明',
-  decision: '请求决定',
-  invalid_action: '操作未通过',
-  reply: '回复',
-  turn_steered: '收到补充说明',
-  conflict_resolved: '裁决结果',
+  split: tr('拆分目标', 'Split goal'),
+  declare: tr('登记 Lean 声明', 'Register Lean declaration'),
+  declare_bundle: tr('登记 Lean 声明和辅助模块', 'Register Lean declaration and supporting modules'),
+  commission: tr('确认委托范围', 'Confirm scope'),
+  brief: tr('补充执行要求', 'Add instructions'),
+  delivery_note: tr('整理交付', 'Prepare delivery'),
+  delivery_note_skipped: tr('未生成交付说明', 'No delivery note generated'),
+  decision: tr('请求决定', 'Request a decision'),
+  invalid_action: tr('操作未通过', 'Action rejected'),
+  reply: tr('回复', 'Reply'),
+  turn_steered: tr('收到补充说明', 'New instructions received'),
+  conflict_resolved: tr('裁决结果', 'Decision'),
 }
 const own = (labels, k) => Object.hasOwn(labels, k)
 // Early journals omitted the actor on follow-up tool calls.
@@ -329,7 +341,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       task = create(
         e,
         'prover',
-        negative ? '检验反例' : '证明命题',
+        negative ? tr('检验反例', 'Check counterexample') : tr('证明命题', 'Prove claim'),
         e.agent || e.data.author || 'prover',
         goal,
         job,
@@ -370,7 +382,14 @@ export function* flowSteps(run, f, batch = Infinity) {
     if (!d.call_id) return
     if (checkpoint?.call !== d.call_id) {
       if (!Array.isArray(d.goals) || d.goals.length < 2) return
-      checkpoint = create(e, 'system', '联合核验 ' + d.goals.length + ' 项', 'system:verifier')
+      checkpoint = create(
+        e,
+        'system',
+        tr('联合核验 ', 'Batch verification · ') +
+          d.goals.length +
+          tr(' 项', d.goals.length === 1 ? ' item' : ' items'),
+        'system:verifier',
+      )
       checkpoint.call = d.call_id
       checkpoint.batch = d.goals
       checkpoint.key = 'prove:' + d.goals[0]
@@ -390,12 +409,12 @@ export function* flowSteps(run, f, batch = Infinity) {
     const ok = d.outcome === 'success',
       interrupted = d.disposition === 'preserve' && !d.error_type
     const label = ok
-      ? '核验通过'
+      ? tr('核验通过', 'Verified')
       : interrupted
-        ? '核验中断'
+        ? tr('核验中断', 'Verification interrupted')
         : own(batchIssue, d.error_type)
           ? batchIssue[d.error_type]
-          : '核验未通过'
+          : tr('核验未通过', 'Verification failed')
     add(t, e, label, '', ok ? 'accepted' : interrupted ? 'interrupted' : 'failed')
     finish(t, e)
     if (valid(d.duration_ms)) t.elapsedMs = d.duration_ms
@@ -419,15 +438,21 @@ export function* flowSteps(run, f, batch = Infinity) {
       if (k === 'task_queued') continue
       if (k === 'model_request') {
         admissions++
-        const task = create(e, 'manager', '备选证明', agent, alt)
+        const task = create(e, 'manager', tr('备选证明', 'Alternative proof'), agent, alt)
         task.alternativeJob = d.alternative_job
         alternatives.set(d.alternative_job, task)
-        add(task, e, '尝试备选路线')
+        add(task, e, tr('尝试备选路线', 'Try another route'))
         continue
       }
       if (k === 'alternative_ready' || k === 'alternative_skipped') {
         if (current && current.alternativeJob === job) {
-          add(current, e, k === 'alternative_ready' ? '候选就绪' : '已跳过', d.reason, 'completed')
+          add(
+            current,
+            e,
+            k === 'alternative_ready' ? tr('候选就绪', 'Candidate ready') : tr('已跳过', 'Skipped'),
+            d.reason,
+            'completed',
+          )
           finish(current, e)
           byId.delete(d.task_id)
         }
@@ -450,7 +475,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         if (task?.status === 'delivered' && k === 'conflict_detected')
           add(task, e, statusName.contested, d.reason, 'contested')
         if (task?.status === 'contested' && k === 'conflict_resolved')
-          add(task, e, '裁决结果', d.text, 'delivered')
+          add(task, e, tr('裁决结果', 'Decision'), d.text, 'delivered')
       }
     if (k === 'start') {
       admissions = 0
@@ -470,7 +495,13 @@ export function* flowSteps(run, f, batch = Infinity) {
             else schedule(task, e)
           } else if (ongoing.has(task.status)) task.status = 'interrupted'
         }
-        notice(e, 'user', d.recheck ? '请求重验已有成果' : '恢复运行')
+        notice(
+          e,
+          'user',
+          d.recheck
+            ? tr('请求重验已有成果', 'Request recheck of existing results')
+            : tr('恢复运行', 'Resume run'),
+        )
       }
       started = true
     } else if (k === 'dispatch_wait') {
@@ -511,7 +542,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       )
       if (grouped) {
         t.goal = null
-        t.title = '恢复 ' + t.events.length + ' 个分支'
+        t.title = tr(`恢复 ${t.events.length} 个分支`, `Branches resumed · ${t.events.length}`)
       }
     } else if (k === 'reference_requested') {
       if (current && ongoing.has(current.status)) {
@@ -525,8 +556,14 @@ export function* flowSteps(run, f, batch = Infinity) {
       delete task.operation
       const ready = d.status === 'ready',
         ambiguous = d.status === 'ambiguous'
-      const label = ready ? (d.existing ? '已在库' : '已入库') : ambiguous ? '待确认' : '获取失败'
-      const step = add(task, e, '参考文献 · ' + label, d.detail)
+      const label = ready
+        ? d.existing
+          ? tr('已在库', 'Already in library')
+          : tr('已入库', 'Added to library')
+        : ambiguous
+          ? tr('待确认', 'Awaiting confirmation')
+          : tr('获取失败', 'Retrieval failed')
+      const step = add(task, e, tr('参考文献 · ', 'Paper · ') + label, d.detail)
       if (valid(d.duration_ms)) step.ms = d.duration_ms
       if (!live) {
         task.title = step.label
@@ -537,9 +574,11 @@ export function* flowSteps(run, f, batch = Infinity) {
     } else if (k === 'doctor_requested' || k === 'doctor_decision') {
       const requested = k === 'doctor_requested'
       const task = (!requested && current) || create(e, 'doctor', plans.diagnose, agent, d.goal)
-      if (requested) add(task, e, '请求诊断', d.detail || d.reason)
+      if (requested) add(task, e, tr('请求诊断', 'Request diagnosis'), d.detail || d.reason)
       else {
-        const label = own(diagnoses, d.decision) ? diagnoses[d.decision] : '未取得诊断'
+        const label = own(diagnoses, d.decision)
+          ? diagnoses[d.decision]
+          : tr('未取得诊断', 'No diagnosis available')
         add(task, e, label, d.detail, own(diagnoses, d.decision) ? 'completed' : 'failed')
         finish(task, e)
         byId.delete(d.task_id)
@@ -548,7 +587,14 @@ export function* flowSteps(run, f, batch = Infinity) {
       const task = proof(e, key, job)
       for (const goal of d.goals) joint.set(goal, task)
       task.mode = d.mode
-      add(task, e, (d.mode === 'solo' ? '整组直证' : '分组证明') + ' · ' + d.goals.length + ' 项')
+      add(
+        task,
+        e,
+        (d.mode === 'solo' ? tr('整组直证', 'Direct proof of full group') : tr('分组证明', 'Grouped proof')) +
+          ' · ' +
+          d.goals.length +
+          tr(' 项', d.goals.length === 1 ? ' item' : ' items'),
+      )
     } else if (k === 'batch_checking') {
       const task = current || byGoal.get(key)
       if (task) task.status = 'checking'
@@ -559,14 +605,25 @@ export function* flowSteps(run, f, batch = Infinity) {
         add(
           task,
           e,
-          d.ok ? '联合试编译通过' : n ? '试编译 · ' + n + ' 项待修正' : '联合试编译未通过',
+          d.ok
+            ? tr('联合试编译通过', 'Batch compilation passed')
+            : n
+              ? tr('试编译 · ', 'Trial compilation · ') + n + tr(' 项待修正', ' to fix')
+              : tr('联合试编译未通过', 'Batch compilation failed'),
           '',
           'processing',
         )
     } else if (k === 'proof_handoff') {
       const task = current || byGoal.get(key)
       if (task && d.reason !== 'invalid_output')
-        add(task, e, d.to === 'grouped' ? '拆分证明组' : '交由 Manager 处理', d.detail)
+        add(
+          task,
+          e,
+          d.to === 'grouped'
+            ? tr('拆分证明组', 'Split proof group')
+            : tr('交由 Manager 处理', 'Hand off to Manager'),
+          d.detail,
+        )
       for (const goal of d.goals || []) joint.delete(goal)
     } else if (own(taskPhase, k)) {
       if (!d.task_id) continue
@@ -574,7 +631,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         current ||
         (proofTurn(e, key)
           ? proof(e, key, job)
-          : turn(e, d.role, own(plans, d.task) ? plans[d.task] : '处理请求'))
+          : turn(e, d.role, own(plans, d.task) ? plans[d.task] : tr('处理请求', 'Handle request')))
       if (d.goal) task.goal = d.goal
       // The common preparation starts before the group has finished opening
       // its Lean workspace. A fallback can prepare a member individually.
@@ -591,7 +648,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         if (d.goal) current.goal = d.goal
         if (!['waiting', 'paused'].includes(current.status)) current.status = d.status || 'completed'
         if (current.status === 'failed' && (d.detail || d.reason || d.error_type))
-          add(current, e, '任务失败', d.detail || d.reason || d.error_type)
+          add(current, e, tr('任务失败', 'Task failed'), d.detail || d.reason || d.error_type)
         finish(current, e)
       }
     } else if (k === 'state' && own(halt, d.state)) {
@@ -607,7 +664,11 @@ export function* flowSteps(run, f, batch = Infinity) {
         notice(
           e,
           'system',
-          issue ? '额度读取失败' : budgetStop(d.state, d.detail) ? '预算暂停' : halt[d.state],
+          issue
+            ? tr('额度读取失败', 'Quota unavailable')
+            : budgetStop(d.state, d.detail)
+              ? tr('预算暂停', 'Paused at budget limit')
+              : halt[d.state],
           issue || d.detail,
           d.state,
         )
@@ -625,20 +686,22 @@ export function* flowSteps(run, f, batch = Infinity) {
         checkpoint = null
       }
     } else if (k === 'budget_changed') {
-      notice(e, 'user', '调整运行预算', d.detail)
+      notice(e, 'user', tr('调整运行预算', 'Adjust budget'), d.detail)
     } else if (k === 'concurrency_changed') {
       const changes = []
-      if (d.previous !== d.max_agents) changes.push(`模型 ${d.previous} → ${d.max_agents}`)
+      if (d.previous !== d.max_agents) changes.push(`${tr('模型 ', 'Model ')}${d.previous} → ${d.max_agents}`)
       if (d.previous_lean_slots !== d.lean_slots)
-        changes.push(`Lean ${d.previous_lean_slots || '自动'} → ${d.lean_slots || '自动'}`)
-      notice(e, 'user', '调整并发', changes.join(' · '))
+        changes.push(
+          `Lean ${d.previous_lean_slots || tr('自动', 'Auto')} → ${d.lean_slots || tr('自动', 'Auto')}`,
+        )
+      notice(e, 'user', tr('调整并发', 'Adjust concurrency'), changes.join(' · '))
     } else if (k === 'mode_changed') {
       notice(
         e,
         'user',
-        '切换运行模式',
+        tr('切换运行模式', 'Change run mode'),
         [d.previous, d.mode]
-          .map((k) => runModes[k]?.label || (k === 'solve' ? '攻坚（旧版）' : ''))
+          .map((k) => runModes[k]?.label || (k === 'solve' ? tr('攻坚（旧版）', 'Solve (legacy)') : ''))
           .filter(Boolean)
           .join(' → '),
       )
@@ -646,10 +709,19 @@ export function* flowSteps(run, f, batch = Infinity) {
       notice(
         e,
         'user',
-        { pause: '请求暂停', stop: '请求停止', drain: '当前任务交接后暂停' }[d.request] || '调整运行',
+        {
+          pause: tr('请求暂停', 'Pause requested'),
+          stop: tr('请求停止', 'Stop requested'),
+          drain: tr('当前任务交接后暂停', 'Pause after handoff'),
+        }[d.request] || tr('调整运行', 'Adjust run'),
       )
     } else if (k === 'message' || k === 'decision_resolved') {
-      notice(e, 'user', k === 'message' ? '补充说明' : '已答复决定', d.text || d.note)
+      notice(
+        e,
+        'user',
+        k === 'message' ? tr('补充说明', 'Additional instructions') : tr('已答复决定', 'Decision submitted'),
+        d.text || d.note,
+      )
     } else if (k === 'checkpoint_started' || k === 'checkpoint_phase' || k === 'checkpoint_verified') {
       publication(e)
     } else if (
@@ -660,35 +732,40 @@ export function* flowSteps(run, f, batch = Infinity) {
       if (!verifier) {
         const title =
           k === 'partial_started'
-            ? '重验已有成果'
+            ? tr('重验已有成果', 'Recheck existing results')
             : k === 'acceptance_started'
-              ? '整体验收'
-              : '核验已交回的证明'
+              ? tr('整体验收', 'Final review')
+              : tr('核验已交回的证明', 'Verify submitted proofs')
         verifier = create(e, 'system', title, agent || 'system:verifier')
         add(verifier, e, title)
       }
     } else if (k === 'verification_progress') {
       const labels = {
-        build: '构建工程',
-        audit: '内核审计',
-        downstream: '下游调用',
-        consistency: '一致性检查',
-        retry: '准备续验',
+        build: tr('构建工程', 'Build project'),
+        audit: tr('内核审计', 'Kernel audit'),
+        downstream: tr('下游调用', 'Downstream use'),
+        consistency: tr('一致性检查', 'Consistency check'),
+        retry: tr('准备续验', 'Prepare to resume verification'),
       }
       if (!own(labels, d.phase)) continue
-      verifier ??= create(e, 'system', 'Lean 核验', 'system:verifier')
-      if (d.partial) verifier.title = '重验已有成果'
+      verifier ??= create(e, 'system', tr('Lean 核验', 'Lean verification'), 'system:verifier')
+      if (d.partial) verifier.title = tr('重验已有成果', 'Recheck existing results')
       const prev = verifier.events.at(-1)
       const info =
         d.phase === 'retry'
           ? d.detail
           : [
-              d.limit_s && '时限 ' + taskDuration(d.limit_s * 1000),
-              d.isolated && '独立 ' + d.isolated,
-              d.batches && '合批 ' + d.batches + ' 组',
-              d.resumed && '续验 ' + d.resumed + ' 项',
-              d.fallback && '回退 ' + d.fallback + ' 项',
-              d.rechecking && '拆回 ' + d.rechecking + ' 项',
+              d.limit_s && tr('时限 ', 'Time limit ') + taskDuration(d.limit_s * 1000),
+              d.isolated && tr('独立 ', 'Isolated · ') + d.isolated,
+              d.batches && tr(`合批 ${d.batches} 组`, `Batches · ${d.batches}`),
+              d.resumed &&
+                tr('续验 ', 'Resumed · ') + d.resumed + tr(' 项', d.resumed === 1 ? ' item' : ' items'),
+              d.fallback &&
+                tr('回退 ', 'Fallback · ') + d.fallback + tr(' 项', d.fallback === 1 ? ' item' : ' items'),
+              d.rechecking &&
+                tr('拆回 ', 'Split out · ') +
+                  d.rechecking +
+                  tr(' 项', d.rechecking === 1 ? ' item' : ' items'),
             ]
               .filter(Boolean)
               .join(' · ')
@@ -712,13 +789,22 @@ export function* flowSteps(run, f, batch = Infinity) {
       (k === 'tool_call' && d.tool === 'verify.run' && !d.checkpoint && d.outcome === 'failed')
     ) {
       const label =
-        k === 'verified' ? '整体验收通过' : k === 'partial_verified' ? '已核验可交付部分' : '验收失败'
-      verifier ??= create(e, 'system', '核验已交回的证明', agent || 'system:verifier')
+        k === 'verified'
+          ? tr('整体验收通过', 'Final review passed')
+          : k === 'partial_verified'
+            ? tr('已核验可交付部分', 'Partial delivery verified')
+            : tr('验收失败', 'Final review failed')
+      verifier ??= create(
+        e,
+        'system',
+        tr('核验已交回的证明', 'Verify submitted proofs'),
+        agent || 'system:verifier',
+      )
       const prev = verifier.events.at(-1)
       if (prev?.kind === 'verification_progress') prev.ms = span(prev, e)
       if (k === 'tool_call' && d.error_type === 'Halt') {
         // The following state event distinguishes a pause from a stop.
-        add(verifier, e, '核验中断')
+        add(verifier, e, tr('核验中断', 'Verification interrupted'))
         suspend(verifier, e, 'interrupted')
         continue
       }
@@ -726,40 +812,70 @@ export function* flowSteps(run, f, batch = Infinity) {
       add(
         verifier,
         e,
-        limited ? '核验受阻' : label,
-        d.detail || (limited ? '达到核验资源限制' : ''),
+        limited ? tr('核验受阻', 'Verification blocked') : label,
+        d.detail || (limited ? tr('达到核验资源限制', 'Verification resource limit reached') : ''),
         limited ? 'blocked' : k === 'tool_call' ? 'failed' : 'accepted',
       )
       verifier = null
     } else if (k === 'conflict_detected' || k === 'lean_serialized') {
-      notice(e, 'system', k === 'conflict_detected' ? '检测到声明冲突' : '依次进行 Lean 试检查', d.reason)
+      notice(
+        e,
+        'system',
+        k === 'conflict_detected'
+          ? tr('检测到声明冲突', 'Declaration conflict detected')
+          : tr('依次进行 Lean 试检查', 'Run Lean checks sequentially'),
+        d.reason,
+      )
     } else if (['manager_state', 'issue_opened', 'issue_resolved'].includes(k)) {
       changes.push(e)
     } else if (k === 'interface_repaired') {
       const task = jobs.get(job) || current
-      if (task) add(task, e, '修复声明导入', d.detail)
+      if (task) add(task, e, tr('修复声明导入', 'Fix declaration imports'), d.detail)
     } else if (k === 'interfaces_refreshed') {
       const task = current || turns.get(agent)
-      if (task) add(task, e, '检查其他分支新发布的定义')
+      if (task) add(task, e, tr('检查其他分支新发布的定义', 'Check new definitions from other branches'))
     } else if (k === 'replanned' || k === 'route') {
-      const title = k === 'route' && !(d.version > 1) ? '规划证明路线' : '调整证明路线'
+      const title =
+        k === 'route' && !(d.version > 1)
+          ? tr('规划证明路线', 'Plan a proof')
+          : tr('调整证明路线', 'Revise proof route')
       const task = current || turns.get(agent) || create(e, planner(e), title, agent || planner(e), key)
       task.title = title
       task.goal = key
       const label = k === 'route' ? title + ' · v' + d.version : title
       add(task, e, label, d.via || d.detail, current ? undefined : 'completed')
     } else if (k === 'refuted') {
-      const task = byGoal.get(key + '-refutation') || create(e, 'system', '证伪', 'system:verifier', key)
-      add(task, e, '原命题已证伪', d.detail, task.role === 'prover' ? 'accepted' : 'completed')
+      const task =
+        byGoal.get(key + '-refutation') ||
+        create(e, 'system', tr('证伪', 'Refutation'), 'system:verifier', key)
+      add(
+        task,
+        e,
+        tr('原命题已证伪', 'Original claim refuted'),
+        d.detail,
+        task.role === 'prover' ? 'accepted' : 'completed',
+      )
     } else if (k === 'alternative_checked') {
       const task = current || jobs.get(job)
-      if (task) add(task, e, d.ok ? '备选试检通过' : '备选试检未通过')
+      if (task)
+        add(
+          task,
+          e,
+          d.ok
+            ? tr('备选试检通过', 'Alternative passed trial check')
+            : tr('备选试检未通过', 'Alternative failed trial check'),
+        )
     } else if (k === 'candidate_rechecked') {
-      add(proof(e, key, job), e, '已核对同批新增文件')
+      add(proof(e, key, job), e, tr('已核对同批新增文件', 'New files in batch checked'))
     } else if (k === 'condition_closed') {
-      add(proof(e, key, job), e, '逻辑闭合', '等待阶段核验')
+      add(
+        proof(e, key, job),
+        e,
+        tr('逻辑闭合', 'Proof closed'),
+        tr('等待阶段核验', 'Waiting for checkpoint verification'),
+      )
     } else if (k === 'caller_failed') {
-      notice(e, 'system', '下游调用失败', d.detail, 'failed')
+      notice(e, 'system', tr('下游调用失败', 'Downstream use failed'), d.detail, 'failed')
     } else if (own(proofSteps, k)) {
       if (!['proving', 'building'].includes(k)) joint.delete(key)
       // The plan turn's reply can follow assignment. It is not an extra
@@ -786,15 +902,21 @@ export function* flowSteps(run, f, batch = Infinity) {
       }
       const step = d.handoff
         ? k === 'assigned'
-          ? '重新分组'
-          : '移交规划'
+          ? tr('重新分组', 'Regroup')
+          : tr('移交规划', 'Hand off to planning')
         : k === 'assigned' && task.attempt > 1
-          ? `第 ${task.attempt} 次尝试`
+          ? tr(`第 ${task.attempt} 次尝试`, `Attempt ${task.attempt}`)
           : proofSteps[k]
       const alternate =
         k === 'delivered' && d.proposed_by === 'manager:' + key && d.source !== 'declare_proof'
       if (alternate && alternatives.has(job)) alternatives.get(job).selected = true
-      add(task, e, alternate ? '已提交备选证明' : step, detail === task.summary ? '' : detail, k)
+      add(
+        task,
+        e,
+        alternate ? tr('已提交备选证明', 'Alternative proof submitted') : step,
+        detail === task.summary ? '' : detail,
+        k,
+      )
       if (!ongoing.has(k)) finish(task, e)
       if (k === 'assigned') {
         task.summary = ''
@@ -810,12 +932,12 @@ export function* flowSteps(run, f, batch = Infinity) {
       if (proofTurn(e, key)) {
         const task = proof(e, key, job)
         begin(task, e)
-        add(task, e, task.started ? '继续处理证明' : proofSteps.proving, '', 'proving')
+        add(task, e, task.started ? tr('继续处理证明', 'Continue proof') : proofSteps.proving, '', 'proving')
         task.started = true
       } else {
         const role =
           agent === 'owner' || d.role === 'owner' ? 'owner' : d.role === 'doctor' ? 'doctor' : planner(e)
-        const title = own(plans, d.task) ? plans[d.task] : '处理请求'
+        const title = own(plans, d.task) ? plans[d.task] : tr('处理请求', 'Handle request')
         const previous = turns.get(agent || role)
         if (previous?.status === 'running') previous.status = 'completed'
         const task = current || create(e, role, title, agent, d.goal)
@@ -837,8 +959,8 @@ export function* flowSteps(run, f, batch = Infinity) {
       } else notice(e, 'system', label, d.detail, d.stage === 'pause' ? 'paused' : 'completed')
     } else if (k === 'task_deferred' && d.category === 'verification_limit') {
       const task = byGoal.get(d.goal)
-      if (task) add(task, e, '核验受阻', d.detail, 'paused')
-      else notice(e, 'system', '核验受阻', d.detail, 'paused')
+      if (task) add(task, e, tr('核验受阻', 'Verification blocked'), d.detail, 'paused')
+      else notice(e, 'system', tr('核验受阻', 'Verification blocked'), d.detail, 'paused')
     } else if (k === 'model_retry' || k === 'task_deferred') {
       const task = current || (proofTurn(e, key) ? byGoal.get(key) : turns.get(agent || d.role))
       if (!task) continue
@@ -857,39 +979,67 @@ export function* flowSteps(run, f, batch = Infinity) {
         add(
           task,
           e,
-          '等待恢复',
-          invalid ? '响应格式异常' : d.detail,
+          tr('等待恢复', 'Awaiting restart'),
+          invalid ? tr('响应格式异常', 'Invalid response format') : d.detail,
           invalid || d.category === 'lean_inputs' ? 'paused' : 'failed',
         )
         if (invalid && joint.get(task.goal) === task)
           for (const [goal, lead] of joint) {
             const member = byGoal.get(goal)
             if (lead === task && member && member !== task && ongoing.has(member.status)) {
-              add(member, e, '同组任务等待恢复', '响应格式异常', 'paused')
+              add(
+                member,
+                e,
+                tr('同组任务等待恢复', 'Group waiting to resume'),
+                tr('响应格式异常', 'Invalid response format'),
+                'paused',
+              )
               finish(member, e)
             }
           }
       } else if (invalid && own(repairs, d.repair)) {
         task.repair = d.repair
         add(task, e, repairs[d.repair], '', 'processing')
-      } else if (d.category === 'thread_missing') add(task, e, '重新建立任务会话', '', 'processing')
+      } else if (d.category === 'thread_missing')
+        add(task, e, tr('重新建立任务会话', 'Restart task session'), '', 'processing')
       else
         add(
           task,
           e,
-          d.retry ? '第 ' + d.retry + ' 次重试' : '重试',
-          valid(d.delay_ms) ? d.delay_ms / 1000 + ' 秒后重试，不占用模型名额' : '',
+          d.retry ? tr(`第 ${d.retry} 次重试`, `Retry ${d.retry}`) : tr('重试', 'Retry'),
+          valid(d.delay_ms)
+            ? d.delay_ms / 1000 + tr(' 秒后重试，不占用模型名额', ' s until retry · model slot released')
+            : '',
           'processing',
         )
       finish(task, e)
     } else if (k === 'model_service_paused') {
       if (d.category === 'usage_limit')
-        notice(e, 'system', '模型服务额度受限', '检查服务商余额或用量限制', 'paused')
-      else notice(e, 'system', '暂停新请求', '等待已发出的请求返回', 'failed')
+        notice(
+          e,
+          'system',
+          tr('模型服务额度受限', 'Model quota reached'),
+          tr('检查服务商余额或用量限制', 'Check provider balance or usage limits'),
+          'paused',
+        )
+      else
+        notice(
+          e,
+          'system',
+          tr('暂停新请求', 'Pause new requests'),
+          tr('等待已发出的请求返回', 'Waiting for outstanding responses'),
+          'failed',
+        )
     } else if (k === 'checkpoint_failed') {
-      notice(e, 'system', '检查点保存失败', d.detail, 'failed')
+      notice(e, 'system', tr('检查点保存失败', 'Checkpoint failed'), d.detail, 'failed')
     } else if (k === 'restored' || k === 'repair') {
-      notice(e, 'system', k === 'restored' ? '从检查点恢复' : '检查并修复运行数据')
+      notice(
+        e,
+        'system',
+        k === 'restored'
+          ? tr('从检查点恢复', 'Restore from checkpoint')
+          : tr('检查并修复运行数据', 'Check and repair run data'),
+      )
     } else if (k === 'model_result' || k === 'turn_interrupted') {
       const task = current || (proofTurn(e, key) ? byGoal.get(key) : turns.get(agent || d.role))
       if (!task) continue
@@ -902,9 +1052,10 @@ export function* flowSteps(run, f, batch = Infinity) {
         delete clock.request
       }
       if (k === 'turn_interrupted' && task.key) {
-        add(task, e, '请求中断', '', 'interrupting')
+        add(task, e, tr('请求中断', 'Interrupt requested'), '', 'interrupting')
       } else if (k === 'turn_interrupted' || d.success === false) {
-        if (task.status !== 'interrupted') add(task, e, '处理已中断', '', 'interrupted')
+        if (task.status !== 'interrupted')
+          add(task, e, tr('处理已中断', 'Processing interrupted'), '', 'interrupted')
         finish(task, e)
       } else if (task.key) {
         task.status = 'processing'
@@ -917,7 +1068,8 @@ export function* flowSteps(run, f, batch = Infinity) {
       const task =
         current || jobs.get(job) || (proofTurn(e, key) ? byGoal.get(key) : turns.get(agent || d.role))
       if (task) {
-        const label = receipts[d.tool] + (['failed', 'denied'].includes(d.outcome) ? '未通过' : '')
+        const label =
+          receipts[d.tool] + (['failed', 'denied'].includes(d.outcome) ? tr('未通过', ' · Failed') : '')
         const end = task.end
         add(task, e, label)
         if (!ongoing.has(task.status)) task.end = end
@@ -951,11 +1103,11 @@ export function* flowSteps(run, f, batch = Infinity) {
       }
       const action = d.preflight
         ? d.preflight === 'error'
-          ? '声明预检未通过'
-          : '声明预检'
+          ? tr('声明预检未通过', 'Declaration precheck failed')
+          : tr('声明预检', 'Declaration precheck')
         : d.tool === 'proof.edit' && d.outcome === 'success' && d.ok === false
-          ? '已存草稿 · 试检未通过'
-          : label + (failed ? '未通过' : '')
+          ? tr('已存草稿 · 试检未通过', 'Draft saved · trial check failed')
+          : label + (failed ? tr('未通过', ' · Failed') : '')
       // Older logs sent the reason only to the parent Manager.
       const block = d.tool === 'task.block' && d.outcome === 'success'
       const issue =
@@ -1018,9 +1170,17 @@ export function* flowSteps(run, f, batch = Infinity) {
     const d = e.data,
       list = scopes.get(d.goal) || []
     const event =
-      d.status === 'revising' ? '恢复规划' : d.status === 'waiting' ? '进入等待' : managerState[d.status]
+      d.status === 'revising'
+        ? tr('恢复规划', 'Resume planning')
+        : d.status === 'waiting'
+          ? tr('进入等待', 'Start waiting')
+          : managerState[d.status]
     const label =
-      e.kind === 'issue_opened' ? '收到问题反馈' : e.kind === 'issue_resolved' ? '问题已解决' : event
+      e.kind === 'issue_opened'
+        ? tr('收到问题反馈', 'Issue reported')
+        : e.kind === 'issue_resolved'
+          ? tr('问题已解决', 'Issue resolved')
+          : event
     if (!label) continue
     const starting = d.status === 'planning' || d.status === 'revising'
     const task =
@@ -1217,11 +1377,11 @@ export function overviewLayout(cards, width, height) {
 // always uses the actual count, even for a slice widened to a few pixels.
 export function claimMeter(counts) {
   const labels = {
-    total: '命题总数',
-    accepted: '已证明',
-    conditional: '条件证明',
-    refuted: '已证伪',
-    pending: '未证明',
+    total: tr('命题总数', 'Total claims'),
+    accepted: tr('已证明', 'Proved'),
+    conditional: tr('条件证明', 'Conditional'),
+    refuted: tr('已证伪', 'Refuted'),
+    pending: tr('未证明', 'Open'),
   }
   const count = (k) => (Number.isSafeInteger(counts[k]) && counts[k] > 0 ? counts[k] : 0)
   const total = count('total')
@@ -1233,7 +1393,7 @@ export function claimMeter(counts) {
     return Number(pct.toFixed(1)) + '%'
   }
   const keys = Object.keys(labels),
-    format = (k) => count(k).toLocaleString('zh-CN')
+    format = (k) => count(k).toLocaleString(tr('zh-CN', 'en-US'))
   const slices = keys
     .slice(1)
     .filter(count)
@@ -1244,7 +1404,7 @@ export function claimMeter(counts) {
   )
   const summary = keys
     .map((k) => labels[k] + ' ' + format(k) + (k === 'total' ? '' : ' ' + share(count(k))))
-    .join('，')
+    .join(tr('，', ', '))
   return `<span class="claimMeter">
     <button type="button" class="claimMeterButton" data-meter="total" aria-label="${summary}" aria-expanded="false">
       <span class="claimMeterBar" aria-hidden="true">${slices.join('')}</span>
@@ -1332,9 +1492,13 @@ function diagnostic(text) {
   return error.replace(/^.*?\berror:\s*/i, '').replace(/\s+/g, ' ')
 }
 function draftState(d) {
-  if (callFailed(d)) return '草稿保存失败'
-  const draft = d.revision != null ? '草稿 v' + d.revision + ' ' : '草稿'
-  return draft + (d.ok === false ? '已保存，试检未通过' : '已保存')
+  if (callFailed(d)) return tr('草稿保存失败', 'Draft save failed')
+  const draft = d.revision != null ? tr('草稿 v', 'Draft v') + d.revision + ' ' : tr('草稿', 'Draft')
+  return (
+    draft +
+    (d.revision == null ? tr('', ' ') : '') +
+    (d.ok === false ? tr('已保存，试检未通过', 'saved · trial check failed') : tr('已保存', 'saved'))
+  )
 }
 // Omit a separate boilerplate success sentence from the summary only.
 const checkName = '(?:Lean *)?(?:条件)?(?:试检|检查|核验|编译)'
@@ -1347,21 +1511,33 @@ const successIntro = new RegExp(
 )
 export function stepOutcome(e) {
   const d = e.data
-  if (e.invalid) return '响应格式异常'
-  if (e.modelSuccess && e.repair) return e.repair === 'rebuild' ? '会话已恢复' : '格式已修正'
-  if (e.modelSuccess != null) return e.modelSuccess ? '已响应' : '请求失败'
+  if (e.invalid) return tr('响应格式异常', 'Invalid response format')
+  if (e.modelSuccess && e.repair)
+    return e.repair === 'rebuild'
+      ? tr('会话已恢复', 'Session restored')
+      : tr('格式已修正', 'Format corrected')
+  if (e.modelSuccess != null)
+    return e.modelSuccess ? tr('已响应', 'Response received') : tr('请求失败', 'Request failed')
   if (e.kind === 'tool_call') {
-    if (d.outcome === 'denied') return '无权限'
+    if (d.outcome === 'denied') return tr('无权限', 'Access denied')
     if (d.tool === 'verify.run' && ['Halt', 'VerificationLimit'].includes(d.error_type)) return ''
-    if (callFailed(d)) return '失败'
+    if (callFailed(d)) return tr('失败', 'Failed')
     if (d.preflight)
-      return d.preflight === 'error' ? '声明有误' : d.preflight === 'open' ? '待证明' : '待确认'
+      return d.preflight === 'error'
+        ? tr('声明有误', 'Invalid declaration')
+        : d.preflight === 'open'
+          ? tr('待证明', 'Open')
+          : tr('待确认', 'Awaiting confirmation')
     if (d.tool === 'proof.edit')
-      return d.ok === false ? '已保存，试检未通过' : d.ok === true ? '已保存，试检通过' : '已保存'
+      return d.ok === false
+        ? tr('已保存，试检未通过', 'Saved · trial check failed')
+        : d.ok === true
+          ? tr('已保存，试检通过', 'Saved · trial check passed')
+          : tr('已保存', 'Saved')
     if (d.tool === 'lean.check' || d.tool === 'lean.goals')
-      return d.ok === false ? '未通过' : d.ok === true ? '通过' : ''
-    if (d.ok === false) return '未通过'
-    if (d.outcome === 'success') return '完成'
+      return d.ok === false ? tr('未通过', 'Failed') : d.ok === true ? tr('通过', 'Passed') : ''
+    if (d.ok === false) return tr('未通过', 'Failed')
+    if (d.outcome === 'success') return tr('完成', 'Done')
   }
   return ''
 }
@@ -1394,24 +1570,32 @@ export function taskOutcome(t, frame) {
     const budget = budgetStop(stop.state, reason)
     const issue = quotaIssue(stop.state, reason)
     if (t.audit && stop.state === 'paused' && !budget)
-      return result('核验已暂停', t.audit.done ? '已检查 ' + t.audit.done + ' / ' + t.audit.total : reason)
+      return result(
+        tr('核验已暂停', 'Verification paused'),
+        t.audit.done ? tr('已检查 ', 'Checked ') + t.audit.done + ' / ' + t.audit.total : reason,
+      )
     const context = issue || (budget ? reason.split(/[。\n]/)[0] : reason)
     let progress = ''
     if (!haltEvent) {
-      if (proposal) progress = '已交回建议'
-      else if (last('delivered')) progress = '候选已提交，待核验'
+      if (proposal) progress = tr('已交回建议', 'Proposal returned')
+      else if (last('delivered'))
+        progress = tr('候选已提交，待核验', 'Candidate submitted, awaiting verification')
       else if (edit) progress = draftState(edit.data)
       else if (['ready', 'preparing', 'queued'].includes(stop.phase)) progress = statusName[stop.phase]
     }
     const labels = {
-      paused: '项目暂停',
-      blocked: '项目受阻',
-      stopped: '项目停止',
-      failed: '项目失败',
-      interrupted: '项目中断',
-      waiting: '等待决定',
+      paused: tr('项目暂停', 'Project paused'),
+      blocked: tr('项目受阻', 'Project blocked'),
+      stopped: tr('项目停止', 'Project stopped'),
+      failed: tr('项目失败', 'Project failed'),
+      interrupted: tr('项目中断', 'Project interrupted'),
+      waiting: tr('等待决定', 'Awaiting a decision'),
     }
-    const label = issue ? '额度读取失败' : budget ? '预算暂停' : labels[stop.state] || '已中断'
+    const label = issue
+      ? tr('额度读取失败', 'Quota unavailable')
+      : budget
+        ? tr('预算暂停', 'Paused at budget limit')
+        : labels[stop.state] || tr('已中断', 'Interrupted')
     const summary = result(haltEvent ? '' : label, [context, progress].filter(Boolean).join(' · '))
     if (budget && progress) summary.compact = progress
     return summary
@@ -1419,17 +1603,20 @@ export function taskOutcome(t, frame) {
   if (t.audit && t.active) {
     const d = t.audit,
       count = d.phase === 'build' ? '' : d.done + ' / ' + d.total
-    return result((d.attempt > 1 && d.phase !== 'retry' ? '续验 · ' : '') + t.events.at(-1).label, count)
+    return result(
+      (d.attempt > 1 && d.phase !== 'retry' ? tr('续验 · ', 'Resumed · ') : '') + t.events.at(-1).label,
+      count,
+    )
   }
   if (t.status === 'blocked' && last('tool_call')?.data.tool === 'verify.run')
-    return result('核验受阻', t.summary)
+    return result(tr('核验受阻', 'Verification blocked'), t.summary)
   if (last('task_deferred')?.data.category === 'verification_limit' && t.status === 'paused')
-    return result('核验受阻', '候选已保留')
+    return result(tr('核验受阻', 'Verification blocked'), tr('候选已保留', 'Candidate retained'))
   if (t.batch) {
     if (t.active)
       return result(t.lease === 'lean_wait' ? dispatchReasons.capacity : phases[t.phase], '', t.batch)
     const receipt = last('checkpoint_verified')
-    if (!receipt) return result('核验中断', '', t.batch)
+    if (!receipt) return result(tr('核验中断', 'Verification interrupted'), '', t.batch)
     const { disposition } = receipt.data
     const after = t.status !== 'interrupted' && own(batchResult, disposition) ? batchResult[disposition] : ''
     return result(receipt.label, after, t.batch)
@@ -1442,25 +1629,38 @@ export function taskOutcome(t, frame) {
     if (t.repair) return result(repairs[t.repair], t.status === 'queued' ? statusName.queued : '')
     if (t.lease === 'lean_wait' || t.lease === 'lean') {
       const action =
-        { building: '构建依赖', checking: '试编译', applying: '正式核验', conditional_checking: '条件核验' }[
-          t.status
-        ] || t.operation
-      const phase = t.lease === 'lean_wait' ? dispatchReasons.capacity : 'Lean ' + (action || '检查中')
-      if (goal?.verdict === 'conditional' && goal.status === t.status) return result('条件通过', phase)
+        {
+          building: tr('构建依赖', 'Build dependencies'),
+          checking: tr('试编译', 'Trial compilation'),
+          applying: tr('正式核验', 'Final check'),
+          conditional_checking: tr('条件核验', 'Conditional check'),
+        }[t.status] || t.operation
+      const phase =
+        t.lease === 'lean_wait' ? dispatchReasons.capacity : 'Lean ' + (action || tr('检查中', 'Checking'))
+      if (goal?.verdict === 'conditional' && goal.status === t.status)
+        return result(tr('条件通过', 'Conditionally verified'), phase)
       return result(phase, t.lease === 'lean_wait' ? action : '')
     }
     if (t.lease === 'model_wait') return result(statusName.queued, edit ? draftState(edit.data) : '')
-    if (t.lease === 'model' && t.status === 'queued') return result('模型响应中')
-    if (t.alternativeJob) return result(t.busy ? '尝试中' : '处理中')
-    if (t.role === 'doctor') return result(t.status === 'queued' ? statusName.queued : '诊断中')
+    if (t.lease === 'model' && t.status === 'queued') return result(tr('模型响应中', 'Generating response'))
+    if (t.alternativeJob)
+      return result(t.busy ? tr('尝试中', 'Trying alternative') : tr('处理中', 'Processing'))
+    if (t.role === 'doctor')
+      return result(t.status === 'queued' ? statusName.queued : tr('诊断中', 'Diagnosing'))
     if (goal?.verdict === 'conditional' && goal.status === t.status)
-      return result('条件通过', t.status === 'applying' ? statusName.applying : '等待正式核验')
+      return result(
+        tr('条件通过', 'Conditionally verified'),
+        t.status === 'applying' ? statusName.applying : tr('等待正式核验', 'Awaiting final check'),
+      )
     if (['ready', 'preparing', 'queued'].includes(t.status))
       return result(statusName[t.status], edit ? draftState(edit.data) : '')
-    if (t.status === 'delivered') return proposal ? result('已交回建议') : result('候选已提交', '等待核验')
+    if (t.status === 'delivered')
+      return proposal
+        ? result(tr('已交回建议', 'Proposal returned'))
+        : result(tr('候选已提交', 'Candidate submitted'), tr('等待核验', 'Awaiting verification'))
     if (t.status === 'processing' && attempt.at(-1)?.kind === 'model_retry')
-      return result('等待重试', attempt.at(-1).detail)
-    if (t.status === 'processing' && t.operation) return result('正在' + t.operation)
+      return result(tr('等待重试', 'Awaiting retry'), attempt.at(-1).detail)
+    if (t.status === 'processing' && t.operation) return result(tr('正在', 'In progress · ') + t.operation)
     return result('')
   }
   if (t.role === 'doctor' && last('doctor_decision')) {
@@ -1472,25 +1672,42 @@ export function taskOutcome(t, frame) {
     return result(e.label, e.detail, e.data.goals?.length > 1 ? e.data.goals : [])
   }
   if (t.status === 'conditional') {
-    if (attempt.at(-1)?.kind === 'condition_closed') return result('逻辑闭合', '等待阶段核验')
+    if (attempt.at(-1)?.kind === 'condition_closed')
+      return result(tr('逻辑闭合', 'Proof closed'), tr('等待阶段核验', 'Waiting for checkpoint verification'))
     const ids = last('conditional')?.data.premises || goal?.job?.premises || goal?.children || []
     const left = [...new Set(ids)].filter((k) => frame.nodes.get(k)?.status !== 'accepted')
-    return result('条件核验通过', left.length ? '等待 ' + left.length + ' 项依赖' : '等待正式核验', left)
+    return result(
+      tr('条件核验通过', 'Conditional check passed'),
+      left.length
+        ? tr('等待 ', 'Waiting for ') +
+            left.length +
+            tr(' 项依赖', left.length === 1 ? ' dependency' : ' dependencies')
+        : tr('等待正式核验', 'Awaiting final check'),
+      left,
+    )
   }
   if (t.status === 'accepted' || t.status === 'completed') {
     if (t.alternativeJob) {
-      if (t.selected) return result('已选用')
+      if (t.selected) return result(tr('已选用', 'Selected'))
       return last('alternative_ready')
-        ? result('候选就绪')
-        : result('已跳过', last('alternative_skipped')?.detail)
+        ? result(tr('候选就绪', 'Candidate ready'))
+        : result(tr('已跳过', 'Skipped'), last('alternative_skipped')?.detail)
     }
-    if (last('refuted')) return result('已证伪', last('refuted').data.detail)
+    if (last('refuted')) return result(tr('已证伪', 'Refuted'), last('refuted').data.detail)
     if (t.role === 'prover') {
       const receipt = last('accepted')
-      if (!receipt) return result('任务结束', '未记录正式核验结果')
+      if (!receipt)
+        return result(
+          tr('任务结束', 'Task ended'),
+          tr('未记录正式核验结果', 'No final verification recorded'),
+        )
       const delivery = last('delivered')?.data
       const brief = receipt.data.detail || delivery?.detail || ''
-      const label = goal?.definition ? '已实现' : t.title === '检验反例' ? '待复核' : '已证明'
+      const label = goal?.definition
+        ? tr('已实现', 'Implemented')
+        : t.title === tr('检验反例', 'Check counterexample')
+          ? tr('待复核', 'Awaiting review')
+          : tr('已证明', 'Proved')
       // One group message can cover many different proofs. Keep it on the
       // submission event instead of assigning the same result to every row.
       if (delivery?.joint && brief === delivery.detail) return result(label)
@@ -1498,7 +1715,7 @@ export function taskOutcome(t, frame) {
     }
     if (isManager(t.role)) {
       const decision = last('conflict_resolved')
-      if (decision) return result('已裁决', decision.data.text)
+      if (decision) return result(tr('已裁决', 'Resolved'), decision.data.text)
       const route = attempt.findLast(
         (e) =>
           ['route', 'split', 'replanned'].includes(e.kind) ||
@@ -1510,27 +1727,55 @@ export function taskOutcome(t, frame) {
       if (route) {
         const deps = [...new Set(route.data.children || [])]
         const revised = route.kind === 'replanned' || route.data.version > 1
-        const label = revised ? '已调整路线' : deps.length ? '已拆分' : '已规划'
-        const plan = deps.length ? deps.length + ' 项依赖' : route.kind === 'route' ? '直接证明' : ''
-        return result(label, [plan, dispatch.length ? '已分派证明' : ''].filter(Boolean).join(' · '), deps)
+        const label = revised
+          ? tr('已调整路线', 'Route revised')
+          : deps.length
+            ? tr('已拆分', 'Split')
+            : tr('已规划', 'Planned')
+        const plan = deps.length
+          ? deps.length + tr(' 项依赖', deps.length === 1 ? ' dependency' : ' dependencies')
+          : route.kind === 'route'
+            ? tr('直接证明', 'Direct proof')
+            : ''
+        return result(
+          label,
+          [plan, dispatch.length ? tr('已分派证明', 'Proof assigned') : ''].filter(Boolean).join(' · '),
+          deps,
+        )
       }
       if (dispatch.length)
         return result(
-          '已分派',
-          dispatch.length + ' 项任务',
+          tr('已分派', 'Assigned'),
+          dispatch.length + tr(' 项任务', dispatch.length === 1 ? ' task' : ' tasks'),
           dispatch.map((e) => e.data.task).filter((k) => k && k !== t.goal),
         )
-      if (last('declare') || last('declare_bundle')) return result('已登记', answer)
-      return result('本轮完成', answer)
+      if (last('declare') || last('declare_bundle')) return result(tr('已登记', 'Registered'), answer)
+      return result(tr('本轮完成', 'Turn complete'), answer)
     }
     if (t.role === 'owner' && last('commission')) {
       const keys = frame.scope?.items?.map((o) => o.goal) || []
-      return result('已确认', keys.length ? keys.length + ' 个形式化目标' : answer, keys)
+      return result(
+        tr('已确认', 'Confirmed'),
+        keys.length
+          ? keys.length + tr(' 个形式化目标', keys.length === 1 ? ' formal goal' : ' formal goals')
+          : answer,
+        keys,
+      )
     }
     if (t.role === 'owner')
-      return result(last('delivery_note') ? '已整理' : answer ? '已回复' : '已处理', answer || t.summary)
+      return result(
+        last('delivery_note')
+          ? tr('已整理', 'Prepared')
+          : answer
+            ? tr('已回复', 'Replied')
+            : tr('已处理', 'Processed'),
+        answer || t.summary,
+      )
     if (last('verified') || last('partial_verified'))
-      return result(last('verified') ? '验收通过' : '重验通过', t.summary)
+      return result(
+        last('verified') ? tr('验收通过', 'Accepted') : tr('重验通过', 'Recheck passed'),
+        t.summary,
+      )
     return result('', t.summary)
   }
   const failure = attempt.findLast(
@@ -1550,25 +1795,30 @@ export function taskOutcome(t, frame) {
       (e.kind === 'tool_call' && (callFailed(e.data) || e.data.tool === 'task.block')),
   )
   const reason = failure?.detail || failure?.data.detail || failure?.data.reason || failure?.data.error_type
-  if (failure?.data.handoff) return result('已移交规划', reason)
-  const rejected = proposal ? '已反馈问题' : isManager(t.role) ? '方案未通过' : '核验未通过'
+  if (failure?.data.handoff) return result(tr('已移交规划', 'Sent for planning'), reason)
+  const rejected = proposal
+    ? tr('已反馈问题', 'Issue reported')
+    : isManager(t.role)
+      ? tr('方案未通过', 'Plan rejected')
+      : tr('核验未通过', 'Verification failed')
   const label = {
     rejected,
-    invalidated: '条件核验失效',
-    failed: '失败',
-    superseded: '已退回',
-    released: '已释放',
-    interrupted: '已中断',
-    waiting: '等待决定',
-    blocked: '受阻',
-    paused: '已暂停',
-    stopped: '已停止',
-    awaiting_review: '待复核',
+    invalidated: tr('条件核验失效', 'Conditional result invalidated'),
+    failed: tr('失败', 'Failed'),
+    superseded: tr('已退回', 'Returned'),
+    released: tr('已释放', 'Released'),
+    interrupted: tr('已中断', 'Interrupted'),
+    waiting: tr('等待决定', 'Awaiting a decision'),
+    blocked: tr('受阻', 'Blocked'),
+    paused: tr('已暂停', 'Paused'),
+    stopped: tr('已停止', 'Stopped'),
+    awaiting_review: tr('待复核', 'Awaiting review'),
   }[t.status]
   let fallback = ''
-  if (failure?.kind === 'turn_interrupted') fallback = '模型请求中断'
+  if (failure?.kind === 'turn_interrupted') fallback = tr('模型请求中断', 'Model request interrupted')
   else if (['user', 'system'].includes(t.role)) fallback = t.summary
   else if (t.status === 'blocked') fallback = answer || ''
-  else if (t.status === 'failed' && attempt.at(-1)?.label) fallback = '最后一步 · ' + attempt.at(-1).label
-  return result(label || '待处理', diagnostic(reason || fallback))
+  else if (t.status === 'failed' && attempt.at(-1)?.label)
+    fallback = tr('最后一步 · ', 'Last step · ') + attempt.at(-1).label
+  return result(label || tr('待处理', 'Pending'), diagnostic(reason || fallback))
 }
