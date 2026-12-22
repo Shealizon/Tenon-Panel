@@ -20,10 +20,7 @@
   content: 'No visible claims';
 }
 :root:lang(en) .panelLinks:has(.panelLink:is([aria-expanded='true'], :focus-visible, :hover)) {
-  --caption: 5.6em;
-}
-:root:lang(en) nav button {
-  white-space: nowrap;
+  --caption: 4.1em;
 }
 :root:lang(en) .planSteps,
 :root:lang(en) .planView,
@@ -50,7 +47,7 @@
     width: 2.1em;
   }
 }
-@media (821px <= width < 1120px) {
+@media (820px < width < 1120px) {
   header {
     padding-inline: 16px;
     gap: 9px;
@@ -61,6 +58,18 @@
   nav button {
     padding: 7px 6px;
     font-size: 13px;
+  }
+}
+@media (1120px <= width < 1320px) {
+  header {
+    padding-inline: 24px;
+    gap: 16px;
+  }
+  nav {
+    gap: 4px;
+  }
+  nav button {
+    padding: 8px 7px;
   }
 }
 @media (max-width: 650px) {
@@ -133,7 +142,8 @@
 }
 /* Keep the project selector and the expanding tool labels on one line. */
 header {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  /* Keep room for five tools and the project menu. Stages shrink first. */
+  grid-template-columns: auto minmax(0, max-content) minmax(min(48vw, 460px), 1fr) auto;
 }
 body[data-page='home'] header {
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -62,7 +62,7 @@ Enter the following question on the home screen.
 
 > Prove that (a + b) + 1 = (b + a) + 1 for all natural numbers a and b. Use basic Lean. Show me the proposed task before starting, with a limit of 20 model requests.
 
-Review the task and select **Confirm and run** (确认并运行) to use the configured model. Open **Claims** (命题库) to inspect an individual goal and **Lean library** (Lean 库) to read its declaration. At completion, review the verification results for the original request.
+Review the task and select **Confirm and run** (确认并运行) to use the configured model. Open **Claims** (命题库) to inspect an individual goal and **Lean** (Lean 库) to read its declaration. At completion, review the verification results for the original request.
 
 For a paper, attach the TeX file or PDF and specify the theorem. If it needs Mathlib, prepare the matching version in **Lean environments** (Lean 环境) or use an existing Lake project.
 

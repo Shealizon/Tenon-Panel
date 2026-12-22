@@ -31,6 +31,54 @@ try {
     await p.click('#language')
     await ready(locale, selector)
   }
+  async function checkHeader(locale) {
+    await go('lang=' + locale, locale, '.caseStudy')
+    const nav = p.locator('#nav')
+    const widths = [
+      320, 420, 421, 650, 651, 739, 740, 820, 821, 960, 1059, 1060, 1119, 1120, 1181, 1280, 1360,
+    ]
+    for (const width of widths) {
+      await p.setViewportSize({ width, height: 760 })
+      const blocked = await nav.evaluate(async (el) => {
+        await document.fonts.ready
+        const tools = document.querySelector('header .tools')
+        const transitions = tools.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition)
+        await Promise.allSettled(transitions.map((a) => a.finished))
+        const n = el.getBoundingClientRect()
+        return [...tools.querySelectorAll('button')]
+          .filter((button) => {
+            const b = button.getBoundingClientRect()
+            if (!b.width || !b.height) return false
+            return (
+              b.left < 0 ||
+              b.right > innerWidth ||
+              !button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) ||
+              (b.top < n.bottom && b.bottom > n.top && b.left < n.right && b.right > n.left)
+            )
+          })
+          .map((button) => button.id)
+      })
+      assert.deepEqual(blocked, [], locale + ' header at ' + width)
+    }
+    await nav.evaluate((el) => (el.style.maxWidth = '145px'))
+    assert.ok(await nav.evaluate((el) => el.scrollWidth > el.clientWidth), locale + ' stage overflow')
+    for (const stage of ['source', 'result', 'source']) {
+      // Playwright's click would scroll the target into view on the app's behalf.
+      await nav.locator('[data-page="' + stage + '"]').evaluate((button) => button.click())
+      await p.waitForFunction(
+        (page) => {
+          const bar = document.querySelector('#nav')
+          const step = bar.querySelector('[aria-current="step"]')
+          if (step?.dataset.page !== page) return false
+          const n = bar.getBoundingClientRect()
+          const b = step.getBoundingClientRect()
+          return b.width > 0 && b.left >= n.left - 1 && b.right <= n.right + 1
+        },
+        stage,
+        { timeout: 3000 },
+      )
+    }
+  }
   await go('opening=options', 'en', '#pilotHome [data-message="3"]')
   const original = p.locator('[data-message="0"] [data-original]').first()
   const question = await original.textContent()
@@ -87,9 +135,10 @@ try {
   await go('lang=zh-CN&opening=confirm', 'zh-CN', '#pilotHome')
   await go('panel=references', 'en', '#sheet')
   assert.match(await p.locator('#sheet').innerText(), /Kakeya/i)
+  for (const locale of ['en', 'zh-CN']) await checkHeader(locale)
   assert.deepEqual(errors, [])
   console.log(
-    'Bilingual replay, original messages, proof statements, timeline, graph, references, search and Lean source passed.',
+    'Bilingual replay, stage navigation, original messages, proof statements, timeline, graph, references, search and Lean source passed.',
   )
 } finally {
   await browser.close()

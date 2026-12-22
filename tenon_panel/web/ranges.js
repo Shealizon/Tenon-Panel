@@ -1,7 +1,8 @@
 import { t as tr, isEnglish } from './i18n.js'
 // Only positive depths are preferences. Zero switches a direction off; Infinity
 // keeps following a growing branch, independently of its current last level.
-const labels = { down: tr('依赖', 'Depends on'), up: tr('用于证明', 'Used by') }
+const labels = { down: tr('依赖', 'Depends'), up: tr('用于证明', 'Used') }
+const descriptions = { down: tr('依赖', 'Depends on'), up: tr('用于证明', 'Used by') }
 const storage = (dir) => 'tenon.proof.depth.' + dir
 const depthText = (n) => (n === Infinity ? '∞' : n + tr(' 层', n === 1 ? ' level' : ' levels'))
 function saved(dir) {
@@ -128,6 +129,8 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
         badge.replaceChildren(String(shown), unit)
       }
       button.setAttribute('aria-pressed', !!depth)
+      const levels = shown === Infinity ? tr('全部层级', 'All levels') : depthText(shown)
+      button.setAttribute('aria-label', descriptions[dir] + ' · ' + levels)
       button.disabled = !limit && !depth
       trigger(dir).disabled = !limit
       button.parentElement.title =
@@ -137,9 +140,9 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
             ? dir === 'down'
               ? tr('无直接依赖', 'No direct dependencies')
               : tr('暂无引用', 'No uses yet')
-            : labels[dir] +
+            : descriptions[dir] +
               ' · ' +
-              (shown === Infinity ? tr('全部层级', 'All levels') : depthText(shown)) +
+              levels +
               tr('（最多 ', ' (max ') +
               limit +
               tr(' 层）', limit === 1 ? ' level)' : ' levels)')
@@ -157,10 +160,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       all = depth === Infinity
     const text = all ? '∞' : String(depth)
     if (document.activeElement !== input) input.value = text
-    find('.rangeCount').textContent =
-      tr('可见 ', 'Visible · ') +
-      state.count.toLocaleString() +
-      tr(' 项', state.count === 1 ? ' item' : ' items')
+    find('.rangeCount').textContent = tr('可见 ', '') + state.count.toLocaleString() + tr(' 项', ' visible')
     find('[data-range=minus]').disabled = !depth
     find('[data-range=plus]').disabled = all
     slider.setAttribute('aria-valuenow', all ? scale.max + 1 : depth)
@@ -222,7 +222,9 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
   function open(depth) {
     direction = popup.dataset.dir = depth
     trigger(depth).setAttribute('aria-expanded', true)
-    find('#rangeTitle').textContent = labels[depth]
+    const title = find('#rangeTitle')
+    title.textContent = labels[depth]
+    title.title = title.ariaLabel = descriptions[depth]
     popup.hidden = false
     paint()
     // A stacked details pane can leave only 128px of canvas. Place the

@@ -22,7 +22,7 @@ Use the bottom bar to pause, change speed, step in either direction or copy a li
 
 ## What happens when a lemma is false?
 
-Open these three events in order. In the proof graph, **Depends on** shows the premises a claim needs and **Used to prove** shows which conclusions use it.
+Open these three events in order. In the proof graph, **Depends** shows the premises a claim needs and **Used** shows which conclusions use it.
 
 | Event | What to look for |
 | --- | --- |
@@ -32,9 +32,9 @@ Open these three events in order. In the proof graph, **Depends on** shows the p
 
 ## Explore the record
 
-- **[Chat](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro&lang=en)** contains all eight messages, including the original search response and its sources. Expand **Processing steps** to see how long each step took.
+- **[Chat](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=intro&lang=en)** contains all eight messages, including the original search response and its sources. Expand **Activity** to see how long each step took.
 - **[Papers](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?panel=references&lang=en)** shows papers as they appear in the run. Search 397 indexed mathematical statements and follow links to related claims. The final list includes ten project papers and one more mentioned in the search.
-- **Replay guide** offers a tour of 29 key events. Enter any of the 235,160 project event numbers to jump directly to it. The full timeline covers 24 opening steps and 41,677 proof steps.
+- **Guide** offers a tour of 29 key events. Enter any of the 235,160 project event numbers to jump directly to it. The full timeline covers 24 opening steps and 41,677 proof steps.
 
 The replay uses the recorded messages, options, revisions and relative times after removing private data. It simulates typing, streaming and confirmation clicks, and shortens long waits. The timeline starts at the first message. The project log starts 15 minutes and 12 seconds later, at project creation. The project ran for **37 h 32 min 20 s** over **68 h 42 min 11 s** including pauses.
 

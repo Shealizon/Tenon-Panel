@@ -924,8 +924,8 @@ function goalProgress(n) {
   )
   return `<div class="goalProgress">
     <button data-node="${esc(n.key)}" title="${tr('查看目标详情', 'View goal details')}">${goalState(n, true)}</button>
-    ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">${tr('直接依赖', 'Direct dependencies')} ${done}/${ids.length}</button>` : ''}
-    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="${tr('所有未证明叶子依赖', 'Unproved leaves')}">${tr('依赖缺口', 'Missing dependencies')} ${leaves.length}${ic('next', 13)}</button>` : ''}
+    ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">${tr('直接依赖', 'Depends')} ${done}/${ids.length}</button>` : ''}
+    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="${tr('所有未证明叶子依赖', 'Unproved leaves')}">${tr('依赖缺口', 'Gaps')} ${leaves.length}${ic('next', 13)}</button>` : ''}
     ${
       first
         ? `<button class="goalGap" data-node="${esc(first.key)}" title="${esc(first.statement)}">
@@ -1048,7 +1048,7 @@ function result() {
       }</div>
   </article>`
   const message = f.final
-    ? tr('证明已通过 Lean 核验', 'Proof verified Lean Verification')
+    ? tr('证明已通过 Lean 核验', 'Verified by Lean')
     : f.refuted
       ? total > 1
         ? tr('存在已反驳的结论', 'Some claims were refuted')
@@ -1087,8 +1087,8 @@ function result() {
     }
     ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}${tr('整理为 Lean 预设', 'Save as Lean Preset')}</button>` : ''}
     <div class="pmLinks">
-      <button data-action="report">${ic('shield', 16)}${tr('核验详情', 'Verification details')}</button>
-      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('证明详情', 'Proof details')}</button>` : ''}
+      <button data-action="report">${ic('shield', 16)}${tr('核验详情', 'Verification')}</button>
+      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('证明详情', 'Proof')}</button>` : ''}
       ${can ? action('summary', 'gauge', tr('运行报告', 'Run report')) : ''}
       ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}${tr('查看证明', 'View proof')}</button>` : ''}
       ${revisionButton()}${can ? action('copy', 'copy', tr('以此新建', 'Use as template')) : ''}
@@ -2686,7 +2686,7 @@ function conditionDetails(n) {
         ${count > paths.length ? tr('<button class="pxDetail" data-more-paths>更多路径</button>', '<button class="pxDetail" data-more-paths>More paths</button>') : ''}`
     }
     return `<div><button class="traceLeaf" data-leaf="${esc(key)}" aria-expanded="${active}">${entity(entities.claim(key))}<small>${esc(nodeStatus(item))}</small>${ic('down', 13)}</button>
-      ${active ? `<div class="traceInfo">${info}<button class="pxDetail" data-node="${esc(key)}">${tr('命题详情', 'Claim details')} ${ic('next', 13)}</button></div>` : ''}</div>`
+      ${active ? `<div class="traceInfo">${info}<button class="pxDetail" data-node="${esc(key)}">${tr('命题详情', 'Claim')} ${ic('next', 13)}</button></div>` : ''}</div>`
   }
   const resolved = leaf && f.nodes.has(leaf) && !leaves.includes(leaf)
   return `<div class="conditionNote">
@@ -2726,7 +2726,7 @@ function nodeView(n) {
       tr('反例检验', 'Counterexample check'),
       (n.checks || []).map((c) => reference(f.nodes.get(c))),
     )}${relation('alert', tr('检验对象', 'Tested claim'), f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
-      ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? tr('本层依赖', 'Local dependencies') : tr('依赖命题', 'Depends on'), n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? tr('使用此项', 'Used by') : tr('用于证明', 'Used to prove'), usedBy.map(reference))}</div>
+      ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? tr('本层依赖', 'Direct') : tr('依赖命题', 'Depends'), n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? tr('使用此项', 'Used') : tr('用于证明', 'Used'), usedBy.map(reference))}</div>
     ${references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
     <div id="nodeInfo"></div>`
 }
@@ -3151,17 +3151,17 @@ function refreshSheet() {
     const title = {
       claims: ['layers', tr('命题库', 'Claims')],
       references: ['book', tr('文献库', 'Papers')],
-      presets: ['library', tr('Lean 库', 'Lean library')],
+      presets: ['library', tr('Lean 库', 'Lean')],
       owner: [
         'chat',
         pilot ? 'Pilot' : run?.owner === 'llm' ? 'Owner' : tr('待确认事项', 'Awaiting confirmation'),
       ],
-      journal: ['journal', tr('运行日志', 'Run log')],
-      node: ['target', tr('命题详情', 'Claim details')],
-      library: ['library', tr('Lean 库', 'Lean library')],
-      block: ['lean', tr('声明详情', 'Declaration details')],
-      proof: ['lean', tr('完整代码', 'Full source')],
-      report: ['shield', tr('核验详情', 'Verification details')],
+      journal: ['journal', tr('运行日志', 'Logs')],
+      node: ['target', tr('命题详情', 'Claim')],
+      library: ['library', tr('Lean 库', 'Lean')],
+      block: ['lean', tr('声明详情', 'Declaration')],
+      proof: ['lean', tr('完整代码', 'Source')],
+      report: ['shield', tr('核验详情', 'Verification')],
       pick: ['goal', tr('选择项目', 'Projects')],
     }[dialog]
     const state = n ? tag(nodeStatus(n), n.status === 'accepted' ? 'tick' : '', n.verdict) : ''
@@ -3186,7 +3186,7 @@ function refreshSheet() {
       ? tr('返回', 'Back')
       : dialog === 'node'
         ? tr('返回命题库', 'Back to claims')
-        : tr('返回 Lean 库', 'Back to Lean library')
+        : tr('返回 Lean 库', 'Back to Lean')
     $('back').innerHTML = ic('prev')
     $('close').innerHTML = ic('close')
     $('close').title = tr('关闭侧栏', 'Close sidebar')
@@ -3717,7 +3717,7 @@ function blockBody(b) {
     intro +
     `${notice ? `<p class="readerNote">${esc(notice)}</p>` : ''}
     <div class="signature" data-inline data-reader="${esc(b.id)}"><div class="codeTop">
-      ${sectionTitle('lean', file ? tr('文件上下文', 'File context') : status === 'signature' ? tr('Lean 声明', 'Lean declaration') : status === 'conditional' ? tr('条件核验代码', 'Conditional proof') : tr('完整代码', 'Full source'))}
+      ${sectionTitle('lean', file ? tr('文件上下文', 'File context') : status === 'signature' ? tr('Lean 声明', 'Lean declaration') : status === 'conditional' ? tr('条件核验代码', 'Conditional proof') : tr('完整代码', 'Source'))}
       <div class="codeTools">
         ${context ? button('context', 'file', file ? tr('仅看当前声明', 'Show declaration only') : tr('查看文件上下文', 'Show file context'), file ? 'on' : '') : ''}
         ${button('copyProof', 'copy', file ? tr('复制文件', 'Copy file') : tr('复制代码', 'Copy code'))}
@@ -3858,6 +3858,44 @@ function refreshBudget() {
       style.remove()
     })
 }
+
+// A user can browse the other stages without a live refresh pulling them back.
+// Reveal the current step only when navigation changes or its viewport resizes.
+const stageNav = $('nav')
+function revealStage() {
+  const current = stageNav.querySelector('[aria-current="step"]')
+  if (!current || stageNav.scrollWidth <= stageNav.clientWidth) return
+  const view = stageNav.getBoundingClientRect()
+  const step = current.getBoundingClientRect()
+  const delta = Math.min(0, step.left - view.left) || Math.max(0, step.right - view.right)
+  if (delta) stageNav.scrollLeft += delta
+}
+new ResizeObserver(revealStage).observe(stageNav)
+stageNav.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY || stageNav.scrollWidth <= stageNav.clientWidth)
+      return
+    const previous = stageNav.scrollLeft
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stageNav.clientWidth : 1
+    stageNav.scrollLeft += e.deltaY * unit
+    if (stageNav.scrollLeft !== previous) e.preventDefault()
+  },
+  { passive: false },
+)
+
+function renderStages(pages) {
+  const html = pages
+    .map(
+      (k) =>
+        `<button data-page="${k}" aria-current="${k === page ? 'step' : 'false'}">${stages[k]}${k === f.stage && override && k !== page ? '<i></i>' : ''}</button>`,
+    )
+    .join(ic('next', 13))
+  if (stageNav._html === html) return
+  set('nav', html)
+  requestAnimationFrame(revealStage)
+}
+
 function render() {
   if (!run) return
   if (document.hidden) {
@@ -3935,18 +3973,9 @@ function render() {
   )
   $('claims').hidden = $('journal').hidden = $('library').hidden = false
   set('claims', ic('layers', 18) + tr('<span>命题库</span>', '<span>Claims</span>'))
-  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean library</span>'))
-  set('journal', ic('journal', 19) + tr('<span>运行日志</span>', '<span>Run log</span>'))
-  $('journal').setAttribute('aria-label', tr('运行日志', 'Run log'))
-  set(
-    'nav',
-    f.pages
-      .map(
-        (k) =>
-          `<button data-page="${k}" aria-current="${k === page ? 'step' : 'false'}">${stages[k]}${k === f.stage && override && k !== page ? '<i></i>' : ''}</button>`,
-      )
-      .join(ic('next', 13)),
-  )
+  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean</span>'))
+  set('journal', ic('journal', 19) + tr('<span>运行日志</span>', '<span>Logs</span>'))
+  renderStages(f.pages)
   renderAlert()
   const lastFocused = document.activeElement?.dataset?.node
   controls()
@@ -4583,7 +4612,7 @@ function showHome(fresh = false) {
   document.title = 'Tenon · Pilot'
   $('dock').hidden = $('claims').hidden = $('journal').hidden = true
   $('library').hidden = false
-  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean library</span>'))
+  set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean</span>'))
   set('nav', '')
   set('pick', ic('goal', 17) + tr('项目', 'Projects') + ic('down', 15))
   renderAlert()

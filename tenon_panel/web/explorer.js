@@ -6,7 +6,10 @@ import { installOutline } from './outline.js'
 import { proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js'
 import { claimMeter, installClaimMeter } from './flow.js'
 
-const modes = { map: ['layers', tr('证明图', 'Proof graph')], outline: ['entry', tr('证明树', 'Proof tree')] }
+const modes = {
+  map: ['layers', tr('证明图', 'Graph'), tr('证明图', 'Proof graph')],
+  outline: ['entry', tr('证明树', 'Tree'), tr('证明树', 'Proof tree')],
+}
 const depthParam = (value) => (value === 'all' ? Infinity : /^[1-9]\d{0,8}$/.test(value) ? Number(value) : 0)
 const titles = { activity: tr('进行中', 'Active'), changes: tr('进展更新', 'Updates') }
 const trouble = new Set(['refuted', 'invalidated', 'blocked', 'failed', 'rejected', 'interrupted'])
@@ -67,8 +70,8 @@ export function installExplorer({
   const parents = (k) => index.parents.get(k) || [],
     children = (k) => index.children.get(k) || []
   const passed = (k) => n(k)?.status === 'accepted'
-  const heading = (icon, label, count) =>
-    `<h3>${ic(icon, 16)}${label}${count != null ? `<span>${count}</span>` : ''}</h3>`
+  const heading = (icon, label, count, title = '') =>
+    `<h3${title ? ` title="${esc(title)}"` : ''}>${ic(icon, 16)}${label}${count != null ? `<span>${count}</span>` : ''}</h3>`
   const icon = (action, name, title, disabled = false) =>
     `<button class="icon" data-px="${action}" aria-label="${title}" title="${title}" ${disabled ? 'disabled' : ''}>${ic(name, 17)}</button>`
   const blank = (s) => `<div class="pxEmpty">${s}</div>`
@@ -361,12 +364,15 @@ export function installExplorer({
   }
   function toolbar() {
     const mode = cursor.mode
+    const definitions = cursor.hideDefs
+      ? tr('显示定义', 'Show definitions')
+      : tr('隐藏定义', 'Hide definitions')
     const active =
       f.inFlight.find((t) => ['applying', 'checking', 'conditional_checking'].includes(t.status)) ||
       f.inFlight[0]
     const phase = f.verify
       ? f.rechecking
-        ? tr('重验已有成果', 'Recheck existing results')
+        ? tr('重验已有成果', 'Rechecking')
         : tr('整体验收中', 'Final review')
       : f.delivering
         ? tr('整理交付中', 'Preparing delivery')
@@ -388,13 +394,19 @@ export function installExplorer({
       <div class="pxNav">${icon('back', 'prev', tr('返回上一视图', 'Previous view'), !history.length)}${icon('next', 'next', tr('前往下一视图', 'Next view'), !future.length)}</div>
       <div class="pxTabs" role="group" aria-label="${tr('观察模式', 'View mode')}">
         ${Object.entries(modes)
-          .map(([key, [sym, title]]) =>
-            btn('mode', key, ic(sym, 16) + title, '', `aria-pressed="${key === mode}"`),
+          .map(([key, [sym, label, title]]) =>
+            btn(
+              'mode',
+              key,
+              ic(sym, 16) + label,
+              '',
+              `aria-pressed="${key === mode}" title="${title}" aria-label="${title}"`,
+            ),
           )
           .join('')}
       </div>
       <div class="pxTools">
-        <button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}" aria-label="${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}">${ic('layers', 16)}<span class="pxToolLabel">${cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')}</span></button>
+        <button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${definitions}" aria-label="${definitions}">${ic('layers', 16)}<span class="pxToolLabel">${cursor.hideDefs ? tr('显示定义', 'Show defs') : tr('隐藏定义', 'Hide defs')}</span></button>
         ${f.active && phase ? `<button class="pxNow" ${active ? 'data-node="' + esc(active.key) + '"' : 'data-action="journal"'}>${esc(phase)}</button>` : ''}
         ${changeList.length ? pop('changes', 'clock', tr('更新', 'Updates'), '<i></i>') : ''}
         ${f.inFlight.length || f.active || following ? pop('activity', 'gauge', following ? tr('跟随中', 'Following') : tr('进行中', 'Active'), '<b>' + f.inFlight.length + '</b>') : ''}
@@ -454,18 +466,18 @@ export function installExplorer({
       ${group('alert', tr('检验对象', 'Claim under review'), parents.filter(subject))}${group('alert', tr('反例检验', 'Counterexample check'), checks)}
       ${group(
         'shared',
-        tr('用于证明', 'Used by'),
+        tr('用于证明', 'Used'),
         parents.filter((id) => !subject(id)),
       )}${group(
         'dependencies',
-        tr('依赖', 'Depends on'),
+        tr('依赖', 'Depends'),
         (visible.children.get(k) || []).filter((id) => !checks.includes(id)),
       )}`
   }
   function results() {
     if (popup === 'changes')
       return (
-        `<div class="pxCaption"><small>${tr('上次查看后', 'Since last visit')} · ${changeList.length}${tr(' 项', '')}</small>${btn('clear', '', tr('标为已读', 'Mark as read'), 'pxDetail')}</div>` +
+        `<div class="pxCaption"><small>${tr('上次查看后', 'Since last visit')} · ${changeList.length}${tr(' 项', '')}</small>${btn('clear', '', tr('标为已读', 'Mark read'), 'pxDetail')}</div>` +
         changeList.map(([key, reason]) => listRow(key, reason)).join('')
       )
     if (popup === 'activity') {
@@ -479,11 +491,11 @@ export function installExplorer({
         })
         .join('')
       return (
-        `<div class="pxCaption">${heading('gauge', tr('正在处理', 'In progress'), f.inFlight.length)}
-        ${pinned() ? '' : btn('follow', '', ic('target', 15) + (following ? tr('停止跟随', 'Stop following') : tr('跟随进展', 'Follow')), 'pxDetail', 'aria-pressed="' + following + '"')}</div>` +
+        `<div class="pxCaption">${heading('gauge', tr('正在处理', 'Active'), f.inFlight.length)}
+        ${pinned() ? '' : btn('follow', '', ic('target', 15) + (following ? tr('停止跟随', 'Unfollow') : tr('跟随进展', 'Follow')), 'pxDetail', 'aria-pressed="' + following + '"')}</div>` +
         f.inFlight.map((item) => listRow(item.key, scopeFor(item.key))).join('') +
         backlog +
-        `<button class="pxDetail" data-action="journal">${tr('运行日志', 'Run log')}` +
+        `<button class="pxDetail" data-action="journal">${tr('运行日志', 'Logs')}` +
         ic('next', 14) +
         '</button>'
       )
@@ -564,7 +576,7 @@ export function installExplorer({
         'mapRange',
         `<span class="count">${range}</span>` +
           (projection.index.checks.size
-            ? `<span class="viaKey checkKey">${tr('反例检验', 'Counterexample check')}</span>`
+            ? `<span class="viaKey checkKey" title="${tr('反例检验', 'Counterexample check')}">${tr('反例检验', 'Counterexample')}</span>`
             : '') +
           (projection.via.size ? `<span class="viaKey">${tr('经定义', 'Via definition')}</span>` : ''),
       )

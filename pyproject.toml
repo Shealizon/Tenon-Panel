@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tenon-panel"
-version = "0.18.2"
+version = "0.18.3"
 description = "Local web interface for Tenon proof projects, Lean dependencies and replay"
 readme = "README.md"
 license = "MIT"
