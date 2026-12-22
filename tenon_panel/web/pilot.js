@@ -1,4 +1,4 @@
-import { apiFetch, language, t as tr, systemMessage } from './i18n.js'
+import { apiFetch, language, t as tr, systemMessage, credentialIssue } from './i18n.js'
 import { fileError, readFiles, formats, isPDF, parsePDF, sourceChoice, switchSource } from './studio.js'
 import { suggestions } from './suggestions.js'
 import { runElapsed, runModes, time } from './model.js'
@@ -900,7 +900,7 @@ export function installPilot({
       <div class="ctTitle">${failed ? taskStages[t.stage] : tr('Lean 核验通过', 'Lean checks passed')}<time>${elapsed(t.started, t.finished)}</time></div>
       ${r?.summary ? `<div class="chatBody">${mathText(r.summary)}</div>` : ''}
       ${stats ? `<small>${esc(stats)}</small>` : ''}
-      ${t.error ? `<p>${esc(taskStages[t.steps.at(-1).stage])} · ${esc(t.error)}</p>` : ''}
+      ${t.error ? `<p>${esc(taskStages[t.steps.at(-1).stage])} · ${esc(systemMessage(t.error))}</p>` : ''}
       ${
         !failed && r.focus?.length
           ? `<div class="ctPicks">${r.focus
@@ -2008,13 +2008,13 @@ export function installPilot({
     }
     liveAnswer(data)
     $('ownerError')._html = null
-    set(
-      'ownerError',
-      !pending(data) && data.messages.at(-1)?.role === 'user'
-        ? esc(data.error) +
-            btn('retry', data.error ? tr('重试', 'Retry') : tr('重新回答', 'Try again'), 'regenerate')
-        : esc(data.error),
-    )
+    const issue = view().connections && credentialIssue(data.error)
+    let notice = issue
+      ? issue + btn('credentials', tr('管理连接', 'Manage connection'), 'settings')
+      : esc(systemMessage(data.error))
+    if (!pending(data) && data.messages.at(-1)?.role === 'user')
+      notice += btn('retry', data.error ? tr('重试', 'Retry') : tr('重新回答', 'Try again'), 'regenerate')
+    set('ownerError', notice)
     if (context) set('ownerMode', '')
     taskHeading()
     if (data.preset && !data.preset.seen && done(data.preset) && !document.hidden && !$('sheet').hidden) {
@@ -2494,11 +2494,12 @@ export function installPilot({
     body.addEventListener('change', markEdited)
     addLanguageSwitch?.(modal.querySelector('.spaceHead'), () => edited)
   }
-  async function preferences() {
+  async function preferences(editActive = false) {
     const { settings: s } = await api('settings', context)
     if (Object.hasOwn(s, 'model_override')) {
       const { connectionSettings } = await import('./connections.js')
       return connectionSettings({
+        editActive,
         onboarding: view().onboarding,
         ic,
         esc,
@@ -2918,6 +2919,7 @@ export function installPilot({
     if (op === 'create') return create()
     if (op === 'organize') return view().presets.save()
     if (op === 'preferences') return preferences()
+    if (op === 'credentials') return preferences(true)
     if (op === 'settings') {
       modal.close()
       return settings()

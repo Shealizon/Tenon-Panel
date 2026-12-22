@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs'
 import { run } from './monitor_timeline.mjs'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 const route = 'api:abcdef1234567890:ds-chat',
-  secret = 'mock-secret'
+  secret = 'mock-secret',
+  replacement = 'mock-replacement',
+  denied = '钥匙串未授权，请在模型连接中重新授权'
 const second = route.replace('ds-chat', 'ds-lite')
 const catalog = {
   version: 0,
@@ -64,7 +66,10 @@ const project = {
 const errors = [],
   actions = []
 let logins = 0,
-  adoptions = 0
+  adoptions = 0,
+  failure = '',
+  pilotError = '',
+  gate
 const shot = async (p, k) => {
   if (process.env.SCREENSHOTS)
     await p.screenshot({ path: process.env.SCREENSHOTS + '/connections-' + k + '.png' })
@@ -73,7 +78,7 @@ try {
   const p = await chinesePage(browser, { viewport: { width: 1120, height: 775 }, reducedMotion: 'reduce' })
   p.setDefaultTimeout(4000)
   p.on('pageerror', (e) => errors.push(e.message))
-  await p.route('**/*', (r) => {
+  await p.route('**/*', async (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname
     const json = (data) => r.fulfill({ json: data })
@@ -126,12 +131,30 @@ try {
       const d = req.postDataJSON()
       if (d.action === 'settings' && ('model' in d || 'min_remaining_percent' in d || 'access' in d))
         Object.assign(settings, d)
-      return json({ thread: { id: 'new' }, messages: [], status: 'idle', settings, tasks: [] })
+      const messages = pilotError ? [{ id: 1, role: 'user', files: [], text: 'Test', time: 1 }] : []
+      return json({ thread: { id: 'new' }, messages, error: pilotError, status: 'idle', settings, tasks: [] })
     }
     if (path === '/api/presets') return json({ presets: [], current: null })
     if (path === '/api/connections') {
       const { action, connection: c, defaults } = req.postDataJSON()
       actions.push(action)
+      if (['authorize', 'delete'].includes(action)) {
+        assert.deepEqual(req.postDataJSON(), {
+          action,
+          id: catalog.connections[0].id,
+          version: catalog.version,
+        })
+      }
+      if (failure && action !== 'list') {
+        const error = failure
+        failure = ''
+        await gate?.promise
+        return r.fulfill({ status: 400, json: { error } })
+      }
+      if (action === 'delete') {
+        catalog.connections = []
+        catalog.version++
+      }
       if (action === 'codex_login') return json({ ticket: 'mock' + ++logins, status: 'starting' })
       if (action === 'codex_status') {
         if (logins === 2) return json({ status: 'failed', error: '授权未完成' })
@@ -147,9 +170,9 @@ try {
       if (action === 'probe') return json({ ok: true })
       if (action === 'save') {
         const { key, ...rest } = c
-        assert.equal(key, secret)
+        assert.equal(key, c.id ? replacement : secret)
         catalog.connections = [{ ...rest, has_key: true, id: 'abcdef1234567890' }]
-        catalog.connections[0].models.push({ model: 'ds-lite', efforts: [] })
+        if (!c.id) catalog.connections[0].models.push({ model: 'ds-lite', efforts: [] })
         catalog.version++
       }
       if (action === 'defaults') {
@@ -283,6 +306,7 @@ try {
   await picker('#cnProvider').click()
   await row(/^DeepSeek$/).click()
   await p.fill('#cnKey', secret)
+  assert.equal(await p.locator('[data-action=authorize]').count(), 0)
   await shot(p, 'create')
   await action('test')
   await p.waitForSelector('[name=model][value="ds-chat"]')
@@ -311,6 +335,42 @@ try {
   await p.click('[data-edit]')
   assert.equal(await p.inputValue('#cnKey'), '')
   assert.ok(await p.evaluate(() => document.querySelector('#cnUrl').readOnly))
+  assert.ok(!actions.includes('authorize'))
+  const error = p.locator('#pilotModal .spaceError')
+  const status = p.locator('#pilotModal .spaceFoot small')
+  await p.fill('#cnLimit', '3')
+  failure = denied
+  gate = Promise.withResolvers()
+  await action('authorize')
+  await status.filter({ hasText: '等待钥匙串授权' }).waitFor()
+  await p.dispatchEvent('[data-action=authorize]', 'click')
+  await shot(p, 'authorizing')
+  gate.resolve()
+  await error.filter({ hasText: denied }).waitFor()
+  assert.equal(actions.filter((x) => x === 'authorize').length, 1)
+  assert.equal(await status.textContent(), '')
+  await shot(p, 'denied')
+  await action('authorize')
+  await status.filter({ hasText: '钥匙串已授权' }).waitFor()
+  assert.equal(await error.textContent(), '')
+  assert.equal(await p.inputValue('#cnLimit'), '3')
+  await p.fill('#cnKey', replacement)
+  assert.ok(await p.isDisabled('[data-action=authorize]'))
+  failure = 'unexpected error: ' + replacement
+  await action('save')
+  await error.filter({ hasText: '请检查连接设置' }).waitFor()
+  assert.equal(await status.textContent(), '')
+  assert.equal(await p.inputValue('#cnKey'), '')
+  assert.ok(await p.isDisabled('[data-action=save]'))
+  assert.ok(await p.isEnabled('[data-action=authorize]'))
+  assert.ok(!(await p.content()).includes(replacement))
+  await p.fill('#cnKey', replacement)
+  await action('save')
+  await status.filter({ hasText: '已保存' }).waitFor()
+  assert.equal(catalog.connections[0].limit, 3)
+  assert.ok(!(await p.content()).includes(replacement))
+  await p.click('[data-edit]')
+  assert.equal(await p.inputValue('#cnKey'), '')
   await action('cancel')
   await tab('defaults')
   await picker('#cnActive').click()
@@ -394,6 +454,48 @@ try {
   await p.click('#limitPane [data-save]')
   await p.waitForSelector('#limitPane [data-save]', { state: 'hidden' })
   assert.equal(budget.max_api_cents, 1234)
+  project.detail = denied
+  await p.goto('http://tenon.test/?run=sample')
+  await p.locator('#alert [data-pilot=credentials]').click()
+  await p.waitForSelector('[data-action=authorize]')
+  assert.equal(await p.inputValue('#cnKey'), '')
+  await p.keyboard.press('Escape')
+  await p.setViewportSize({ width: 360, height: 620 })
+  pilotError = denied
+  await p.goto('http://tenon.test/?lang=en')
+  await p.getByRole('button', { name: 'Manage connection' }).click()
+  await p.waitForSelector('[data-action=authorize]')
+  assert.equal(actions.filter((x) => x === 'authorize').length, 2)
+  assert.equal(await p.inputValue('#cnKey'), '')
+  await p.keyboard.press('Escape')
+  assert.ok(await p.locator('#ownerError [data-pilot=retry]').isVisible())
+  pilotError = ''
+  catalog.active = 'codex'
+  catalog.defaults = { roles: {}, efforts: {}, model: 'astra' }
+  catalog.choices = catalog.codex_choices
+  await p.goto('http://tenon.test/?lang=en')
+  await home()
+  await tab('connections')
+  await p.click('[data-edit]')
+  await fit()
+  failure = denied
+  await p.getByRole('button', { name: 'Reauthorize' }).click()
+  await error.filter({ hasText: 'Keychain access denied. Reauthorize' }).waitFor()
+  await shot(p, 'denied-narrow')
+  await action('delete')
+  assert.ok(!actions.includes('delete'))
+  failure = '无法删除旧密钥，请重新授权后重试'
+  await action('delete')
+  await error.filter({ hasText: 'Could not remove the old API key' }).waitFor()
+  assert.equal(await status.textContent(), '')
+  assert.equal(await p.innerText('[data-action=delete]'), 'Delete')
+  await action('authorize')
+  await status.filter({ hasText: 'Keychain access granted' }).waitFor()
+  await action('delete')
+  await action('delete')
+  await status.filter({ hasText: 'Deleted' }).waitFor()
+  assert.equal(await p.locator('[data-edit]').count(), 0)
+  assert.equal(actions.filter((x) => x === 'delete').length, 2)
   assert.deepEqual(errors, [])
   console.log('Connections, secret handling, defaults, Pilot, project roles and CNY caps passed')
 } finally {

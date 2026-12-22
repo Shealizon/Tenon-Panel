@@ -1,4 +1,12 @@
-import { apiFetch, t as tr, isEnglish, installLanguage, keepLanguage, systemMessage } from './i18n.js'
+import {
+  apiFetch,
+  t as tr,
+  isEnglish,
+  installLanguage,
+  keepLanguage,
+  systemMessage,
+  credentialIssue,
+} from './i18n.js'
 import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
 import { chatMarkdown } from './markdown.js'
 import {
@@ -670,6 +678,9 @@ function cue(role, text, busy = false) {
   return `<button class="cue" ${task ? `data-focus-task="${task.id}"` : 'data-action="journal"'}>${entity(entities.actor(role, role, task?.level))}${busy ? pulse() : ''}<span class="message">${esc(text)}</span>${ic('next', 15)}</button>`
 }
 function interruption() {
+  const access = f.state === 'paused' && credentialIssue(f.detail)
+  if (access && !f.historical && run.interactive && pilot && capabilities?.connections)
+    return `<button class="attention" data-pilot="credentials">${ic('pause')}<strong>${stateName.paused}</strong><span>${access}</span>${tr('管理连接', 'Manage connection')} ${ic('next', 15)}</button>`
   const issue = quotaIssue(f.state, f.detail)
   if (issue && projects && !f.historical && run.manageable) {
     if (run.budget?.quota_fresh) return ''
@@ -711,7 +722,7 @@ function interruption() {
       return `<button class="attention" data-project="doctor">${ic('diagnose')}<strong>${tr('运行中断', 'Run interrupted')}</strong>${tr('检查工程', 'Check project')} ${ic('next', 15)}</button>`
   }
   return `<button class="attention ${f.state === 'failed' ? 'bad' : ''}" data-action="journal">${ic(f.state === 'paused' ? 'pause' : 'info')}
-    <strong>${stateName[f.state]}</strong>${msg ? `<span>${esc(msg)}</span>` : ''}${ic('next', 15)}</button>`
+    <strong>${stateName[f.state]}</strong>${msg ? `<span>${esc(systemMessage(msg))}</span>` : ''}${ic('next', 15)}</button>`
 }
 function environments() {
   const items = run.environments || []
@@ -1098,7 +1109,7 @@ function result() {
       <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} ${tr('受阻', 'Blocked')}</b>
       <span>${mathText(mathSummary(messageText(blocked.reason), 85), esc, true)}</span>${ic('next', 16)}</button>`
         : !done && f.detail
-          ? `<p class="warning">${esc(f.detail)}</p>`
+          ? `<p class="warning">${esc(systemMessage(f.detail))}</p>`
           : ''
     }
     ${

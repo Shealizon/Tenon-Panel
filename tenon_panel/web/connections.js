@@ -39,6 +39,7 @@ export async function connectionSettings({
   view,
   toast,
   applyPilot,
+  editActive = false,
 }) {
   const call = (action, body) => post('/api/connections', { action, ...body })
   let data = catalogOf(await call('list')),
@@ -577,8 +578,10 @@ export async function connectionSettings({
       <option value="openai">${t('OpenAI 兼容', 'OpenAI compatible')}</option></select></label>
       <label class="spaceField">${t('名称', 'Name')}<input id="cnName" maxlength="64" value="${esc(name)}" placeholder="${t('连接名称', 'Connection name')}"></label>
       <label class="spaceField">Base URL<input id="cnUrl" type="url" value="${esc(base_url)}" placeholder="https://…/v1" autocomplete="off" spellcheck="false"></label>
-      <label class="spaceField">API Key<input id="cnKey" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false"
-        placeholder="${has_key ? t('已保存，留空不变', 'Blank keeps saved key') : t('仅保存在系统钥匙串', 'System keychain only')}"></label>
+      <div class="spaceField"><span class="cnKeyLabel"><label for="cnKey">API Key</label>
+        ${has_key ? `<button class="subtle" data-action="authorize">${t('重新授权', 'Reauthorize')}</button>` : ''}</span>
+        <input id="cnKey" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false"
+        placeholder="${has_key ? t('已保存，留空不变', 'Blank keeps saved key') : t('仅保存在系统钥匙串', 'System keychain only')}"></div>
       <div class="cnPair"><label>${t('并发', 'Concurrency')}<input id="cnLimit" type="number" min="1" value="${limit}"></label>
       <label><input type="checkbox" id="cnStream" ${stream ? 'checked' : ''}>${t('流式响应', 'Stream responses')}</label></div>
       <div class="cnSection">${t('模型', 'Models')}<button class="subtle" data-action="test">${t('获取列表', 'Fetch list')}</button>
@@ -592,7 +595,14 @@ export async function connectionSettings({
       `${id ? `<button class="subtle" data-action="delete">${t('删除', 'Delete')}</button>` : ''}
       <button class="subtle" data-action="cancel">${t('取消', 'Cancel')}</button><button class="primary" data-action="save">${t('保存', 'Save')}</button>`,
     )
+    key().oninput = keyChanged
     requestAnimationFrame(() => key()?.focus({ preventScroll: true }))
+  }
+  function keyChanged() {
+    const entered = !!key().value.trim()
+    const authorize = find('[data-action="authorize"]')
+    if (authorize) authorize.disabled = entered
+    find('[data-action="save"]').disabled = key().required && !entered
   }
   function addModel(m) {
     const provider = find('#cnProvider').value
@@ -693,6 +703,7 @@ export async function connectionSettings({
       find('#cnUrl').value = preset.base_url
       find('#cnUrl').readOnly = el.value !== 'openai'
       key().value = ''
+      keyChanged()
       find('#cnModels').replaceChildren()
       addModel({})
     } else if (tab === 'defaults') {
@@ -790,20 +801,27 @@ export async function connectionSettings({
         return
       const body = { version: data.version }
       if (action === 'defaults') body.defaults = readDefaults()
-      else if (action === 'delete') body.id = editing.id
+      else if (action === 'delete' || action === 'authorize') body.id = editing.id
       else if (['save', 'test', 'probe'].includes(action)) body.connection = connection(row)
       invalidate()
       pending = true
       const original = button.textContent
-      button.textContent = ['probe', 'test'].includes(action)
-        ? t('连接中…', 'Connecting…')
-        : t('处理中…', 'Working…')
-      const locked = [scroll, foot, nav, back]
+      if (action === 'authorize') feedback(t('等待钥匙串授权…', 'Waiting for keychain access…'))
+      else if ((action === 'save' && body.connection.key) || (action === 'delete' && editing.has_key))
+        feedback(t('正在更新钥匙串…', 'Updating keychain…'))
+      else
+        button.textContent = ['probe', 'test'].includes(action)
+          ? t('连接中…', 'Connecting…')
+          : t('处理中…', 'Working…')
+      const locked = [scroll, ...foot.querySelectorAll('button'), nav, back]
       for (const el of locked) el.inert = true
       try {
         const response = await call(action, body)
         if (!alive()) return
-        if (action === 'test') {
+        if (action === 'authorize') {
+          apply(response)
+          feedback(t('钥匙串已授权', 'Keychain access granted'))
+        } else if (action === 'test') {
           const list = find('#cnModels')
           const existing = new Set(body.connection.models.map((m) => m.model))
           for (const line of list.querySelectorAll('.cnModel')) if (!readModel(line).model) line.remove()
@@ -824,7 +842,19 @@ export async function connectionSettings({
           feedback(action === 'delete' ? t('已删除', 'Deleted') : t('已保存', 'Saved'))
         }
       } catch (err) {
-        if (alive()) error.textContent = err.message
+        if (!alive()) return
+        feedback()
+        if (action === 'save' && body.connection.key) {
+          // A blank retry must not silently keep the previous key after a failed rotation.
+          key().value = ''
+          key().required = true
+          key().placeholder = t('请重新输入密钥', 'Re-enter API key')
+          keyChanged()
+        }
+        error.textContent =
+          body.connection?.key && err.message.includes(body.connection.key)
+            ? t('请检查连接设置与本机钥匙串', 'Check the connection settings and local keychain.')
+            : err.message
       } finally {
         pending = false
         for (const el of locked) el.inert = false
@@ -836,5 +866,11 @@ export async function connectionSettings({
     },
     opts,
   )
-  if (!compact.matches) render('general')
+  if (editActive) {
+    showList(false)
+    render(
+      'connections',
+      data.connections.find((c) => c.id === data.active),
+    )
+  } else if (!compact.matches) render('general')
 }

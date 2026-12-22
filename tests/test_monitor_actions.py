@@ -429,6 +429,31 @@ class InteractiveMonitorTests(unittest.TestCase):
         self.run.state("stopped")
         self.assertIsNone(self.request(self.path)["mode"])
 
+    def test_authorization_is_explicit_and_never_echoes_key(self):
+        path = "/api/connections"
+        vault = self.mock("tenon_runtime.connections._vault")
+        config = dict(
+            name="test",
+            provider="deepseek",
+            base_url="https://api.deepseek.com",
+            models=["deepseek-flash"],
+            key="temporary-test-value",
+        )
+        saved = self.request(path, dict(action="save", version=0, connection=config))
+        args = dict(action="authorize", version=saved["version"], id=saved["connections"][0]["id"])
+        vault.reset_mock()
+        self.request(path, {"action": "list"})
+        self.request(path, args, headers={"Origin": "https://invalid.test"}, status=403)
+        vault.assert_not_called()
+        vault.side_effect = RunError("钥匙串未授权，请在模型连接中重新授权")
+        error = self.request(path, args, status=400)
+        self.assertIn("钥匙串未授权", error["error"])
+        vault.side_effect = None
+        response = self.request(path, args)
+        self.assertEqual(response["version"], saved["version"])
+        self.assertNotIn(config["key"], json.dumps([saved, error, response]))
+        self.assertNotIn("key_id", json.dumps(response))
+
     def test_connection_switch_and_explicit_adoption_through_loopback(self):
         path = "/api/connections"
         self.request(

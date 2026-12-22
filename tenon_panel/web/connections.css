@@ -283,6 +283,18 @@
 .cnScroll .spaceField {
   gap: 5px;
 }
+.cnKeyLabel {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0 6px;
+  flex-wrap: wrap;
+}
+.cnKeyLabel button {
+  color: var(--blue);
+  padding: 5px 4px;
+}
 .cnScroll label[for],
 .cnScroll input[type='checkbox'] {
   cursor: pointer;
@@ -296,6 +308,10 @@
 #pilotModal:has(.cnTabs) :is(.spaceFoot, .spaceError) {
   grid-column: 2;
   padding-inline: var(--pad);
+}
+#pilotModal:has(.cnTabs) .spaceError {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
 }
 #pilotModal:has(.cnTabs) .spaceFoot {
   gap: 6px;

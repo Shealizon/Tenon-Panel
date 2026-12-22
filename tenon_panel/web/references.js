@@ -1,4 +1,4 @@
-import { apiFetch, t as tr } from './i18n.js'
+import { apiFetch, t as tr, systemMessage } from './i18n.js'
 import { amend } from './amend.js'
 import { marker, matches, words } from './search.js'
 import { installImporter } from './reference_import.js'
@@ -236,7 +236,7 @@ export function installReferences(shared) {
       while (true) {
         for (const row of batch.items)
           if (['done', 'failed'].includes(row.state) && pending.delete(row.index))
-            onResult(row.index, row.result, row.error)
+            onResult(row.index, row.result, systemMessage(row.error))
         if (!pending.size) return
         if (batch.state !== 'running')
           throw new Error(tr('批次中断，请重试未完成项', 'Batch interrupted. Retry unfinished items.'))

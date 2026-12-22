@@ -194,6 +194,8 @@ def package(work, resources, builder, core):
             "tenon/Probe.lean",
             "tenon/ProofUse.lean.inc",
             "tenon_runtime/*.py",
+            "tenon_runtime/credential_service.m",
+            "tenon_runtime/credential_http.inc",
         ),
     )
     require(version.split(".")[:2] == core_version.split(".")[:2], "Mismatched core and panel versions")
@@ -214,6 +216,22 @@ def package(work, resources, builder, core):
         "web/katex/fonts/OFL.txt",
     ):
         require((app / "tenon_panel" / name).stat().st_size, f"Missing panel asset: {name}")
+    if MAC:
+        # Build the native, signed helper from exactly the core staged above.
+        # End users do not need a compiler to use the desktop bundle.
+        helper = resources.parent / "Helpers" / "Tenon Credentials"
+        run(
+            [
+                builder,
+                "-I",
+                "-B",
+                "-c",
+                "import sys; sys.path.insert(0, sys.argv[1]); from tenon_runtime.credentials import build; build(sys.argv[2])",
+                work / "tenon_lean",
+                helper,
+            ]
+        )
+        helper.chmod(0o755)
     copy(wheel, app / wheel.name)
     manifest = dict(file=wheel.name, sha256=hashlib.sha256(wheel.read_bytes()).hexdigest())
     (app / "core.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")

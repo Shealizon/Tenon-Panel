@@ -120,6 +120,31 @@ const errors = new Map([
   ['PDF 文件不能超过 32 MiB', 'Each PDF must be 32 MiB or smaller.'],
   ['提交的内容过大', 'The request is too large.'],
   ['请检查连接设置与本机钥匙串', 'Check the connection settings and local keychain.'],
+  [
+    '钥匙串未授权，请在模型连接中重新授权',
+    'Keychain access denied. Reauthorize the connection in Settings → Accounts & models.',
+  ],
+  ['未找到 API 密钥，请重新保存', 'API key not found. Enter and save it again.'],
+  ['无法保存 API 密钥，请检查钥匙串', 'Could not save the API key. Check your keychain.'],
+  ['无法删除旧密钥，请重新授权后重试', 'Could not remove the old API key. Reauthorize and retry.'],
+  ['凭据服务不可用，请检查 Tenon 安装', 'Credential service unavailable. Check the Tenon installation.'],
+  ['模型连接正在更新，请稍后重试', 'Connection update in progress. Try again shortly.'],
+  [
+    '单次授权已结束，后台任务仍无权访问钥匙串',
+    'One-time access expired. Background jobs still lack keychain access.',
+  ],
+  ['授权已超时，请重试', 'Authorization timed out. Try again.'],
+  ['请填写 API Key', 'Enter an API key.'],
+  ['API Key 格式无效', 'Invalid API key format.'],
+  ['请仅在 API Key 字段填写凭据', 'Enter credentials only in the API Key field.'],
+  ['连接不存在', 'Connection not found.'],
+  ['模型连接已更新，请重新打开设置', 'Connection changed. Reopen Settings.'],
+  ['鉴权失败，请检查 API Key', 'Authentication failed. Check your API key.'],
+  [
+    '模型测试失败，请检查地址、密钥和模型设置',
+    'Model test failed. Check the URL, API key and model settings.',
+  ],
+  ['请先更改正在使用此连接的默认模型', 'Switch the default model before removing this connection or model.'],
   ['请求格式无效，请刷新后重试', 'Invalid request. Refresh and try again.'],
   ['原件范围无效', 'Invalid document range.'],
   ['操作未完成，请检查项目文件和本机权限', 'Check your project files and local permissions.'],
@@ -192,4 +217,11 @@ const errors = new Map([
 ])
 export function systemMessage(value) {
   return (isEnglish() && errors.get(value)) || value
+}
+
+// Short labels for live views that can open the affected connection directly.
+export function credentialIssue(value) {
+  if (value === '钥匙串未授权，请在模型连接中重新授权') return t('钥匙串未授权', 'Keychain access denied')
+  if (value === '未找到 API 密钥，请重新保存') return t('未找到 API 密钥', 'API key not found')
+  if (value === '授权已超时，请重试') return t('授权超时', 'Authorization timed out')
 }
