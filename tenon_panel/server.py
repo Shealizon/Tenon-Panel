@@ -471,6 +471,9 @@ class _LocalEditor(Monitor):
                         result = dispatch(self.server.home, data, language=self._language())
                     else:
                         result = dispatch(self.server.home, data)
+                    if endpoint == "presets" and data["action"] == "export":
+                        name, content = result
+                        return self._send(200, content, "application/zip", filename=name)
                     if endpoint == "pilot" and data.get("action") == "download_file":
                         body, mime, filename = result
                         return self._send(200, body, mime, filename=filename)
@@ -575,6 +578,7 @@ class _LocalEditor(Monitor):
                 if data["kind"] not in (
                     "bundle",
                     "project",
+                    "readable",
                     "report",
                     "full",
                     "full-stats",

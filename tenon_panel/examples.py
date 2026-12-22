@@ -103,7 +103,7 @@ def _prepare(home, folder, key, lang):
     info = db.info()
     config = info["config"]
     default = connections.defaults(home)
-    config.update(model=default["model"], **connections.for_project(default))
+    config.update(connections.for_project(default))
     prefs = preferences.load(home)
     config.update({k: prefs[k] for k in ("max_agents", "lean_slots", "mode", "max_turns") if k in prefs})
     source = Path(info["source"]).relative_to(db.path)

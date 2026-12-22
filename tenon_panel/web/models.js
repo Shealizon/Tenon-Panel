@@ -5,7 +5,7 @@ export const roles = {
   manager: ['tree', 'Manager'],
   prover: ['agent', 'Prover'],
   doctor: ['diagnose', 'Doctor'],
-  pilot: ['chat', 'Pilot'],
+  pilot: ['chat', t('对话助手', 'Pilot')],
   curator: ['library', 'Curator'],
 }
 export const effortNames = {
@@ -41,14 +41,22 @@ export function modelLabel(catalog, route) {
 }
 // One committed value per picker. Stepping into the level list changes nothing
 // until the user chooses an effort. A model without levels commits immediately.
-export function modelChoices(input, catalog, inherit, value, effort = null) {
+export function modelChoices(input, catalog, inherit, value, effort = null, projectEffort) {
   const items = []
   const levels = (route) =>
     route?.startsWith('api:')
       ? catalog.capabilities?.[route]?.efforts || []
       : catalog.codex_efforts?.[route] || ['low', 'medium', 'high', 'max']
   const title = (route) => catalog.capabilities?.[route]?.model || modelLabel(catalog, route)
-  if (inherit !== false) items.push(new Option(t('默认 · ', 'Default · ') + title(inherit), ''))
+  const project = projectEffort !== undefined
+  const auto = (route) =>
+    !route && project && projectEffort
+      ? t('继承 · ', 'Inherit · ') + effortNames[projectEffort]
+      : effortNames.auto
+  if (inherit !== false)
+    items.push(
+      new Option((project ? t('项目 · ', 'Project · ') : t('默认 · ', 'Default · ')) + title(inherit), ''),
+    )
   for (const route of catalog.choices || []) {
     const option = new Option(title(route), route)
     const m = catalog.capabilities?.[route]
@@ -78,7 +86,7 @@ export function modelChoices(input, catalog, inherit, value, effort = null) {
     return {
       label: title(route) + t(' · 思考强度', ' · Reasoning effort'),
       items: ['', ...options].map((v) => ({
-        label: effortNames[v || 'auto'] || v,
+        label: v ? effortNames[v] || v : auto(option.value),
         value: v,
         selected: v === current,
       })),
@@ -89,7 +97,9 @@ export function modelChoices(input, catalog, inherit, value, effort = null) {
     last = input.value
     const options = levels(last || inherit)
     input.detailValue = options.includes(level) ? level : ''
-    const text = options.length ? effortNames[input.detailValue || 'auto'] || input.detailValue : ''
+    const text = options.length
+      ? effortNames[input.detailValue || (!last && projectEffort) || 'auto'] || input.detailValue
+      : ''
     if (input.dataset.detail !== text) input.dataset.detail = text
   }
   input.setDetail(effort)
@@ -118,8 +128,16 @@ export function destinations(catalog, routes) {
         [...hosts].join(t('、', ', '))
     : ''
 }
+export const projectRoles = { default: ['layers', t('项目默认', 'Project')], ...roles }
+export const packButtons = `<div class="modelPack"><b>${t('模型套装', 'Model presets')}</b>
+  <button type="button" data-pack="system">${t('系统配置', 'System roles')}</button>
+  <button type="button" data-pack="uniform" title="${t('所有角色跟随项目默认模型', 'All roles inherit the project model')}">${t('统一模型', 'One model')}</button></div>`
+// Packs populate editable fields once. They never become a routing policy.
+export function modelPack(kind, defaults, model, effort) {
+  return kind === 'system' ? defaults : { model, roles: {}, efforts: { default: effort || null } }
+}
 export function roleRow(ic, key) {
-  const [icon, title] = roles[key]
+  const [icon, title] = projectRoles[key]
   return `<div class="roleLine">${ic(icon, 17)}${title}<div class="modelRoute">
     <select data-role="${key}" aria-label="${title} ${t('模型', 'model')}"></select>
   </div></div>`
@@ -133,6 +151,8 @@ export function roleEditor(panel, { ic, poll, refresh }) {
   const reset = foot.querySelector('[data-reset-models]'),
     save = foot.querySelector('[data-save-models]')
   let id,
+    state,
+    canCopy,
     latest,
     base,
     draft = {},
@@ -142,18 +162,20 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     error = '',
     notice = '',
     layout = ''
-  const changed = (k) => draft[k] !== base.roles[k]
+  const changed = (k) => draft[k] !== (k === 'default' ? base.default : base.roles[k])
   const changedEffort = (k) => (strength[k] || null) !== (base.efforts?.[k] || null)
   const dirty = () => !!base && Object.keys(draft).some((k) => changed(k) || changedEffort(k))
 
   function load() {
     base = latest
-    draft = { ...base?.roles }
+    draft = { default: base?.default, ...base?.roles }
     strength = { ...base?.efforts }
     error = notice = ''
   }
   function update(run, allowed) {
     const next = run?.models
+    state = run?.state
+    canCopy = !!(run?.manageable && allowed && ['completed', 'stopped'].includes(state))
     enabled = !!(allowed && next?.editable)
     if (id !== run?.id || !next || !latest) {
       id = run?.id
@@ -162,8 +184,8 @@ export function roleEditor(panel, { ic, poll, refresh }) {
       load()
     } else if (next.version >= latest.version) {
       latest = next
-      if (!dirty()) {
-        if (base.version !== next.version) load()
+      if (!dirty() || !next.editable) {
+        if (base.version !== next.version || !next.editable) load()
         else base = latest // The local connection catalog can change independently.
       }
     }
@@ -177,6 +199,36 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     }
     const conflict = latest.version !== base.version || !!latest.mismatch !== !!base.mismatch,
       pending = dirty()
+    const keys = ['default', ...Object.keys(roles).filter((k) => Object.hasOwn(base.roles, k))]
+    if (!base.editable) {
+      const summary = JSON.stringify([state, canCopy, base.default, base.roles, base.efforts, base.labels])
+      if (summary !== layout) {
+        layout = summary
+        list.innerHTML =
+          `<div class="modelPack"><b>${
+            state === 'preparing'
+              ? t('准备中 · 只读', 'Preparing · Read only')
+              : state === 'setup_failed'
+                ? t('准备失败 · 只读', 'Setup failed · Read only')
+                : t('项目已结束 · 只读', 'Project ended · Read only')
+          }</b>${canCopy ? `<button type="button" data-project="copy">${ic('copy', 14)}${t('以此新建', 'New from this')}</button>` : ''}</div>` +
+          keys
+            .map(
+              (k) =>
+                `<div class="roleLine">${ic(projectRoles[k][0], 17)}${projectRoles[k][1]}<output></output></div>`,
+            )
+            .join('')
+        list.querySelectorAll('output').forEach((out, i) => {
+          const k = keys[i],
+            level = strength[k] || (!draft[k] && strength.default)
+          out.textContent = [modelLabel(base, draft[k] || base.default), effortNames[level]]
+            .filter(Boolean)
+            .join(' · ')
+        })
+      }
+      foot.hidden = true
+      return ''
+    }
     if (base.mismatch && !conflict) {
       if (layout !== 'mismatch') {
         layout = 'mismatch'
@@ -199,10 +251,10 @@ export function roleEditor(panel, { ic, poll, refresh }) {
       return ''
     }
     reset.hidden = false
-    const keys = Object.keys(roles).filter((k) => Object.hasOwn(base.roles, k))
     const signature = JSON.stringify([
       keys,
-      base.default,
+      draft.default,
+      strength.default,
       base.choices,
       base.capabilities,
       base.labels,
@@ -211,16 +263,26 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     // Do not replace a focused picker on live refreshes.
     if (layout !== signature) {
       layout = signature
-      list.innerHTML = keys.map((k) => roleRow(ic, k)).join('')
+      list.innerHTML = packButtons + keys.map((k) => roleRow(ic, k)).join('')
       for (const input of list.querySelectorAll('[data-role]')) {
-        modelChoices(input, base, base.default, draft[input.dataset.role])
+        const k = input.dataset.role
+        modelChoices(
+          input,
+          base,
+          k === 'default' ? false : draft.default,
+          draft[k],
+          strength[k],
+          strength.default || null,
+        )
       }
     }
+    for (const button of list.querySelectorAll('[data-pack]'))
+      button.disabled = !enabled || !!saving || conflict
     const routes = []
     for (const input of list.querySelectorAll('[data-role]')) {
       const key = input.dataset.role,
         value = draft[key] ?? '',
-        route = value || base.default
+        route = value || draft.default
       if (input.value !== value) input.value = value
       input.disabled = !enabled || !!saving || conflict
       const line = input.closest('.roleLine')
@@ -245,10 +307,33 @@ export function roleEditor(panel, { ic, poll, refresh }) {
         : t('保存', 'Save')
     return pending ? t('未保存', 'Unsaved') : notice
   }
+  list.addEventListener('click', (e) => {
+    if (e.target.closest('[data-project=copy]')) {
+      const modal = panel.parentElement.closest('dialog[open]') || panel
+      modal.close()
+      return
+    }
+    const pack = e.target.closest('[data-pack]')?.dataset.pack
+    if (!pack || !enabled || saving) return
+    const template = modelPack(
+      pack,
+      base.system || { model: base.default, roles: {}, efforts: {} },
+      draft.default,
+      strength.default,
+    )
+    for (const k of Object.keys(draft))
+      draft[k] = k === 'default' ? template.model : template.roles[k] || null
+    strength = { ...template.efforts }
+    error = ''
+    notice = t('已应用套装', 'Preset applied')
+    refresh()
+  })
   list.addEventListener('change', (e) => {
     if (!enabled || saving) return
     const role = e.target.dataset.role
     if (!role) return
+    if (role === 'default' && draft.default !== e.target.value)
+      for (const k of Object.keys(draft)) if (!draft[k]) delete strength[k]
     draft[role] = e.target.value || null
     strength[role] = e.target.detailValue || null
     error = notice = ''
@@ -266,7 +351,7 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     const efforts = Object.fromEntries(
       Object.keys(draft)
         .filter((k) => changedEffort(k) || (changed(k) && strength[k]))
-        .map((k) => [k, strength[k]]),
+        .map((k) => [k, strength[k] || null]),
     )
     const body = base.mismatch
       ? { version: base.version, changes: {}, adopt: base.connection_version }

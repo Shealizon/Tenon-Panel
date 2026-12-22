@@ -68,9 +68,9 @@ try {
   const openSettings = async (project = false) => {
     assert.equal(await p.locator('header :is(#language,.settingsLanguage)').count(), 0)
     assert.equal(await p.locator('.settingsLanguage:visible').count(), 0)
-    await p.click(project ? '#settings' : '#pilotToolbar [data-pilot=preferences]')
-    if (!project && p.viewportSize().width <= 650) await p.click('.cnTabs [data-tab=general]')
-    const button = p.locator(project ? '#budgetPanel .settingsLanguage' : '#pilotModal .settingsLanguage')
+    await p.click('#pilotToolbar [data-pilot=preferences]')
+    if (p.viewportSize().width <= 650) await p.click('.cnTabs [data-tab=general]')
+    const button = p.locator('#pilotModal .settingsLanguage')
     await button.waitFor()
     const target = (await p.getAttribute('html', 'lang')) === 'en' ? 'zh-CN' : 'en'
     assert.equal(await button.getAttribute('lang'), target)
@@ -88,7 +88,7 @@ try {
     if (process.env.SCREENSHOTS) {
       const key = (project ? 'project' : 'home') + '-' + target + '-' + p.viewportSize().width
       await p
-        .locator(project ? '#budgetPanel' : '#pilotModal')
+        .locator('#pilotModal')
         .screenshot({ path: join(process.env.SCREENSHOTS, 'locale-' + key + '.png') })
     }
     return button
@@ -161,13 +161,13 @@ try {
   assert.ok(await p.isHidden('#notice'))
   await p.setViewportSize({ width: 320, height: 680 })
   await p.goto(url + '?run=' + run + '&scene=source')
-  await p.waitForSelector('html[lang="zh-CN"] #settings')
+  await p.waitForSelector('html[lang="zh-CN"] #pilotToolbar [data-pilot=preferences]')
   await toggle(true)
-  await p.waitForSelector('html[lang="en"] #settings')
+  await p.waitForSelector('html[lang="en"] #pilotToolbar [data-pilot=preferences]')
   assert.equal(new URL(p.url()).searchParams.get('run'), run)
   assert.equal(new URL(p.url()).searchParams.get('scene'), 'source')
   await toggle(true)
-  await p.waitForSelector('html[lang="zh-CN"] #settings')
+  await p.waitForSelector('html[lang="zh-CN"] #pilotToolbar [data-pilot=preferences]')
   await p.click('#home')
   await locale('zh-CN')
   await toggle()

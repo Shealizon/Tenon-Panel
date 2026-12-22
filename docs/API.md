@@ -195,7 +195,7 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | --- | --- | --- |
 | `/api/runs/{id}/budget` | `version` 取 `budget.version`，`changes` 如 `{"max_responses":20}` | 需要 `budget_editable`，成功返回新预算快照 |
 | `/api/runs/{id}/mode` | `version` 取 `mode_version`，`changes` 如 `{"mode":"fast"}` | 交互模式，返回 `mode` 和 `version` |
-| `/api/runs/{id}/models` | `version` 取 `models.version`，`changes` 以 `models.roles` 中的角色为键，值取 `models.choices` 或 `null` 恢复继承 | 可另传按角色设置的 `efforts`，成功返回角色模型配置 |
+| `/api/runs/{id}/models` | `version` 取 `models.version`，`changes` 以 `default` 或 `models.roles` 中的角色为键，值取 `models.choices` 或 `null` 恢复继承 | 可另传按相同键设置的 `efforts`，成功返回角色模型配置 |
 | `/api/projects/update` | `{"id":"…","changes":{"lean_slots":2}}` | 每次只改一个字段。支持 `max_agents`、`lean_slots`、`verify_timeout`、`title`、`favorite`、`archived` |
 
 `max_agents` 为 1 到项目的 `max_agents_limit`，`lean_slots` 为 0 到 8，0 代表自动。预算中 `max_turns` 限模型请求次数，`max_responses` 限响应轮数，`max_tokens` 限 Token，`max_api_cents` 限自动派工的 API 预估费用（人民币分），`min_remaining_percent` 指订阅保留比例（1 到 100）。预算值为正整数，除 `max_turns` 外可用 `null` 取消对应限制。
@@ -242,14 +242,17 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 
 ### 公理审计与交付说明
 
-当 `GET /api/capabilities` 返回 `deliveryTools: true` 时，交互面板支持以下两个请求。项目运行状态、Lean 核验和 Owner 的交付说明分别展示。说明生成失败不改变核验结论。
+当 `GET /api/capabilities` 返回 `deliveryTools: true` 时，交互面板支持以下请求。项目运行状态、Lean 核验和 Owner 的交付说明分别展示。说明生成失败不改变核验结论。
 
 | 路径 | 请求体 | 用途 |
 | --- | --- | --- |
 | `POST /api/projects/delivery` | `{"id":"运行ID","action":"axioms"}` | 只读核对交付清单与同一版工程的 Lean 验证记录，返回可导出的 JSON 报告 |
+| `POST /api/projects/delivery` | `{"id":"运行ID","action":"axioms","goal":"目标键","axiom":"Classical.choice","fingerprint":"交付指纹"}` | 按需读取目标至该公理的一条最短直接引用路径。目标和公理必须来自匹配的审计报告 |
 | `POST /api/projects/delivery` | `{"id":"运行ID","action":"note","fingerprint":"交付指纹"}` | 单独请求 Owner 生成缺失的交付说明，成功返回 `{"ok":true}` |
 
-**读审计报告。** `method` 为 `Lean.collectAxioms`，来源是上次 Lean 核验收集的传递依赖。核对 `checked` 和 `total`，只有存在匹配记录的条目才计入已检查数。`flagged` 统计含自定义公理或占位证明的条目。逐项读取 `items[].standard`、`custom`、`sorry` 与 `paths`。路径末步可能经过间接引用。反证项读取否定命题的证明。Pilot 可以只读查询这份报告。
+**读审计报告。** `method` 为 `Lean.collectAxioms`，来源是上次 Lean 核验收集的传递依赖。核对 `checked` 和 `total`，只有存在匹配记录的条目才计入已检查数。`flagged` 统计含自定义公理或占位证明的条目。逐项读取 `items[].standard`、`custom`、`sorry` 与 `paths`。路径末步可能经过间接引用。反证项读取否定命题的证明。对话助手可以只读查询这份报告。
+
+**路径追踪。** 选择审计报告中的公理后，核心在本机受支持的隔离环境中读取 Lean 内核引用。`path` 中每项包含 `decl`、`module`、`source` 和 `via`。界面导出的 JSON 附带本次已展开的路径。查询失败不改变验收结果。
 
 **重新生成说明。** 仅在用户确认后，对由模型担任 Owner、已完成或受阻且没有说明的项目使用 `note`。从最新 `GET /api/runs/{id}` 的 `delivery.fingerprint` 读取指纹。该调用使用项目模型预算和新的 Owner 上下文，保留原有证明与 Lean 核验记录。
 
@@ -292,7 +295,7 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 
 ### 首页 Pilot 的项目查询
 
-以下为 Pilot 内部只读工具。客户端通过 `POST /api/pilot` 发出提问，在回复的 `card.project_sources` 中读取来源，按 `run`、`kind` 和 `key` 定位项目及记录。
+以下为 Pilot 内部只读工具。客户端通过 `POST /api/pilot` 发出提问，在回复的 `card.project_sources` 中读取来源，按 `run`、`kind` 和 `key` 定位项目及记录。主页正文中的 `[[project:RUN_ID:claim:KEY]]` 仅在该消息的 `claim_refs` 包含对应项目与命题时可跳转。旧标记 `[[claim:KEY]]` 须匹配 `legacy=true` 的记录。
 
 - `inspect_project(run,section,key,query,start)` 读取进展、受阻节点、验收、公理、依赖、Lean 声明、活动和文献。读取历史对话需要在当前请求中明确指定项目和对话意图。
 - `find_verified(query,run)` 检索有核验依据的候选引理，复用前仍需比对声明和假设。

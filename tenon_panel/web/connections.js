@@ -16,7 +16,8 @@ const effortKeys = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const pages = {
   general: ['settings', t('通用', 'General')],
   connections: ['person', t('账号与模型', 'Accounts & models')],
-  pilot: ['chat', 'Pilot'],
+  pilot: ['chat', t('对话助手', 'Pilot')],
+  project: ['folder', t('项目设置', 'Project settings')],
   run: ['gauge', t('证明运行', 'Proof runs')],
   environment: ['terminal', t('本机环境', 'Environment')],
 }
@@ -32,7 +33,7 @@ export async function connectionSettings({
   post,
   modal,
   popup,
-  context,
+  projectPane,
   s,
   refresh,
   onboarding,
@@ -51,6 +52,7 @@ export async function connectionSettings({
     t('设置', 'Settings'),
     `<nav class="cnTabs" aria-label="${t('设置分类', 'Settings categories')}">
       ${Object.entries(pages)
+        .filter(([key]) => key !== 'project' || projectPane)
         .map(
           ([key, [icon, name]]) =>
             `<button data-tab="${key}">${ic(icon, 17)}${name}${ic('next', 15)}</button>`,
@@ -85,6 +87,10 @@ export async function connectionSettings({
   const key = () => scroll.querySelector('#cnKey')
   let login = null
   function clear() {
+    if (projectPane?.parentNode === scroll) {
+      projectPane.close()
+      document.body.append(projectPane)
+    }
     ++epoch
     clearTimeout(pollTimer)
     clearTimeout(saveTimer)
@@ -127,6 +133,11 @@ export async function connectionSettings({
     scroll.dataset.page = editing ? 'edit' : tab
     scroll.scrollTop = 0
     foot.innerHTML = '<small role="status"></small>'
+    if (tab === 'project') {
+      scroll.replaceChildren(projectPane)
+      projectPane.show()
+      saved.textContent = projectPane.querySelector('.budgetBar span').textContent
+    }
     if (tab === 'general') general()
     if (tab === 'run') runs()
     if (tab === 'environment') environment()
@@ -331,18 +342,22 @@ export async function connectionSettings({
     update('state')
   }
   function pilot() {
+    const run = view().run
+    const reviewOnly = run?.models?.mismatch && ['completed', 'stopped'].includes(run.state)
     const api = !!data.active && data.active !== 'codex'
     const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
     const cost = s.api_cents > 0 ? t(' · API 约 ¥', ' · API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
-    scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('Pilot 模型', 'Pilot model')}"></select></label>
-      <label class="spaceField">${t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
+    scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('对话模型', 'Pilot model')}"></select></label>
+      ${s.session_model ? `<label class="spaceField"><span>${t('当前对话', 'This chat')}<small>${s.session_editable ? t('下次发送生效', 'Next message') : t('已绑定', 'Pinned')}</small></span><select id="threadModel" aria-label="${t('当前对话模型', 'Current chat model')}"></select></label>` : ''}
+      <label class="spaceField">${reviewOnly ? t('跨连接分析', 'Project review') : t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
       <label class="spaceField"><span>${t('订阅保留 %', 'Reserve %')}${s.project_floor ? `<small>${t('本项目至少保留 ', 'Project minimum ')}${s.project_floor}%</small>` : ''}</span><input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
       <div class="cnLine"><span>${t('累计用量', 'Total usage')}</span><small>${s.calls.toLocaleString()} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' · 用量不完整', ' · Incomplete usage') : ''}</small></div>
-      ${context ? `<button class="cnLine" data-pilot="settings">${t('项目设置', 'Project settings')}${ic('next', 16)}</button>` : ''}`
+`
     const access = find('#pilotAccess'),
       floor = find('#pilotFloor'),
       picker = find('#pilotModel')
-    access.value = s.access || 'confirm'
+    access.value = reviewOnly ? 'read' : s.access || 'confirm'
+    access.disabled = !!reviewOnly
     floor.closest('label').hidden = api
     const d = data.defaults,
       inherit = d.roles.pilot || d.model
@@ -366,18 +381,35 @@ export async function connectionSettings({
       }
       save({ min_remaining_percent: floor.value === '' ? null : Number(floor.value) })
     }
-    picker.onchange = () => {
-      const fields = { model: picker.value || null, effort: picker.detailValue || null }
-      const message = destinations(data, [picker.value || inherit])
+    const thread = find('#threadModel')
+    if (thread) {
+      modelChoices(thread, data, false, s.session_model, s.session_effort)
+      thread.disabled = !s.session_editable || !data.choices.includes(s.session_model)
+    }
+    let staged = {}
+    function assign(fields) {
+      // One confirmation covers both choices, even if they were changed together.
+      Object.assign(staged, fields)
+      const message = destinations(data, [
+        staged.model === null ? inherit : staged.model,
+        staged.session_model,
+      ])
       foot.innerHTML = '<small role="status"></small>'
-      if (!message) return save(fields)
+      const commit = () => {
+        const changes = staged
+        staged = {}
+        foot.innerHTML = '<small role="status"></small>'
+        save(changes)
+      }
+      if (!message) return commit()
       foot.insertAdjacentHTML('beforeend', '<button class="primary cnSavePilot"></button>')
       consent(message)
-      find('.cnSavePilot').onclick = () => {
-        foot.innerHTML = '<small role="status"></small>'
-        save(fields)
-      }
+      find('.cnSavePilot').onclick = commit
     }
+    picker.onchange = () => assign({ model: picker.value || null, effort: picker.detailValue || null })
+    if (thread)
+      thread.onchange = () =>
+        assign({ session_model: thread.value, session_effort: thread.detailValue || null })
   }
   function defaults() {
     scroll.innerHTML = `${data.active ? `<label class="spaceField">${t('系统连接', 'System connection')}<select id="cnActive" aria-label="${t('系统连接', 'System connection')}"></select></label>` : ''}
@@ -691,7 +723,19 @@ export async function connectionSettings({
     },
     opts,
   )
+  // A non-modal dialog nested in a modal can consume the first close request.
   scroll.addEventListener('keydown', (e) => {
+    if (
+      tab === 'project' &&
+      e.key === 'Escape' &&
+      !e.defaultPrevented &&
+      !e.isComposing &&
+      !find(':popover-open')
+    ) {
+      e.preventDefault()
+      modal.close()
+      return
+    }
     if (e.key === 'Enter' && e.target.type === 'number' && ['run', 'pilot'].includes(tab)) e.target.blur()
   })
   scroll.addEventListener('input', invalidate)
@@ -728,6 +772,7 @@ export async function connectionSettings({
     async (e) => {
       const button = e.target.closest('button')
       if (!button || pending || !alive() || !scroll.isConnected) return
+      if (projectPane?.contains(button)) return
       const { action, edit, tab: next } = button.dataset
       if (button === back || (next && !editing)) {
         if (writing) await writing

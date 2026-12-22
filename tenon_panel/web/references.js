@@ -8,7 +8,7 @@ import { time } from './model.js'
 const endpoint = '/api/references'
 const sources = {
   user: tr('手动添加', 'Added manually'),
-  pilot: tr('Pilot 对话', 'Pilot conversation'),
+  pilot: tr('对话助手', 'Pilot conversation'),
   intake: tr('项目原稿', 'Project source'),
   arxiv: 'arXiv',
   copy: tr('文献副本', 'Paper copy'),
@@ -302,7 +302,7 @@ export function installReferences(shared) {
         status(d) === 'failed' ? tr('重新解析', 'Parse again') : tr('自动解析', 'Auto-parse'),
         'regenerate',
       ) +
-      btn('deep', tr('Pilot 深度解析', 'Analyze with Pilot'), 'chat') +
+      btn('deep', tr('助手深度解析', 'Analyze with Pilot'), 'chat') +
       btn('edit', tr('编辑信息', 'Edit details'), 'pencil') +
       btn('file', tr('补充原件', 'Add source file'), 'attach') +
       (removable ? btn('remove', tr('移除资料', 'Remove source'), 'minus') : '')
@@ -388,8 +388,8 @@ export function installReferences(shared) {
     }
     if (!deep || confirmed) return execute()
     dialog(
-      tr('Pilot 深度解析', 'Analyze with Pilot'),
-      `<p>Pilot ${tr('将读取所选的 ', 'will read the selected sources (')}${ids.length}${tr(' 项资料，计入模型用量。', '). This counts toward your model usage.')}</p>`,
+      tr('助手深度解析', 'Analyze with Pilot'),
+      `<p>${tr('对话助手将读取所选的 ', 'Pilot will read the selected sources (')}${ids.length}${tr(' 项资料，计入模型用量。', '). This counts toward your model usage.')}</p>`,
       tr('开始解析', 'Start analysis'),
       () => execute,
       'compact',
@@ -551,7 +551,7 @@ export function installReferences(shared) {
       if (selecting) {
         const checked = items.length && items.every((d) => selected.has(d.id))
         batch.innerHTML = `${btn('toggle', checked ? tr('取消全选', 'Deselect all') : query || filter || project ? tr('选当前', 'Select visible') : tr('全选', 'Select all'))}${query || filter || project ? btn('entire', tr('全库', 'Entire library')) : ''}
-          <small>${tr('已选 ', 'Selected · ')}${selected.size}</small>${icon('auto', 'regenerate', tr('自动解析', 'Auto-parse'))}${icon('deep', 'chat', tr('Pilot 深度解析', 'Analyze with Pilot'))}${icon('end', 'close', tr('取消选择', 'Cancel selection'))}`
+          <small>${tr('已选 ', 'Selected · ')}${selected.size}</small>${icon('auto', 'regenerate', tr('自动解析', 'Auto-parse'))}${icon('deep', 'chat', tr('助手深度解析', 'Analyze with Pilot'))}${icon('end', 'close', tr('取消选择', 'Cancel selection'))}`
         batch
           .querySelectorAll('[data-refs=auto],[data-refs=deep]')
           .forEach((b) => (b.disabled = !selected.size))
@@ -876,7 +876,7 @@ export function installReferences(shared) {
         .join('')
     const origin = (x) =>
       x.actor === 'Pilot'
-        ? `<small class="refPilot" title="${tr('Pilot 补充，点击核对原文', 'Added by Pilot. Click to check the source.')}">${tr('Pilot 补充', 'Added by Pilot')}</small>`
+        ? `<small class="refPilot" title="${tr('助手补充，点击核对原文', 'Added by Pilot. Click to check the source.')}">${tr('助手补充', 'Added by Pilot')}</small>`
         : ''
     function metadata() {
       const info = [documentKinds.get(doc.kind) || doc.kind, sources[doc.source], file?.name]
@@ -913,7 +913,7 @@ export function installReferences(shared) {
           ${metric('bibliography', bib.length ? tr('已匹配 ', 'Matched ') + linked + ' / ' + bib.length : '—', tr('本库题录或原文链接匹配数 / 参考文献条目数', 'Matches by metadata or source link / total bibliography entries'))}
         </div>
         ${note ? `<small data-state="${file.status}">${note}</small>` : ''}
-        <div class="refRow">${btn('auto', file?.status === 'failed' ? tr('重新解析', 'Parse again') : tr('自动解析', 'Auto-parse'), 'regenerate')}${btn('deep', tr('Pilot 深度解析', 'Analyze with Pilot'), 'chat')}</div>
+        <div class="refRow">${btn('auto', file?.status === 'failed' ? tr('重新解析', 'Parse again') : tr('自动解析', 'Auto-parse'), 'regenerate')}${btn('deep', tr('助手深度解析', 'Analyze with Pilot'), 'chat')}</div>
         ${doc.summary ? `<h3>${tr('摘要', 'Abstract')}</h3><p>${mathText(doc.summary)}</p>` : ''}
         ${doc.annotations.length ? `<h3>${tr('补充记录', 'Updates')}</h3>${doc.annotations.map((a) => `<p><small>${a.actor === 'user' ? tr('我', 'Me') : esc(a.actor)} · ${esc(labels[a.field] || a.field)}</small><br>${mathText(typeof a.value === 'object' ? JSON.stringify(a.value) : a.value)}</p>`).join('')}` : ''}`
     }

@@ -3266,7 +3266,11 @@ function refreshSheet() {
       presets: ['library', tr('Lean 库', 'Lean')],
       owner: [
         'chat',
-        pilot ? 'Pilot' : run?.owner === 'llm' ? 'Owner' : tr('待确认事项', 'Awaiting confirmation'),
+        pilot
+          ? tr('对话助手', 'Pilot')
+          : run?.owner === 'llm'
+            ? 'Owner'
+            : tr('待确认事项', 'Awaiting confirmation'),
       ],
       journal: ['journal', tr('运行日志', 'Logs')],
       node: ['target', tr('命题详情', 'Claim')],
@@ -3291,7 +3295,8 @@ function refreshSheet() {
     if (!$('leanTabs').hidden)
       set(
         'leanTabs',
-        `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">${tr('本项目', 'This project')}</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">${tr('预设', 'Preset')}</button>`,
+        `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">${tr('本项目', 'This project')}</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">${tr('预设', 'Preset')}</button>
+        ${dialog === 'library' && manage() && f?.final && !f.integrity ? `<button data-project="export">${ic('download', 15)}${tr('导出', 'Export')}</button>` : ''}`,
       )
     $('back').hidden = !historyStack.length && dialog !== 'node' && (!inLibrary() || dialog === 'library')
     $('back').title = historyStack.length
@@ -4779,7 +4784,7 @@ function showHome(fresh = false) {
   document.body.removeAttribute('data-frozen')
   referenceButton()
   set('pilotLaunch', '')
-  document.title = 'Tenon · Pilot'
+  document.title = tr('Tenon · 对话助手', 'Tenon · Pilot')
   $('dock').hidden = $('claims').hidden = $('journal').hidden = true
   $('library').hidden = false
   set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean</span>'))

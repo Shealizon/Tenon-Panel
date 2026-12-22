@@ -4113,3 +4113,25 @@ body[data-sleeping] *::after {
     margin-top: 12px;
   }
 }
+
+.modelPack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--sub);
+}
+.modelPack b {
+  font-weight: 560;
+  margin-inline-end: auto;
+}
+.modelPack button {
+  color: var(--blue);
+  padding: 6px 9px;
+  border-radius: 7px;
+}
+.modelPack button:is(:hover, :focus-visible):enabled {
+  background-color: var(--paper);
+}

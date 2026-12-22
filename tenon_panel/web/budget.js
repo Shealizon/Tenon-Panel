@@ -454,6 +454,7 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
   resumeButton.className = 'primary'
   resumeButton.textContent = t('继续运行', 'Resume')
   resumeButton.onclick = () => {
+    panel.parentElement.closest('dialog')?.close()
     panel.close()
     document.querySelector('#dock [data-studio="resume"]')?.click()
   }
@@ -611,7 +612,10 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
       mode: modeTicket ? t('切换中…', 'Switching…') : '',
       limits: pending ? t('未保存', 'Unsaved') : notice,
     }
-    text(el('.budgetBar span'), reason || statusByPane[pane])
+    const statusText = reason || statusByPane[pane]
+    text(el('.budgetBar span'), statusText)
+    const shared = panel.parentElement.closest('dialog')?.querySelector('.cnSaved')
+    if (shared) text(shared, statusText)
     if (Object.hasOwn(runModes, mode) && shortcut.className !== mode) {
       shortcut.className = mode
       shortcut.innerHTML = ic(mode, 18)

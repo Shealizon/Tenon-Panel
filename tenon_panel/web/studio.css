@@ -344,6 +344,7 @@
   height: clamp(658px, 78dvh, 700px);
 }
 #intake .intakeBody {
+  position: relative;
   flex: 1;
   scrollbar-gutter: stable;
   overflow-anchor: none;
@@ -1106,6 +1107,12 @@
   min-height: 0;
   line-height: inherit;
 }
+#ownerList .chatBody .projectClaim {
+  gap: 4px;
+  color: var(--blue);
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
 #ownerList .chatBody .entity {
   gap: 5px;
   padding-inline: 1px;
@@ -1408,10 +1415,10 @@
   min-width: 110px;
 }
 @media (max-width: 502px) {
-  :root:lang(en) #intakeModels {
+  #intakeModels {
     grid-template-columns: minmax(0, 1fr);
   }
-  :root:lang(en) #intakeModels > label {
+  #intakeModels > label {
     display: grid;
     grid-template-columns: 75px minmax(0, 1fr);
     align-items: center;

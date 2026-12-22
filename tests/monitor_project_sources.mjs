@@ -41,7 +41,8 @@ const server = spawn(
 import os,signal,sys
 sys.path.insert(0,'tests')
 from web_fixtures import PresetFixture
-from tenon_panel.server import listener,_update_project
+from tenon_panel.server import listener
+from tenon_runtime.project_actions import _update_project
 signal.signal(signal.SIGTERM,lambda *args:sys.exit(0))
 f=PresetFixture()
 f.setUp()
@@ -57,7 +58,11 @@ try:
             seen.append(1)
             return "home",dict(message="",action=dict(kind="inspect_project",run=f.project.id,
                          section="claims",key="",query="",start=0))
-        return "home",dict(message="See this claim.",action=dict(kind="reply", suggestions=[]))
+        text = f"See **[[project:{f.project.id}:claim:keep]]** or [[claim:keep]]. " + (
+            "[[project:20000101-000000-0123456789:claim:keep]] [[claim:unknown]] "
+            + chr(96) + "[[claim:keep]]" + chr(96)
+        )
+        return "home",dict(message=text,action=dict(kind="reply", suggestions=[]))
     f.turn.side_effect=reply
     with listener(f.home,0,interactive=True) as http:
         print(f"http://127.0.0.1:{http.server_port}/?lang=en")
@@ -98,7 +103,13 @@ try {
   assert.match(calls[0], /Square lemma.*\[\d{8}-/)
   assert.ok(await page.isVisible('.userLine [data-kind=project]'))
   if (process.env.SCREENSHOTS) await page.screenshot({ path: process.env.SCREENSHOTS + '/source.png' })
-  await page.locator('.ownerLine [data-pilot=sourceProject]').first().click()
+  const claims = page.locator('.ownerLine [data-pilot=sourceClaim]')
+  assert.equal(await claims.count(), 2)
+  assert.equal(await claims.first().innerText(), 'keep')
+  assert.match(await claims.first().getAttribute('title'), /Square lemma/)
+  assert.equal(await page.innerText('.ownerLine .chatBody code'), '[[claim:keep]]')
+  assert.doesNotMatch(await page.innerText('.ownerLine .chatBody'), /project:/)
+  await claims.first().click()
   await page.waitForSelector('#sheet.node #nodeInfo')
   assert.match(page.url(), /run=\d{8}-/)
   assert.equal(calls.length, 1)

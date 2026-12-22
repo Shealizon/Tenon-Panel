@@ -1,8 +1,25 @@
 import { apiFetch, t, systemMessage } from './i18n.js'
 // Project actions are always scoped to the specific row the user opened.
 import { catalog } from './entities.js'
+import { roles } from './models.js'
 import { excerpt, marker, matches, words } from './search.js'
 import { live, runModes, stateName, time } from './model.js'
+
+export async function downloadArchive(url, fields) {
+  const response = await apiFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(fields),
+  })
+  if (!response.ok)
+    throw new Error(systemMessage((await response.json()).error) || t('导出失败', 'Export failed'))
+  const a = document.createElement('a')
+  a.download =
+    response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || fields.id + '.zip'
+  a.href = URL.createObjectURL(await response.blob())
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
 
 const duration = (s) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
@@ -13,6 +30,35 @@ const bytes = (n) =>
     ? Math.ceil(n / 1024) + ' KiB'
     : (n / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' MiB'
 const number = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 })
+function roleMetrics(rows) {
+  const keys = Object.keys({ ...roles, director: null, unknown: null }).filter((role) =>
+    rows.some((r) => r.by_role?.[role]),
+  )
+  if (!keys.length) return []
+  return [
+    [t('角色用量', 'Usage by role')],
+    ...keys.map((role) => [
+      roles[role]?.[1] || (role === 'director' ? 'Director' : t('其他', 'Other')),
+      'by_role',
+      (entries) => {
+        const data = entries[role]
+        if (!data) return '—'
+        const parts = [number(data.requests) + t(' 次', data.requests === 1 ? ' request' : ' requests')]
+        if (data.model_ms != null)
+          parts.push(
+            data.model_ms < 10000 ? number(data.model_ms / 1000) + ' s' : duration(data.model_ms / 1000),
+          )
+        if (data.tokens != null) parts.push(number(data.tokens) + t(' Token', ' tokens'))
+        if (data.api_cents != null)
+          parts.push('¥' + (data.api_cents / 100).toLocaleString(undefined, { maximumFractionDigits: 5 }))
+        if (data.standard_credits != null)
+          parts.push(number(data.standard_credits) + t(' 标准点', ' credits'))
+        if (data.partial) parts.push(t('记录不完整', 'Partial'))
+        return parts.join(' · ')
+      },
+    ]),
+  ]
+}
 const metrics = [
   [t('概览', 'Overview')],
   [
@@ -395,6 +441,7 @@ export function installProjects({
     rows,
   ) => `<table><thead><tr><th scope="col">${t('指标', 'Metric')}</th>${rows.map((r) => `<th scope="col">${esc(name(r.id))}<small>${esc(time(view().index.find((i) => i.id === r.id)?.created, true))}</small></th>`).join('')}</tr></thead>
     <tbody>${metrics
+      .concat(roleMetrics(rows))
       .filter(([, k]) => k !== 'api_cents' || rows.some((r) => r.api_cents != null))
       .map(([label, key, format = number]) =>
         !key
@@ -488,26 +535,16 @@ export function installProjects({
     render(`<div class="pmActions pmDownloads">
       ${option('pdf', 'file', ready ? t('数学证明报告', 'Proof report') : t('阶段报告', 'Progress report'), 'PDF')}
       <label><input type="checkbox" id="includeStatistics">${t('附运行统计', 'Include run statistics')}</label>
-      ${ready ? option('project', 'lean', t('Lean 工程', 'Lean project'), 'ZIP') + option('full', 'archive', t('完整成果', 'Full results'), 'ZIP') : ''}
+      ${ready ? option('readable', 'lean', t('可读 Lean 工程', 'Readable Lean project'), t('重新编译 · ZIP', 'Rebuild · ZIP')) + option('full', 'archive', t('完整成果', 'Full results'), 'ZIP') : ''}
       <details><summary>${t('更多格式', 'More formats')}${ic('down', 15)}</summary>
+        ${ready ? option('project', 'lean', t('原始 Lean 工程', 'Original Lean project'), 'ZIP') : ''}
         ${option('tex', 'lean', t('TeX 源码', 'TeX source'), 'TEX')}${option('report', 'file', t('Markdown 与 JSON', 'Markdown and JSON'), 'ZIP')}
       </details>
       </div>${ready ? '' : `<p class="pmNotice">${esc(data.export_error || t('尚未验收，仅可导出报告', 'Only reports are available before acceptance'))}</p>`}`)
   }
   async function download(id, kind) {
     const token = revision
-    const response = await apiFetch('/api/projects/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, kind }),
-    })
-    if (!response.ok)
-      throw new Error(systemMessage((await response.json()).error) || t('导出失败', 'Export failed'))
-    const a = document.createElement('a')
-    a.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || id + '.zip'
-    a.href = URL.createObjectURL(await response.blob())
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+    await downloadArchive('/api/projects/export', { id, kind })
     if (revision === token) modal.close()
     toast(t('已导出', 'Exported'))
   }
@@ -566,6 +603,23 @@ export function installProjects({
         button.innerHTML = ic('tick', 15)
       } catch {
         error(new Error(t('请选中文本手动复制', 'Select the text and copy it manually')))
+      }
+      return
+    }
+    if (op === 'readable' && id) {
+      const html = button.innerHTML
+      button.disabled = true
+      button.setAttribute('aria-busy', 'true')
+      button.innerHTML = `<i class="spinner"></i>${t('编译核验中', 'Rebuilding')}<small>${t('可关闭窗口', 'Safe to close dialog')}</small>`
+      try {
+        await download(id, op)
+      } catch (err) {
+        if (button.isConnected) error(err)
+        else toast(err.message)
+      } finally {
+        button.disabled = false
+        button.removeAttribute('aria-busy')
+        button.innerHTML = html
       }
       return
     }

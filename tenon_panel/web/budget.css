@@ -458,6 +458,12 @@
     top: 5px;
   }
 }
+#rolePane .roleLine output {
+  font-size: 13px;
+  color: var(--sub);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .roleLine {
   display: grid;
   grid-template-columns: 17px max(60px, 22%) minmax(0, 1fr);

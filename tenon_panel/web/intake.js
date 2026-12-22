@@ -336,8 +336,9 @@ export function installIntake(
     if (catalog) {
       const note = $('intakeDestinations'),
         d = catalog.defaults
+      const selected = $('intakeModels').querySelector('[name="default"]')?.value
       const routes = [...$('intakeModels').querySelectorAll('select')].map(
-        (el) => el.value || d.roles[el.name] || d.model,
+        (el) => el.value || selected || d.roles[el.name] || d.model,
       )
       note.textContent = modelsUI.destinations(catalog, routes)
       if (form.elements[fee].value && modelsUI.needsPrices(catalog, routes))
@@ -857,39 +858,85 @@ export function installIntake(
     form.elements[fee].closest('label').hidden = !api && !draft.budget?.[fee]
     form.elements.min_remaining_percent.closest('label').hidden = !!catalog?.active && api
     const choices = catalog?.choices || view().run?.models?.choices || view().choices || []
-    $('intakeModels').innerHTML =
+    const group = $('intakeModels')
+    const keys = [
+      ...(catalog?.active ? ['default'] : []),
+      'owner',
+      'manager',
+      'prover',
+      'doctor',
+      ...(catalog?.active || catalog?.connections.length || draft.models?.curator ? ['curator'] : []),
+    ]
+    group.innerHTML =
       !choices.length && !Object.values(draft.models || {}).some(Boolean)
         ? ''
-        : [
-            'owner',
-            'manager',
-            'prover',
-            'doctor',
-            ...(catalog?.active || catalog?.connections.length || draft.models?.curator ? ['curator'] : []),
-          ]
+        : (catalog?.active ? modelsUI.packButtons : '') +
+          keys
             .map((k) => {
-              if (catalog)
-                return `<label>${modelsUI.roles[k][1]}<select aria-label="${modelsUI.roles[k][1]} ${t('模型', 'model')}" name="${k}"></select></label>`
+              if (catalog) {
+                const label = modelsUI.projectRoles[k][1]
+                return `<label>${label}<select aria-label="${label} ${t('模型', 'model')}" name="${k}"></select></label>`
+              }
               const current = draft.models?.[k]
               const values = new Set([...choices, ...(current ? [current] : [])])
               return `<label>${k[0].toUpperCase() + k.slice(1)}<select name="${k}">
           <option value="">${t('默认模型', 'Default model')}</option>${[...values].map((name) => `<option${current === name ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
             })
             .join('')
-    if (catalog)
-      for (const input of $('intakeModels').querySelectorAll('select')) {
-        const name = input.name,
-          d = catalog.defaults,
-          override = draft.models?.[name]
-        input.explicitLevel = Object.hasOwn(draft.efforts || {}, name)
-        const level = input.explicitLevel
-          ? draft.efforts[name]
-          : !override || override === d.roles[name]
-            ? d.efforts?.[name]
-            : null
-        modelsUI.modelChoices(input, catalog, d.roles[name] || d.model, override, level)
-        input.addEventListener('input', () => (input.explicitLevel = true))
+    if (catalog) {
+      const inputs = [...group.querySelectorAll('select')],
+        d = catalog.defaults
+      const project = inputs.find((el) => el.name === 'default')
+      const fill = (template) => {
+        for (const input of inputs) {
+          const k = input.name
+          const model = k === 'default' ? template.model : template.roles[k]
+          const level = template.efforts[k]
+          input.explicitLevel = session.edit || Object.hasOwn(template.efforts, k) || !!d.efforts?.[k]
+          modelsUI.modelChoices(
+            input,
+            catalog,
+            k === 'default' ? false : project?.value || d.roles[k] || d.model,
+            model,
+            level,
+            project ? project.detailValue || null : undefined,
+          )
+        }
       }
+      const model = draft.models?.default || draft.model || d.model
+      const roles = { ...(project ? d.roles : {}), ...draft.models }
+      const efforts = { ...draft.efforts }
+      for (const [k, level] of Object.entries(d.efforts || {}))
+        if (!draft.model && !Object.hasOwn(efforts, k) && (roles[k] || model) === (d.roles[k] || d.model))
+          efforts[k] = level
+      fill({ model, roles, efforts })
+      let previous = model
+      group.oninput = ({ target }) => {
+        target.explicitLevel = true
+        if (target !== project) return
+        for (const input of inputs) {
+          if (input === project) continue
+          const reset = !input.value && previous !== project.value
+          if (reset) input.explicitLevel = true
+          modelsUI.modelChoices(
+            input,
+            catalog,
+            project.value,
+            input.value,
+            reset ? null : input.detailValue,
+            project.detailValue || null,
+          )
+        }
+        previous = project.value
+      }
+      group.onclick = (e) => {
+        const kind = e.target.closest('[data-pack]')?.dataset.pack
+        if (!kind || !project) return
+        fill(modelsUI.modelPack(kind, d, project.value, project.detailValue))
+        previous = project.value
+        change()
+      }
+    }
     toggle(more, false)
     presets(draft)
     environment.reset(
@@ -964,8 +1011,13 @@ export function installIntake(
         delete data.system_env
         delete data.preset
       }
-      // Omit inherited roles, since null explicitly clears an existing override.
-      if (catalog && !session.edit) for (const k in data.models) if (!data.models[k]) delete data.models[k]
+      // Preserve explicit clears of a system role, including a preset applied in the editor.
+      if (catalog && !session.edit) {
+        const d = catalog.defaults
+        if (data.models.default === d.model) delete data.models.default
+        for (const k in data.models)
+          if (k !== 'default' && (data.models[k] || null) === (d.roles[k] || null)) delete data.models[k]
+      }
       if (session.onDraft) {
         await session.onDraft(data)
         create.close()
@@ -1033,7 +1085,11 @@ export function installIntake(
                   'Confirm the current model connection in Project settings first.',
                 ),
               )
-            catalog.defaults = { model: template.model, roles: {}, efforts: {} }
+          } else if (copy && template.model && !catalog.choices.includes(template.model)) {
+            template.models = {}
+            template.efforts = {}
+            delete template.model
+            template.useCurrentModels = true
           }
         }
         if (edit && template.editable === false)
@@ -1063,7 +1119,10 @@ export function installIntake(
           $('draftLabel').textContent = files.some((f) => !f.content)
             ? t('草稿已恢复 · 请补充附件', 'Draft restored · Reattach files')
             : t('草稿已恢复', 'Draft restored')
-        else if (copy) $('draftLabel').textContent = t('独立副本', 'Independent copy')
+        else if (copy)
+          $('draftLabel').textContent = template.useCurrentModels
+            ? t('原连接不可用 · 已载入系统模型', 'Original connection unavailable · System models loaded')
+            : t('独立副本', 'Independent copy')
       } catch (err) {
         toast(err.message)
         return

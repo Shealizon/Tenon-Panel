@@ -109,6 +109,8 @@ try {
     }
     if (path === '/api/runs') return json(req.frame().url().includes('sample') ? [project] : [])
     if (path === '/api/runs/sample') return json(project)
+    if (path === '/api/projects/template')
+      return json({ model: 'astra', models: { manager: 'astra' }, problem: 'Test claim', files: [] })
     if (path === '/api/runs/sample/models') {
       const d = req.postDataJSON()
       if (models.mismatch) {
@@ -117,7 +119,9 @@ try {
         delete models.mismatch
         models.default = second
       }
-      Object.assign(models.roles, d.changes)
+      const { default: projectDefault, ...roles } = d.changes
+      if (projectDefault) models.default = projectDefault
+      Object.assign(models.roles, roles)
       Object.assign(models.efforts, d.efforts)
       models.version++
       return json(models)
@@ -408,12 +412,37 @@ try {
   await p.waitForSelector('#pilotModal', { state: 'hidden' })
   assert.equal(settings.model, route)
   assert.equal(settings.effort, 'max')
+  // Changing both pickers before confirming must save both choices.
+  Object.assign(settings, { session_model: route, session_editable: true })
+  await home()
+  await tab('pilot')
+  await fit()
+  await effort('#pilotModel', /^ds-chat$/, /^高$/)
+  await effort('#threadModel', /^ds-lite$/)
+  if (await p.locator('#tnList').isVisible()) await row(/^自动$/).click()
+  assert.equal(await p.inputValue('#threadModel'), second)
+  assert.equal(settings.session_model, route)
+  await p.click('.cnSavePilot')
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  assert.equal(settings.session_model, second)
+  assert.equal(settings.effort, 'high')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#pilotModal', { state: 'hidden' })
   await p.setViewportSize({ width: 1050, height: 780 })
   await p.click('#pick')
   await p.click('#newProject')
   await p.waitForSelector('#intakeDestinations')
   assert.match(await p.innerText('#intakeDestinations'), /api.deepseek.com/)
   await p.click('#moreConfig')
+  await p.click('#intakeModels [data-pack=uniform]')
+  assert.equal(await p.inputValue('#intakeModels [name=prover]'), '')
+  await p.click('#intakeModels [data-pack=system]')
+  assert.equal(await p.inputValue('#intakeModels [name=prover]'), route)
+  await p.setViewportSize({ width: 365, height: 680 })
+  await p.locator('#intakeModels').scrollIntoViewIfNeeded()
+  assert.ok(await p.locator('#intakeModels').evaluate((e) => e.scrollWidth <= e.clientWidth))
+  await shot(p, 'intake-pack')
+  await p.setViewportSize({ width: 1050, height: 780 })
   await effort('select[name=manager]', /^ds-chat$/, /^高$/)
   assert.equal(await p.evaluate(() => JSON.parse(localStorage['tenon.intake.new']).efforts.manager), 'high')
   await p.fill('#intake [name=max_api_cents]', '5.21')
@@ -443,6 +472,18 @@ try {
   await p.waitForSelector('[data-save-models]', { state: 'hidden' })
   assert.equal(models.efforts.manager, 'max')
   assert.equal(models.roles.manager, route)
+  await effort('[data-role=default]', /^ds-chat$/, /^高$/)
+  assert.equal(await p.inputValue('[data-role=manager]'), route)
+  assert.equal(await p.locator('[data-role=manager]').getAttribute('data-detail'), '最大')
+  await p.click('#rolePane [data-pack=uniform]')
+  assert.equal(await p.inputValue('[data-role=manager]'), '')
+  assert.equal(await p.locator('[data-role=manager]').getAttribute('data-detail'), '高')
+  await effort('[data-role=manager]', /^ds-lite$/)
+  await p.click('[data-save-models]')
+  await p.waitForSelector('[data-save-models]', { state: 'hidden' })
+  assert.equal(models.default, route)
+  assert.equal(models.efforts.default, 'high')
+  assert.equal(models.roles.manager, second)
   await p.click('[data-pane=limits]')
   await p.click('[data-limit=max_api_cents] .limitRow')
   assert.ok(await p.isHidden('[data-limit=min_remaining_percent]'))
@@ -454,6 +495,26 @@ try {
   await p.click('#limitPane [data-save]')
   await p.waitForSelector('#limitPane [data-save]', { state: 'hidden' })
   assert.equal(budget.max_api_cents, 1234)
+  Object.assign(models, {
+    editable: false,
+    mismatch: true,
+    default: 'astra',
+    roles: { manager: null },
+    efforts: {},
+  })
+  Object.assign(project, { state: 'completed', manageable: true })
+  await p.goto('http://tenon.test/?run=sample&settings=1')
+  await p.click('[data-pane=roles]')
+  assert.equal(await p.locator('#rolePane .cnMismatch').count(), 0)
+  assert.match(await p.innerText('#rolePane'), /已结束/)
+  assert.match(await p.innerText('#rolePane'), /astra/)
+  await shot(p, 'ended')
+  await p.click('#rolePane [data-project=copy]')
+  await p.waitForSelector('#createProject[open]')
+  assert.equal(await p.inputValue('#commissionText'), 'Test claim')
+  assert.equal(await p.inputValue('#intakeModels [name=default]'), catalog.defaults.model)
+  assert.equal(adoptions, 1)
+  project.state = 'paused'
   project.detail = denied
   await p.goto('http://tenon.test/?run=sample')
   await p.locator('#alert [data-pilot=credentials]').click()

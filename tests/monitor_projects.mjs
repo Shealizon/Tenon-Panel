@@ -53,7 +53,15 @@ try {
     }
     if (path === '/api/projects/doctor') return json({ issues: [], warnings: [] })
     if (path === '/api/projects/summary')
-      return json({ id: 'project-completed', folder: '/test', size_bytes: 1024 })
+      return json({
+        id: 'project-completed',
+        folder: '/test',
+        size_bytes: 1024,
+        by_role: {
+          prover: { requests: 15, model_ms: 65200, api_cents: 34, tokens: 23000 },
+          manager: { requests: 3, model_ms: null, tokens: null, api_cents: null, partial: true },
+        },
+      })
     const item = index.find((r) => path === '/api/runs/' + r.id)
     if (item)
       return json({
@@ -379,6 +387,20 @@ try {
     assert.ok(await item.isVisible())
     assert.equal(await more.getAttribute('aria-expanded'), 'false')
     assert.ok(await more.evaluate((el) => el === document.activeElement))
+    await item.hover()
+    await more.click()
+    await menu.locator('[data-project=summary]').click()
+    const report = p.locator('#projectDialog table')
+    await report.waitFor()
+    const prover = report.locator('tr:has-text("Prover")')
+    await prover.scrollIntoViewIfNeeded()
+    assert.match(await prover.innerText(), /15 次.*00:01:05.*23,000 Token.*¥0.34/)
+    const missing = await report.locator('tr:has-text("Manager")').innerText()
+    assert.match(missing, /记录不完整/)
+    assert.doesNotMatch(missing, /¥/)
+    assert(await report.evaluate((table) => table.parentNode.scrollWidth <= table.parentNode.clientWidth))
+    await shot('role-usage-' + width)
+    await p.keyboard.press('Escape')
     await item.hover()
     await more.click()
     await menu.locator('[data-project=info]').click()

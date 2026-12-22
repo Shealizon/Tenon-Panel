@@ -13,7 +13,8 @@ const server = spawn(
 import os, signal, sys
 sys.path.insert(0,'tests')
 from web_fixtures import PresetFixture
-from tenon_panel.server import listener, _update_project
+from tenon_panel.server import listener
+from tenon_runtime.project_actions import _update_project
 signal.signal(signal.SIGTERM,lambda *args:sys.exit(0))
 f=PresetFixture()
 f.setUp()

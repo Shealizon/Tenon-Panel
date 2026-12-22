@@ -184,10 +184,10 @@ export function installImporter(ctx) {
           : row.invalid
             ? action('skip', t('移除', 'Remove'))
             : row.askPilot
-              ? `<small>${t('存为题录后交给 Pilot 解析，计入模型用量', 'Save citations for Pilot to analyze. This uses model credits.')}</small>${action('confirmPilot', t('确认', 'Confirm'))}${action('cancelPilot', t('取消', 'Cancel'))}`
+              ? `<small>${t('存为题录后交给助手解析，计入模型用量', 'Save citations for Pilot to analyze. This uses model credits.')}</small>${action('confirmPilot', t('确认', 'Confirm'))}${action('cancelPilot', t('取消', 'Cancel'))}`
               : action('retry', t('重试', 'Retry')) +
                 (row.item.text
-                  ? action('pilot', t('Pilot 深度解析', 'Detailed analysis by Pilot')) +
+                  ? action('pilot', t('助手深度解析', 'Detailed analysis by Pilot')) +
                     action('metadata', t('仅存题录', 'Save citations only'))
                   : '')
       const info = row.error || row.info || describe(item)

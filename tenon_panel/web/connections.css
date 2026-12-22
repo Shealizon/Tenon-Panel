@@ -64,6 +64,9 @@
 #pilotModal .cnSaved {
   color: #087760;
 }
+#pilotModal:has(.cnScroll[data-page='project']) .cnSaved {
+  color: var(--muted);
+}
 .cnTabs {
   grid-row: 2 / -1;
   display: flex;
@@ -121,6 +124,30 @@
   min-height: 0;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.cnScroll[data-page='project'] {
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.cnScroll #budgetPanel[open] {
+  position: static;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding-block: 4px 8px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  animation: none;
+}
+.cnScroll #budgetPanel .budgetBar {
+  display: none;
+}
+.cnScroll #budgetPanel .settingsPane:not([hidden]) {
+  flex: 1;
 }
 .cnScroll[data-page='edit'] {
   padding-top: 9px;
@@ -682,18 +709,22 @@ button.cnConnection:hover span {
   .cnToolState {
     min-width: 42px;
   }
-  #pilotModal .cnScroll .spaceField:has(#pilotModel) {
+  #pilotModal .cnScroll .spaceField:has(#pilotModel, #threadModel) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .cnScroll .spaceField:has(#pilotModel) > span {
+  .cnScroll .spaceField:has(#pilotModel, #threadModel) > span {
     display: flex;
     align-items: baseline;
     gap: 8px;
   }
-  .cnScroll .spaceField:has(#pilotModel) .tnChoice {
+  .cnScroll .spaceField:has(#pilotModel, #threadModel) .tnChoice {
     max-width: none;
     width: 100%;
+  }
+  .cnScroll[data-page='pilot'] .cnLine > small {
+    max-width: 72%;
+    text-wrap: balance;
   }
   .cnModes button {
     font-size: 12px;

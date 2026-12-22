@@ -1,4 +1,5 @@
 import { t as tr } from './i18n.js'
+import { downloadArchive } from './projects.js'
 // A single shelf for global and run-scoped browsing. Only the server can
 // calculate closed dependencies, verify sources and commit a new version.
 import { mathText } from './math.js'
@@ -240,7 +241,8 @@ export function installPresets({
   }
   function display(back = false) {
     const p = selected
-    root().innerHTML = `<div class="psHead">${btn('browse', tr('全部预设', 'All presets'), 'prev')}<div class="psActions">${btn('audit', tr('核验', 'Verify'), 'shield')}${p.external ? btn('updateSource', tr('更新源码', 'Update source'), 'rewind') : btn('use', tr('使用预设', 'Use preset'), 'plus')}</div></div>
+    const exportLabel = tr('导出可读 Lean 工程 · 重新编译', 'Export readable Lean project · Rebuild')
+    root().innerHTML = `<div class="psHead">${btn('browse', tr('全部预设', 'All presets'), 'prev')}<div class="psActions">${p.external ? '' : btn('export', tr('导出', 'Export'), 'download', 'subtle', `aria-label="${exportLabel}" title="${exportLabel}"`)}${btn('audit', tr('核验', 'Verify'), 'shield')}${p.external ? btn('updateSource', tr('更新源码', 'Update source'), 'rewind') : btn('use', tr('使用预设', 'Use preset'), 'plus')}</div></div>
       <div class="psName">${esc(p.name)}${version(p)}</div>${p.summary ? `<p>${text(p.summary)}</p>` : ''}
       <div class="psTabs">${Object.entries({
         blocks: tr('内容', 'Contents'),
@@ -1136,6 +1138,28 @@ export function installPresets({
         return
       }
       if (ps === 'new') newPreset()
+      if (ps === 'export') {
+        const html = b.innerHTML
+        b.disabled = true
+        b.setAttribute('aria-busy', 'true')
+        b.innerHTML = '<i class="spinner"></i>'
+        toast(tr('编译核验中，可关闭侧栏', 'Rebuilding. You can close the sidebar.'))
+        try {
+          await downloadArchive('/api/presets', {
+            action: 'export',
+            id: selected.id,
+            version: selected.version,
+          })
+          toast(tr('已导出', 'Exported'))
+        } catch (err) {
+          toast(err.message)
+        } finally {
+          b.disabled = false
+          b.removeAttribute('aria-busy')
+          b.innerHTML = html
+        }
+        return
+      }
       if (ps === 'audit') await auditPreset(selected, keyOf(name, psModule))
       if (ps === 'auditSystem') await audit(id)
       if (ps === 'updateSource') importPreset('', selected)

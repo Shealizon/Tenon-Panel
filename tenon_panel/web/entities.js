@@ -173,7 +173,7 @@ function actor(agent, roleHint, level) {
   const name = text(agent?.name || agent) || roleHint || 'system'
   const role = roleHint || agent?.role
   if (/^pilot(:|$)/i.test(name))
-    return ref('owner', fingerprint(name), 'Pilot', tr('研究助手', 'Research assistant'), 'A')
+    return ref('owner', fingerprint(name), tr('对话助手', 'Pilot'), tr('对话助手', 'Research assistant'), 'A')
   if (name === 'owner') return ref('owner', 1, 'Owner', tr('委托负责人', 'Project owner'), 'A')
   if (name === 'doctor' || name.startsWith('doctor:'))
     return ref('doctor', fingerprint(name), 'Doctor', tr('故障诊断', 'Troubleshooting'), 'A')

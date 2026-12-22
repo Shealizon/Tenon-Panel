@@ -111,6 +111,12 @@ try {
       const d = route.request().postDataJSON()
       calls.push(d)
       if (d.action === 'list') return json({ presets: shelf, systems, current: d.run ? pinned : null })
+      if (d.action === 'export')
+        return route.fulfill({
+          contentType: 'application/zip',
+          headers: { 'Content-Disposition': 'attachment; filename="preset-v2.zip"' },
+          body: 'fixture',
+        })
       if (d.action === 'systems') return json({ systems })
       if (d.action === 'install_mathlib') {
         if (calls.filter((c) => c.action === d.action).length === 1)
@@ -261,6 +267,15 @@ try {
   await p.waitForSelector('#psContent .psBlock')
   assert.doesNotMatch(await p.textContent('#psContent'), /TenonCore/)
   await shot('detail')
+  const file = p.waitForEvent('download')
+  await p.click('[data-ps=export]')
+  assert.equal((await file).suggestedFilename(), 'preset-v2.zip')
+  assert.deepEqual(calls.filter((c) => c.action === 'export').at(-1), {
+    action: 'export',
+    id: latest.id,
+    version: 2,
+  })
+  assert.equal(await p.isEnabled('[data-ps=export]'), true)
   await p.fill('#psQuery', '加法')
   await p.waitForSelector('#psContent .psBlock mark')
   await p.click('[data-ps=block]')

@@ -19,6 +19,7 @@ from pathlib import Path
 import sys
 from tenon_runtime import startup, budget, commission, pilot_archive
 from tenon_panel import server as monitor
+from tenon_runtime.project_actions import _update_project
 from tenon_runtime.codex import Codex
 from tenon_runtime.state import Journal, RunError
 startup.codex_path=lambda *a,**kw:'/usr/bin/false'
@@ -27,7 +28,7 @@ home=Path(sys.argv[1]).resolve()
 for index in range(5):
     run=commission.create(home,dict(title="有限等比级数",problem="证明 n ≤ n+2",mode="fast" if index==4 else "economy"))
     if index==0:
-        monitor._update_project(Journal.select(home,run["id"]),{"favorite":True})
+        _update_project(Journal.select(home,run["id"]),{"favorite":True})
 def reply(self,prompt,schema,**kw):
     return 'archive',dict(message='已对比委托、附件与运行配置。',action=dict(kind='archive_projects',ids=[],archived=True))
 Codex.turn=reply

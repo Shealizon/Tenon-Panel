@@ -18,6 +18,12 @@
   font-size: 14px;
   font-weight: 560;
 }
+#leanTabs [data-project='export'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
 #leanTabs button::after,
 .psTabs button::after {
   position: absolute;

@@ -59,6 +59,8 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
   }
 
   function shell(title, content) {
+    dialog.classList.toggle('dtAudit', title === auditTitle)
+    dialog.classList.toggle('dtCompact', view().run?.delivery?.items?.length === 1)
     dialog.innerHTML = `<div class="dtHead"><h2 id="deliveryTitle">${title}</h2>
       <button class="icon" data-dt="dismiss" aria-label="${t('关闭', 'Close')}">${ic('close')}</button>
       </div>${content}`
@@ -66,12 +68,38 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
     dialog.querySelector('[data-dt=dismiss]').focus({ preventScroll: true })
   }
 
-  const chips = (label, names, warning = false) =>
-    names.length
-      ? `<div class="dtSet${warning ? ' dtWarning' : ''}"><span>${label}</span>
-    ${names.map((s) => '<code>' + esc(s) + '</code>').join('')}</div>`
-      : ''
-  function entry(row) {
+  const traceTitle = t('最短引用路径', 'Shortest dependency path')
+  const origins = {
+    project: t('项目', 'Project'),
+    lean: 'Lean',
+    mathlib: 'Mathlib',
+    dependency: t('外部库', 'Package'),
+  }
+  const edges = {
+    type: t('声明', 'Type'),
+    proof: t('证明', 'Proof'),
+    body: t('定义', 'Body'),
+    constructor: t('构造子', 'Constructor'),
+  }
+  function traceHTML(path) {
+    return `<strong>${traceTitle}</strong>${path
+      .map(
+        (step) => `<div class="dtStep">
+      <small>${edges[step.via] || t('目标', 'Goal')}</small><code title="${esc(step.module)}">${esc(step.decl)}</code>
+      <small>${origins[step.source]}</small></div>`,
+      )
+      .join('')}`
+  }
+
+  function entry(row, index) {
+    const chip = (
+      name,
+    ) => `<button type="button" data-axiom="${esc(name)}" aria-controls="dtTrace${index}" aria-expanded="false" title="${traceTitle}">
+      <code>${esc(name)}</code>${ic('down', 13)}</button>`
+    const chips = (label, names, warning = false) =>
+      names.length
+        ? `<div class="dtSet${warning ? ' dtWarning' : ''}"><span>${label}</span>${names.map(chip).join('')}</div>`
+        : ''
     if (!row.checked)
       return `<li><strong>${esc(row.goal)}</strong><div class="dtWarning">${t('没有对应的核验记录', 'No matching Lean record')}</div></li>`
     const kind =
@@ -80,12 +108,13 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
         : row.verified
           ? t('已核验', 'Verified')
           : t('未通过', 'Not verified')
-    return `<li><div class="dtEntry"><strong>${esc(row.decl)}</strong><span>${kind}</span></div>
+    return `<li data-row="${index}"><div class="dtEntry"><strong>${esc(row.decl)}</strong><span>${kind}</span></div>
       ${row.standard.length || row.paths.length ? '' : t('无公理依赖', 'No axiom dependencies')}
       ${chips(t('基础公理', 'Standard'), row.standard)}
       ${chips(t('自定义公理', 'Custom'), row.custom, true)}
       ${chips(t('未完成证明', 'Placeholder'), row.sorry ? ['sorryAx'] : [], true)}
       ${row.paths.map((path) => '<div class="dtPath">' + path.map(esc).join(' → ') + '</div>').join('')}
+      <div id="dtTrace${index}" class="dtTrace" aria-live="polite" hidden></div>
     </li>`
   }
 
@@ -106,6 +135,59 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
       <ul tabindex="0">${items.map(entry).join('')}</ul>
       <div class="dtFoot"><button class="secondary" data-dt="export">${ic('download', 16)}${t('导出 JSON 报告', 'Export JSON')}</button></div>`,
     )
+    const list = dialog.querySelector('ul')
+    list.onclick = async (event) => {
+      const chip = event.target.closest('button[data-axiom]')
+      if (!chip) return
+      const index = chip.closest('li').dataset.row
+      const item = items[index],
+        axiom = chip.dataset.axiom
+      const target = chip.closest('li').querySelector('.dtTrace')
+      const active = chip.getAttribute('aria-expanded') === 'true'
+      const rev = ++request
+      const previous = list.querySelector('[aria-expanded=true]')
+      if (previous) {
+        previous.setAttribute('aria-expanded', 'false')
+        previous.closest('li').querySelector('.dtTrace').hidden = true
+      }
+      if (active) return
+      chip.setAttribute('aria-expanded', 'true')
+      target.hidden = false
+      target.innerHTML = `<div class="dtLoading" role="status"><i class="spinner"></i>${t('读取 Lean 引用…', 'Reading Lean dependencies…')}</div>`
+      const reveal = () => {
+        const box = list.getBoundingClientRect()
+        const top = chip.getBoundingClientRect().top - box.top - 12
+        const bottom = target.getBoundingClientRect().bottom - box.bottom + 12
+        if (top < 0) list.scrollTop += top
+        else if (bottom > 0) list.scrollTop += Math.min(top, bottom)
+      }
+      reveal()
+      try {
+        const result = await post('/api/projects/delivery', {
+          id: report.project,
+          action: 'axioms',
+          goal: item.goal,
+          axiom,
+          fingerprint: report.fingerprint,
+        })
+        if (rev !== request || !dialog.open) return
+        if (
+          result.fingerprint !== report.fingerprint ||
+          result.revision !== item.revision ||
+          result.goal !== item.goal ||
+          result.axiom !== axiom ||
+          view().run?.id !== report.project ||
+          (view().run?.delivery?.fingerprint ?? null) !== report.fingerprint
+        )
+          throw new Error(t('项目已更新，请重试。', 'Project changed. Try again.'))
+        item.traces = [...(item.traces || []).filter((p) => p.axiom !== axiom), result]
+        target.innerHTML = traceHTML(result.path)
+      } catch (e) {
+        if (rev !== request || !dialog.open) return
+        target.innerHTML = `<div class="dtWarning" role="alert">${esc(e.message)}</div>`
+      }
+      if (document.activeElement === chip) reveal()
+    }
     dialog.querySelector('[data-dt=export]').onclick = () => {
       const link = document.createElement('a')
       link.href = URL.createObjectURL(
@@ -126,7 +208,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
     try {
       const report = await post('/api/projects/delivery', { id: run.id, action: 'axioms' })
       if (rev !== request || !dialog.open) return
-      if (report.fingerprint !== run.delivery.fingerprint)
+      if (report.fingerprint !== (run.delivery.fingerprint ?? null) || view().run?.id !== run.id)
         throw new Error(t('项目已更新，请重试。', 'Project changed. Try again.'))
       showAudit(report)
     } catch (e) {

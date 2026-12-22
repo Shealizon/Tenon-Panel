@@ -20,6 +20,7 @@ from pathlib import Path
 from tenon_runtime import budget, startup, commission, pilot, purge_queue
 from tenon_runtime.state import Journal, now
 from tenon_panel import server
+from tenon_runtime.project_actions import _update_project
 
 home=Path(sys.argv[1]).resolve()
 startup.codex_path = lambda *a,**kw:'/usr/bin/false'
@@ -34,7 +35,7 @@ chat("Keep this chat",archived=False)
 for i,title in enumerate(["A <script>","B","C","D"]):
     run=commission.create(home,dict(title=title,problem="Prove n ≤ n+2",mode="economy"))
     if i>=2:
-        server._update_project(Journal.select(home,run['id']),{"archived":True})
+        _update_project(Journal.select(home,run['id']),{"archived":True})
     chat("Attached to "+title,run['id'])
     chat("Chat "+title)
 # Hold the first recursive cleanup until the UI test releases it.

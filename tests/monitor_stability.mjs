@@ -61,6 +61,10 @@ async function routes(r) {
   }
   if (path === '/api/projects/template')
     return json({ files: [{ name: '例子.tex', content: 'a\n'.repeat(200) + 'b' }] })
+  if (path === '/api/projects/export') {
+    assert.equal(r.request().postDataJSON().kind, 'readable')
+    return r.fulfill({ status: 400, json: { error: '核验未通过' } })
+  }
   if (path === '/api/projects/summary') {
     await waitForSummary
     return json({ ...project, can_export: true })
@@ -209,6 +213,11 @@ try {
     await close.same()
     await twice('.pmDownloads summary')
     await shot('export')
+    await p.click('[data-project=readable]')
+    await p.waitForSelector('.pmError:not(:empty)')
+    assert.match(await p.textContent('.pmError'), /核验未通过/)
+    assert.equal(await p.isEnabled('[data-project=readable]'), true)
+    await close.same()
     await exit()
     await p.click('[data-ps=save]')
     const prepare = await pin('[data-ps=prepare]')

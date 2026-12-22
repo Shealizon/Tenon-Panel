@@ -190,6 +190,7 @@ export function installPilot({
     )
     .join('')
   const historyButton = toolbar.querySelector('[data-pilot=history]')
+  const newButton = toolbar.querySelector('[data-pilot=start]')
   const historyPanel = document.createElement('div')
   historyPanel.id = 'pilotHistory'
   historyPanel.popover = 'auto'
@@ -271,7 +272,7 @@ export function installPilot({
         <div id="ownerClips"></div>
         <div class="ownerTools"><input id="ownerFiles" type="file" accept="${[...formats, ...imageFormats].join(',')}" multiple hidden>
           ${icon('attach', 'attach', tr('添加文件', 'Add files'), 'id="ownerAttach"')}
-          <textarea id="ownerText" aria-label="${tr('发送给研究助手', 'Send to Pilot')}" rows="1" maxlength="20000" placeholder="${home ? tr('输入问题或拖入论文…', 'Ask Pilot or drop a paper…') : tr('询问助手…', 'Ask Pilot…')}"></textarea>
+          <textarea id="ownerText" aria-label="${tr('发送给对话助手', 'Send to Pilot')}" rows="1" maxlength="20000" placeholder="${home ? tr('输入问题或拖入论文…', 'Ask Pilot or drop a paper…') : tr('询问助手…', 'Ask Pilot…')}"></textarea>
           ${btn('send', '', 'send', `id="sendOwner" title="${tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${tr('发送', 'Send')}"`, '')}
         </div>
       </div><small id="ownerMode"></small></div>`
@@ -288,7 +289,7 @@ export function installPilot({
     }
     replyBadges()
     if (!$('pilotHome')) {
-      $('references').before(toolbar)
+      toolbar.prepend(historyButton, newButton)
       set(
         'stage',
         `<section id="pilotHome" class="pilotLanding">
@@ -314,7 +315,7 @@ export function installPilot({
       .slice(0, 5)
     const prompts = suggestions(state.index, examples, projectName, tr, state.collections?.groupName)
     const buttons = prompts.map(({ label, value, draft, runs }) => {
-      const action = draft ? tr('填入输入框', 'Insert draft') : tr('发送给 Pilot', 'Send to Pilot')
+      const action = draft ? tr('填入输入框', 'Insert draft') : tr('发送给对话助手', 'Send to Pilot')
       const titles = runs.map((id) => projectName(state.index.find((r) => r.id === id)))
       return `<button type="button" data-pilot="${draft ? 'fillPrompt' : 'prompt'}" data-answer="${esc(value)}" data-runs="${esc(runs.join(' '))}" aria-label="${esc(action + ' · ' + label)}" title="${esc([action, ...titles].join(' · '))}">${esc(label)}</button>`
     })
@@ -355,7 +356,8 @@ export function installPilot({
         'sheetBody',
         `<div id="pilotPanel"><div class="pilotIntro" id="projectIntro"></div>${composition(false)}</div>`,
       )
-      $('assistantTools').append(toolbar)
+      $('assistantTools').classList.add('pilotActions')
+      $('assistantTools').append(historyButton, newButton)
       init()
     } else updateSuggestions()
     taskHeading()
@@ -569,7 +571,7 @@ export function installPilot({
   })
   const quoteLabel = (q) =>
     q.kind === 'message'
-      ? { user: tr('我的消息', 'My message'), pilot: 'Pilot', owner: 'Owner' }[q.role]
+      ? { user: tr('我的消息', 'My message'), pilot: tr('对话助手', 'Pilot'), owner: 'Owner' }[q.role]
       : {
           paper: tr('参考资料 · 第 ', 'Source · Line ') + q.target?.split(':').at(-1) + tr(' 行', ''),
           lean: tr('Lean 代码', 'Lean code'),
@@ -820,7 +822,9 @@ export function installPilot({
     const isTask = !!current?.preset
     set(
       'heading',
-      isTask ? ic('library', 19) + tr('预设整理', 'Preset preparation') : ic('chat', 19) + 'Pilot',
+      isTask
+        ? ic('library', 19) + tr('预设整理', 'Preset preparation')
+        : ic('chat', 19) + tr('对话助手', 'Pilot'),
     )
     const minimize = running(current?.preset)
     $('close').innerHTML = ic(minimize ? 'minus' : 'close')
@@ -1165,10 +1169,30 @@ export function installPilot({
       if (url.protocol === 'https:' && !url.username && !url.password) return url
     } catch {}
   }
+  function answerBody(m, text = m.text) {
+    // Only the server can bind a message to a project and a claim. Never navigate
+    // on the authority of a run ID in model text or a same-named local node.
+    return studio.renderNote(text, (run, key) => {
+      const i = m.claim_refs?.findIndex(
+        (ref) => ref.key === key && (run ? !ref.legacy && run === ref.run : ref.legacy),
+      )
+      if (!(i >= 0)) return ''
+      const project = view().index.find((p) => p.id === m.claim_refs[i].run)
+      if (!project) return ''
+      const label = esc(projectName(project) + ' · ' + key)
+      return btn(
+        'sourceClaim',
+        key,
+        'tree',
+        `data-at="${m.id}" data-index="${i}" aria-label="${label}" title="${label}"`,
+        'ref projectClaim',
+      )
+    })
+  }
   function webBody(m) {
     const sources = m.card.sources || m.card.results,
       html = document.createElement('template')
-    html.innerHTML = studio.renderNote(m.text)
+    html.innerHTML = answerBody(m)
     const walker = document.createTreeWalker(html.content, NodeFilter.SHOW_TEXT),
       nodes = []
     while (walker.nextNode()) nodes.push(walker.currentNode)
@@ -1298,7 +1322,10 @@ export function installPilot({
     if (!roles.length) item(tr('角色模型', 'Role models'), tr('默认', 'Default'))
     else
       for (const [role, model] of roles)
-        item(role[0].toUpperCase() + role.slice(1), model?.replace(/^api:[^:]+:/, 'API · '))
+        item(
+          role === 'default' ? tr('项目默认', 'Project model') : role[0].toUpperCase() + role.slice(1),
+          model?.replace(/^api:[^:]+:/, 'API · ') || tr('跟随项目', 'Project default'),
+        )
     if (roles.length)
       diff.push(
         `<span>${roles.length} ${tr('项模型调整', roles.length === 1 ? 'model change' : 'model changes')}</span>`,
@@ -1703,6 +1730,7 @@ export function installPilot({
     find_verified: tr('查找已核验结论', 'Finding verified results'),
     project_trends: tr('汇总每周进展', 'Summarizing weekly progress'),
     axioms: tr('核查公理依赖', 'Checking axiom dependencies'),
+    axiom_path: tr('追踪公理路径', 'Tracing axiom dependencies'),
     read: tr('读取 Lean 声明', 'Reading Lean declarations'),
     lookup: tr('检索资料', 'Looking up references'),
     web_search: tr('检索公开资料', 'Searching public sources'),
@@ -1909,7 +1937,8 @@ export function installPilot({
             ? studio.renderNote(m.card.question)
             : m.card?.type === 'web' || m.card?.sources?.length
               ? webBody(m)
-              : studio.renderNote(
+              : answerBody(
+                  m,
                   !user &&
                     (m.card?.action === 'create' ||
                       m.card?.action === 'feedback' ||
@@ -2164,6 +2193,39 @@ export function installPilot({
       .join(' ')
     if (!replay && !message && !d.files.length && !d.kept?.length && !d.images.length && !d.quotes.length)
       return
+    const target = view().run
+    const review =
+      target?.models?.mismatch && ['stopped', 'completed'].includes(target.state) ? target.models : null
+    let confirm_connection
+    if (review && current.settings?.review_version !== review.connection_version) {
+      const selected = current.thread.id
+      const route = current.settings?.session_model
+      const same = (a, b) =>
+        (a?.startsWith('api:') ? a.split(':')[1] : 'codex') ===
+        (b?.startsWith('api:') ? b.split(':')[1] : 'codex')
+      if (route && !same(route, review.active_model))
+        return fail(
+          new Error(
+            tr('此对话绑定其他连接，请新建对话。', 'This chat uses another connection. Start a new chat.'),
+          ),
+        )
+      popup(
+        tr('只读分析项目', 'Review completed project'),
+        `<p>${tr('本次对话将向 ', 'This chat will send project context to ')}<strong>${esc(review.active_host)}</strong>${tr(' 发送问题、附件和相关项目资料。原证明与模型配置保持不变。', '. Proofs and project models will remain unchanged.')}</p>`,
+        btn('dismiss', tr('取消', 'Cancel')) + btn('reviewAccess', tr('确认发送', 'Send'), '', '', 'primary'),
+      )
+      const accepted = await new Promise((resolve) => {
+        const yes = modal.querySelector('[data-pilot=reviewAccess]')
+        let approved = false
+        yes.onclick = () => {
+          approved = true
+          modal.close()
+        }
+        modal.addEventListener('close', () => resolve(approved), { once: true })
+      })
+      if (!accepted || run !== runKey() || selected !== current?.thread.id || busy) return
+      confirm_connection = review.connection_version
+    }
     clearTimeout(timer)
     busy = true
     fit()
@@ -2174,6 +2236,7 @@ export function installPilot({
       const replace = d.edit && !replay && { replace_at: d.edit, keep_files: d.kept }
       const defaults = run ? {} : { mode: view().prefs?.mode || 'economy', system_env: 'mathlib' }
       const data = await apiThread('send', {
+        confirm_connection,
         ...defaults,
         ...(replay || { message, files, quotes: d.quotes, ...imageFields(d.images), ...replace }),
         request_id: value || replay ? crypto.randomUUID() : (d.nonce ||= crypto.randomUUID()),
@@ -2495,7 +2558,11 @@ export function installPilot({
     addLanguageSwitch?.(modal.querySelector('.spaceHead'), () => edited)
   }
   async function preferences(editActive = false) {
-    const { settings: s } = await api('settings', context)
+    const context = runKey()
+    const thread = active() && current?.thread?.run === context ? current.thread.id : ''
+    const scoped = (fields) => api('settings', context, { thread, ...fields })
+    const { settings: s } = await scoped()
+    if (context !== runKey()) return
     if (Object.hasOwn(s, 'model_override')) {
       const { connectionSettings } = await import('./connections.js')
       return connectionSettings({
@@ -2510,7 +2577,8 @@ export function installPilot({
         s,
         view,
         toast,
-        applyPilot: (fields) => api('settings', context, fields),
+        projectPane: context && view().run?.budget ? $('budgetPanel') : null,
+        applyPilot: scoped,
         refresh: (data, prefs) => {
           if (prefs) Object.assign(view().prefs, prefs)
           const choices = view().choices
@@ -2810,6 +2878,7 @@ export function installPilot({
     const { pilot: op, at, thread, index, bool } = b.dataset
     const m = current?.messages.find((m) => m.id === Number(at))
     const input = $('ownerText')
+    if (op === 'sourceClaim') return visitSource(m?.claim_refs?.[Number(index)])
     if (op === 'sourceProject') return visitSource(m?.card?.project_sources?.[Number(index)])
     if (op === 'reviewCollections' && m?.card?.action === 'organize_collections' && !context) {
       await requireWrite()

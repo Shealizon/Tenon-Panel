@@ -9,7 +9,7 @@ body[data-page='home'] header {
   grid-template-columns: auto minmax(0, 1fr);
 }
 body[data-page='home'] #nav:empty,
-body:not([data-page='home']) header .pilotActions,
+body:not([data-page='home']) header .pilotActions :is([data-pilot='history'], [data-pilot='start'], span),
 .pilotActions:empty {
   display: none;
 }
@@ -44,6 +44,28 @@ body:has(#pilotHistory:popover-open) .pilotActions [data-pilot='history'],
 header .pilotActions button:hover {
   color: var(--blue);
   background: var(--soft);
+}
+body:not([data-page='home']) header .pilotActions [data-pilot='search'] {
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+body:not([data-page='home']) header .pilotActions [data-pilot='search']::before {
+  display: none;
+}
+body:has(#pilotToolbar [data-pilot='preferences']) #dock #settings {
+  display: none;
+}
+body:has(#settings[data-draft]) #pilotToolbar [data-pilot='preferences'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+@container project-tools (max-width: 490px) {
+  header #pilotToolbar [data-pilot]:is(button) {
+    width: clamp(26px, 7cqw, 34px);
+    height: 34px;
+  }
 }
 #assistantTools .pilotActions {
   gap: 0;
@@ -618,7 +640,7 @@ body[data-page='home'] #stage {
   overflow: auto;
   max-height: 32vh;
 }
-.pilotProposal :is(small, button) {
+.pilotProposal :is(small, button:not(.primary)) {
   color: var(--blue);
 }
 .pilotLink {
@@ -795,7 +817,8 @@ body[data-page='home'] #stage {
 .spaceField :is(input, select) {
   max-width: 63%;
 }
-.spaceModal :is(select, input:not([type='radio'], [type='checkbox'], [type='search'])) {
+.spaceModal
+  :is(select, input:not([type='radio'], [type='checkbox'], [type='search'])):not(:where(#budgetPanel *)) {
   min-width: 0;
   font: inherit;
   color: inherit;
@@ -2174,4 +2197,18 @@ details.pilotFold {
   text-wrap: balance;
   letter-spacing: -0.025em;
   line-height: 1.32;
+}
+/* In the two-row header reserve the end of the stage row for global actions. */
+@media (max-width: 820px) {
+  body:not([data-page='home']) header:has(#pilotToolbar [data-pilot='search']) #nav {
+    margin-right: 76px;
+  }
+  body:not([data-page='home']) .tools:has(#pilotToolbar [data-pilot='search']) {
+    position: relative;
+  }
+  body:not([data-page='home']) .tools #pilotToolbar:not(:empty) {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+  }
 }

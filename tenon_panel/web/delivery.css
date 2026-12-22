@@ -136,10 +136,9 @@
   margin-right: 6px;
 }
 .dtSet code {
-  padding: 2px 6px;
   font: 12px/1.6 var(--mono);
-  background: var(--paper);
-  border-radius: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dtPath {
   font: 12px/1.7 var(--mono);
@@ -164,5 +163,98 @@
       opacity: 0;
       transform: translateY(6px) scale(0.99);
     }
+  }
+}
+#deliveryDialog.dtAudit {
+  height: min(590px, calc(100dvh - 32px));
+}
+#deliveryDialog.dtAudit.dtCompact {
+  height: min(462px, calc(100dvh - 32px));
+}
+#deliveryDialog.dtAudit > :is(.dtOutcome, .dtWarning):last-child {
+  margin: auto;
+  justify-content: center;
+  font-size: 14px;
+}
+#deliveryDialog.dtAudit ul {
+  flex: 1;
+  max-height: none;
+  scrollbar-gutter: stable;
+}
+.dtSet button {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+  gap: 4px;
+  min-width: 0;
+  color: inherit;
+  background: var(--paper);
+  border-radius: 6px;
+}
+.dtSet button:hover,
+.dtSet button:focus-visible,
+.dtSet button[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.dtSet button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.dtTrace {
+  padding: 10px 12px;
+  line-height: 1.7;
+  background: var(--paper);
+  border-radius: 9px;
+}
+.dtTrace strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.dtLoading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--sub);
+}
+.dtStep {
+  display: grid;
+  grid-template-columns: 4em 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+}
+.dtStep code {
+  font: 12px/1.55 var(--mono);
+}
+.dtStep small {
+  color: var(--sub);
+  font-size: 12px;
+}
+.dtStep small:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dtStep small:first-child::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line);
+}
+.dtStep:last-child small:first-child::before {
+  background: var(--blue);
+}
+.dtStep:last-child code {
+  color: var(--blue);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dtSet button svg {
+    transition: transform 0.14s ease;
+  }
+  .dtTrace:not([hidden]) {
+    animation: deliveryShow 0.14s ease;
   }
 }

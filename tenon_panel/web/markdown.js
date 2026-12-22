@@ -9,6 +9,14 @@ export function chatMarkdown(nodes, refs, esc) {
   const numbers = new Map()
   for (const n of nodes.values()) numbers.set(entities.claim(n.key).id, n)
   function mention(kind, key) {
+    const project = !kind && key.match(/^project:(\d{8}-\d{6}-[0-9a-f]{10}):claim:(.+)$/u)
+    if (project || (!entities && kind === 'claim')) {
+      const claim = project ? project[2] : key
+      return (
+        refs.homeClaim?.(project ? project[1] : '', claim) ||
+        `<span title="${tr('无法唯一定位命题', 'Claim unavailable or ambiguous')}">${esc(claim)}</span>`
+      )
+    }
     if (!entities) return ''
     if (kind === 'role') {
       const task = tasks.findLast((t) => t.agent === key || t.role === key.toLowerCase())

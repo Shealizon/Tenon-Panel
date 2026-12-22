@@ -236,7 +236,7 @@ export function installStudio({
       title="${t('更多运行操作', 'More run actions')}" aria-label="${t('更多运行操作', 'More run actions')}" ${locked ? 'disabled' : ''}>${ic('more')}</button>`
         : ''
     const label = view().pilot
-      ? t('Pilot 对话', 'Pilot chat')
+      ? t('对话助手', 'Pilot chat')
       : run.owner === 'llm'
         ? t('Owner 对话', 'Owner chat')
         : t('待确认事项', 'Pending decisions')
@@ -860,8 +860,8 @@ export function installStudio({
       act(key, { number: Number(box.dataset.number), note: box.querySelector('textarea').value.trim() })
     }
   })
-  const renderNote = (text) =>
-    chatMarkdown(view().f?.nodes || new Map(), view().run ? ownerRefs() : { tasks: [] }, esc)(text)
+  const renderNote = (text, homeClaim) =>
+    chatMarkdown(view().f?.nodes || new Map(), view().run ? ownerRefs() : { homeClaim }, esc)(text)
   return {
     newProject(...args) {
       if (!view().requireSetup()) return newProject(...args)

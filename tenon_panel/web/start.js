@@ -54,7 +54,7 @@ const rows = {
   ],
   codex: [
     'Codex',
-    t('使用 ChatGPT 账号与 Pilot 对话、运行证明', 'Connects Pilot and proof agents to your ChatGPT account.'),
+    t('用 ChatGPT 账号连接对话助手和证明智能体', 'Connects Pilot and proof agents to your ChatGPT account.'),
   ],
   mathlib: [
     'Mathlib',

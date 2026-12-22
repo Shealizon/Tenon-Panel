@@ -52,7 +52,13 @@ function words(s) {
   for (const word of parts) {
     if (/^[a-z]+$/.test(word)) {
       if (!/^(the|and|for|prove|all|with|lean|project|theorem|proof)$/.test(word)) keys.add(word)
-    } else for (let i = 1; i < word.length; i++) keys.add(word.slice(i - 1, i + 1))
+    } else {
+      for (const topic of word.split(
+        /形式化|定理|证明|项目|命题|猜想|问题|研究|相关|以及|关于|进行|这个|一个|给出|使用|中的|的/g,
+      )) {
+        for (let i = 1; i < topic.length; i++) keys.add(topic.slice(i - 1, i + 1))
+      }
+    }
   }
   return keys
 }
@@ -61,7 +67,7 @@ function words(s) {
 // Only select a clear winner. An explicit selection always takes precedence.
 export function rank(text, groups, members, projects) {
   const q = words(text)
-  if (!q.size) return null
+  if (!q.size && !text.trim()) return null
   const titles = new Map()
   for (const project of projects) {
     const id = members[project.id]
@@ -74,8 +80,13 @@ export function rank(text, groups, members, projects) {
       const name = lower(g.name)
       const terms = words([name, g.description, ...(titles.get(g.id) || [])].join(' '))
       const overlap = [...q].filter((k) => terms.has(k))
-      const score = overlap.length + (name.length >= 2 && lower(text).includes(name) ? 5 : 0)
-      return { group: g, score, reason: overlap.slice(0, 3).join(' · ') || g.name }
+      const exact = name.length >= 2 && lower(text).includes(name)
+      const score = exact
+        ? overlap.length + 5
+        : overlap.length >= 2 || overlap.some((k) => /^[a-z]{4,}$/.test(k))
+          ? overlap.length
+          : 0
+      return { group: g, score, reason: g.name }
     })
     .sort((a, b) => b.score - a.score)
   return order[0]?.score && order[0].score > (order[1]?.score || 0) ? order[0] : null
@@ -571,7 +582,7 @@ export function installCollections({
     const groups = [...state.groups, ...create]
     const origin = local
       ? t('本地建议，无模型请求', 'Local suggestions · No model requests')
-      : t('Pilot 建议', 'Suggested by Pilot')
+      : t('助手建议', 'Suggested by Pilot')
     const createRow = (g) => {
       const marker = moves.length
         ? folder(g)

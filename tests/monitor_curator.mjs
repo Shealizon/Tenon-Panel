@@ -87,7 +87,19 @@ try {
   await p.press('#ownerText', 'Enter')
   await p.click('[data-pilot=revise]')
   await p.locator('.ctResult').filter({ hasText: '基础工具' }).waitFor()
-  await p.click('[data-pilot=publish]')
+  const publish = p.locator('[data-pilot=publish]').last()
+  await p.mouse.move(2, 2)
+  for (const state of ['rest', 'focus', 'hover']) {
+    if (state === 'focus') await publish.focus()
+    if (state === 'hover') await publish.hover()
+    const [text, background] = await publish.evaluate((button) => {
+      const style = getComputedStyle(button)
+      return [style.color, style.backgroundColor]
+    })
+    assert.equal(text, 'rgb(255, 255, 255)', state)
+    assert.notEqual(text, background)
+  }
+  await publish.click()
   await p.waitForSelector('.ctSaved')
   assert.match(await p.innerText('.ctResult'), /预设已保存/)
   assert.ok(!(await p.locator('.ctResult').evaluate((el) => el.open)))
