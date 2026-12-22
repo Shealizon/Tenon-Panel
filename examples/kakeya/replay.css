@@ -465,10 +465,32 @@ body[data-page='home'] #dockPrefs {
   }
 }
 
-/* With enough space, make all five read-only tools discoverable without hover. */
-@container project-tools (min-width: 610px) {
+/* The tools share a row with the stages on desktop. Let their actual
+   contents determine their width, and give the stages the remaining space. */
+@media (width > 820px) {
+  header {
+    grid-template-columns: auto minmax(0, 1fr) max-content;
+  }
+  body:not([data-page='home']) .tools {
+    container: none;
+    width: auto;
+  }
+}
+@media (820px < width < 1160px) {
+  .tools .panelLinks {
+    --icon: 34px;
+    font-size: 13px;
+  }
+  .tools #pick {
+    padding-left: 2px;
+    gap: 4px;
+  }
+}
+/* On tablets the tools have a separate row. */
+@media (740px <= width <= 820px), (width >= 1060px) {
   .tools .panelLinks {
     width: auto;
+    transition: none;
   }
   .tools .panelLinks .panelLink {
     flex: none;

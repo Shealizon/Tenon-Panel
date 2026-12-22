@@ -18,7 +18,7 @@ cd Tenon-Replay
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open the [local replay](http://127.0.0.1:8000/examples/kakeya/) and select **Play from the start** to start. Keep the terminal open while you browse. Press `Ctrl+C` to stop the server.
+Open the [local replay](http://127.0.0.1:8000/examples/kakeya/) and select **Play from start**. Keep the terminal open while you browse. Press `Ctrl+C` to stop the server.
 
 ## What the replay preserves
 

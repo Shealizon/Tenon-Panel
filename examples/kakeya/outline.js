@@ -38,7 +38,7 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
         : ''
       const source = shared && focused ? scope[upward ? 'up' : 'down'].get(k) : null
       const badge = check
-        ? `<span class="otShared">${tr('反例检验', 'Counterexample check')}</span>`
+        ? `<span class="otShared" title="${esc(hint)}">${tr('反例检验', 'Counterexample')}</span>`
         : shared
           ? `<span class="otShared" title="${tr('共用命题', 'Shared claim')}${source ? tr(` · 第 ${source} 层`, ` · Level ${source}`) : ''}">${ic('link', 14)}<span>${tr('共用', 'Shared')}</span></span>`
           : ''
@@ -49,7 +49,7 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
         </button></div>`
     }
 
-    function section(direction, title) {
+    function section(direction, name, title) {
       const upward = direction === 'up',
         next = upward ? index.parents : index.children
       const distances = focused ? scope[direction] : null
@@ -105,17 +105,17 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
       }
       const tree = focused ? list(next.get(key) || [], key, 1, null) : list(roots, null, 0, [])
       const count = focused ? [...distances.keys()].filter((k) => k !== key && visible(k)).length : roots.size
-      const label = heading(focused ? 'arrow' : 'target', title, count)
+      const label = heading(focused ? 'arrow' : 'target', name, count, title)
       const extra = overflow ? more() : ''
       return `<section class="otSection" data-direction="${direction}">${label}
         ${upward ? extra + tree : tree + extra}</section>`
     }
     const content = focused
-      ? (up ? section('up', tr('用于证明', 'Used by')) : '') +
+      ? (up ? section('up', tr('用于证明', 'Used'), tr('用于证明', 'Used by')) : '') +
         `<div class="otFocus">${row(key, 0)}</div>` +
-        (down ? section('down', tr('依赖', 'Depends on')) : '')
+        (down ? section('down', tr('依赖', 'Depends'), tr('依赖', 'Depends on')) : '')
       : roots.size
-        ? section('all', tr('委托目标', 'Requested goals'))
+        ? section('all', tr('委托目标', 'Goals'), tr('委托目标', 'Requested goals'))
         : blank(tr('无可见命题', 'No visible claims'))
     return `<div class="pxReader proofOutline" data-scroll="reader">${content}</div>`
   }

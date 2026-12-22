@@ -306,6 +306,22 @@ body:not([data-page='home']) .tools {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#nav {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+#nav::-webkit-scrollbar {
+  display: none;
+}
+#nav button {
+  flex: none;
+  white-space: nowrap;
+}
+#nav button:focus-visible {
+  outline-offset: -3px;
+}
 nav {
   gap: 10px;
   white-space: nowrap;
@@ -1694,8 +1710,11 @@ body[data-sleeping] *::after {
     padding: 10px 16px;
     grid-template-columns: auto minmax(0, 1fr);
   }
+  /* Auto margin right-aligns short lists without losing the start of long ones. */
+  #nav > :first-child {
+    margin-inline-start: auto;
+  }
   nav {
-    justify-content: flex-end;
     gap: 7px;
   }
   body:not([data-page='home']) .tools {

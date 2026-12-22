@@ -198,8 +198,8 @@ export function overview(run, ic, esc, time, clock) {
  <h1>${t('三维挂谷猜想', 'The Kakeya conjecture in three dimensions')}</h1>
  <p>${t('三维欧氏空间中的紧集，若在每个方向上都包含一条单位线段，则其豪斯多夫维数和上下闵可夫斯基维数均为 3。', 'If a compact set in three-dimensional Euclidean space contains a unit line segment in every direction, its Hausdorff, lower Minkowski and upper Minkowski dimensions are all 3.')}</p>
  <div class="caseActions">
- <button class="primary" data-action="restart">${ic('play', 16)}${t('从头回放', 'Play from the start')}</button>
- <button class="secondary" data-explore="hausdorff">${ic('tree', 17)}${t('探索证明图', 'Explore the proof graph')}</button>
+ <button class="primary" data-action="restart">${ic('play', 16)}${t('从头回放', 'Play from start')}</button>
+ <button class="secondary" data-explore="hausdorff">${ic('tree', 17)}${t('探索证明图', 'Explore graph')}</button>
  </div>
  </section>
  </div>
@@ -211,9 +211,9 @@ export function overview(run, ic, esc, time, clock) {
  </div>
  <div class="caseResults">
  <div class="caseHeading"><h2>${t('七项结论均通过 Lean 核验', 'Lean verified all seven results')}</h2>
- <button data-action="report">${t('核验详情', 'Verification details')} ${ic('next', 15)}</button></div>
+ <button data-action="report">${t('核验详情', 'Verification')} ${ic('next', 15)}</button></div>
  <div class="caseColumns"><div>${buttons.slice(0, 4).join('')}</div><div>${buttons.slice(4).join('')}
- <button class="caseGuide" data-action="pick">${ic('route', 17)}${t('查看关键事件', 'Browse highlights')}${ic('next', 15)}</button></div></div>
+ <button class="caseGuide" data-action="pick">${ic('route', 17)}${t('查看关键事件', 'Highlights')}${ic('next', 15)}</button></div></div>
  </div>
  </article>`
 }
@@ -234,7 +234,7 @@ export function guide(run, through, ic, esc, time, onTour, opening) {
     )
     .join('')
   return `<div class="guideHead"><h2 id="guideTitle">${t('回放导览', 'Replay guide')}</h2><button data-tour-toggle>${onTour ? t('切回完整时间轴', 'Full timeline') : t('播放重点速览', 'Play highlights')}</button><button class="icon" data-dismiss aria-label="${t('关闭导览', 'Close guide')}" autofocus>${ic('close')}</button></div>
- <div class="replayStops"><section><h3>${t('选题与委托', 'Choosing the problem and confirming the task')}</h3>
+ <div class="replayStops"><section><h3>${t('选题与委托', 'Problem and scope')}</h3>
  ${dialogueStops(opening, through, ic, esc)}</section>${steps}</div>
  <div class="guideFoot"><form><label for="eventNumber">${t('事件编号', 'Event')}</label>
  <button type="button" class="icon" aria-label="${t('上一条事件', 'Previous event')}" data-shift="-1">${ic('minus', 16)}</button>
