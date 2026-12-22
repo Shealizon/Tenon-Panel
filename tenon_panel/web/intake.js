@@ -130,6 +130,7 @@ export function installIntake(
       <button type="button" id="closeCreate" class="icon" aria-label="${t('关闭窗口', 'Close window')}">${ic('close')}</button></div>
     <div class="intakeBody"><fieldset>
       <input type="text" name="title" id="projectTitle" autocomplete="off" maxlength="80" placeholder="${t('项目名称（选填）', 'Project name (optional)')}" aria-label="${t('项目名称', 'Project name')}" title="${t('留空自动命名', 'Leave blank for an automatic name')}">
+      <div id="clIntake" hidden></div>
       <div class="writeBox">
         <textarea id="commissionText" name="problem" rows="6" maxlength="50000" aria-label="${t('委托内容', 'Task description')}" placeholder="${t('输入目标或拖入文件…', 'Enter a goal or drop files here…')}"></textarea>
         <div class="chatBody requestPreview" id="draftPreview" tabindex="0" hidden></div>
@@ -297,6 +298,7 @@ export function installIntake(
   const remember = () => ({
     ...(preset ? { preset } : system ? { system_env: system } : {}),
     title: title.value,
+    ...($('clAssign') ? { collection: $('clAssign').value } : {}),
     problem: problem.value,
     mode: form.elements.mode.value,
     max_agents: Number($('concurrency').value),
@@ -833,6 +835,7 @@ export function installIntake(
     title.value = draft.title || ''
     manual = draft.manual ?? !!draft.title
     problem.value = draft.problem || ''
+    view().collections?.intake(draft, session.edit)
     previewDraft(false)
     files = (draft.files || []).map((file) => {
       const full = file.content ? file : documents.find((f) => f.name === file.name) || file
@@ -840,13 +843,14 @@ export function installIntake(
     })
     $('reuseLine').hidden = !session.canReuse
     reuse.checked = !!(session.canReuse && (draft.useVerified ?? session.editReuse))
-    form.elements.mode.value = Object.hasOwn(runModes, draft.mode) ? draft.mode : 'economy'
+    const prefs = view().prefs || {}
+    form.elements.mode.value = Object.hasOwn(runModes, draft.mode) ? draft.mode : prefs.mode || 'economy'
     $('proofStrategy').value = draft.strategy || 'auto'
-    $('concurrency').value = Math.min(maxAgentsLimit, draft.max_agents || 4)
-    if ($('leanSlots')) $('leanSlots').value = draft.lean_slots || 0
+    $('concurrency').value = Math.min(maxAgentsLimit, draft.max_agents || prefs.max_agents || 4)
+    if ($('leanSlots')) $('leanSlots').value = draft.lean_slots ?? prefs.lean_slots ?? 0
     $('evaluateOnCompletion').checked = draft.evaluate_on_completion === true
     for (const key of Object.keys(limits)) {
-      const v = draft.budget?.[key] ?? (key === 'max_turns' ? 60 : '')
+      const v = draft.budget?.[key] ?? (key === 'max_turns' ? prefs.max_turns || 60 : '')
       form.elements[key].value = key === fee && v ? v / 100 : v
     }
     const api = catalog?.active ? catalog.active !== 'codex' : !!catalog?.connections?.length
@@ -1021,6 +1025,7 @@ export function installIntake(
     if (initial || session?.key !== key || view().connections) {
       preparing = true
       try {
+        await view().collections?.load()
         const template = edit || copy ? await post('/api/projects/template', { id: edit || copy }) : {}
         if (view().connections) {
           modelsUI = await import('./models.js')

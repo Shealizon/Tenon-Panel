@@ -18,12 +18,8 @@ const proc = spawn(
     String.raw`
 from pathlib import Path
 import sys,time
-from tenon_runtime import cli, budget, papers
+from tenon_runtime import cli, budget
 from tenon_panel import server as monitor
-def literature(expression, *, recent=False):
-    assert recent and expression=='all:"Algebra"'
-    return [dict(arxiv='2412.01001v2',title='Recent work on Algebra',published='2024-12-01')]
-papers._query=literature
 from tenon_runtime import commission
 prepare=commission.start
 def delayed(*args,**kw):
@@ -41,8 +37,9 @@ from tenon_runtime.codex import Codex
 cli.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 def reply(self,prompt,schema,**kw):
-    if set(schema['properties'])=={'message'}:
-        return 'home',dict(message='复核加二定理的边界情形')
+    import re
+    if re.search(r'"question":"(?:最近有哪些热门数学问题？|简单证明一下控制收敛定理|总结本周的研究进展|[^"]{1,64} \[\d{8}-\d{6}-[a-f0-9]{10}\])"',prompt):
+        return 'prompt',dict(message='收到首页问题。',action=dict(kind='reply'))
     if '"question":"关闭 Token 上限"' in prompt:
         return 'two',dict(message='取消 Token 限额',action=dict(kind='budget',changes=[dict(field='max_tokens',value=None)]))
     if any('"question":"'+q+'"' in prompt for q in ['打开项目列表','怎么打开项目列表？']):
@@ -123,7 +120,7 @@ try {
   assert.deepEqual(await p.locator(toolbar + ' button').evaluateAll((el) => el.map((b) => b.title)), [
     '历史对话',
     '新对话',
-    'Pilot 设置',
+    '设置',
     '搜索结论',
   ])
   assert.equal(await p.locator('#pilotHome .pilotActions,#pilotEnvironment,#pilotMode').count(), 0)
@@ -153,8 +150,11 @@ try {
   await wait('#threadList:has-text("暂无对话")')
   await p.keyboard.press('Escape')
   await click(btn('preferences'))
+  await click('.cnTabs [data-tab=pilot]')
   await p.fill('#pilotFloor', '16')
-  await click(btn('applyPrefs'))
+  await p.press('#pilotFloor', 'Enter')
+  await wait('#pilotModal .cnSaved:has-text("已保存")')
+  await click('#pilotModal ' + btn('dismiss'))
   await p.waitForSelector('#pilotModal', { state: 'hidden' })
   await p.setInputFiles('#ownerFiles', {
     name: '目标.tex',
@@ -331,6 +331,7 @@ try {
     await p.locator('#pilotHistory').evaluate((el) => el.matches(':popover-open') && el.clientHeight > 240),
   )
   await shot('popover-project')
+  await p.locator('#threadList > div').first().hover()
   await click(btn('star'))
   await wait('#threadList [aria-pressed=true]')
   await p.keyboard.press('Escape')
@@ -477,33 +478,37 @@ try {
   await wait('#ownerChat')
   await click('#home')
   await wait('#pilotHome #ownerText:enabled')
-  await wait('#pilotRecent [data-feed=activity]')
+  await wait('#pilotRecent [data-select]')
   assert.equal(await p.locator('#ownerHistory article').count(), 0)
   await click(btn('preferences'))
-  await click('[data-tab=homepage]')
-  const box = await p.locator('#pilotModal').boundingBox()
-  assert.equal(await p.isChecked('[data-feed-key=research]'), false)
-  assert.equal(await p.isChecked('[data-feed-key=ideas]'), false)
-  await click('[data-feed-key=ideas]')
-  await click('[data-feed-key=research]')
-  assert.deepEqual(await p.locator('#pilotModal').boundingBox(), box)
-  await p.fill('#feedKeywords', 'Algebra')
+  assert.equal(await p.locator('[data-tab=homepage]').count(), 0)
   await shot('home-settings')
   await p.setViewportSize({ width: 320, height: 668 })
   assert.ok(await p.locator('.cnTabs').evaluate((el) => el.scrollWidth <= el.clientWidth))
   assert.ok(await p.locator('.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await shot('home-settings-mobile')
-  await click('[data-action=homepage]')
-  await wait('#pilotRecent a[href="https://arxiv.org/abs/2412.01001v2"]')
-  await wait('#pilotRecent button:has-text("复核加二定理")')
+  await p.keyboard.press('Escape')
+  await wait('#homePrompts [data-pilot=prompt]')
+  assert.equal(await p.locator('#homePrompts [data-select], #pilotRecent [data-pilot=prompt]').count(), 0)
   await shot('home-feed-mobile')
   assert.ok(await p.locator('#pilotRecent').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await p.setViewportSize({ width: 1110, height: 775 })
   await shot('home-feed')
-  await click('#pilotRecent [data-feed=ideas]')
-  await wait('#pilotPanel #ownerText:enabled')
-  assert.equal(await p.inputValue('#ownerText'), '复核加二定理的边界情形')
-  await click('#home')
+  const sentPrompts = []
+  p.on('request', (req) => {
+    if (req.url().endsWith('/api/pilot') && req.postDataJSON()?.action === 'send')
+      sentPrompts.push([req.postDataJSON().message, req.headers()['x-tenon-language']])
+  })
+  for (const key of [0, 1]) {
+    const item = p.locator('#homePrompts [data-pilot=prompt]').nth(key)
+    const msg = await item.getAttribute('data-answer')
+    await item.click()
+    await wait('#pilotHome .ownerLine:has-text("收到首页问题")')
+    assert.deepEqual(sentPrompts.splice(0), [[msg, 'zh-CN']])
+    assert.ok((await p.locator('#pilotHome .userLine').first().innerText()).includes(msg.split(' [')[0]))
+    await click('#pilotToolbar [data-pilot=start]')
+    await wait('.pilotLanding')
+  }
   await wait('#pilotHome #ownerText:enabled')
   await wait('.pilotLanding')
   assert.equal(await p.locator('.pilotGreeting h1').innerText(), '今天想研究什么？')
@@ -511,8 +516,8 @@ try {
   await p.fill('#ownerText', '新的草稿')
   await click(btn('history'))
   await wait('.pilotThread')
-  assert.equal(await p.locator('.pilotThread').count(), 1)
-  await click('.pilotThread')
+  assert.equal(await p.locator('.pilotThread').count(), 3)
+  await p.locator('.pilotThread').last().click()
   await wait('.ownerLine:has-text("处处连续")')
   await click(btn('start'))
   await wait('.pilotLanding')

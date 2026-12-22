@@ -57,6 +57,26 @@ class PilotTests(unittest.TestCase):
             time.sleep(0.01)
         self.fail("model did not finish")
 
+    def test_prompt_language_on_home_and_in_bound_project(self):
+        def send(language, text, **context):
+            view = self.finish(
+                pilot.dispatch(self.home, dict(action="send", message=text, **context), language=language)
+            )
+            prompt = self.turn.call_args.args[1]
+            self.assertIn(text, prompt)
+            return view["thread"]["id"], prompt
+
+        thread, english = send("en", "请用中文解释")
+        self.assertIn("You are Pilot", english)
+        self.assertIn("explicit language preference", english)
+        self.assertIn("recent conversation", english)
+        _, chinese = send("zh-CN", "Now in German, please.", thread=thread)
+        self.assertIn("用户明确指定的语言", chinese)
+        self.assertNotIn("用简洁中文", chinese)
+        run = commission.create(self.home, dict(problem="Test", system_env="basic"), language="en")["id"]
+        _, bound = send("zh-CN", "请解释假设", run=run)
+        self.assertIn("If unclear, use English", bound)
+
     def test_blank_composer_is_transient_and_first_send_idempotent(self):
         for action in ("read", "new", "new"):
             self.assertEqual(self.ask(action)["thread"]["id"], "")

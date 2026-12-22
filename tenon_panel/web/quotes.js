@@ -18,7 +18,7 @@ function picked(root, range, raw) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       if (n.nodeType === 3) return NodeFilter.FILTER_ACCEPT
-      if (n.matches('.sentFile,.pictureStrip,.translation,svg')) return NodeFilter.FILTER_REJECT
+      if (n.matches('.sentFile,.pictureStrip,svg')) return NodeFilter.FILTER_REJECT
       return n.matches(atom) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
     },
   })
@@ -133,8 +133,7 @@ export function enableQuoting({ ic, messages, attach, toast }) {
       return hide()
     const range = selection.getRangeAt(0)
     const root = element(range.commonAncestorContainer)?.closest(sourceSelector)
-    if (!root || !root.isConnected || element(range.commonAncestorContainer)?.closest('.translation'))
-      return hide()
+    if (!root || !root.isConnected) return hide()
     const rect = range.getBoundingClientRect()
     if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return hide()
     selected = { root, range: range.cloneRange() }

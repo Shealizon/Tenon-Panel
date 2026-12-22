@@ -1,0 +1,550 @@
+/* The active tab sets the scope for both individual and folder selection. */
+.clTop,
+.clFolder,
+.clIcon,
+.clDialogHead,
+.clFoot,
+.clCommission,
+.clPilotCard,
+.clUndo,
+#clIntake > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.clIcon {
+  flex: none;
+  color: var(--cl, var(--sub));
+}
+.clIcon.blue {
+  --cl: var(--blue);
+}
+.clIcon.teal {
+  --cl: var(--green);
+}
+.clIcon.violet {
+  --cl: #7b44cd;
+}
+.clIcon.rose {
+  --cl: #c34466;
+}
+.clIcon.amber {
+  --cl: #b96707;
+}
+.clIcon.slate {
+  --cl: #64748b;
+}
+#clShelf:empty,
+#clBrowse:empty {
+  display: none;
+}
+#sheet.pick .clCompact .sheetSearch {
+  margin-inline-end: 40px;
+}
+.clInline {
+  position: absolute;
+  right: 0;
+  top: 17px;
+  height: 41px;
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 680px) {
+  .clInline {
+    top: 11px;
+  }
+  #sheet.pick .shelfControls {
+    position: relative;
+  }
+}
+@container reader (max-height:370px) {
+  #sheet.pick .shelfControls {
+    position: relative;
+  }
+}
+@container reader (height > 370px) {
+  #sheet.pick #sheetBody:has(.clTop) {
+    scroll-padding-top: 155px;
+  }
+}
+
+.clTop {
+  gap: 4px;
+  font-size: 13px;
+  padding: 6px 0 0;
+}
+.clGrow {
+  flex: 1;
+}
+.clTop button,
+.clSmall,
+#clBrowse button,
+.clCommission button {
+  font: inherit;
+  min-height: 31px;
+  padding: 4px 7px;
+  gap: 5px;
+  color: var(--sub);
+}
+.clCommission b {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 550;
+}
+.clSmall {
+  flex: none;
+  width: 31px;
+}
+.clTop .clAction,
+#clBrowse .clUndo button {
+  color: var(--blue);
+}
+.clTop button:not(:disabled):hover,
+#clBrowse button:hover,
+.clSmall:hover {
+  background: var(--soft);
+  color: var(--blue);
+}
+.clSelection output {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.clSelection [data-cl='delete']:not(:disabled):hover {
+  color: #be2943;
+  background: #fff0f4;
+}
+#clBrowse {
+  color: var(--sub);
+  font-size: 13px;
+}
+.clUndo {
+  padding: 4px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.clUndo button {
+  margin-left: auto;
+}
+.clGroup {
+  /* Shared by the folder icon, unassigned label and every project title. */
+  --cl-indent: 29px;
+}
+.clGroup + .clGroup {
+  margin-top: 7px;
+}
+.clFolder {
+  border-radius: 9px;
+  color: var(--sub);
+  padding-right: 4px;
+  gap: 2px;
+}
+.clFolder:is(:hover, :focus-within) {
+  background: var(--paper);
+}
+.clToggle {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: left;
+  min-height: 36px;
+  padding: 4px 8px;
+  color: var(--sub);
+}
+.clToggle:focus-visible {
+  outline-offset: -2px;
+}
+.clToggle b {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clGroup .pmItem .choice,
+.clGroup .clEmpty {
+  padding-inline-start: var(--cl-indent);
+}
+.clGroup .clCheck {
+  margin-left: 6px;
+}
+.clGroup .clCheck + .choice {
+  padding-inline-start: calc(var(--cl-indent) - 24px);
+}
+.clGroup .clCheck + .clToggle {
+  padding-inline-start: calc(var(--cl-indent) - 26px);
+}
+.clGroup .clCheck + .clToggle > svg:first-child {
+  order: 1;
+}
+.clToggle small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.clToggle[aria-expanded='true'] > svg:first-child {
+  transform: rotate(90deg);
+}
+.clFolder:not(:has(.clSmall)) {
+  padding-right: 35px;
+}
+@media (hover: hover) {
+  .clFolder .clSmall {
+    opacity: 0;
+  }
+  .clFolder:hover .clSmall,
+  .clFolder:focus-within .clSmall {
+    opacity: 1;
+  }
+}
+.clGroup.clOver > .clFolder {
+  background: var(--soft);
+  box-shadow: 0 0 0 1px var(--blue) inset;
+}
+.clRows {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.clRows[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.clRows > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.clEmpty {
+  color: var(--sub);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.clCheck {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #a9b6cb;
+  margin-left: 8px;
+  border-radius: 5px;
+  color: transparent;
+}
+.clCheck:not(:disabled):hover {
+  border-color: var(--blue);
+  color: var(--sub);
+}
+.clCheck:is([aria-checked='true'], [aria-checked='mixed']):not(:disabled) {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+.clArchive {
+  margin: 0;
+  padding-left: 17px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .clFolder .clSmall {
+    transition: opacity 0.12s;
+  }
+  .clToggle > svg:first-child {
+    transition: transform 0.17s;
+  }
+  .clRows {
+    transition:
+      grid-template-rows 0.19s cubic-bezier(0.2, 0.8, 0.25, 1),
+      opacity 0.15s;
+  }
+}
+#collectionDialog {
+  width: min(460px, calc(100vw - 24px));
+  color: var(--ink);
+  margin: auto;
+  padding: 0;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 80px #12235424;
+}
+#collectionDialog:has(.clReview) {
+  width: min(590px, calc(100vw - 24px));
+}
+#collectionDialog::backdrop {
+  background: #16284435;
+  backdrop-filter: blur(6px);
+}
+#collectionDialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(82dvh, 770px);
+}
+.clDialogHead,
+.clFoot {
+  padding: 16px 20px;
+  flex: none;
+}
+.clDialogHead {
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+.clDialogHead h2 {
+  font-size: 17px;
+  font-weight: 620;
+}
+.clBody {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  overflow: auto;
+  padding: 19px 22px;
+}
+.clBody label,
+.clBody legend,
+.clBody h3 {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--sub);
+}
+.clBody > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.clBody :is(input:not([type]), textarea, select, .tnChoice) {
+  width: 100%;
+  border: 1px solid #d6dfec;
+  min-width: 0;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 400;
+  font-family: inherit;
+}
+.clBody textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+.clBody fieldset {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.clBody legend {
+  margin-bottom: 6px;
+}
+.clBody fieldset label {
+  position: relative;
+  cursor: pointer;
+}
+.clBody fieldset span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+.clBody input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.clBody input[type='radio']:checked + span,
+.clBody fieldset label:hover span {
+  background: var(--soft);
+  box-shadow: 0 0 0 1px #cbdaff inset;
+}
+.clBody input[type='radio']:focus-visible + span {
+  outline: 2px solid var(--blue);
+}
+.clIcon i {
+  height: 17px;
+  width: 17px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.clBody :is(p, small) {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.clFoot {
+  border-top: 1px solid var(--line);
+  gap: 4px;
+}
+.clFoot button {
+  padding: 6px 11px;
+  min-height: 36px;
+  color: var(--sub);
+}
+.clFoot .clDanger {
+  color: #be2943;
+  padding-left: 0;
+}
+.clFoot button.primary {
+  background: var(--blue);
+  color: #fff;
+  font-size: 14px;
+}
+.clFoot button.primary:hover {
+  background: var(--blue-dark);
+}
+.clError:not(:empty) {
+  padding: 8px 22px;
+  color: #bb2d42;
+}
+.clNotice {
+  font-size: 13px;
+  color: var(--sub);
+}
+.clReview,
+.clNew {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 39%);
+  gap: 12px;
+  align-items: center;
+}
+.clNew {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.clNew small {
+  grid-column: 2;
+  color: var(--sub);
+}
+.clReview label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.clReview small {
+  display: block;
+  color: var(--sub);
+  font-weight: 400;
+  font-size: 12px;
+}
+.clNew [data-rename]:disabled {
+  opacity: 0.5;
+}
+.clNew [data-include],
+.clReview input {
+  accent-color: var(--blue);
+  flex: none;
+}
+#clIntake {
+  font-size: 13px;
+  color: var(--sub);
+  padding: 7px 0 2px;
+}
+#clIntake > div {
+  justify-content: start;
+  gap: 8px;
+}
+#clIntake .clSmall {
+  padding: 5px;
+}
+#clIntake > div > label {
+  flex: none;
+}
+#clIntake .tnChoice {
+  width: auto;
+  max-width: calc(100% - 135px);
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+#clIntake small {
+  color: var(--blue);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.clCommission {
+  font-size: 13px;
+  color: var(--sub);
+  margin-top: 6px;
+}
+.clCommission b,
+.clPilotCard strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+.clPilotCard {
+  width: min(100%, 410px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  gap: 12px;
+  background: white;
+  color: var(--blue);
+  font-size: 14px;
+  margin-top: 8px;
+}
+.clPilotCard small {
+  display: block;
+  color: var(--sub);
+  margin-top: 3px;
+}
+.clPilotCard button {
+  margin-left: auto;
+  color: var(--blue);
+  font-weight: 500;
+}
+@container reader (max-width: 374px) {
+  .clTop {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .clTop button {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .clTop .clSmall {
+    width: 27px;
+  }
+  .clTop [data-cl='organize'] svg {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .clReview {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .clFoot,
+  .clBody,
+  .clDialogHead {
+    padding: 12px 14px;
+  }
+  .clFoot button {
+    padding-inline: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #collectionDialog[open],
+  .clUndo {
+    animation: clAppear 180ms cubic-bezier(0.15, 0.82, 0.25, 1);
+  }
+  @keyframes clAppear {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

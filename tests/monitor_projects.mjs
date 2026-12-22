@@ -121,22 +121,15 @@ try {
   assert.doesNotMatch(await current.innerText(), /当前|经济|效率/)
   assert.equal(await current.locator('.choiceTitle').innerText(), titles[1])
   assert.notEqual(
-    await current.locator('.entity').evaluate((e) => getComputedStyle(e).color),
+    await current.locator('.choiceTitle').evaluate((e) => getComputedStyle(e).color),
     await p
-      .locator('.choice .entity')
+      .locator('.choice .choiceTitle')
       .first()
       .evaluate((e) => getComputedStyle(e).color),
   )
-  assert.equal(await p.locator('.choice small .pmMode svg').count(), states.length)
-  assert.equal(await p.locator('.choice small .projectState').count(), states.length)
-  assert.equal(await p.locator('.choice small .pmArchived').count(), 0)
-  for (const [mode, label] of [
-    ['fast', '效率'],
-    ['economy', '经济'],
-  ]) {
-    const icon = p.locator('.choice .pmMode.' + mode).first()
-    assert.equal((await icon.getAttribute('aria-label')) || (await icon.getAttribute('title')), label)
-  }
+  assert.equal(await p.locator('.choice .pmStatus .projectState').count(), states.length)
+  assert.equal(await p.locator('.choiceTitle svg, .choice small, .choice time').count(), 0)
+  const preview = p.locator('#projectPreview')
   const waves = p.locator('#choices .activityGlyph')
   assert.equal(await waves.count(), 2)
   assert.equal(await p.locator('.choice .projectState:has-text("准备失败")').count(), 1)
@@ -145,7 +138,6 @@ try {
   const animation = () => wave.evaluate((el) => el.getAnimations({ subtree: true }).length)
   assert.ok((await animation()) > 0)
   await p.waitForTimeout(250)
-  assert.match(await current.locator('time').innerText(), /\d{2}\s*月\s*\d{2}\s*日\s*\d\d:\d\d:\d\d/)
   assert.match(await current.innerText(), /已完成/)
   await shot('desktop')
   await p.emulateMedia({ reducedMotion: 'reduce' })
@@ -155,18 +147,14 @@ try {
     await p.waitForTimeout(80)
     assert.deepEqual(
       await p.evaluate(() =>
-        [...document.querySelectorAll('header,#pick,#sheetBody,.choice,.choiceTitle,.choice small')]
+        [...document.querySelectorAll('header,#pick,#sheetBody,.choice,.pmStatus')]
           .filter((e) => e.scrollWidth > e.clientWidth + 1)
           .map((e) => e.className || e.id),
       ),
       [],
       'overflow at ' + width,
     )
-    if (width <= 390) {
-      assert.match((await current.locator('time').innerText()).trim(), /^\d\d:\d\d:\d\d$/)
-      assert.doesNotMatch(await current.innerText(), /已完成/)
-      assert.equal(await current.locator('.projectState svg').isVisible(), true)
-    }
+    assert.match(await current.innerText(), /已完成/)
     if (width === 320) await shot('mobile')
   }
   await p.fill('#search', '运行中')
@@ -201,6 +189,7 @@ try {
     title: titles[1] + '，包括交换律、结合律和加法对不等式的保序性',
   })
   Object.assign(index[2], { favorite: true, archived: true })
+  index[3].verdict = 'refuted'
   await p.goto('http://localhost/?run=project-completed&scene=result')
   await p.waitForSelector('.pmResult [data-project=export]')
   assert.match(await p.innerText('.finding time'), /^\d+:\d\d:\d\d$/)
@@ -221,6 +210,30 @@ try {
       'delivery actions at ' + width,
     )
     await p.click('#pick')
+    if (width === 1190) {
+      await item.locator('.choice').hover()
+      await preview.waitFor()
+      assert.match(await preview.innerText(), /经济/)
+      assert.match(await preview.innerText(), /未收藏/)
+      assert.match(await preview.innerText(), /已完成/)
+      assert.match(await preview.innerText(), /\d{2}\s*月\s*\d{2}\s*日\s*\d\d:\d\d:\d\d/)
+      assert.ok(
+        await preview.evaluate(
+          (el) =>
+            el.getBoundingClientRect().right <= document.getElementById('sheet').getBoundingClientRect().left,
+        ),
+      )
+      await shot('preview')
+      await p.hover('#search')
+      await preview.waitFor({ state: 'hidden' })
+    }
+    await p.click('[data-filter=done]')
+    assert.equal(
+      await p.locator('#choices .choice[data-select=project-blocked] .projectState').textContent(),
+      '已证伪',
+    )
+    await p.click('[data-filter=held]')
+    assert.equal(await p.locator('#choices .choice[data-select=project-blocked]').count(), 0)
     await p.click('[data-filter=star]')
     assert.equal(await p.locator('.pmFilters button').evaluateAll(singleRow), true, 'filters at ' + width)
     const empty = p.locator('#choices .noResults')
@@ -238,34 +251,16 @@ try {
       }),
     )
     await p.click('[data-filter=archive]')
-    const archived = p.locator('.choice:has(.pmArchived)')
+    const archived = p.locator('#choices .choice')
     assert.equal(await archived.count(), 1)
-    const meta = archived.locator('small.pmMeta')
-    assert.deepEqual(
-      await meta.locator(':scope > *').evaluateAll((els) => els.map((el) => el.classList[0] || el.localName)),
-      ['time', 'pmMode', 'pmFavorite', 'pmArchived', 'projectState'],
-    )
-    assert.ok(
-      await meta.locator('.projectState').evaluate((el) => {
-        const line = getComputedStyle(el, '::before')
-        return (
-          line.content !== 'none' &&
-          parseFloat(line.width) > 0 &&
-          parseFloat(line.height) > parseFloat(line.width)
-        )
-      }),
-      'missing separator before project state',
-    )
-    const badge = meta.locator('.pmArchived')
-    assert.equal(await badge.textContent(), '')
-    assert.equal(await badge.getAttribute('title'), '已归档')
-    assert.equal(await badge.getAttribute('aria-label'), '已归档')
-    assert.ok(await badge.locator('svg').evaluate(exposed))
-    assert.ok(await meta.locator('.pmFavorite svg').evaluate(exposed))
-    assert.ok(await meta.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await archived.hover()
+    await preview.waitFor()
+    assert.match(await preview.innerText(), /已收藏/)
+    assert.match(await preview.innerText(), /效率/)
+    assert.equal(await archived.locator('.pmMeta').count(), 0)
     await p.click('[data-filter=all]')
     await p.hover('#search')
-    const title = item.locator('.choiceTitle .entityName')
+    const title = item.locator('.choiceTitle')
     await title.waitFor()
     // Let the picker scroll a partly visible row into view before measuring it.
     await item.scrollIntoViewIfNeeded()
@@ -298,10 +293,8 @@ try {
       'long title must truncate on one line',
     )
     const actions = await item.locator('.pmTools').boundingBox()
-    assert.ok(
-      before.x + before.width > actions.x + actions.width / 2,
-      'idle title must use the space for hidden actions',
-    )
+    assert.equal(await item.locator('.pmStatus').evaluate(exposed), false)
+    assert.deepEqual(before, hovered, 'hover should leave the title width unchanged')
     assert.ok(hovered.x + hovered.width <= actions.x, 'title overlaps actions')
     assert.deepEqual(hovered, { ...before, width: hovered.width }, 'hover shifted the title')
     assert.ok(
@@ -329,11 +322,11 @@ try {
       )
       assert.equal(await favorite.getAttribute('aria-pressed'), 'false')
       await favorite.click()
-      await item.locator('.pmFavorite').waitFor()
+      await item.locator('[data-project=favorite][aria-pressed=true]').waitFor()
       assert.equal(await favorite.getAttribute('aria-pressed'), 'true')
       assert.equal(await menu.count(), 0)
       await favorite.click()
-      await item.locator('.pmFavorite').waitFor({ state: 'detached' })
+      await item.locator('[data-project=favorite][aria-pressed=false]').waitFor()
       assert.equal(await favorite.getAttribute('aria-pressed'), 'false')
       await p.hover('#search')
       await current.focus()
@@ -403,9 +396,10 @@ try {
     await p.keyboard.press('Escape')
     await p.click('#close')
   }
+  delete index[3].verdict
   // Keep the same filtered, scrolled list across a failure, a retry and a late response.
   await p.emulateMedia({ reducedMotion: 'no-preference' })
-  await p.setViewportSize({ width: 1190, height: 620 })
+  await p.setViewportSize({ width: 1190, height: 439 })
   await p.goto('http://localhost/?run=project-completed&event=' + parallel)
   await p.waitForSelector('body[data-frozen] #seek')
   await p.click('#pick')

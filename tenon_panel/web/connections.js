@@ -1,5 +1,5 @@
-import { t, systemMessage } from './i18n.js'
-import { roles, catalogOf, modelChoices, roleRow, effortNames, destinations } from './models.js'
+import { t, language, systemMessage } from './i18n.js'
+import { roles, catalogOf, modelChoices, roleRow, effortNames, destinations, modelLabel } from './models.js'
 
 const presets = {
   deepseek: { name: 'DeepSeek', base_url: 'https://api.deepseek.com', efforts: ['low', 'high', 'max'] },
@@ -13,7 +13,33 @@ const prices = {
 }
 const effortKeys = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
-export async function connectionSettings({ ic, esc, post, modal, popup, context, s, refresh, onHome }) {
+const pages = {
+  general: ['settings', t('通用', 'General')],
+  connections: ['person', t('账号与模型', 'Accounts & models')],
+  pilot: ['chat', 'Pilot'],
+  run: ['gauge', t('证明运行', 'Proof runs')],
+  environment: ['terminal', t('本机环境', 'Environment')],
+}
+const profiles = {
+  economy: [t('节省', 'Economy'), 1, 20],
+  balanced: [t('均衡', 'Balanced'), 2, 60],
+  performance: [t('高性能', 'Performance'), 4, 150],
+}
+
+export async function connectionSettings({
+  ic,
+  esc,
+  post,
+  modal,
+  popup,
+  context,
+  s,
+  refresh,
+  onboarding,
+  view,
+  toast,
+  applyPilot,
+}) {
   const call = (action, body) => post('/api/connections', { action, ...body })
   let data = catalogOf(await call('list')),
     editing = null,
@@ -22,22 +48,47 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     confirmation = ''
   popup(
     t('设置', 'Settings'),
-    `<div class="settingsNav cnTabs">
-    <button data-tab="pilot">${ic('chat', 16)}Pilot</button>
-    ${s.homepage ? `<button data-tab="homepage">${ic('target', 16)}${t('主页推荐', 'Home feed')}</button>` : ''}
-    <button data-tab="connections">${ic('link', 16)}${t('模型连接', 'Model connections')}</button>
-    <button data-tab="defaults">${ic('agent', 16)}${t('默认模型', 'Default model')}</button>
-    </div><div class="cnScroll"></div>`,
+    `<nav class="cnTabs" aria-label="${t('设置分类', 'Settings categories')}">
+      ${Object.entries(pages)
+        .map(
+          ([key, [icon, name]]) =>
+            `<button data-tab="${key}">${ic(icon, 17)}${name}${ic('next', 15)}</button>`,
+        )
+        .join('')}
+    </nav><section class="cnScroll" aria-labelledby="cnTitle"></section>`,
     '<small role="status"></small>',
   )
   const find = (q) => modal.querySelector(q)
   const scroll = find('.cnScroll'),
+    nav = find('.cnTabs'),
+    lang = find('.settingsLanguage'),
     foot = find('.spaceFoot'),
     error = find('.spaceError')
+  find('#pilotTitle').insertAdjacentHTML(
+    'afterend',
+    `<button class="icon cnBack" aria-label="${t('返回', 'Back')}">${ic('prev', 18)}</button>
+     <h3 id="cnTitle" tabindex="-1"></h3><small role="status" class="cnSaved"></small>`,
+  )
+  const back = find('.cnBack'),
+    title = find('#cnTitle'),
+    saved = find('.cnSaved')
+  const compact = matchMedia('(max-width: 650px)')
+  const showList = (list) => nav.classList.toggle('cnList', list)
+  lang?.remove()
+  showList(compact.matches)
+  let epoch = 0,
+    pollTimer,
+    saveTimer,
+    writing
   const alive = () => modal.open && scroll.isConnected
   const key = () => scroll.querySelector('#cnKey')
   let login = null
   function clear() {
+    ++epoch
+    clearTimeout(pollTimer)
+    clearTimeout(saveTimer)
+    saved.textContent = ''
+    find('.cnLocation')?.remove()
     if (key()) key().value = ''
     scroll.querySelector('.cnLogin')?.replaceChildren()
     cancelLogin()
@@ -56,126 +107,276 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     tab = next
     editing = item
     error.textContent = confirmation = ''
-    for (const b of modal.querySelectorAll('.cnTabs button')) {
-      b.setAttribute('aria-pressed', tab === b.dataset.tab)
+    const nested = editing || tab === 'defaults'
+    const section = nested ? 'connections' : tab
+    for (const b of nav.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', section === b.dataset.tab)
       b.disabled = !!editing
     }
+    back.classList.toggle('nested', !!nested)
+    title.textContent = editing
+      ? editing.provider === 'codex'
+        ? 'Codex'
+        : editing.id
+          ? t('编辑连接', 'Edit connection')
+          : t('添加连接', 'Add connection')
+      : nested
+        ? t('模型分配', 'Model defaults')
+        : pages[tab][1]
+    scroll.dataset.page = editing ? 'edit' : tab
     scroll.scrollTop = 0
     foot.innerHTML = '<small role="status"></small>'
+    if (tab === 'general') general()
+    if (tab === 'run') runs()
+    if (tab === 'environment') environment()
     if (tab === 'pilot') pilot()
-    if (tab === 'homepage') homepage()
     if (tab === 'defaults') defaults()
     if (tab === 'connections') {
       if (!editing) connections()
       else if (editing.provider === 'codex') account()
       else editor()
     }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      scroll.animate(
+        [
+          { opacity: 0.55, translate: '0 3px' },
+          { opacity: 1, translate: 'none' },
+        ],
+        { duration: 155, easing: 'ease-out' },
+      )
+  }
+  async function general() {
+    scroll.innerHTML = `<div class="cnLine cnLanguage"><span>${t('语言', 'Language')}<small>${t('界面和新项目', 'Interface and new projects')}</small></span></div>
+      <button class="cnLine" data-tg="manage">${t('导入示例项目', 'Import example projects')}${ic('next', 16)}</button>`
+    if (lang) find('.cnLanguage').append(lang)
+    if (!onboarding || view().preview || view().needsSetup) return
+    const at = epoch
+    const copyLabel = t('复制路径', 'Copy path')
+    scroll.insertAdjacentHTML(
+      'beforeend',
+      `<div class="cnLine cnLocation">
+      <span>${t('工作区位置', 'Workspace location')}<bdi dir="ltr">…</bdi></span>
+      <button class="icon" disabled title="${copyLabel}" aria-label="${copyLabel}">${ic('copy', 16)}</button>
+    </div>`,
+    )
+    const label = find('.cnLocation bdi'),
+      button = find('.cnLocation button')
+    try {
+      const { path } = await post('/api/setup', { action: 'workspace_location' })
+      if (at !== epoch || !alive()) return
+      if (!path) return find('.cnLocation').remove()
+      label.textContent = path
+      button.disabled = false
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(path)
+          if (at !== epoch || !alive()) return
+          clearTimeout(saveTimer)
+          saved.textContent = t('已复制', 'Copied')
+          saveTimer = setTimeout(() => (saved.textContent = ''), 1800)
+        } catch {
+          if (at !== epoch || !alive()) return
+          window.getSelection()?.selectAllChildren(label)
+          feedback(t('请手动复制选中的路径。', 'Copy the selected path manually.'))
+        }
+      }
+    } catch {
+      if (at === epoch && alive()) label.textContent = t('无法读取路径', 'Location unavailable')
+    }
+  }
+  // Serialize edits so that a later field always wins, including when two
+  // changes happen before the first HTTP response. Never post unrelated fields.
+  function persist(save) {
+    const at = epoch
+    clearTimeout(saveTimer)
+    saved.textContent = t('保存中…', 'Saving…')
+    scroll.setAttribute('aria-busy', 'true')
+    error.textContent = ''
+    const task = (writing = Promise.resolve(writing)
+      .then(save)
+      .then(() => {
+        if (writing !== task || !alive() || at !== epoch) return
+        saved.textContent = t('已保存', 'Saved')
+        saveTimer = setTimeout(() => (saved.textContent = ''), 1800)
+      })
+      .catch((e) => {
+        if (!alive() || at !== epoch || writing !== task) return toast(e.message)
+        render(tab)
+        error.textContent = e.message
+      })
+      .finally(() => {
+        if (writing !== task) return
+        scroll.removeAttribute('aria-busy')
+        writing = null
+      }))
+  }
+  function setupLink(label) {
+    return `<a class="cnLine tgSetupLink" href="/?setup=1&lang=${language}">${label}${ic('next', 16)}</a>`
+  }
+  function runs() {
+    const { needsSetup, preview, prefs } = view()
+    if (!onboarding || needsSetup || preview) {
+      scroll.innerHTML = onboarding
+        ? setupLink(t('完成初始配置', 'Finish setup'))
+        : `<p>${t('运行偏好需要通过桌面启动器设置。', 'Open the desktop launcher to configure proof runs.')}</p>`
+      return
+    }
+    const p = { preset: 'balanced', max_agents: 2, lean_slots: 0, max_turns: 60, ...prefs }
+    const slots = (name, label) => {
+      const options = name === 'lean_slots' ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8]
+      return `<label class="spaceField">${label}<select data-pref="${name}" aria-label="${label}">${options
+        .map(
+          (n) => `<option value="${n}" ${n === p[name] ? 'selected' : ''}>${n || t('自动', 'Auto')}</option>`,
+        )
+        .join('')}</select></label>`
+    }
+    scroll.innerHTML = `<div class="cnScope">${t('新项目默认值', 'Defaults for new projects')}</div>
+      <div class="cnModes" role="group" aria-label="${t('运行模式', 'Run mode')}">${Object.entries(profiles)
+        .map(
+          ([key, [name]]) =>
+            `<button data-profile="${key}" aria-pressed="${p.preset === key}">${name}</button>`,
+        )
+        .join('')}</div>
+      ${slots('max_agents', t('模型并发', 'Model slots'))}
+      ${slots('lean_slots', t('Lean 并发', 'Lean slots'))}
+      <label class="spaceField">${t('每个项目的请求上限', 'Requests per project')}<input data-pref="max_turns" type="number" inputmode="numeric" required min="1" max="1000000" value="${esc(p.max_turns)}"></label>`
+    const save = () => {
+      const prefs = { ...p }
+      persist(async () => {
+        const result = await post('/api/setup', { action: 'save_preferences', prefs })
+        refresh(data, result.prefs)
+      })
+    }
+    for (const field of scroll.querySelectorAll('[data-pref]')) {
+      field.onchange = () => {
+        if (!field.reportValidity()) {
+          field.value = p[field.dataset.pref]
+          return
+        }
+        p[field.dataset.pref] = Number(field.value)
+        save()
+      }
+    }
+    for (const button of scroll.querySelectorAll('[data-profile]')) {
+      button.onclick = () => {
+        p.preset = button.dataset.profile
+        const [, agents, turns] = profiles[p.preset]
+        Object.assign(p, { max_agents: agents, lean_slots: 0, max_turns: turns })
+        for (const field of scroll.querySelectorAll('[data-pref]')) field.value = p[field.dataset.pref]
+        for (const b of scroll.querySelectorAll('[data-profile]'))
+          b.setAttribute('aria-pressed', b === button)
+        save()
+      }
+    }
+  }
+  function environment() {
+    if (!onboarding) {
+      scroll.innerHTML = `<p>${t('通过桌面启动器检查环境。', 'Open the desktop launcher to check local tools.')}</p>`
+      return
+    }
+    const at = epoch
+    const names = {
+      core: 'Tenon Core',
+      elan: 'Elan',
+      lean: 'Lean 4 & Lake',
+      codex: 'Codex',
+      mathlib: 'Mathlib',
+    }
+    const labels = {
+      optional: t('可选', 'Optional'),
+      ready: t('就绪', 'Ready'),
+      missing: t('未安装', 'Missing'),
+      error: t('异常', 'Error'),
+      verifying: t('核验中…', 'Verifying…'),
+      installing: t('安装中…', 'Installing…'),
+      unpacking: t('解压中…', 'Unpacking…'),
+      downloading: t('下载中…', 'Downloading…'),
+    }
+    scroll.innerHTML = `<div class="cnTools" aria-live="polite"></div>${setupLink(t('管理依赖', 'Manage dependencies'))}`
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="subtle cnCheck">${t('重新检测', 'Check again')}</button>`,
+    )
+    const check = find('.cnCheck'),
+      tools = find('.cnTools')
+    const checking = t('检测中…', 'Checking…')
+    async function update(action) {
+      clearTimeout(pollTimer)
+      check.disabled = true
+      try {
+        const state = await post('/api/setup', { action: action === 'poll' ? 'state' : action })
+        if (at !== epoch || !alive()) return
+        if (!state.busy && !state.checked && action === 'state') return update('check')
+        tools.innerHTML = Object.entries(names)
+          .map(([key, name]) => {
+            const { status, version } = state.rows[key] || {}
+            return `<div class="cnLine"><span>${name}</span><small>${esc(version || '')}</small>
+            <span class="cnToolState" data-status="${esc(status)}">${labels[status] || checking}</span></div>`
+          })
+          .join('')
+        if (!state.busy) check.disabled = false
+        else pollTimer = setTimeout(() => update('poll'), 450)
+      } catch (err) {
+        if (at !== epoch || !alive()) return
+        check.disabled = false
+        error.textContent = err.message
+      }
+    }
+    check.onclick = () => {
+      error.textContent = ''
+      update('check')
+    }
+    tools.textContent = checking
+    update('state')
   }
   function pilot() {
     const api = !!data.active && data.active !== 'codex'
     const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
     const cost = s.api_cents > 0 ? t(' · API 约 ¥', ' · API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
-    scroll.innerHTML = `<label class="spaceField">${t('对话模型', 'Chat model')}<select id="pilotModel" aria-label="${t('Pilot 模型', 'Pilot model')}"></select></label>
-      <label class="spaceField">${t('订阅保留 %', 'Reserve %')}<input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
+    scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('Pilot 模型', 'Pilot model')}"></select></label>
       <label class="spaceField">${t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
-      <small>${!api && s.project_floor ? t('本项目至少保留 ', 'Project reserve ') + s.project_floor + '% · ' : ''}${t('累计', 'Total')} ${s.calls} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' · 用量不完整', ' · Incomplete usage') : ''}</small>`
-    find('#pilotAccess').value = s.access || 'confirm'
-    find('#pilotFloor').closest('label').hidden = api
-    const d = data.defaults
-    const inherit = d.roles.pilot || d.model
+      <label class="spaceField"><span>${t('订阅保留 %', 'Reserve %')}${s.project_floor ? `<small>${t('本项目至少保留 ', 'Project minimum ')}${s.project_floor}%</small>` : ''}</span><input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
+      <div class="cnLine"><span>${t('累计用量', 'Total usage')}</span><small>${s.calls.toLocaleString()} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' · 用量不完整', ' · Incomplete usage') : ''}</small></div>
+      ${context ? `<button class="cnLine" data-pilot="settings">${t('项目设置', 'Project settings')}${ic('next', 16)}</button>` : ''}`
+    const access = find('#pilotAccess'),
+      floor = find('#pilotFloor'),
+      picker = find('#pilotModel')
+    access.value = s.access || 'confirm'
+    floor.closest('label').hidden = api
+    const d = data.defaults,
+      inherit = d.roles.pilot || d.model
     modelChoices(
-      find('#pilotModel'),
+      picker,
       data,
       inherit,
       s.model_override,
       s.effort_override ?? (!s.model_override ? d.efforts.pilot : null),
     )
-    foot.insertAdjacentHTML(
-      'beforeend',
-      (context
-        ? `<button class="subtle" data-pilot="settings">${t('项目设置', 'Project settings')}</button>`
-        : '') + `<button class="primary" data-pilot="applyPrefs">${t('保存', 'Save')}</button>`,
-    )
-    find('#pilotModel').onchange = () => {
-      consent(destinations(data, [find('#pilotModel').value || inherit]))
+    const save = (fields) =>
+      persist(async () => {
+        const { settings } = await applyPilot(fields)
+        Object.assign(s, settings)
+      })
+    access.onchange = () => save({ access: access.value })
+    floor.onchange = () => {
+      if (!floor.reportValidity()) {
+        floor.value = s.min_remaining_percent ?? ''
+        return
+      }
+      save({ min_remaining_percent: floor.value === '' ? null : Number(floor.value) })
     }
-    feedback(t('模型变更对新对话生效', 'Model changes apply to new chats'))
-  }
-  function homepage() {
-    const h = s.homepage
-    const names = {
-      activity: t('项目动态', 'Project activity'),
-      attention: t('异常与待办', 'Alerts and tasks'),
-      ideas: t('智能建议', 'Suggestions'),
-      research: t('研究前沿', 'New research'),
+    picker.onchange = () => {
+      const fields = { model: picker.value || null, effort: picker.detailValue || null }
+      const message = destinations(data, [picker.value || inherit])
+      foot.innerHTML = '<small role="status"></small>'
+      if (!message) return save(fields)
+      foot.insertAdjacentHTML('beforeend', '<button class="primary cnSavePilot"></button>')
+      consent(message)
+      find('.cnSavePilot').onclick = () => {
+        foot.innerHTML = '<small role="status"></small>'
+        save(fields)
+      }
     }
-    const notes = {
-      ideas: t('Pilot 使用项目标题与进度', 'Pilot uses project titles and progress'),
-      research: t('仅向 arXiv 发送公开关键词', 'Only public keywords go to arXiv'),
-    }
-    scroll.innerHTML = `<div class="cnFeed">${Object.entries(names)
-      .map(
-        ([k, label]) =>
-          `<label>${label}<small>${notes[k] || ''}</small><input type="checkbox" role="switch" data-feed-key="${k}"
-        aria-label="${label}" ${h[k] ? 'checked' : ''}></label>`,
-      )
-      .join('')}</div>
-      <label class="spaceField" id="feedTerms">${t('公开关键词', 'Public keywords')}<input id="feedKeywords" value="${esc(h.keywords)}" maxlength="128" placeholder="${t('如 Algebra, Fourier analysis', 'e.g. Algebra, Fourier analysis')}"></label>
-      <label class="spaceField">${t('优先显示', 'Show first')}<select id="feedPriority">${Object.entries(
-        names,
-      )
-        .map(([k, label]) => `<option value="${k}" ${k === h.priority ? 'selected' : ''}>${label}</option>`)
-        .join('')}</select></label>
-      <div id="feedExternal"><label class="spaceField">${t('更新频率', 'Refresh')}<select id="feedHours">
-        <option value="1">${t('每小时', 'Hourly')}</option><option value="6">${t('每 6 小时', 'Every 6 hours')}</option><option value="24">${t('每天', 'Daily')}</option><option value="168">${t('每周', 'Weekly')}</option>
-      </select></label>
-      <label class="spaceField">${t('每日次数 / 类', 'Daily per category')}<input id="feedDaily" type="number" min="1" max="24" value="${h.daily}" required></label></div>`
-    find('#feedHours').value = h.hours
-    foot.insertAdjacentHTML(
-      'beforeend',
-      `<button class="primary" data-action="homepage">${t('保存', 'Save')}</button>`,
-    )
-    function sync() {
-      const ideas = find('[data-feed-key=ideas]').checked,
-        research = find('[data-feed-key=research]').checked
-      find('#feedTerms').hidden = !research
-      find('#feedExternal').hidden = !(ideas || research)
-      const priority = find('#feedPriority')
-      for (const option of priority.options)
-        option.disabled = !find('[data-feed-key=' + option.value + ']').checked
-      if (priority.selectedOptions[0]?.disabled)
-        priority.value = [...priority.options].find((o) => !o.disabled)?.value || 'activity'
-      priority.closest('label').hidden = [...priority.options].filter((o) => !o.disabled).length < 2
-      feedback(
-        ideas
-          ? t(
-              '仅在主页更新，每条建议用 1 次模型请求。',
-              'Updates on the home screen. Each suggestion uses one model request.',
-            )
-          : research
-            ? t('仅在主页检索，不调用模型。', 'Searches only on the home screen and uses no model requests.')
-            : t('仅使用本机记录', 'Uses local records only'),
-      )
-    }
-    find('.cnFeed').onchange = sync
-    sync()
-  }
-  async function saveHome() {
-    const toggles = Object.fromEntries(
-      [...scroll.querySelectorAll('[data-feed-key]')].map((el) => [el.dataset.feedKey, el.checked]),
-    )
-    const daily = find('#feedDaily')
-    const homepage = {
-      ...toggles,
-      keywords: find('#feedKeywords').value.trim(),
-      priority: find('#feedPriority').value,
-      hours: Number(find('#feedHours').value),
-      daily: find('#feedExternal').hidden ? s.homepage.daily : Number(daily.value),
-    }
-    const payload = await post('/api/pilot', { action: 'settings', homepage, connection: data.active })
-    s.homepage = payload.settings.homepage
-    onHome()
-    if (alive()) modal.close()
   }
   function defaults() {
     scroll.innerHTML = `${data.active ? `<label class="spaceField">${t('系统连接', 'System connection')}<select id="cnActive" aria-label="${t('系统连接', 'System connection')}"></select></label>` : ''}
@@ -244,6 +445,21 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       efforts: entries((i) => i.detailValue),
     }
   }
+  // Identity is local to this settings dialog. Avoid querying Codex while
+  // using unrelated tabs, and discard responses after a session switch.
+  let lookup
+  async function accountLabel() {
+    const label = find('.cnEmail')
+    if (!label || !onboarding || !['local', 'managed'].includes(data.codex_login)) return
+    const version = data.version
+    if (lookup?.version !== version)
+      lookup = { version, result: post('/api/setup', { action: 'identity', version }).catch(() => null) }
+    const identity = await lookup.result
+    if (!alive() || !label.isConnected || version !== data.version || !identity?.email) return
+    label.textContent = identity.email
+    if (label.closest('.cnConnection')) label.title = identity.email
+    label.hidden = false
+  }
   function connections() {
     const active = (id) =>
       id === data.active ? `<small class="cnActive">${t('使用中', 'Active')}</small>` : ''
@@ -254,7 +470,7 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     }[data.codex_login]
     scroll.innerHTML =
       `<button class="cnConnection" data-action="account" ${status ? '' : 'disabled'}>${ic('agent', 17)}
-      <span>Codex<small>${status || t('本机订阅', 'Local subscription')}</small></span>${active('codex')}${status ? ic('next', 14) : ''}</button>` +
+      <span>Codex<small class="cnEmail" hidden></small><small class="cnSession">${status || t('本机订阅', 'Local subscription')}</small></span>${active('codex')}${status ? ic('next', 14) : ''}</button>` +
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
@@ -262,11 +478,11 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')
-    if (data.active)
-      foot.insertAdjacentHTML(
-        'beforeend',
-        `<button class="subtle" data-tab="defaults">${t('切换连接', 'Switch connection')}</button>`,
-      )
+    accountLabel()
+    scroll.insertAdjacentHTML(
+      'beforeend',
+      `<button class="cnLine" data-tab="defaults">${t('默认与角色模型', 'Model defaults')}<small>${esc(modelLabel(data, data.defaults.model))}</small>${ic('next', 16)}</button>`,
+    )
     foot.insertAdjacentHTML(
       'beforeend',
       `<button class="primary" data-action="new">${t('添加连接', 'Add connection')}</button>`,
@@ -276,11 +492,12 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     const local = data.codex_login === 'local',
       managed = data.codex_login === 'managed'
     scroll.innerHTML = `<div class="cnAccount">
-      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><small>${local ? t('跟随本机登录', 'Local sign-in') : managed ? t('已登录', 'Signed in') : t('未登录', 'Signed out')}</small></div>
+      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><bdi class="cnEmail" hidden></bdi><small>${local ? t('跟随本机登录', 'Local sign-in') : managed ? t('已登录', 'Signed in') : t('未登录', 'Signed out')}</small></div>
       <p>${t('凭证保存在本机 Tenon 后台。切换账号对所有项目生效。', 'Tenon stores credentials locally. Switching accounts affects all projects.')}</p>
       <div class="cnLogin" role="status"></div>
       <div class="cnActions"><button data-action="login" class="primary">${managed ? t('切换账号', 'Switch account') : t('浏览器登录', 'Browser sign-in')}</button>
       <button data-action="device" class="subtle">${t('设备码登录', 'Device code')}</button></div></div>`
+    accountLabel()
     foot.insertAdjacentHTML(
       'beforeend',
       `${managed ? `<button class="subtle" data-action="codex_logout">${t('退出登录', 'Sign out')}</button>` : ''}
@@ -346,7 +563,6 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     await tick()
   }
   function apply(response) {
-    if (data.active !== response.active && s.homepage) s.homepage.ideas = false
     data = catalogOf(response)
     if (!data.choices.includes(s.model_override)) {
       s.model_override = s.effort_override = null
@@ -457,6 +673,17 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
   const controller = new AbortController(),
     opts = { signal: controller.signal }
   modal.addEventListener('close', () => controller.abort(), { once: true })
+  compact.addEventListener(
+    'change',
+    () => {
+      showList(false)
+      if (!tab) render('general')
+    },
+    opts,
+  )
+  scroll.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.type === 'number' && ['run', 'pilot'].includes(tab)) e.target.blur()
+  })
   scroll.addEventListener('input', invalidate)
   scroll.addEventListener('change', (e) => {
     const el = e.target
@@ -491,12 +718,25 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       const button = e.target.closest('button')
       if (!button || pending || !alive() || !scroll.isConnected) return
       const { action, edit, tab: next } = button.dataset
-      if (next && !editing) return next === tab ? null : render(next)
+      if (button === back || (next && !editing)) {
+        if (writing) await writing
+        if (!alive()) return
+        if (button === back) {
+          if (editing || tab === 'defaults') {
+            render('connections')
+            return title.focus()
+          }
+          showList(true)
+          return nav.querySelector('[aria-pressed=true]').focus()
+        }
+        showList(false)
+        if (tab !== next) render(next)
+        if (compact.matches || next === 'defaults') title.focus()
+        return
+      }
       if (edit != null) return render(tab, data.connections[edit])
       if (!action) return
       const row = button.closest('.cnModel')
-      if (action === 'homepage' && !find('#feedExternal').hidden && !find('#feedDaily').reportValidity())
-        return
       if (action === 'account') return render(tab, { provider: 'codex' })
       if (action === 'login' || action === 'device') return startLogin(action === 'device')
       if (
@@ -558,10 +798,9 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
       button.textContent = ['probe', 'test'].includes(action)
         ? t('连接中…', 'Connecting…')
         : t('处理中…', 'Working…')
-      const locked = [scroll, foot, find('.cnTabs')]
+      const locked = [scroll, foot, nav, back]
       for (const el of locked) el.inert = true
       try {
-        if (action === 'homepage') return await saveHome()
         const response = await call(action, body)
         if (!alive()) return
         if (action === 'test') {
@@ -597,5 +836,5 @@ export async function connectionSettings({ ic, esc, post, modal, popup, context,
     },
     opts,
   )
-  render('pilot')
+  if (!compact.matches) render('general')
 }

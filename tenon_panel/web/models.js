@@ -1,4 +1,4 @@
-import { t, systemMessage } from './i18n.js'
+import { apiFetch, t, systemMessage } from './i18n.js'
 // The same model picker serves global, project and Pilot settings.
 export const roles = {
   owner: ['person', 'Owner'],
@@ -275,7 +275,7 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     error = ''
     refresh()
     try {
-      const response = await fetch('/api/runs/' + encodeURIComponent(id) + '/models', {
+      const response = await apiFetch('/api/runs/' + encodeURIComponent(id) + '/models', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

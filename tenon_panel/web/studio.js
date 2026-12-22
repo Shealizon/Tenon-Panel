@@ -1,4 +1,4 @@
-import { t, systemMessage } from './i18n.js'
+import { apiFetch, t, systemMessage } from './i18n.js'
 // Interactive service only. Commands bind to the run and state the user saw.
 import { time } from './model.js'
 const intake = await import('./intake.js').catch(() => null)
@@ -17,9 +17,12 @@ const questions = (r) => r.decisions.filter((d) => d.state === 'pending')
 export async function post(url, body) {
   let response, data
   try {
-    response = await fetch(url, {
+    response = await apiFetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(document.body.dataset.practice === 'true' ? { 'X-Tenon-Practice': '1' } : {}),
+      },
       body: JSON.stringify(body),
     })
     data = await response.json()
@@ -62,7 +65,7 @@ export function fileError(all, chat = false) {
 // Send PDF bytes once to the local parser. Keep its opaque source reference
 // alongside the extracted text when attaching to a chat or project.
 export async function parsePDF(file, name = file.name, allowScan = false) {
-  const response = await fetch(allowScan ? '/api/references/pdf' : '/api/documents', {
+  const response = await apiFetch(allowScan ? '/api/references/pdf' : '/api/documents', {
     method: 'POST',
     headers: { 'Content-Type': 'application/pdf' },
     body: file,
@@ -514,7 +517,7 @@ export function installStudio({
     }
     let delay = 200
     try {
-      const response = await fetch('/api/runs/' + encodeURIComponent(id) + '/owner', { cache: 'no-store' })
+      const response = await apiFetch('/api/runs/' + encodeURIComponent(id) + '/owner', { cache: 'no-store' })
       if (!response.ok) throw new Error()
       const value = await response.json()
       if (feed !== stream || !needsFeed(id)) return
@@ -599,12 +602,12 @@ export function installStudio({
         const files = (m.files || [])
           .map((name) => `<span class="sentFile">${ic('file', 14)}${esc(name)}</span>`)
           .join('')
-        const question = `<div class="userLine"><div class="chatBody" ${files || !m.id ? '' : 'data-translate'}>${files && m.id && m.text ? `<div data-translate>${render(m.text)}</div>` : render(m.text)}${files}</div>
+        const question = `<div class="userLine"><div class="chatBody">${files && m.id && m.text ? `<div>${render(m.text)}</div>` : render(m.text)}${files}</div>
         <small>${m.time ? time(m.time).slice(0, 5) : ''}${retry}</small></div>`
         return (
           question +
           (m.reply != null
-            ? `<div class="ownerLine">${ic('person', 17)}<div><div class="chatBody" data-translate>${render(m.reply)}</div></div></div>`
+            ? `<div class="ownerLine">${ic('person', 17)}<div><div class="chatBody">${render(m.reply)}</div></div></div>`
             : canRetry
               ? ''
               : `<div data-waiting="${m.id}"></div>`)
@@ -616,7 +619,7 @@ export function installStudio({
     return questions(run)
       .map(
         (d) => `<section class="decisionBox" data-number="${d.id}">
-      <b>${ic('alert', 15)}${t('待确认', 'Needs confirmation')}</b><div class="chatBody" data-translate>${render(d.question)}</div>
+      <b>${ic('alert', 15)}${t('待确认', 'Needs confirmation')}</b><div class="chatBody">${render(d.question)}</div>
       ${
         has(run, 'approve')
           ? `<textarea rows="1" maxlength="4000" aria-label="${t('决定备注', 'Decision note')}" placeholder="${t('备注（可选）', 'Note (optional)')}"></textarea>
@@ -860,7 +863,9 @@ export function installStudio({
   const renderNote = (text) =>
     chatMarkdown(view().f?.nodes || new Map(), view().run ? ownerRefs() : { tasks: [] }, esc)(text)
   return {
-    newProject,
+    newProject(...args) {
+      if (!view().requireSetup()) return newProject(...args)
+    },
     empty,
     controls,
     sync,

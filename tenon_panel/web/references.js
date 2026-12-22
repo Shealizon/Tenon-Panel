@@ -1,4 +1,4 @@
-import { t as tr } from './i18n.js'
+import { apiFetch, t as tr } from './i18n.js'
 import { amend } from './amend.js'
 import { marker, matches, words } from './search.js'
 import { installImporter } from './reference_import.js'
@@ -62,7 +62,7 @@ function sourceKey(doc, c, selected) {
 const format = (f) => (f.fmt === 'tex' ? 'TeX' : f.fmt.toUpperCase())
 
 const download = async (data) => {
-  const res = await fetch(endpoint, {
+  const res = await apiFetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

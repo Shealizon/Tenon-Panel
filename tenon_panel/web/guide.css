@@ -1,0 +1,215 @@
+#tgModal {
+  width: min(492px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 20px clamp(14px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow:
+    0 16px 60px #11275021,
+    0 3px 12px #1127500c;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+#tgModal[open]:has(form) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#tgModal form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.tgChoices {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+.tgTop,
+.tgFoot,
+.tgProgress {
+  flex-shrink: 0;
+}
+#tgModal::backdrop {
+  background: #17254142;
+  backdrop-filter: blur(4px);
+}
+#tgModal h2 {
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+#tgModal p {
+  font-size: 14px;
+  color: var(--sub);
+  margin: 8px 0 14px;
+  line-height: 1.55;
+}
+.tgTop,
+.tgFoot,
+.tgChoices label,
+.tgProgress span {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.tgTop,
+.tgFoot {
+  justify-content: space-between;
+}
+.tgFoot {
+  margin-top: 16px;
+}
+.tgFoot button,
+.tgPrimary {
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-weight: 550;
+  font-size: 14px;
+  text-decoration: none;
+}
+#tgModal .tgPrimary {
+  background: var(--blue);
+  color: white;
+}
+#tgModal .tgPrimary:hover {
+  background: var(--blue-dark);
+}
+.tgChoices label {
+  padding: 11px 8px;
+  cursor: pointer;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.tgChoices label:has(:disabled) {
+  cursor: default;
+}
+.tgChoices label:has(:enabled):hover,
+.tgChoices label.tgWorking {
+  background: #f0f4ff;
+}
+.tgChoices input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+  flex: none;
+}
+.tgChoices span {
+  flex: 1;
+  line-height: 1.45;
+}
+.tgChoices strong {
+  font-weight: 580;
+}
+.tgChoices small,
+.tgProgress {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.tgChoices small:last-child:empty {
+  display: none;
+}
+.tgProgress:not(:empty) {
+  margin: 12px 8px 0;
+}
+.tgProgress progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  margin-top: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--soft);
+}
+.tgProgress progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+.tgProgress progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 6px;
+}
+.tgProgress progress::-moz-progress-bar {
+  background: var(--blue);
+}
+.tgChoices label:has(:disabled) > small:not(:empty) {
+  color: var(--green, #078066);
+}
+@media (max-height: 480px) {
+  #tgModal {
+    padding-block: 10px;
+  }
+  #tgModal p {
+    margin: 4px 0;
+  }
+  .tgFoot {
+    margin-top: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tgModal[open] {
+    animation: tgIn 0.21s cubic-bezier(0.2, 0.72, 0.23, 1);
+  }
+  .tgChoices label {
+    transition: background-color 0.18s;
+  }
+  .tgProgress progress::-webkit-progress-value {
+    transition: width 220ms ease;
+  }
+  @keyframes tgIn {
+    from {
+      opacity: 0;
+      transform: translateY(7px) scale(0.99);
+    }
+  }
+}
+
+#tgStatus:not([hidden]) {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 15;
+  width: min(288px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 12px 15px 16px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: white;
+  box-shadow: 0 6px 26px #1e304414;
+}
+#tgStatus[hidden] {
+  display: none;
+}
+#tgStatus strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 580;
+}
+#tgStatus .icon {
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
+}
+#tgStatus [data-tg='retry'] {
+  font-size: 13px;
+  border-radius: 8px;
+  color: var(--blue);
+  font-weight: 550;
+  background: #eef3ff;
+  padding: 5px 10px;
+}
+#tgStatus [data-tg='retry']:hover {
+  background: #e3ebff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tgStatus:not([hidden]) {
+    animation: tgIn 0.18s ease-out;
+  }
+}

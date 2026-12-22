@@ -1,4 +1,4 @@
-import { t, systemMessage } from './i18n.js'
+import { apiFetch, t, systemMessage } from './i18n.js'
 import { budgetStop, runModes, concurrencyOptions } from './model.js'
 
 // Older monitors serve the live web directory with their original asset list.
@@ -368,7 +368,7 @@ function installWarnings({ ic, open }) {
     if (span.textContent !== message) span.textContent = message
   }
 }
-export function installBudget({ ic, esc, poll }) {
+export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
   const trigger = document.getElementById('budget'),
     settings = document.getElementById('settings')
   const shortcut = document.getElementById('modeShortcut')
@@ -486,7 +486,7 @@ export function installBudget({ ic, esc, poll }) {
       modeError = ''
       draw()
       try {
-        const response = await fetch('/api/projects/update', {
+        const response = await apiFetch('/api/projects/update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(18000),
@@ -538,6 +538,7 @@ export function installBudget({ ic, esc, poll }) {
     pane = 'mode'
     open()
   }
+  addLanguageSwitch?.(el('.budgetBar'))
   el('[data-dismiss]').onclick = () => panel.close()
   for (const tab of panes) tab.onclick = () => showPane(tab.dataset.pane)
   for (const choice of choices)
@@ -548,7 +549,7 @@ export function installBudget({ ic, esc, poll }) {
       modeError = ''
       draw()
       try {
-        const response = await fetch('/api/runs/' + encodeURIComponent(id) + '/mode', {
+        const response = await apiFetch('/api/runs/' + encodeURIComponent(id) + '/mode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(18000),
@@ -748,7 +749,7 @@ export function installBudget({ ic, esc, poll }) {
     saving = true
     draw()
     try {
-      const res = await fetch('/api/runs/' + encodeURIComponent(runId) + '/budget', {
+      const res = await apiFetch('/api/runs/' + encodeURIComponent(runId) + '/budget', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: base.version, changes: changes() }),

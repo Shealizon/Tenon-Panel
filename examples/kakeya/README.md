@@ -8,7 +8,7 @@
 
 ## Compare the translation with the original
 
-The replay starts in English. Switch with **中文** or **EN** in the header. In **Chat**, expand **Original Chinese** on any message. Select a claim in the proof graph and expand **View original Chinese** under the statement or proof plan. The replay labels machine translations. Copying a chat message copies the original. Lean code and paper titles retain their original text.
+The replay starts in English. Open **Settings** to switch languages. In **Chat**, expand **Original Chinese** on any message. Select a claim in the proof graph and expand **View original Chinese** under the statement or proof plan. The replay labels machine translations. Copying a chat message copies the original. Lean code and paper titles retain their original text.
 
 ## From the first question to the proof
 

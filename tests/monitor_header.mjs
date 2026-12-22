@@ -33,7 +33,11 @@ let browser
 try {
   const [url] = await once(server.stdout, 'data')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const p = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1181, height: 760 } })
+  const p = await browser.newPage({
+    locale: 'en-US',
+    reducedMotion: 'reduce',
+    viewport: { width: 1181, height: 760 },
+  })
   p.setDefaultTimeout(5000)
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
@@ -42,6 +46,7 @@ try {
   const current = nav.locator('[aria-current=step]')
   await nav.locator('[data-page=result][aria-current=step]').waitFor()
   assert.equal(await p.getAttribute('html', 'lang'), 'en')
+  assert.equal(await p.locator('header :is(#language, .settingsLanguage)').count(), 0)
   assert.equal(await nav.locator('button').count(), 4)
   assert.equal(await p.locator('header .panelLink:visible').count(), 5)
 
@@ -54,7 +59,7 @@ try {
       const bounds = nav.getBoundingClientRect()
       const obscured = (el, box) =>
         !el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-      const controls = document.querySelectorAll('header :is(#home, .tools, .panelLink, #pick, #language)')
+      const controls = document.querySelectorAll('header :is(#home, .tools, .panelLink, #pick)')
       for (const el of controls) {
         const box = el.getBoundingClientRect()
         const name = el.id || el.className

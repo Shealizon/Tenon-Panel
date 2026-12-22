@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { apiFetch, t } from './i18n.js'
 // An import stays in the library or project where it began. Each entry commits separately, so a failed
 // download never rolls back a sibling or forces successful files to re-upload.
 import { formats, fileError, isPDF, readFiles } from './studio.js'
@@ -8,7 +8,7 @@ async function upload(file) {
   const error = fileError([file])
   if (error) throw new Error(error)
   if (!isPDF(file)) return (await readFiles([file]))[0]
-  const res = await fetch('/api/references/pdf', {
+  const res = await apiFetch('/api/references/pdf', {
     method: 'POST',
     headers: { 'Content-Type': 'application/pdf' },
     body: file,

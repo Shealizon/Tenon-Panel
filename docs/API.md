@@ -1,8 +1,8 @@
 # Tenon Panel 命令与本机 HTTP API
 
-适用于 `tenon-panel 0.18.x` 与 `tenon-lean 0.18.x`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+适用于 `tenon-panel 0.21.0` 与 `tenon-lean 0.21.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
 
-[启动](#启动) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [错误处理](#错误处理)
+[启动](#启动) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [公理审计](#公理审计与交付说明) · [配置与示例](#首次配置与示例) · [永久删除](#永久删除) · [错误处理](#错误处理)
 
 ## 启动
 
@@ -229,6 +229,19 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 
 **选择导出内容。** `report` 提供 Markdown 与 JSON 压缩包，`tex` 和 `pdf` 提供单文件报告。`can_export` 为真时还可选 `project`（Lean 工程）、`bundle`（工程与 Markdown、JSON 报告）或 `full`（工程与排版报告）。`tex`、`pdf`、`full` 均可追加 `-stats` 包含运行统计。
 
+### 公理审计与交付说明
+
+当 `GET /api/capabilities` 返回 `deliveryTools: true` 时，交互面板支持以下两个请求。项目运行状态、Lean 核验和 Owner 的交付说明分别展示。说明生成失败不改变核验结论。
+
+| 路径 | 请求体 | 用途 |
+| --- | --- | --- |
+| `POST /api/projects/delivery` | `{"id":"运行ID","action":"axioms"}` | 只读核对交付清单与同一版工程的 Lean 验证记录，返回可导出的 JSON 报告 |
+| `POST /api/projects/delivery` | `{"id":"运行ID","action":"note","fingerprint":"交付指纹"}` | 单独请求 Owner 生成缺失的交付说明，成功返回 `{"ok":true}` |
+
+**读审计报告。** `method` 为 `Lean.collectAxioms`，来源是上次 Lean 核验收集的传递依赖。核对 `checked` 和 `total`，只有存在匹配记录的条目才计入已检查数。`flagged` 统计含自定义公理或占位证明的条目。逐项读取 `items[].standard`、`custom`、`sorry` 与 `paths`。路径末步可能经过间接引用。反证项读取否定命题的证明。Pilot 可以只读查询这份报告。
+
+**重新生成说明。** 仅在用户确认后，对由模型担任 Owner、已完成或受阻且没有说明的项目使用 `note`。从最新 `GET /api/runs/{id}` 的 `delivery.fingerprint` 读取指纹。该调用使用项目模型预算和新的 Owner 上下文，保留原有证明与 Lean 核验记录。
+
 ## 错误处理
 
 | HTTP 状态 | 调用方处理 |
@@ -243,3 +256,43 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 默认只向用户返回所需字段。交互快照可能含对话和题面，项目摘要包含本机目录，导出文件包含数学内容。
 
 实现入口见 [HTTP 路由](../tenon_panel/server.py)、[快照与历史](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/monitor_data.py)、[操作校验](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/project_actions.py) 和 [Pilot 对话](https://github.com/Shealizon/Tenon/blob/main/tenon_runtime/pilot.py)。
+
+## 首次配置与示例
+
+运行 `tenon-desktop --no-browser`，从标准输出读取本机 URL。`/?setup=1` 打开配置，`/?examples=1&lang=zh-CN` 打开导入界面或已有的示例项目集。首页根据本地项目列表生成最多四条建议。普通问题通过 `POST /api/pilot` 的 `send` 发送。「帮我形式化这篇论文…」只填入草稿。「最近项目」直接打开工作区。写请求使用当前服务的同源地址，密钥由用户在本机填写。
+
+面板向本机 API 发送 `X-Tenon-Language`，取值为 `en` 或 `zh-CN`。通过 `POST /api/projects` 或 `POST /api/pilot` 的 `confirm_draft` 创建项目时会保存语言。`GET /api/runs` 和 `GET /api/runs/{id}` 的 `language` 字段表示保存的语言。早期项目可能没有此字段。切换界面语言不改写已有项目。
+
+桌面版首次配置先检查 `GET /api/capabilities` 的 `needsSetup`。完成环境验证、登录和偏好保存后再提交模型任务。未完成配置时，发送消息、启动证明等操作返回 HTTP 409。
+
+| 接口 | 操作 |
+| --- | --- |
+| `POST /api/setup` | `action=state` 查看环境。`check` 重检，`install` 的 `keys` 为 `core`、`elan`、`lean`、`codex`、`mathlib` 的子集。轮询 `state` 的 `busy`、`current`、`rows`、`verified`。支持 `pause`、`resume`、`stop`、`verify`。 |
+| `POST /api/setup` | `action=accounts` 返回可用模型。以当前连接的 `preferred` 作为推荐值，保留用户手选项。`action=save` 需要 `model`、`effort`、`prefs` 和当前的 `version`。首次配置传入 `lang` 确定示例语言。 |
+| `POST /api/setup` | 配置完成后，`action=workspace_location` 返回本机路径 `path`。`action=save_preferences` 接收 `prefs`，包含 `preset`、`max_agents`、`lean_slots`、`max_turns`，仅改变新委托的运行偏好。 |
+| `POST /api/examples` | `list` 返回的 `progress` 在首次导入期间包含 `status`、`done`、`total` 和 `current`。若为 `failed`，使用 `action=retry` 继续。 |
+| `POST /api/examples` | `{"action":"list","lang":"zh-CN"}` 列出可用示例。读取 `group` 和 `items[].key`、`title`、`installed`。 |
+| `POST /api/examples` | `{"action":"import","key":"add","lang":"zh-CN"}` 导入一项，返回更新后的列表。批量导入时按顺序逐项提交。 |
+| `POST /api/collections` | 支持读取、编辑、移动、撤销。见[项目集接口](Collections.zh-CN.md)。 |
+
+导入时明确传入 `lang`，省略时默认为 `en`。`add`、`prime`、`even`、`sqrt` 和 `route` 使用本机 Lean 构建。导入不请求模型。
+
+示例项目集有效时，重复导入同一示例保留原项目。项目集改名或解散后，在「设置 → 通用 → 导入示例项目」中重新导入会创建新副本。从 `GET /api/runs` 读取运行 ID，通过 `POST /api/collections` 的 `{"action":"list"}` 查询 `members` 和 `groups`。
+
+### 首页 Pilot 的项目查询
+
+以下为 Pilot 内部只读工具。客户端通过 `POST /api/pilot` 发出提问，在回复的 `card.project_sources` 中读取来源，按 `run`、`kind` 和 `key` 定位项目及记录。
+
+- `inspect_project(run,section,key,query,start)` 读取进展、受阻节点、验收、公理、依赖、Lean 声明、活动和文献。读取历史对话需要在当前请求中明确指定项目和对话意图。
+- `find_verified(query,run)` 检索有核验依据的候选引理，复用前仍需比对声明和假设。
+- `project_trends(weeks)` 按本机自然周汇总最近 1 至 12 周的进展和用量，周一起算。遇到 `partial`、`skipped` 或 `truncated` 时说明数据覆盖范围。
+
+跨项目引理检索和周统计默认排除归档项目与示例。明确提供 `[项目ID]` 可将相应的未归档示例纳入查询。
+
+### 永久删除
+
+向 `POST /api/purge` 发送 `{"action":"preview","kind":"project","id":"运行ID"}`，先展示 `items` 和 `skipped`。归档对话改用 `kind=chat`，并附 `run` 字段，首页取空字符串。清空归档时删除 `id` 字段并设置 `allArchived=true`。用户明确确认后再提交 `{"action":"confirm","token":"预览返回的令牌"}`，取消使用 `action=cancel`。令牌单次使用，有效期五分钟。范围或状态变更时应重新预览。
+
+批量删除所选项目时，使用 `{"action":"preview","kind":"project","ids":["运行ID1","运行ID2"]}`。只提交互不重复的项目 ID。运行中、对话未结束等不符合条件的项目会列在 `skipped` 中。
+
+确认返回的 `projects` 和 `threads` 是已经移出列表的 ID。工程文件与独占附件由后台任务清理。启动时和任务运行期间用 `{"action":"status"}` 查询 `jobs`。每项包含 `id`、`phase`（`checking`、`queued`、`cleaning`、`failed`）、`done`、`total` 和 `unit`（`project`、`chat`、`file`）。`total=0` 表示尚在准备。完成的任务会自动移出列表。失败时用 `{"action":"retry","job":"任务ID"}` 重试已确认的清理操作。应用重启时自动恢复未完成的任务。

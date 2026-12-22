@@ -21,7 +21,7 @@ import json,shutil,sys
 from pathlib import Path
 sys.path.insert(0,'tests')
 from web_fixtures import ATOM,META,TEX,PDF
-from tenon_runtime import cli,budget,documents,pilot_web,pilot_tools
+from tenon_runtime import cli,budget,documents,pilot_web,pilot_tools,model_language
 from tenon_runtime.codex import Codex
 from tenon_panel.server import listener
 
@@ -46,8 +46,9 @@ def respond(self,prompt,schema,**kw):
         results=[post] if query=='test proof' else []
         self.on_search(dict(action=dict(type='search'),results=results))
         return 'web',dict(message='论文是 Test & proof [1]' if results else '',sources=results)
-    if prompt.startswith(pilot_tools.GUIDE):
-        context=json.loads(prompt[len(pilot_tools.GUIDE):])
+    guide = pilot_tools.GUIDE + pilot_tools.HOME_GUIDE + model_language.conversation("zh-CN")
+    if prompt.startswith(guide):
+        context=json.loads(prompt[len(guide):])
         question=context['question']
         if question=='找之前那条帖子':
             return action('web_search',query='unknown post')

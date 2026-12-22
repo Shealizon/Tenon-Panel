@@ -1,0 +1,168 @@
+.dtRetry,
+.dtLinks,
+.dtOutcome,
+.dtHead,
+.dtSet,
+.dtFoot,
+.dtEntry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dtRetry,
+.dtLinks {
+  color: var(--sub);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.dtRetry {
+  justify-content: center;
+  margin-top: 16px;
+}
+.dtRetry button,
+.dtLinks button {
+  color: var(--blue);
+  min-height: 30px;
+  padding: 4px 7px;
+}
+.dtLinks button:hover,
+.dtRetry button:hover {
+  background: var(--soft);
+}
+.dtSummary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px;
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.dtSummary dt {
+  color: var(--sub);
+}
+.dtSummary dd {
+  margin: 0;
+  text-align: right;
+}
+.dtLinks .dtRetry {
+  margin: 0;
+}
+#deliveryDialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 16px 52px #15285222;
+  padding: clamp(16px, 3vw, 24px);
+  text-align: left;
+}
+#deliveryDialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#deliveryDialog::backdrop {
+  background: #14213a40;
+  backdrop-filter: blur(3px);
+}
+.dtHead,
+.dtEntry {
+  justify-content: space-between;
+}
+.dtHead h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+}
+#deliveryDialog p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.dtOutcome {
+  color: var(--green);
+  line-height: 1.5;
+  font-size: 14px;
+}
+.dtOutcome span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.dtOutcome svg,
+.dtOutcome i {
+  flex-shrink: 0;
+}
+.dtWarning {
+  color: var(--warn);
+}
+.dtSource {
+  font-size: 13px;
+  color: var(--sub);
+  margin-top: -8px;
+}
+#deliveryDialog ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 54dvh;
+  border-block: 1px solid var(--line);
+}
+#deliveryDialog li {
+  display: grid;
+  gap: 8px;
+  padding: 15px 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#deliveryDialog li + li {
+  border-top: 1px solid var(--line);
+}
+.dtEntry strong {
+  font: 580 14px/1.6 var(--mono);
+}
+.dtEntry span {
+  white-space: nowrap;
+  color: var(--sub);
+}
+.dtSet {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dtSet span {
+  margin-right: 6px;
+}
+.dtSet code {
+  padding: 2px 6px;
+  font: 12px/1.6 var(--mono);
+  background: var(--paper);
+  border-radius: 5px;
+}
+.dtPath {
+  font: 12px/1.7 var(--mono);
+  color: var(--sub);
+}
+.dtFoot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.dtFoot button {
+  font-size: 14px;
+  min-height: 36px;
+  padding: 8px 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #deliveryDialog[open] {
+    animation: deliveryShow 0.18s cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+  @keyframes deliveryShow {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+  }
+}

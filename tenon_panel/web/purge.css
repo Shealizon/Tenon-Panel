@@ -1,0 +1,258 @@
+/* Keep destructive actions visually separate from reversible archive controls. */
+#projectMenu [data-project='delete'],
+#pilotHistory [data-pilot='deleteChat'],
+.purgeBar button {
+  color: #b3383e;
+}
+#projectMenu [data-project='delete']:not(:disabled):hover,
+#pilotHistory [data-pilot='deleteChat']:hover,
+.purgeBar button:hover {
+  color: #9f2632;
+  background: #fff0f1;
+}
+#projectMenu [data-project='delete']:disabled {
+  color: var(--sub);
+}
+#projectMenu [data-project='delete'] svg {
+  color: inherit;
+}
+.purgeBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-block: 6px;
+  font-size: 13px;
+}
+.purgeBar button {
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 6px;
+}
+#pilotHistory .purgeBar {
+  border-bottom: 1px solid var(--line);
+  justify-content: flex-start;
+  flex: none;
+  padding: 3px 0;
+}
+#purgeDialog {
+  width: min(450px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 16px 60px #18347526;
+  background: white;
+  padding: clamp(16px, 4vw, 24px);
+  color: var(--ink);
+  font-size: 14px;
+}
+#purgeDialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#purgeDialog::backdrop {
+  background: #17274940;
+}
+#purgeDialog .purgeHeading,
+#purgeDialog .purgeActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#purgeDialog .purgeHeading svg {
+  color: #bb353f;
+}
+#purgeDialog h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 640;
+  line-height: 1.4;
+}
+#purgeDescription {
+  color: var(--sub);
+  line-height: 1.4;
+}
+#purgeDialog .purgeItems {
+  max-height: min(34dvh, 280px);
+  min-height: 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+#purgeDialog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#purgeDialog li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 9px 0;
+  line-height: 1.5;
+}
+#purgeDialog li + li,
+#purgeDialog ul:not(:empty) + h3 {
+  border-top: 1px solid var(--line);
+}
+#purgeDialog li div {
+  overflow-wrap: anywhere;
+  flex: 1 1 152px;
+}
+#purgeDialog li small {
+  display: block;
+  font: 11px/1.6 var(--mono);
+  color: var(--sub);
+}
+#purgeDialog li span {
+  font-size: 13px;
+  color: var(--sub);
+}
+#purgeDialog h3 {
+  font-size: 13px;
+  margin: 0;
+  padding-top: 8px;
+  font-weight: 600;
+}
+#purgeDialog .purgeNote,
+#purgeDialog [role='alert'] {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#purgeDialog [role='alert'] {
+  color: #b3383e;
+}
+#purgeDialog .purgeActions {
+  padding-top: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#purgeDialog .purgeActions button {
+  min-height: 38px;
+  font-size: 14px;
+  padding-inline: 14px;
+}
+#purgeDialog [data-purge='confirm'] {
+  color: white;
+  background: #ba323e;
+  font-weight: 560;
+}
+#purgeDialog [data-purge='confirm']:not(:disabled):hover {
+  background: #a62532;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #purgeDialog[open] {
+    animation: purgeOpen 150ms ease-out;
+  }
+  @keyframes purgeOpen {
+    from {
+      opacity: 0;
+      transform: translateY(5px) scale(0.985);
+    }
+  }
+}
+
+/* A single unobtrusive activity bar stays accessible while files are released. */
+#purgeProgress {
+  position: fixed;
+  z-index: 40;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: 16px;
+  width: min(296px, calc(100vw - 32px));
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow:
+    0 5px 28px #16285818,
+    0 1px 4px #1628580a;
+  color: var(--ink);
+  font-size: 14px;
+}
+#purgeProgress > button {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 14px;
+  gap: 10px;
+}
+#purgeProgress > button svg {
+  color: var(--sub);
+  margin-left: auto;
+}
+#purgeProgress > button[aria-expanded='false'] svg {
+  transform: rotate(180deg);
+}
+#purgeProgress:has([aria-expanded='false']) {
+  width: fit-content;
+}
+#purgeProgress.failed strong {
+  color: var(--warn);
+}
+#purgeProgress.failed .spinner {
+  display: none;
+}
+#purgeDetail {
+  padding: 0 14px 12px;
+  font-size: 13px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+#purgeDetail > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#purgeDetail button {
+  color: var(--blue);
+  font-weight: 550;
+  padding: 6px;
+  flex: none;
+}
+#purgeDetail button:hover {
+  background: var(--soft);
+}
+#purgeDetail progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 2px 0 8px;
+  accent-color: var(--blue);
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#purgeDetail progress[value] {
+  appearance: none;
+  background: var(--soft);
+}
+#purgeDetail progress[value]::-webkit-progress-bar {
+  background: var(--soft);
+}
+#purgeDetail progress[value]::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #purgeProgress,
+  #purgeDetail {
+    animation: purgeOpen 160ms ease-out;
+  }
+  #purgeDetail progress[value]::-webkit-progress-value {
+    transition: width 220ms ease;
+  }
+  #purgeProgress > button svg {
+    transition: transform 160ms ease-out;
+  }
+}
+@media (max-width: 780px) {
+  body:has(#purgeProgress:not([hidden])) #toast {
+    bottom: 132px;
+  }
+}

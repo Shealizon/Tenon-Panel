@@ -1,4 +1,4 @@
-import { t, systemMessage } from './i18n.js'
+import { apiFetch, t, systemMessage } from './i18n.js'
 // Project actions are always scoped to the specific row the user opened.
 import { catalog } from './entities.js'
 import { excerpt, marker, matches, words } from './search.js'
@@ -82,6 +82,8 @@ export function comparisonNote([a, b]) {
   return warning.join(t('，', ', '))
 }
 export function installProjects({
+  canPurge,
+  onDeleted,
   $,
   ic,
   esc,
@@ -92,6 +94,7 @@ export function installProjects({
   studio,
   refreshChoices,
   projectName,
+  projectStatus,
 }) {
   const modal = document.createElement('dialog')
   modal.id = 'projectDialog'
@@ -163,12 +166,107 @@ export function installProjects({
   menu.setAttribute('popover', 'auto')
   menu.setAttribute('role', 'group')
   document.body.append(menu)
-  let trigger = null
+  // The popover and preview are scoped to one list. The same project can be visible
+  // both on the home screen and inside the drawer at the same time.
+  let trigger = null,
+    owner = null
+  const tooltip = document.createElement('div')
+  tooltip.id = 'projectPreview'
+  tooltip.setAttribute('role', 'tooltip')
+  tooltip.hidden = true
+  document.body.append(tooltip)
+  let anchor = null,
+    timer
+  function hidePreview() {
+    clearTimeout(timer)
+    anchor?.removeAttribute('aria-describedby')
+    anchor = null
+    tooltip.hidden = true
+  }
+  function projectFields(r) {
+    return [
+      [t('项目集', 'Collection'), view().collections?.groupName(r.id)],
+      [t('收藏', 'Favorite'), r.favorite ? t('已收藏', 'Starred') : t('未收藏', 'Not starred')],
+      [t('运行模式', 'Run mode'), runModes[r.mode]?.label || t('历史模式', 'Legacy')],
+      [t('运行状态', 'Status'), projectStatus(r).label],
+      [r.updated ? t('最近更新', 'Updated') : t('创建时间', 'Created'), time(r.updated || r.created, true)],
+    ]
+  }
+  function showPreview() {
+    if (!anchor?.isConnected || trigger || document.querySelector('dialog[open]')) return hidePreview()
+    const r = view().index.find((r) => r.id === anchor.dataset.select)
+    if (!r) return hidePreview()
+    const box = anchor.getBoundingClientRect()
+    if (!box.height || box.bottom < 0 || box.top > innerHeight) return hidePreview()
+    const [[, folder], [, star], [modeLabel, mode], [statusLabel], [dateLabel, date]] = projectFields(r)
+    const context = anchor.dataset.match
+    tooltip.innerHTML = `<strong>${esc(projectName(r))}</strong>
+      ${context ? `<div class="pmContext">${esc(context)}</div>` : ''}
+      <div class="pmPreviewSummary">
+        ${folder ? `<span>${ic('folder', 15)}<bdi>${esc(folder)}</bdi></span>` : ''}
+        <span class="${r.favorite ? 'pmFavorite' : ''}">${ic('star', 15)}${star}</span>
+      </div>
+      <dl><dt>${modeLabel}</dt><dd>${esc(mode)}</dd>
+      <dt>${statusLabel}</dt><dd>${projectStatus(r).html}</dd>
+      <dt>${dateLabel}</dt><dd>${esc(date)}</dd></dl>`
+    tooltip.hidden = false
+    const w = tooltip.offsetWidth,
+      h = tooltip.offsetHeight
+    const drawer = anchor.closest('#sheet')
+    const edge = drawer?.getBoundingClientRect().left ?? box.left
+    const left = edge - w - 8
+    const x = left >= 8 ? left : Math.max(8, Math.min(innerWidth - w - 8, box.left))
+    const y = left >= 8 ? box.top : box.bottom + h + 16 <= innerHeight ? box.bottom + 6 : box.top - h - 6
+    tooltip.style.left = x + 'px'
+    tooltip.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px'
+    anchor.setAttribute('aria-describedby', tooltip.id)
+  }
+  function schedulePreview(b) {
+    if (anchor === b) return
+    hidePreview()
+    if (!b || trigger || b.closest('.pmItem')?.querySelector('.clCheck')) return
+    anchor = b
+    timer = setTimeout(showPreview, 340)
+  }
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return
+    schedulePreview(e.target.closest('.pmItem .choice'))
+  })
+  document.addEventListener('pointerout', (e) => {
+    if (anchor && !anchor.contains(e.relatedTarget)) hidePreview()
+  })
+  document.addEventListener('focusin', (e) =>
+    schedulePreview(e.target.closest('.pmItem .choice:focus-visible')),
+  )
+  document.addEventListener('focusout', hidePreview)
+  document.addEventListener('pointerdown', hidePreview, true)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && !tooltip.hidden) {
+        e.stopPropagation()
+        e.preventDefault()
+        hidePreview()
+      }
+    },
+    true,
+  )
+  window.addEventListener('resize', hidePreview)
+  window.addEventListener(
+    'scroll',
+    (e) => {
+      hidePreview()
+      if (trigger && e.target !== menu) positionMenu()
+    },
+    true,
+  )
+
   function syncMenu() {
+    if (anchor && !anchor.isConnected) hidePreview()
     if (!trigger) return
     const { id } = trigger.dataset
     const row = view().index.find((r) => r.id === id)
-    const button = $('choices')?.querySelector(`.pmMore[data-id="${CSS.escape(id)}"]`)
+    const button = owner?.isConnected && owner.querySelector(`.pmMore[data-id="${CSS.escape(id)}"]`)
     if (!button || !row) return menu.hidePopover()
     trigger = button
     button.setAttribute('aria-expanded', 'true')
@@ -184,7 +282,19 @@ export function installProjects({
           btn(id, 'compare', 'compare', t('对比项目', 'Compare projects')) +
           btn(id, 'summary', 'gauge', t('运行报告', 'Run report')) +
           btn(id, 'info', 'info', t('项目信息', 'Project details'))) +
-      folder
+      (view().collections?.menu(id) || '') +
+      folder +
+      (canPurge
+        ? btn(
+            id,
+            'delete',
+            'trash',
+            t('永久删除', 'Delete permanently'),
+            live(row.state) || row.state === 'preparing'
+              ? `disabled title="${t('请先暂停项目', 'Pause the project first')}"`
+              : 'aria-haspopup="dialog"',
+          )
+        : '')
     if (menu._html !== content) {
       const active = menu.contains(document.activeElement) && document.activeElement.dataset.project
       menu.innerHTML = menu._html = content
@@ -195,8 +305,9 @@ export function installProjects({
   function positionMenu() {
     if (!trigger) return
     const r = trigger.getBoundingClientRect(),
-      box = $('sheetBody').getBoundingClientRect()
-    const edge = $('sheetBody').querySelector('.shelfControls')?.getBoundingClientRect().bottom || box.top
+      sheet = trigger.closest('#sheetBody'),
+      box = sheet?.getBoundingClientRect() || { top: 0, bottom: innerHeight }
+    const edge = sheet?.querySelector('.shelfControls')?.getBoundingClientRect().bottom || box.top
     if (!r.height || r.bottom <= Math.max(edge, box.top) || r.top >= box.bottom) return menu.hidePopover()
     const above = r.top - 14,
       below = innerHeight - r.bottom - 14
@@ -209,7 +320,7 @@ export function installProjects({
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'closed') {
       trigger?.setAttribute('aria-expanded', 'false')
-      trigger = null
+      trigger = owner = null
     }
   })
   menu.onkeydown = (e) => {
@@ -233,7 +344,6 @@ export function installProjects({
           : (i + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
     ].focus()
   }
-  $('sheetBody').addEventListener('scroll', positionMenu)
   new ResizeObserver(syncMenu).observe($('sheet'))
   async function update(id, key, value) {
     const result = await api('update', id, { changes: { [key]: value } })
@@ -307,6 +417,7 @@ export function installProjects({
     if (info) {
       const fields = [
         [t('名称', 'Name'), name(r.id)],
+        ...projectFields(view().index.find((project) => project.id === r.id) || r),
         [t('运行 ID', 'Run ID'), r.id],
         [t('保存位置', 'Location'), r.folder],
         [t('Lean 工作区', 'Lean workspace'), r.workspace],
@@ -385,7 +496,7 @@ export function installProjects({
   }
   async function download(id, kind) {
     const token = revision
-    const response = await fetch('/api/projects/export', {
+    const response = await apiFetch('/api/projects/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, kind }),
@@ -459,22 +570,33 @@ export function installProjects({
       return
     }
     if (op === 'menu') e.preventDefault()
-    if (working || !id) return
+    if (working || (!id && op !== 'clearArchive')) return
     if (op === 'menu') {
       const closing = trigger === button
       if (trigger) menu.hidePopover()
       if (closing) return
       trigger = button
+      owner = button.closest('#choices,#pilotRecent')
       menu.showPopover({ source: button })
       syncMenu()
       menu.querySelector('button:enabled')?.focus({ preventScroll: true })
       return
     }
     if (menu.contains(button)) menu.hidePopover()
+    if (op === 'collection') return view().collections?.move([id])
     working = true
     if (!button.closest('.pmTools')) button.disabled = true
     const html = button.innerHTML
     try {
+      if (canPurge && (op === 'delete' || op === 'clearArchive')) {
+        const { reviewDeletion } = await import('./purge.js')
+        const result = await reviewDeletion(
+          { post, ic, esc, toast },
+          { kind: 'project', ...(op === 'delete' ? { id } : { allArchived: true }) },
+        )
+        if (result) await deleted(result)
+        return
+      }
       if (op === 'rename') rename(id)
       if (op === 'archived' || op === 'favorite')
         await update(id, op, !view().index.find((r) => r.id === id)?.[op])
@@ -553,8 +675,14 @@ export function installProjects({
       if (token === generation) toast(t('命题索引暂不可用', 'Claim index unavailable'))
     }
   }
+  async function deleted(result) {
+    for (const key of result.projects) labels.delete(key)
+    await onDeleted(result)
+  }
   return {
     search,
+    refresh: poll,
+    deleted,
     tools,
     syncMenu,
     match: (id, q) => labels.get(id)?.ids.has(q.toUpperCase()),

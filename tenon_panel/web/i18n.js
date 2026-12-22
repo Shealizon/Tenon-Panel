@@ -7,7 +7,18 @@ function normalize(value) {
   return null
 }
 const requested = normalize(new URLSearchParams(globalThis.location?.search).get('lang'))
+// The desktop launcher chooses a new loopback port on every start. Only the
+// two locale codes can cross ports. Hosted replays use their own origin.
+const desktop = globalThis.location?.hostname === '127.0.0.1'
 function preference() {
+  if (desktop) {
+    try {
+      const saved = document.cookie.match(/(?:^|;\s*)tenonLanguage=(en|zh-CN)(?:;|$)/)
+      if (saved) return saved[1]
+    } catch {
+      // Cookie access may be blocked by the browser.
+    }
+  }
   try {
     return normalize(
       typeof window === 'undefined'
@@ -18,7 +29,18 @@ function preference() {
     return null
   }
 }
-export const language = requested || preference() || 'en'
+// Use the first browser language, including regional Chinese variants.
+// An explicit choice in Settings takes precedence on later visits.
+const browserLanguage = typeof window === 'undefined' ? null : window.navigator?.language
+export const language = requested || preference() || (/^zh(?:-|$)/i.test(browserLanguage) ? 'zh-CN' : 'en')
+
+// Keep per-request locale separate from the server process. Two windows
+// can create projects in different languages at the same time.
+export function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers)
+  headers.set('X-Tenon-Language', language)
+  return fetch(url, { ...options, headers })
+}
 export const isEnglish = () => language === 'en'
 export const t = (zh, en) => (isEnglish() ? en : zh)
 
@@ -37,28 +59,52 @@ export function installLanguage(prepare) {
     if (el.dataset.zhTitle) el.title = el.dataset.zhTitle
     if (el.dataset.zhLabel) el.setAttribute('aria-label', el.dataset.zhLabel)
   }
-  const button = document.getElementById('language')
-  button.title = t('Switch to English', '切换到简体中文')
-  button.setAttribute('aria-label', button.title)
-  button.lang = t('en', 'zh-CN')
-  button.querySelector('span').textContent = t('EN', '中文')
-  button.onclick = () => {
-    if (prepare?.() === false) return
-    const target = t('en', 'zh-CN')
-    const next = new URL(location.href)
-    next.searchParams.set('lang', target)
-    try {
-      localStorage.setItem(storageKey, target)
-    } catch {
-      // The explicit URL also works if storage is disabled.
+  const target = t('en', 'zh-CN')
+  function bind(button, dirty) {
+    button.title = t('Switch to English', '切换到简体中文')
+    button.setAttribute('aria-label', button.title)
+    button.lang = target
+    button.onclick = () => {
+      if (prepare?.(dirty?.()) === false) return
+      const next = new URL(location.href)
+      next.searchParams.set('lang', target)
+      try {
+        localStorage.setItem(storageKey, target)
+      } catch {
+        // The explicit URL also works if storage is disabled.
+      }
+      if (desktop) {
+        try {
+          document.cookie = 'tenonLanguage=' + target + '; Path=/; Max-Age=31536000; SameSite=Strict'
+        } catch {
+          // The origin preference and the explicit URL still work.
+        }
+      }
+      location.replace(next)
     }
-    location.replace(next)
+  }
+  // Setup and standalone replays have no settings dialog.
+  const standalone = document.getElementById('language')
+  if (standalone) {
+    standalone.querySelector('span').textContent = t('EN', '中文')
+    bind(standalone)
+  }
+  return (heading, dirty) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'settingsLanguage'
+    button.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></svg>${t('English', '简体中文')}`
+    bind(button, dirty)
+    heading.lastElementChild.before(button)
   }
 }
 
 // Match complete diagnostics only. Unknown details (including Lean output)
 // stay verbatim so the user can copy them back into a terminal or issue.
 const errors = new Map([
+  ['请选择', 'Choose an option'],
+  ['请确认反馈。', 'Review your feedback.'],
+  ['已更新反馈图片。', 'Feedback images updated.'],
   ['暂时无法读取运行记录', 'Run log temporarily unavailable.'],
   ['未找到可读取的运行记录', 'No accessible run log found.'],
   ['仅接受本机访问', 'Only local access is allowed.'],
@@ -116,7 +162,27 @@ const errors = new Map([
     'Review the project for sensitive information or local paths before exporting.',
   ],
   ['交付文件已变化，请先检查工程', 'The delivered files changed. Check the project before continuing.'],
+  ['已更新委托。', 'Task updated.'],
+  ['委托已准备好。', 'Your draft is ready.'],
+  ['已恢复上一版委托。', 'Previous draft restored.'],
+  ['项目集已更新，请刷新后重试', 'Collections changed. Reopen and try again.'],
+  ['项目集设置无效', 'Check the collection settings.'],
+  ['项目集不存在，请重新选择', 'This collection is no longer available. Choose another.'],
+  ['已有同名项目集', 'That collection name is already in use.'],
+  ['无法读取本机项目集', 'Cannot read local collections.'],
+  ['请分批整理项目集', 'Organize fewer projects at a time.'],
+  ['请在主页的交互对话中整理项目集', 'Organize collections from an interactive chat on Home.'],
   ['归档预览已变化，请重新确认', 'The archive preview changed. Review it again.'],
+  ['删除预览已失效，请重新确认', 'This preview expired. Open a new preview.'],
+  ['项目或对话已更改，请重新确认', 'The project or chat changed. Review it again.'],
+  ['核验记录与当前工程不一致，请先复核工程。', 'The project changed. Review its verification records first.'],
+  ['请先完成核验并生成交付记录。', 'Finish verification and prepare a delivery record first.'],
+  [
+    '交付说明生成失败，请检查模型连接和项目预算。',
+    'Check your model connection and project budget before retrying.',
+  ],
+  ['请先检查当前项目状态。', 'Check the current project status before retrying.'],
+  ['删除范围无效', 'Invalid deletion request.'],
   ['依赖声明已变化', 'A dependency declaration changed.'],
   ['接口已变化', 'The interface changed.'],
   ['前提已更新', 'Premises updated.'],

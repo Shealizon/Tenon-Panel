@@ -1,5 +1,4 @@
-import { enableTranslations } from './translate.js'
-import { t as tr, isEnglish, installLanguage, keepLanguage, systemMessage } from './i18n.js'
+import { apiFetch, t as tr, isEnglish, installLanguage, keepLanguage, systemMessage } from './i18n.js'
 import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
 import { chatMarkdown } from './markdown.js'
 import {
@@ -45,6 +44,7 @@ const esc = (s) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 const icons = {
+  folder: 'M2.5 6a2 2 0 0 1 2-2H9l2.5 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z',
   chatHistory:
     'M2.5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-5 4zM9 16v.5a2 2 0 0 0 2 2h6l4.5 3v-11a2 2 0 0 0-2-2',
   chatNew: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3.5zM9 11h6m-3-3v6',
@@ -54,6 +54,7 @@ const icons = {
   pencil: 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
   star: 'M12 3l2.9 6 6.6.9-4.8 4.7 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.7L9.1 9Z',
   archive: 'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
+  trash: 'M3 6h18M9 6V3h6v3m-10 0 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
   compare: 'M4 6h16m-4-4 4 4-4 4M20 18H4m4-4-4 4 4 4',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   economy:
@@ -93,6 +94,9 @@ const icons = {
   down: 'm6 9 6 6 6-6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   tick: 'm4.5 12 5 5 10-11',
+  checkbox: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM7 12l3.5 3.5L17 8',
+  addFolder:
+    'M3 6a2 2 0 0 1 2-2H9l2.5 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 10v7m-3.5-3.5h7',
   close: 'm6 6 12 12M6 18 18 6',
   plus: 'M4 12h16M12 4v16',
   minus: 'M4 12h16',
@@ -132,14 +136,16 @@ function set(id, html) {
   el._html = html
   el.innerHTML = html
 }
-void enableTranslations()
-installLanguage(() => {
+const addLanguageSwitch = installLanguage((changed) => {
   if (
-    (pilot?.hasPendingAttachments?.() || studio?.hasPendingAttachments?.()) &&
+    (changed ||
+      $('settings')?.hasAttribute('data-draft') ||
+      pilot?.hasPendingAttachments?.() ||
+      studio?.hasPendingAttachments?.()) &&
     !confirm(
       tr(
-        '切换语言会刷新页面，未保存的草稿或附件可能丢失。仍要切换吗？',
-        'Changing language reloads the page. Unsaved drafts or attachments may be lost. Continue?',
+        '切换语言会刷新页面，未保存的设置、草稿或附件可能丢失。仍要切换吗？',
+        'Changing language reloads the page. Unsaved settings, drafts or attachments may be lost. Continue?',
       ),
     )
   )
@@ -176,6 +182,10 @@ function previousView() {
 }
 const languageView = previousView()
 let params = new URL(location.href).searchParams
+const demoFlags = new URLSearchParams(params)
+// Example imports publish standard projects into the local collection.
+let guide
+
 // Preserve shared links from before the two proof views were unified.
 if (['local', 'trace'].includes(params.get('view')) && params.has('focus') && !params.has('panel')) {
   params.set('panel', 'node')
@@ -243,6 +253,19 @@ function spaceView() {
     index,
     entities,
     lib,
+    onboarding: capabilities?.onboarding,
+    needsSetup: capabilities?.needsSetup,
+    requireSetup() {
+      if (!capabilities?.needsSetup) return false
+      if (guide) guide.then((ui) => ui?.setupPrompt())
+      else location.assign('/?setup=1')
+      return true
+    },
+    preview: capabilities?.preview,
+    prefs: capabilities?.prefs || {},
+    collections,
+    projects,
+    projectRow,
     choices: capabilities?.choices,
     connections: capabilities?.connections,
     maxAgentsLimit: capabilities?.max_agents_limit || 4,
@@ -748,7 +771,7 @@ function revisionButton(cls = '') {
   return `<button class="${cls}" data-action="revise" aria-label="${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}">${ic(canRevise ? 'pencil' : 'clock', 15)}${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}${run.revision > 1 ? ' · v' + run.revision : ''}</button>`
 }
 function requestBody(text) {
-  return '<div class="chatBody requestPreview" data-translate tabindex="0">' + renderText(text) + '</div>'
+  return '<div class="chatBody requestPreview" tabindex="0">' + renderText(text) + '</div>'
 }
 function source() {
   const source = run.input || {},
@@ -1068,7 +1091,7 @@ function result() {
     ${mark(f.final ? 'result' : 'warn')}
     <h1>${esc(message)}</h1>${switcher()}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
-      <time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time></div>
+      ${runElapsed(f) === '--:--:--' ? '' : `<time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time>`}</div>
     ${
       blocked
         ? `<button class="pmBlocker" data-node="${esc(blocked.key)}">
@@ -1085,8 +1108,10 @@ function result() {
       ${action('export', 'download', tr('导出', 'Export'), 'secondary')}</div>`
         : ''
     }
+    ${can && deliveryTools ? deliveryTools.retry(run, f) : ''}
     ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}${tr('整理为 Lean 预设', 'Save as Lean Preset')}</button>` : ''}
     <div class="pmLinks">
+      ${can && deliveryTools ? deliveryTools.audit(run) : ''}
       <button data-action="report">${ic('shield', 16)}${tr('核验详情', 'Verification')}</button>
       ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('证明详情', 'Proof')}</button>` : ''}
       ${can ? action('summary', 'gauge', tr('运行报告', 'Run report')) : ''}
@@ -2558,14 +2583,15 @@ function drawJournal() {
   }
 }
 function report() {
-  const note = f.note || f.detail || ''
+  const note = f.note || ''
   const render = chatMarkdown(
     f.nodes,
     { entities, lib, tasks: collaboration().tasks, reference, blockLink, actorRef },
     esc,
   )
   const body = `<div class="chatBody">${render(note)}</div>`
-  return `${note ? sectionTitle('journal', tr('交付说明', 'Delivery notes')) + body : ''}
+  return `${deliveryTools && manage() ? deliveryTools.summary(run, f, stateName) : ''}
+    ${note ? sectionTitle('journal', tr('交付说明', 'Delivery notes')) + body : ''}
     ${f.scope?.assumptions ? sectionTitle('book', tr('允许的假设', 'Allowed assumptions')) + `<p>${prose(f.scope.assumptions)}</p>` : ''}
     ${sectionTitle('shield', tr('验收范围', 'Verification scope'))}<p>${run.validation === 'lean' ? tr('Lean 声明与实际引用 · 未复核原文语义', 'Lean declarations and references · source meaning not reviewed') : tr('Lean 核验、实际引用及原文复核', 'Lean verification, proof references and source review')}</p>
     ${sectionTitle('target', tr('委托的命题', 'Requested claim'))}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
@@ -2598,7 +2624,7 @@ function planView(n) {
   if (!n.manager && !n.via && !n.issues.length) return ''
   const steps = (list) =>
     list?.length
-      ? `<ol class="planSteps">${list.map((s) => `<li><p data-translate>${mentions(s)}</p></li>`).join('')}</ol>`
+      ? `<ol class="planSteps">${list.map((s) => `<li><p>${mentions(s)}</p></li>`).join('')}</ol>`
       : ''
   const older = n.routes.length
     ? `<details class="priorPlans" data-key="${esc(n.key)}">
@@ -2630,7 +2656,7 @@ function planView(n) {
     </div>`,
       )
       .join('')}
-    ${n.via ? `<p data-translate>${mentions(n.via)}</p>` : ''}
+    ${n.via ? `<p>${mentions(n.via)}</p>` : ''}
     ${steps(n.steps)}${older}
   </section>`
 }
@@ -2705,10 +2731,10 @@ function nodeView(n) {
   if (!n) return empty(tr('该时刻暂无此命题', 'Claim unavailable at this point'))
   const usedBy = f.tasks.filter((t) => t.children.includes(n.key))
   const summary = `<section class="goalText">${sectionTitle('target', tr('目标', 'Goal'))}
-    <div class="prose chatBody" data-translate data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
+    <div class="prose chatBody" data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
   return `${summary}
     ${n.archived ? tr('<p class="warning">旧方案 · 已移出当前证明树</p>', '<p class="warning">Previous plan · Removed from current proof</p>') : ''}
-    ${n.reason ? `<p class="warning" data-translate data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
+    ${n.reason ? `<p class="warning" data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
     ${replanBranch(n)}
     ${!n.archived && (n.verdict === 'conditional' || (page === 'goals' && n.children.length)) ? conditionDetails(n) : ''}
     ${
@@ -2775,30 +2801,59 @@ const projectStates = {
   stopping: ['stop', 'hold', tr('停止中', 'Stopping')],
   stopped: ['stop', 'quiet'],
   completed: ['tick', 'done'],
+  refuted: ['tick', 'refuted', tr('已证伪', 'Refuted')],
   review: ['alert', 'hold', tr('待复核', 'Needs review')],
   blocked: ['alert', 'hold', tr('受阻', 'Blocked')],
   failed: ['alert', 'error', tr('失败', 'Failed')],
   interrupted: ['alert', 'error', tr('已中断', 'Interrupted')],
 }
-function projectStatus(project, format = esc) {
+function projectDisplayState(project) {
   const current = project.id === run?.id
-  const state =
-    current && run?.integrity
-      ? 'review'
-      : (current ? f?.state === 'prepared' : project.prepared) && project.state === 'paused'
-        ? 'prepared'
-        : project.state
+  if (current && run?.integrity) return 'review'
+  // A verified counterexample closes a project even when its original goal is blocked.
+  const verdict = project.verdict || (project === run && index.find((r) => r.id === project.id)?.verdict)
+  if (verdict === 'refuted' && ['completed', 'blocked'].includes(project.state)) return 'refuted'
+  if ((current ? f?.state === 'prepared' : project.prepared) && project.state === 'paused') return 'prepared'
+  return project.state
+}
+function projectStatus(project, format = esc, compact = false) {
+  const state = projectDisplayState(project)
   const [icon, tone, label = stateName[state]] = Object.hasOwn(projectStates, state)
     ? projectStates[state]
     : ['info', 'quiet', tr('未知', 'Unknown')]
   const mark = icon === 'activity' ? activityGlyph() : ic(icon, 16)
+  const text =
+    compact && state === 'prepared'
+      ? tr('待启动', 'Ready')
+      : compact && state === 'review'
+        ? tr('待复核', 'Review')
+        : label
   return {
     label,
-    html: `<em class="projectState" data-tone="${tone}" title="${label}" aria-label="${label}">${mark}<span>${format(label)}</span></em>`,
+    html: `<em class="projectState" data-tone="${tone}" title="${label}" aria-label="${label}">${mark}<span>${format(text)}</span></em>`,
   }
 }
 const projectName = (r) => r.title || catalog(r).project.fullLabel
-let filter = 'all',
+const filterKey = 'tenon.projectTab'
+const filterTabs = {
+  all: tr('最近', 'Recent'),
+  groups: tr('项目集', 'Collections'),
+  star: tr('收藏', 'Starred'),
+  live: tr('运行中', 'Live'),
+  held: tr('待处理', 'Pending'),
+  done: tr('已完成', 'Done'),
+  archive: tr('归档', 'Archive'),
+}
+function savedFilter() {
+  try {
+    const key = localStorage.getItem(filterKey)
+    if (Object.hasOwn(filterTabs, key)) return key
+  } catch {
+    /* Storage is optional. */
+  }
+  return 'all'
+}
+let filter = savedFilter(),
   searchTimer,
   pendingPick = null
 // null means idle. The empty ID is the explicit “follow current run” choice.
@@ -2814,15 +2869,10 @@ function showPendingPick(id = pendingPick) {
     `[data-select="${CSS.escape(pendingPick)}"]:not([aria-busy])`,
   )) {
     row.setAttribute('aria-busy', 'true')
-    row
-      .querySelector('svg')
-      ?.insertAdjacentHTML(
-        'beforebegin',
-        tr(
-          '<i class="spinner pmLoading" role="status" aria-label="正在打开项目"></i>',
-          '<i class="spinner pmLoading" role="status" aria-label="Opening project"></i>',
-        ),
-      )
+    const spinner = `<i class="spinner pmLoading" role="status" aria-label="${tr('正在打开项目', 'Opening project')}"></i>`
+    const state = row.querySelector('.projectState')
+    if (state) state.insertAdjacentHTML('beforebegin', spinner)
+    else row.insertAdjacentHTML('afterbegin', spinner)
   }
 }
 function markCurrentProject() {
@@ -2833,58 +2883,96 @@ function markCurrentProject() {
   previous?.setAttribute('aria-pressed', 'false')
   current?.setAttribute('aria-pressed', 'true')
 }
+
+// Drawer and home use identical project rows. Only the drawer participates in multi-select and drag.
+function projectRow(r, { hl = esc, drawer = false, context = '', status = projectStatus(r, hl, true) } = {}) {
+  const label = projectName(r)
+  const group = drawer ? collections : null
+  const check = group?.check(r) || ''
+  return `<div class="pmItem"${group && filter === 'groups' ? ` data-cl-id="${esc(r.id)}" draggable="true"` : ''}>
+    ${check}<button class="choice" data-select="${esc(r.id)}" aria-pressed="false"${context ? ` data-match="${esc(context)}"` : ''}>
+      <span class="choiceTitle">${hl(label)}</span>
+      <span class="pmStatus">${status.html}</span>
+    </button>${check ? '' : projects?.tools(r, label) || ''}</div>`
+}
+function setProjectTab(key) {
+  if (!$('choices')) return
+  if (filter !== key) collections?.resetSelection()
+  filter = key
+  try {
+    localStorage.setItem(filterKey, key)
+  } catch {
+    /* Keep this tab for the current session. */
+  }
+  for (const b of box.querySelectorAll('[data-filter]'))
+    b.setAttribute('aria-pressed', b.dataset.filter === filter)
+  box
+    .querySelector('[data-filter][aria-pressed=true]')
+    ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  refreshChoices()
+  box.scrollTop = 0
+}
 function refreshChoices() {
   const query = $('search').value.trim().toLowerCase(),
     terms = words(query),
     hl = marker(query, esc)
-  const rows = index
-    .map((r) => {
-      if (
-        filter === 'archive'
-          ? !r.archived
-          : r.archived ||
-            (filter === 'star' && !r.favorite) ||
-            (filter === 'live' && !live(r.state)) ||
-            (filter === 'held' &&
-              !['setup_failed', 'paused', 'blocked', 'failed', 'interrupted', 'waiting'].includes(r.state)) ||
-            (filter === 'done' && r.state !== 'completed')
-      )
-        return ''
-      const status = projectStatus(r, hl)
-      const project = catalog(r).project,
-        label = r.title || project.fullLabel
+  const matchesHere = []
+  const source =
+    filter === 'all'
+      ? [...index].sort((a, b) => (b.updated || b.created || '').localeCompare(a.updated || a.created || ''))
+      : index
+  for (const r of source) {
+    const state = projectDisplayState(r)
+    if (
+      filter === 'archive'
+        ? !r.archived
+        : r.archived ||
+          (filter === 'star' && !r.favorite) ||
+          (filter === 'live' && !live(r.state)) ||
+          (filter === 'held' &&
+            ![
+              'setup_failed',
+              'paused',
+              'prepared',
+              'blocked',
+              'review',
+              'failed',
+              'interrupted',
+              'waiting',
+            ].includes(state)) ||
+          (filter === 'done' && !['completed', 'refuted'].includes(state))
+    )
+      continue
+    const status = projectStatus(r, hl, true)
+    let context = ''
+    if (query) {
+      const label = projectName(r)
       const mode = Object.hasOwn(runModes, r.mode) ? runModes[r.mode] : null
       const fields = [
-        terms.includes(stateName[r.state]) ? stateName[r.state] : '',
         status.label,
+        terms.includes(stateName[state]) ? stateName[state] : '',
         mode?.label,
         r.id,
         r.goal,
+        ...(collections?.searchContext(r.id) || []),
         ...(r.files || []),
         r.statement,
       ]
       const claim = projects?.match(r.id, query)
-      if (query && !claim && !matches(terms, label, ...fields)) return ''
-      const context =
-        query && !matches(terms, label, mode?.label, status.label)
-          ? claim
-            ? query.toUpperCase()
-            : fields.find((s) => s && terms.some((t) => matches([t], s) && !matches([t], label)))
-          : ''
-      const stamp = time(r.created, true),
-        [date, clock = ''] = stamp.split(/\s+(?=\d\d:)/)
-      return `<div class="pmItem"><button class="choice" data-select="${esc(r.id)}" aria-pressed="false">
-      <span class="choiceTitle">${entity({ ...project, label, description: label }, hl)}</span>
-      <small class="pmMeta">
-        <time datetime="${esc(r.created)}" title="${stamp}"><span>${date} </span>${clock}</time>
-        ${mode ? `<span class="pmMode ${r.mode}" role="img" aria-label="${mode.label}" title="${mode.label}">${ic(r.mode, 15)}</span>` : ''}
-        ${r.favorite ? `<span class="pmFavorite" role="img" aria-label="${tr('已收藏', 'Starred')}" title="${tr('已收藏', 'Starred')}">${ic('star', 14)}</span>` : ''}
-        ${r.archived ? `<span class="pmArchived" role="img" aria-label="${tr('已归档', 'Archived')}" title="${tr('已归档', 'Archived')}">${ic('archive', 15)}</span>` : ''}
-        ${status.html}
-      </small>${context ? `<small class="queryExcerpt">${hl(excerpt(context, terms, 50))}</small>` : ''}</button>
-      ${projects?.tools(r, label) || ''}</div>`
-    })
-    .join('')
+      if (!claim && !matches(terms, label, ...fields)) continue
+      if (!matches(terms, label, mode?.label, status.label)) {
+        const match = claim
+          ? query.toUpperCase()
+          : fields.find((s) => s && terms.some((t) => matches([t], s) && !matches([t], label)))
+        if (match) context = excerpt(match, terms, 64)
+      }
+    }
+    matchesHere.push({ r, status, context })
+  }
+  const renderRow = ({ r, status, context }) => projectRow(r, { drawer: true, status, context, hl })
+  const rows = collections
+    ? collections.render(matchesHere, filter, terms, hl, renderRow)
+    : matchesHere.map(renderRow).join('')
   const focused = document.activeElement
   const noMatch = query
     ? tr('未找到项目', 'Project not found')
@@ -2896,9 +2984,14 @@ function refreshChoices() {
         done: tr('暂无已完成项目', 'No completed projects'),
         archive: tr('暂无归档项目', 'No archived projects'),
       }[filter]
-  const html =
-    rows || `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}</div>`
-  const liveNow = index.some((r) => live(r.state))
+  const clear =
+    capabilities?.purge && filter === 'archive' && !query && rows && !collections?.selecting()
+      ? `<div class="purgeBar"><button data-project="clearArchive" aria-haspopup="dialog">${ic('trash', 15)}${tr('清空项目归档', 'Clear project archive')}</button></div>`
+      : ''
+  const html = rows
+    ? clear + rows
+    : `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}</div>`
+  const liveNow = filter === 'all' && !collections?.selecting() && index.some((r) => live(r.state))
   set('followRun', ic('target') + tr('跟随当前运行', 'Follow active run') + (!selected ? ic('tick') : ''))
   if ($('choices')._html === html && $('followRun').hidden === !liveNow) return markCurrentProject()
   const edge = Math.max(
@@ -2907,7 +3000,9 @@ function refreshChoices() {
   )
   const anchor =
     box.scrollTop > 0 &&
-    [...$('choices').querySelectorAll('.choice')].find((el) => el.getBoundingClientRect().bottom > edge)
+    [...$('choices').querySelectorAll('.choice')].find(
+      (el) => !el.closest('[inert]') && el.getBoundingClientRect().bottom > edge,
+    )
   const before = anchor && anchor.getBoundingClientRect().top
   $('followRun').hidden = !liveNow
   set('choices', html)
@@ -2915,17 +3010,23 @@ function refreshChoices() {
   showPendingPick()
   if (anchor) {
     const next = $('choices').querySelector(`[data-select="${CSS.escape(anchor.dataset.select)}"]`)
-    if (next) box.scrollTop += next.getBoundingClientRect().top - before
+    if (next && !next.closest('[inert]') && next.getClientRects().length)
+      box.scrollTop += next.getBoundingClientRect().top - before
   }
   projects?.syncMenu()
-  if (focused?.matches('.choice,.pmTools button') && !focused.isConnected) {
-    const { select, id, project } = focused.dataset
+  if (
+    focused?.matches('.choice,.pmTools button,.clToggle,.clCheck,.clFolder button') &&
+    !focused.isConnected
+  ) {
+    const { select, id, project, cl } = focused.dataset
     const next = $('choices').querySelector(
       select
         ? `[data-select="${CSS.escape(select)}"]`
-        : `[data-id="${CSS.escape(id)}"][data-project="${project}"]`,
+        : cl
+          ? `[data-cl="${cl}"][data-id="${CSS.escape(id)}"]`
+          : `[data-id="${CSS.escape(id)}"][data-project="${project}"]`,
     )
-    ;(next || $('search')).focus({ preventScroll: true })
+    ;(next && !next.closest('[inert]') ? next : $('search')).focus({ preventScroll: true })
   }
 }
 // The shelf and graph use the same frame. Never search later events during replay.
@@ -3205,7 +3306,10 @@ function refreshSheet() {
       if (history && history.dataset.key === previous) history.open = true
     }
     if (dialog === 'report')
-      set('sheetBody', f?.ready ? report() : empty(tr('暂无交付记录', 'No delivery record')))
+      set(
+        'sheetBody',
+        f?.pages.includes('result') ? report() : empty(tr('暂无交付记录', 'No delivery record')),
+      )
     if (dialog === 'library') showLibrary()
     if (dialog === 'proof' || dialog === 'block') set('sheetBody', libraryWarning() + blockBody(b))
   }
@@ -3268,27 +3372,28 @@ function openSheet(type, key = '', opts = {}) {
   }
   if (!same && type !== 'node') box.scrollTop = 0
   if (type === 'pick') {
+    if (!projects || (filter === 'groups' && !collections)) filter = 'all'
     set(
       'sheetBody',
       `<div class="shelfControls"><label class="sheetSearch">${ic('search', 17)}
         <input id="search" type="search" name="projects" autocomplete="off" placeholder="${tr('搜索项目、命题编号、文件…', 'Search projects, claim IDs, files…')}" aria-label="${tr('搜索项目', 'Search projects')}">
       </label>${
         projects
-          ? `<div class="pmFilters">${Object.entries({
-              all: tr('最近', 'Recent'),
-              star: tr('收藏', 'Starred'),
-              live: tr('运行中', 'Running'),
-              held: tr('待处理', 'Pending'),
-              done: tr('已完成', 'Completed'),
-              archive: tr('归档', 'Archived'),
-            })
-              .map(([k, v]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${v}</button>`)
+          ? `<div class="pmFilters" role="group" aria-label="${tr('项目筛选', 'Filter projects')}">${Object.entries(
+              filterTabs,
+            )
+              .filter(([key]) => key !== 'groups' || collections)
+              .map(
+                ([k, v]) =>
+                  `<button data-filter="${k}" aria-pressed="${k === filter}" aria-label="${v}">${k === 'star' ? ic('star', 15) + '<span>' + v + '</span>' : v}</button>`,
+              )
               .join('')}</div>`
           : ''
-      }</div>
-      <button class="follow" id="followRun" data-select=""></button><div id="choices"></div>`,
+      }${collections ? '<div id="clShelf"></div>' : ''}</div>
+      ${collections ? '<div id="clBrowse"></div>' : ''}<button class="follow" id="followRun" data-select=""></button><div id="choices"></div>`,
     )
     $('search').value = ''
+    collections?.opened()
     refreshChoices()
     $('search').oninput = (e) => {
       if (e?.isComposing) return
@@ -3298,13 +3403,22 @@ function openSheet(type, key = '', opts = {}) {
       const q = $('search').value.trim()
       searchTimer = setTimeout(() => projects?.search(q), 260)
     }
-    box.querySelector('.pmFilters')?.addEventListener('click', (e) => {
-      if (!e.target.dataset.filter) return
-      filter = e.target.dataset.filter
-      for (const b of e.currentTarget.children) b.setAttribute('aria-pressed', b.dataset.filter === filter)
-      refreshChoices()
-      box.scrollTop = 0
-    })
+    const tabs = box.querySelector('.pmFilters')
+    if (tabs) {
+      tabs.onclick = (e) => {
+        const key = e.target.closest('[data-filter]')?.dataset.filter
+        if (key) setProjectTab(key)
+      }
+      tabs.onwheel = (e) => {
+        if (e.deltaX || e.ctrlKey || tabs.scrollWidth <= tabs.clientWidth) return
+        const before = tabs.scrollLeft
+        tabs.scrollLeft += e.deltaY
+        if (tabs.scrollLeft !== before) e.preventDefault()
+      }
+      requestAnimationFrame(() =>
+        tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }),
+      )
+    }
   }
   if (run && page === 'tree' && type === 'node' && $('explorer')) {
     explorer.draw()
@@ -3848,7 +3962,7 @@ function refreshBudget() {
   document.head.append(style)
   loadingBudget = import('./budget.js')
     .then(({ installBudget }) => {
-      budgetPanel = installBudget({ ic, esc, poll, copy, budgetStop })
+      budgetPanel = installBudget({ ic, esc, poll, copy, budgetStop, addLanguageSwitch })
       refreshBudget()
       if (params.get('settings') === '1' && run?.budget) budgetPanel.open()
       else if (params.get('budget') === '1' && run?.budget) budgetPanel.usage()
@@ -4048,6 +4162,7 @@ function updateURL() {
   if (dialog === 'journal' && focusedTask) u.searchParams.set('task', focusedTask)
   if (target && f?.targets.includes(target)) u.searchParams.set('target', target)
   if (page === 'tree' && run) explorer?.write(u.searchParams)
+  if (document.body.dataset.practice === 'true') u.searchParams.set('practice', '1')
   history.replaceState(history.state, '', keepLanguage(u))
 }
 function pause() {
@@ -4452,7 +4567,11 @@ async function read(path, version, timeout = 6000) {
     timer = setTimeout(() => ctrl.abort(), timeout)
   try {
     const headers = version?.etag ? { 'If-None-Match': version.etag } : {}
-    const res = await fetch(path, { cache: version ? 'no-store' : 'no-cache', headers, signal: ctrl.signal })
+    const res = await apiFetch(path, {
+      cache: version ? 'no-store' : 'no-cache',
+      headers,
+      signal: ctrl.signal,
+    })
     if (res.status === 304 && version?.etag) return null
     if (!res.ok) throw Object.assign(new Error('request failed'), { status: res.status })
     if (version) {
@@ -4473,7 +4592,9 @@ async function read(path, version, timeout = 6000) {
     clearTimeout(timer)
   }
 }
-let projects,
+let deliveryTools,
+  projects,
+  collections,
   studio,
   loadingStudio,
   capabilities,
@@ -4492,6 +4613,10 @@ async function loadStudio() {
     }
     loadingStudio = Promise.all([import('./studio.js'), import('./projects.js').catch(() => null)])
       .then(async ([{ installStudio, post }, pm]) => {
+        if (capabilities?.deliveryTools && !capabilities.preview) {
+          const { installDelivery } = await import('./delivery.js')
+          deliveryTools = installDelivery({ ic, esc, post, poll, view: spaceView, toast })
+        }
         studio = installStudio({
           $,
           set,
@@ -4516,7 +4641,38 @@ async function loadStudio() {
           openSettings: () => budgetPanel?.open(),
           view: spaceView,
         })
+        if (capabilities?.collections) {
+          const { installCollections } = await import('./collections.js')
+          collections = installCollections({
+            $,
+            ic,
+            esc,
+            post,
+            toast,
+            view: spaceView,
+            refreshChoices,
+            openSheet,
+            setProjectTab,
+            canPurge: capabilities.purge,
+            projectName,
+          })
+        }
+        if (capabilities.purge)
+          import('./purge.js')
+            .then(({ resumeCleanup }) => resumeCleanup({ post, ic, esc, toast }))
+            .catch(() => {})
         projects = pm?.installProjects({
+          canPurge: capabilities.purge,
+          onDeleted: (result) => {
+            const removed = new Set(result.projects)
+            pilot?.forgetDeleted(result)
+            collections?.reload()
+            index = index.filter((r) => !removed.has(r.id))
+            for (const id of removed) readingPlaces.delete(id)
+            if (removed.has(run?.id)) return goHome()
+            if (dialog === 'pick') refreshChoices()
+            return poll()
+          },
           $,
           ic,
           esc,
@@ -4525,8 +4681,9 @@ async function loadStudio() {
           poll,
           studio,
           projectName,
+          projectStatus,
           refreshChoices,
-          view: () => ({ run, index }),
+          view: () => ({ run, index, collections }),
         })
         if (capabilities?.workspace) {
           const [{ installPilot }, { installPresets }] = await Promise.all([
@@ -4554,6 +4711,8 @@ async function loadStudio() {
           references = refModule?.installReferences({ ...shared, refreshSheet })
           pilot = installPilot({
             ...shared,
+            addLanguageSwitch,
+            canPurge: capabilities.purge,
             navigate,
             settings: (key) => budgetPanel?.open(key),
             checkBudget: (values) => budgetPanel.check(values),
@@ -4617,6 +4776,7 @@ function showHome(fresh = false) {
   set('pick', ic('goal', 17) + tr('项目', 'Projects') + ic('down', 15))
   renderAlert()
   pilot.home(fresh)
+  guide?.then((ui) => ui?.home())
   if (initialPanel === 'presets') {
     initialPanel = ''
     openSheet('presets')
@@ -4799,7 +4959,42 @@ async function poll() {
     }
     if (!capabilities) capabilities = await read('/api/capabilities').catch(() => ({}))
     if (code !== sequence) return
+    if (capabilities.preview) {
+      document.body.dataset.practice = 'true'
+      try {
+        const prefs = JSON.parse(sessionStorage.getItem('tenon.preview.prefs'))
+        if (
+          prefs &&
+          ['balanced', 'economy', 'performance'].includes(prefs.preset) &&
+          ['max_agents', 'lean_slots', 'max_turns'].every((k) => Number.isSafeInteger(prefs[k]))
+        )
+          capabilities.prefs = prefs
+      } catch {
+        /* Browser storage can be disabled. */
+      }
+    }
     if (capabilities.workspace && !studio) await loadStudio()
+    if ((capabilities.onboarding || capabilities.collections) && !guide) {
+      guide = import('./guide.js')
+        .then(({ installGuide }) =>
+          installGuide({
+            flags: demoFlags,
+            capabilities,
+            ic,
+            esc,
+            openSheet,
+            closeSheet,
+            view: spaceView,
+            poll,
+            goHome,
+            toast,
+          }),
+        )
+        .catch((error) => {
+          console.warn('Could not load contextual help', error)
+          guide = null
+        })
+    }
     if (code !== sequence) return
     if (pick === null && pilot && homeView && params.get('follow') !== '1') {
       connected = true

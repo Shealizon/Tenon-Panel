@@ -118,7 +118,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #e04850;
+  background: #000;
   box-shadow: 0 0 0 1.5px white;
   pointer-events: none;
 }
@@ -135,10 +135,12 @@
   left: max(calc(var(--icon) / 2 + 6px), calc(50% - 1em + 3px));
 }
 #threadList .pilotThread:is([data-new], [data-replying]) {
-  padding-right: 16px;
+  padding-right: 25px;
 }
 #threadList .pilotThread::after {
   top: calc(50% - 4px);
+  right: 9px;
+  left: auto;
 }
 .feedbackCard [data-pilot='cancelFeedback'] {
   margin-right: auto;

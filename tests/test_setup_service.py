@@ -1,0 +1,641 @@
+"""Exercise desktop setup with private homes, simulated downloads and local protocol peers."""
+
+from contextlib import ExitStack
+import hashlib
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from tenon_panel import setup_service as setup
+from tenon_panel.launcher import Bootstrap, DesktopServer
+from tenon_runtime import api_client, codex_login, commission, connections, preferences
+
+
+PREFS = dict(max_agents=3, lean_slots=2, max_turns=17, preset="performance")
+SECRET = "setup-test-only"
+
+# Only account and model-list messages are implemented. No turn can be started.
+CODEX = """
+import json, os, sys
+from pathlib import Path
+profile = Path(os.environ['CODEX_HOME'])
+if sys.argv[-2:] == ['login', 'status']:
+    sys.exit(0 if (profile / 'auth.json').is_file() else 1)
+assert sys.argv[1] == 'app-server'
+def send(**message):
+    print(json.dumps(message), flush=True)
+for line in sys.stdin:
+    call = json.loads(line)
+    if 'id' not in call:
+        continue
+    method = call['method']
+    if method == 'initialize':
+        result = {}
+    elif method == 'account/login/start':
+        assert call['params']['type'] == 'chatgpt'
+        (profile / 'auth.json').write_text('setup-test-only')
+        result = dict(type='chatgpt', loginId='local', authUrl='https://auth.openai.com/test')
+    elif method == 'account/read':
+        assert call["params"] == {"refreshToken": False}
+        result = dict(account=dict(type='chatgpt', email='scientist+lab@example.invalid', internal='setup-test-only'))
+    elif method == 'model/list':
+        assert not call['params']['includeHidden']
+        result = dict(data=[
+            dict(model='gpt-6.3-astra', hidden=True),
+            dict(model='gpt-5.1-mini', isDefault=True),
+            dict(model='gpt-5.4', supportedReasoningEfforts=[dict(reasoningEffort='high')]),
+        ])
+    else:
+        raise AssertionError(method)
+    send(id=call['id'], result=result)
+    if method == 'account/login/start':
+        send(method='account/login/completed', params=dict(loginId='local', success=True))
+"""
+
+
+class ModelCatalog(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.server.requests.append((self.path, self.headers.get("Authorization")))
+        data = json.dumps(dict(data=[dict(id="gpt-5-mini"), dict(id="gpt-5.2", reasoning_efforts=["high"])]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data.encode())
+
+
+def response(data, status=200):
+    body = io.BytesIO(data)
+    body.status = status
+    return body
+
+
+class SetupTests(unittest.TestCase):
+    def setUp(self):
+        stack = self.stack = ExitStack()
+        self.addCleanup(stack.close)
+        root = self.root = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        self.tools = root / "tools"
+        self.home = root / "workspace"
+        self.home.mkdir()
+        self.bin = root / "bin"
+        self.bin.mkdir()
+        self.codex = self.bin / "codex"
+        env = dict(
+            HOME=str(root),
+            PATH=str(self.bin),
+            TENON_HOME=str(self.home),
+            CODEX_HOME=str(root / "cli"),
+            TENON_TOOLS_HOME=str(self.tools),
+            TENON_CODEX=str(self.codex),
+            ELAN_HOME=str(root / "elan"),
+        )
+        stack.enter_context(patch.dict(os.environ, env, clear=True))
+        stack.enter_context(patch.object(setup, "ROOT", self.tools))
+        stack.enter_context(patch.object(setup, "CODEX_APP", str(self.codex)))
+        self.open = stack.enter_context(
+            patch.object(setup, "urlopen", side_effect=AssertionError("no network"))
+        )
+        self.vault = stack.enter_context(patch.object(connections, "_vault"))
+        self.paid = stack.enter_context(
+            patch.object(api_client, "probe", side_effect=AssertionError("no inference"))
+        )
+        self.initialize_examples = stack.enter_context(patch("tenon_panel.examples.initialize"))
+        self.setup = setup.Setup(self.home)
+        self.addCleanup(self.stop)
+
+    def stop(self):
+        if self.setup.busy:
+            self.setup.dispatch({"action": "stop"})
+            self.wait()
+        if self.setup.temporary:
+            self.setup.temporary.cleanup()
+        self.paid.assert_not_called()
+
+    def wait(self):
+        deadline = time.monotonic() + 5
+        while self.setup.busy and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertFalse(self.setup.busy)
+        return self.setup.state()
+
+    def serve(self, server):
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.shutdown)
+        return server.server_port
+
+    def panel(self):
+        server = DesktopServer(("127.0.0.1", 0), Bootstrap)
+        server.setup, server.home, server.interactive = self.setup, self.home, True
+        self.port = self.serve(server)
+
+    def post(self, action, *, endpoint="setup", expected=200, origin=None, **data):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=8)
+        try:
+            headers = {
+                "Content-Type": "application/json",
+                "Origin": origin or f"http://127.0.0.1:{self.port}",
+            }
+            conn.request("POST", "/api/" + endpoint, json.dumps(dict(action=action, **data)), headers)
+            result = conn.getresponse()
+            raw = result.read().decode()
+            self.assertNotIn(SECRET, raw)
+            self.assertEqual(result.status, expected, raw)
+            return json.loads(raw)
+        finally:
+            conn.close()
+
+    def test_browsing_before_setup_cannot_start_a_live_task(self):
+        self.panel()
+        self.assertTrue(self.setup.show(""))
+        for op in ("send", "retry", "confirm_draft", "organize"):
+            self.post(op, endpoint="pilot", expected=409)
+        self.post("create", endpoint="projects", expected=409)
+        self.post("import", endpoint="examples", key="even", expected=409)
+        self.post("state")
+
+    def test_manifest_and_input_validation(self):
+        for system in ("Darwin", "Linux"):
+            for machine in ("arm64", "AMD64"):
+                with (
+                    patch.object(setup.platform, "system", return_value=system),
+                    patch.object(setup.platform, "machine", return_value=machine),
+                ):
+                    for key in ("elan", "codex"):
+                        name, spec = setup.package_spec(key)
+                        self.assertTrue(spec["url"].startswith("https://github.com/"))
+                        self.assertTrue(spec["url"].endswith("/" + name))
+                        self.assertRegex(spec["sha256"], "^[0-9a-f]{64}$")
+                        self.assertGreater(spec["bytes"], 0)
+        self.panel()
+        self.post("install", keys=["other"], expected=400)
+        self.post("install", keys="lean", expected=400)
+        self.post("check", origin="https://example.invalid", expected=403)
+        self.assertFalse(self.tools.exists())
+        self.open.assert_not_called()
+
+    def test_core_checksum_temporary_browse_and_permanent_install(self):
+        folder = self.root / "bundle/tenon_panel"
+        folder.mkdir(parents=True)
+        archive = folder.parent / "tenon_lean-0.21.0-py3-none-any.whl"
+        with zipfile.ZipFile(archive, "w") as wheel:
+            wheel.writestr("tenon_runtime/version.py", '__version__ = "0.21.0"')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (folder.parent / "core.json").write_text(json.dumps(dict(file=archive.name, sha256=digest)))
+        with patch.object(setup, "HERE", folder), patch.object(setup, "activate") as activate:
+            original = archive.read_bytes()
+            archive.write_bytes(original + b"corrupted")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                self.setup.install_core()
+            activate.assert_not_called()
+            self.assertFalse(self.tools.exists())
+            archive.write_bytes(original)
+            self.setup.install_core(temporary=True)
+            tmp = activate.call_args.args[0]
+            self.assertEqual((tmp / ".ready").read_text(), digest)
+            self.assertFalse(self.tools.exists())
+            self.setup.install("core")
+            self.assertEqual((setup.core_path() / ".ready").read_text(), digest)
+            self.assertNotEqual(tmp, setup.core_path())
+        self.open.assert_not_called()
+
+    def manifest(self, payload):
+        name, spec = setup.package_spec("codex")
+        spec.update(sha256=hashlib.sha256(payload).hexdigest(), bytes=len(payload))
+        self.stack.enter_context(patch.object(setup, "package_spec", return_value=(name, spec)))
+        self.open.side_effect = None
+        self.tools.mkdir(exist_ok=True)
+        return self.tools / "downloads" / (spec["sha256"] + ".part")
+
+    def test_download_range_restart_cache_and_checksum(self):
+        data = b"archived package"
+        path = self.manifest(data)
+        path.parent.mkdir()
+        for status in (206, 200):
+            path.write_bytes(data[:3])
+            self.open.return_value = response(data[3:] if status == 206 else data, status)
+            result, _ = self.setup.download("codex")
+            self.assertEqual(self.open.call_args.args[0].get_header("Range"), "bytes=3-")
+            self.assertEqual(result.read_bytes(), data)
+            self.assertEqual(self.setup.rows["codex"]["done"], len(data))
+        self.open.reset_mock()
+        self.setup.download("codex")
+        self.open.assert_not_called()
+        path.write_bytes(b"X" * len(data))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.setup.download("codex")
+        self.assertFalse(path.exists())
+
+    def test_install_only_the_named_executable(self):
+        buf = io.BytesIO()
+        script = b"#!/bin/sh\necho offline-codex\n"
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for name in ("unused.txt", "payload/codex"):
+                member = tarfile.TarInfo(name)
+                member.size = len(script)
+                tar.addfile(member, io.BytesIO(script))
+        raw = buf.getvalue()
+        self.manifest(raw)
+        self.open.return_value = response(raw)
+        self.setup.install("codex")
+        binary = self.tools / "bin/codex"
+        self.assertEqual(binary.read_bytes(), script)
+        self.assertTrue(os.access(binary, os.X_OK))
+        self.assertFalse(list(self.tools.rglob("unused.txt")))
+        self.assertEqual(self.setup.rows["codex"]["status"], "ready")
+
+    def test_pause_resume_and_stop_during_download(self):
+        data = b"x" * 200000
+        self.manifest(data)
+        for action in ("resume", "stop"):
+            self.setup = setup.Setup(self.home)
+            self.setup.checked = True
+            self.setup.update("codex", "missing")
+            started, release = threading.Event(), threading.Event()
+            original = self.setup.progress
+
+            def progress(*args):
+                original(*args)
+                started.set()
+                release.wait(3)
+
+            self.open.return_value = response(data)
+            with (
+                patch.object(self.setup, "progress", side_effect=progress),
+                patch.object(self.setup, "install", side_effect=self.setup.download),
+                patch.object(self.setup, "check", side_effect=lambda: self.setup.update("codex", "ready")),
+            ):
+                self.setup.dispatch(dict(action="install", keys=["codex"]))
+                self.assertTrue(started.wait(2))
+                paused = self.setup.dispatch(dict(action="pause"))
+                self.assertTrue(paused["paused"])
+                self.assertLess(paused["rows"]["codex"]["done"], len(data))
+                self.setup.dispatch(dict(action="install", keys=["codex"]))
+                release.set()
+                self.setup.dispatch(dict(action=action))
+                self.assertFalse(self.wait()["paused"])
+                self.assertEqual(self.setup.cancel.is_set(), action == "stop")
+            (downloaded,) = (self.tools / "downloads").glob("*.part")
+            if action == "resume":
+                self.assertEqual(downloaded.read_bytes(), data)
+                downloaded.unlink()
+            else:
+                self.assertLess(downloaded.stat().st_size, len(data))
+        self.assertEqual(self.open.call_count, 2)
+
+    def test_lean_install_includes_elan_and_checks_the_pinned_version(self):
+        # Simulate a full dependency pass. Never invoke a host elan shim or an installer.
+        installed = set()
+
+        def inspect(argv):
+            if argv == ["elan", "--version"] and "elan" in installed:
+                return "elan 4.5.0"
+            if argv == ["elan", "toolchain", "list"] and "lean" in installed:
+                return setup.CHAIN + " (default)"
+            if argv[:3] == ["elan", "run", setup.CHAIN] and "lean" in installed:
+                return "Lean (version 4.35.0, test)" if argv[3] == "lean" else "Lake 5.0"
+            return ""
+
+        def command(argv, cwd):
+            self.assertEqual(argv, ["elan", "run", setup.CHAIN, "lean", "Check.lean"])
+            self.assertIn(":= rfl", (cwd / "Check.lean").read_text())
+
+        with (
+            patch.object(setup, "inspect", side_effect=inspect),
+            patch.object(setup.shutil, "which", return_value=None),
+            patch.object(self.setup, "install", side_effect=installed.add) as install,
+            patch.object(self.setup, "command", side_effect=command) as verify,
+        ):
+            self.setup.dispatch(dict(action="install", keys=["lean"]))
+            final = self.wait()
+            self.assertEqual([call.args[0] for call in install.call_args_list], ["elan", "lean"])
+            self.assertTrue(final["verified"], final)
+            verify.assert_called_once()
+            verify.side_effect = RuntimeError("command")
+            self.setup.dispatch(dict(action="verify"))
+            failed = self.wait()
+            self.assertFalse(failed["verified"])
+            self.assertEqual(failed["rows"]["lean"], dict(status="error", code="command"))
+        self.open.assert_not_called()
+
+    def test_signed_out_and_preview_never_offer_unobserved_models(self):
+        self.panel()
+        self.assertEqual(self.post("accounts")["routes"], [])
+        self.setup.preview = True
+        self.post("save", model="demo", version=0, prefs=PREFS, expected=400)
+        self.post("codex_login", endpoint="connections", version=0, expected=403)
+        self.assertFalse((self.home / "preferences.json").exists())
+        self.vault.assert_not_called()
+
+    def test_identity_omits_unknown_and_invalid_account_fields(self):
+        from unittest.mock import Mock
+
+        peer = Mock()
+        for account in [
+            None,
+            dict(type="apiKey", email="unexpected@example.invalid"),
+            dict(type="chatgpt", email=SECRET),
+            dict(type="chatgpt", email="ignored@example.com\r\n"),
+            dict(type="chatgpt", email="<tag>@example.com"),
+            dict(type="chatgpt", email=123),
+        ]:
+            peer._rpc.return_value = dict(account=account)
+            self.assertIsNone(setup._display_email(peer))
+        self.setup.preview = True
+        self.assertEqual(self.setup.dispatch(dict(action="identity", version=0)), dict(email=None))
+
+    def test_browser_login_refresh_and_defaults(self):
+        self.panel()
+        peer = self.root / "peer.py"
+        peer.write_text(CODEX)
+        self.codex.write_text(
+            f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -I -B {shlex.quote(str(peer))} "$@"\n'
+        )
+        self.codex.chmod(0o700)
+        self.assertFalse(self.post("accounts")["login"])
+        ticket = self.post("codex_login", endpoint="connections", version=0)["ticket"]
+        self.addCleanup(codex_login._pending.pop, self.home, None)
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            status = self.post("codex_status", endpoint="connections", ticket=ticket)
+            if status["status"] not in ("starting", "waiting"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(status["status"], "complete", status)
+        self.assertNotIn("scientist+lab", json.dumps(status))
+        account = self.post("accounts", refresh=True)
+        self.assertTrue(account["login"])
+        self.assertEqual(account["email"], "scientist+lab@example.invalid")
+        self.assertEqual(self.post("identity", version=account["version"]), {"email": account["email"]})
+        self.assertIsNone(self.post("identity", version=0)["email"])
+        self.assertNotIn("email", self.setup.account)
+        self.assertNotIn("scientist+lab", json.dumps(self.post("state")))
+        self.assertNotIn("scientist+lab", json.dumps(self.post("list", endpoint="connections")))
+        (route,) = account["routes"]
+        self.assertEqual(route["preferred"], "gpt-5.4")
+        self.assertEqual(route["choices"], ["gpt-5.4", "gpt-5.1-mini"])
+        self.assertEqual(route["levels"]["gpt-5.4"], ["high"])
+        self.setup.verified = True
+        self.post("save", model="gpt-6.3-astra", version=account["version"], prefs=PREFS, expected=400)
+        self.initialize_examples.assert_not_called()
+        self.post(
+            "save",
+            model=route["preferred"],
+            version=account["version"],
+            prefs=PREFS,
+            effort="high",
+            lang="zh-CN",
+        )
+        self.initialize_examples.assert_called_once_with(self.home, "zh-CN")
+        self.assertEqual(connections.defaults(self.home)["model"], "gpt-5.4")
+        for name in ("preferences.json", "connections.json"):
+            self.assertNotIn("scientist+lab", (self.home / name).read_text())
+        self.assertFalse((self.root / "cli").exists())
+        self.open.assert_not_called()
+        self.vault.assert_not_called()
+
+    def test_existing_or_preview_workspaces_skip_initial_examples(self):
+        self.assertFalse(setup.Setup(self.home, preview=True).fresh)
+        runs = self.home / "runs"
+        runs.mkdir()
+        self.assertTrue(setup.Setup(self.home).fresh)
+        (runs / "existing").mkdir()
+        self.assertFalse(setup.Setup(self.home).fresh)
+        for i, name in enumerate(
+            ("collections.json", "preferences.json", "pilot/history.sqlite3", "connections.json")
+        ):
+            root = self.home / str(i)
+            marker = root / name
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+            self.assertFalse(setup.Setup(root).fresh)
+
+    def test_api_catalog_save_and_new_commission_defaults(self):
+        self.panel()
+        catalog = ThreadingHTTPServer(("127.0.0.1", 0), ModelCatalog)
+        catalog.requests = []
+        port = self.serve(catalog)
+        config = dict(
+            name="Local peer", provider="openai", base_url=f"http://127.0.0.1:{port}/v1", key=SECRET
+        )
+        config["models"] = self.post("test", endpoint="connections", connection=config)["models"]
+        self.assertEqual(catalog.requests, [("/v1/models", "Bearer " + SECRET)])
+        self.post("save", endpoint="connections", version=0, connection=config)
+        self.vault.assert_called_once()
+        self.assertNotIn(SECRET, (self.home / "connections.json").read_text())
+        account = self.post("accounts")
+        (route,) = account["routes"]
+        model = route["preferred"]
+        self.assertTrue(model.endswith(":gpt-5.2"))
+        fields = dict(model=model, version=account["version"], prefs=PREFS, effort="high")
+        self.post("save", **fields, expected=400)
+        self.setup.verified = True
+        for invalid in (
+            {"version": 0},
+            {"version": True},
+            {"lang": "unknown"},
+            {"effort": "unsupported"},
+            {"model": "missing"},
+            {"prefs": dict(PREFS, max_agents=True)},
+            {"prefs": dict(PREFS, max_turns=0)},
+            {"prefs": dict(PREFS, lean_slots=9)},
+        ):
+            self.post("save", **{**fields, **invalid}, expected=400)
+        self.assertFalse(preferences.load(self.home))
+        self.assertTrue(self.post("save", **fields)["ok"])
+        self.assertEqual(self.post("state")["prefs"], dict(PREFS, mode="fast"))
+        self.assertFalse(self.setup.show(""))
+        self.assertTrue(self.setup.show("setup=1"))
+        self.post("save", **fields, expected=400)
+        defaults = connections.defaults(self.home)
+        self.assertEqual(defaults["model"], model)
+        self.assertEqual(defaults["efforts"], dict.fromkeys(connections.ROLES, "high"))
+        with patch.object(commission, "_prepare", return_value=dict(id="new")) as prepare:
+            commission.create(self.home, dict(problem="Offline", system_env="basic"))
+            args = prepare.call_args.args[0]
+            self.assertEqual(
+                (args.model, args.max_agents, args.lean_slots, args.max_turns, args.mode),
+                (model, 3, 2, 17, "fast"),
+            )
+            commission.create(
+                self.home, dict(problem="Override", max_agents=1, lean_slots=0, system_env="basic")
+            )
+            args = prepare.call_args.args[0]
+            self.assertEqual((args.max_agents, args.lean_slots), (1, 0))
+        new_account = self.post("accounts")
+        new_fields = dict(fields, version=new_account["version"], effort="keep")
+        self.post("save", **new_fields)
+        self.initialize_examples.assert_called_once_with(self.home, "en")
+        self.assertEqual(connections.defaults(self.home)["efforts"], defaults["efforts"])
+        self.assertEqual(len(catalog.requests), 1)
+        self.open.assert_not_called()
+
+    def test_failed_download_can_be_retried_without_replacing_the_old_tool(self):
+        executable = self.tools / "bin/codex"
+        self.manifest(b"verified")
+        executable.parent.mkdir()
+        executable.write_text("previous")
+        self.setup.checked = True
+        self.setup.update("codex", "missing")
+        for outcome, code in ((OSError(SECRET), "download"), (response(b"tampered"), "checksum")):
+            self.open.side_effect = [outcome]
+            self.setup.dispatch(dict(action="install", keys=["codex"]))
+            state = self.wait()
+            self.assertEqual(state["rows"]["codex"], dict(status="error", code=code))
+            self.assertNotIn(SECRET, json.dumps(state))
+            self.assertEqual(executable.read_text(), "previous")
+            self.assertFalse(state["paused"])
+            self.assertFalse(state["verified"])
+
+    def test_stop_paused_local_command_and_report_errors(self):
+        marker = self.home / "started"
+        script = "from pathlib import Path; import time; Path('started').touch(); time.sleep(10)"
+
+        def install(key):
+            self.setup.current = key
+            self.setup.command([sys.executable, "-I", "-B", "-c", script], cwd=self.home)
+
+        self.setup.checked = True
+        self.setup.update("lean", "missing")
+        self.setup.update("elan", "ready")
+        with patch.object(self.setup, "install", side_effect=install):
+            self.setup.dispatch(dict(action="install", keys=["lean"]))
+            deadline = time.monotonic() + 3
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(marker.exists())
+            proc = self.setup.process
+            self.assertTrue(self.setup.dispatch({"action": "pause"})["paused"])
+            self.assertIsNone(proc.poll())
+            self.setup.dispatch({"action": "stop"})
+            final = self.wait()
+            self.assertEqual(final["rows"]["lean"]["status"], "missing")
+            self.assertIsNone(self.setup.process)
+            self.assertIsNotNone(proc.poll())
+        self.setup.cancel.clear()
+        with self.assertRaisesRegex(RuntimeError, "command"):
+            self.setup.command([sys.executable, "-I", "-B", "-c", "raise SystemExit(1)"], cwd=self.home)
+
+    def test_lean_shim_is_not_invoked_before_toolchain_install(self):
+        elan = self.bin / "elan"
+        elan.write_text("#!/bin/sh\nexit 1\n")
+        elan.chmod(0o700)
+        (self.bin / "lean").symlink_to(elan)
+        with patch.object(setup, "inspect", return_value="") as inspect:
+            self.setup.check()
+            self.assertEqual(self.setup.rows["lean"]["status"], "missing")
+            self.assertFalse(any(call.args[0][0] == "lean" for call in inspect.call_args_list))
+        self.open.assert_not_called()
+
+    def test_missing_git_is_actionable_and_mathlib_stays_optional(self):
+        self.setup.checked = True
+        for key in ("core", "lean", "elan"):
+            self.setup.update(key, "ready")
+        self.setup.update("mathlib", "optional")
+        with (
+            patch.object(setup.shutil, "which", return_value=None),
+            patch.object(self.setup, "command") as cmd,
+        ):
+            self.setup.dispatch(dict(action="install", keys=["mathlib"]))
+            state = self.wait()
+            self.assertEqual(state["rows"]["mathlib"], dict(status="error", code="git"))
+            self.assertEqual(state["rows"]["lean"]["status"], "ready")
+            cmd.assert_not_called()
+            self.open.assert_not_called()
+
+    def test_signed_in_without_model_inventory_has_no_fallback_selection(self):
+        self.codex.write_text("#!/bin/sh\nexit 0\n")
+        self.codex.chmod(0o700)
+        with (
+            patch("tenon_runtime.codex.Codex") as codex,
+            patch("tenon_runtime.codex_login._models", return_value={}),
+        ):
+            self.panel()
+            account = self.post("accounts", refresh=True)
+            codex.return_value.__enter__.return_value._connect.assert_called_once()
+            self.assertTrue(account["login"])
+            self.assertEqual(account["routes"][0]["choices"], [])
+            self.assertIsNone(account["routes"][0]["preferred"])
+            self.setup.verified = True
+            self.post("save", version=account["version"], model="gpt-6.3-astra", prefs=PREFS, expected=400)
+            self.assertFalse(preferences.load(self.home))
+
+    def test_dismissed_setup_leaves_existing_accounts_and_default_roles_intact(self):
+        self.panel()
+        self.codex.write_text("#!/bin/sh\nexit 0\n")
+        self.codex.chmod(0o700)
+        previous = dict(
+            version=7,
+            connections=[],
+            defaults=dict(
+                model="gpt-5.4",
+                roles={"prover": "gpt-5.1-mini", "doctor": "gpt-6.3-astra"},
+                efforts={"owner": "high", "prover": "low", "doctor": "ultra", "manager": "max"},
+            ),
+            codex_models={"gpt-6.3-astra": ["ultra"], "gpt-5.4": ["max"]},
+        )
+        path = self.home / "connections.json"
+        saved = json.dumps(previous)
+        path.write_text(saved)
+        with patch("tenon_runtime.codex.Codex"), patch("tenon_runtime.codex_login._models") as inventory:
+            inventory.return_value = {"gpt-5.4": ["high"], "gpt-5.1-mini": ["low"]}
+            for refresh in (True, False):
+                account = self.post("accounts", refresh=refresh)
+                self.assertEqual(account["version"], 7)
+                self.assertEqual(account["routes"][0]["choices"], ["gpt-5.4", "gpt-5.1-mini"])
+                self.assertEqual(path.read_text(), saved)
+            self.setup.verified = True
+            self.post("save", version=7, model="gpt-5.4", prefs=PREFS, effort="keep")
+            current = connections._read(self.home)
+            self.assertEqual(current["version"], 8)
+            self.assertEqual(current["defaults"]["roles"], {"prover": "gpt-5.1-mini"})
+            self.assertEqual(current["defaults"]["efforts"], {"owner": "high", "prover": "low"})
+            self.assertEqual(current["codex_models"], inventory.return_value)
+        self.vault.assert_not_called()
+
+    def test_missing_inventory_never_reuses_another_subscription(self):
+        self.panel()
+        self.codex.write_text("#!/bin/sh\nexit 0\n")
+        self.codex.chmod(0o700)
+        path = self.home / "connections.json"
+        previous = json.dumps(
+            dict(version=3, connections=[], defaults={}, codex_models={"gpt-6.3-astra": []})
+        )
+        path.write_text(previous)
+        with patch("tenon_runtime.codex.Codex"), patch("tenon_runtime.codex_login._models", return_value={}):
+            account = self.post("accounts", refresh=True)
+            self.assertTrue(account["login"])
+            self.assertEqual(account["routes"][0]["choices"], [])
+            self.setup.verified = True
+            self.post("save", version=3, model="gpt-6.3-astra", prefs=PREFS, expected=400)
+            self.assertEqual(path.read_text(), previous)
+        self.vault.assert_not_called()
+
+    def test_blank_workspace_still_opens_setup_and_respects_explicit_codex_path(self):
+        (self.home / "runs").mkdir()
+        self.assertTrue(self.setup.show(""))
+        fallback = self.bin / "app-codex"
+        fallback.write_text("#!/bin/sh\nexit 0\n")
+        fallback.chmod(0o700)
+        with patch.object(setup, "CODEX_APP", str(fallback)):
+            self.assertIsNone(setup.codex())
+            del os.environ["TENON_CODEX"]
+            self.assertEqual(setup.codex(), str(fallback))

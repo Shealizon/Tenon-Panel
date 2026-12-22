@@ -28,6 +28,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+/.desktop-build/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
@@ -39,3 +40,6 @@ __pycache__/
 node_modules/
 playwright-report/
 test-results/
+
+# Legacy local proof pack
+tenon_panel/examples_data/kakeya.zip

@@ -914,12 +914,15 @@ export function project(run, through = null) {
   )
   const hasTargets = targets.length > 0 || !!scope
   const stage = ready ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
+  // Keep the proof graph open on blocked runs, while allowing users to inspect
+  // the partial Lean evidence even when the optional Owner note failed.
+  const partialReceipt = !historical && state === 'blocked' && run.manageable && run.delivery?.items?.length
   const pages = Object.keys(stages).filter(
     (s) =>
       s === 'source' ||
       (s === 'goals' && opened && hasTargets) ||
       (s === 'tree' && route && hasTargets) ||
-      (s === 'result' && ready),
+      (s === 'result' && (ready || partialReceipt)),
   )
   const group = root?.kind === 'group' && targets.length > 1
   const lead =
@@ -955,7 +958,7 @@ export function project(run, through = null) {
     verify: verify && active,
     certified,
     delivering: delivering && active,
-    note: (!historical && run.delivery?.note) || note,
+    note: !historical && run.delivery ? run.delivery.note || '' : note,
     question,
     actor: active ? lead?.role : null,
     activeTask: lead?.task,

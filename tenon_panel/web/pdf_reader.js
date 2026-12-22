@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { apiFetch, t } from './i18n.js'
 // The PDF worker is local, lazy and scoped to one open original. Never
 // execute actions, link targets, scripts or attachments from the document.
 import { mathText } from './math.js'
@@ -10,7 +10,7 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
 async function source(body, signal, fail) {
   let size
   async function part(start, end) {
-    const res = await fetch('/api/references', {
+    const res = await apiFetch('/api/references', {
       method: 'POST',
       signal,
       body,

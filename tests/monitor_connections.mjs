@@ -21,6 +21,7 @@ const catalog = {
   connections: [],
   defaults: { roles: {}, efforts: {}, model: 'astra' },
 }
+const profile = { preset: 'balanced', max_agents: 2, max_turns: 60, lean_slots: 0 }
 const settings = { model: 'astra', model_override: null, access: 'confirm', calls: 0, tokens: 0 }
 const budget = {
   version: 0,
@@ -77,7 +78,30 @@ try {
       path = new URL(req.url()).pathname
     const json = (data) => r.fulfill({ json: data })
     if (path === '/api/capabilities')
-      return json({ workspace: true, interactive: true, connections: true, choices: catalog.choices })
+      return json({
+        workspace: true,
+        interactive: true,
+        connections: true,
+        onboarding: true,
+        prefs: profile,
+        choices: catalog.choices,
+      })
+    if (path === '/api/setup') {
+      const { action, prefs } = req.postDataJSON()
+      if (action === 'workspace_location') return json({ path: '/Users/research/.local/state/tenon' })
+      if (action === 'save_preferences') {
+        Object.assign(profile, prefs)
+        return json({ prefs })
+      }
+      if (action === 'identity') return json({ email: 'example@tenon.test' })
+      const rows = Object.fromEntries(
+        ['core', 'elan', 'lean', 'codex', 'mathlib'].map((key) => [
+          key,
+          { status: 'ready', version: '4.35.0' },
+        ]),
+      )
+      return json({ rows, checked: true, busy: false })
+    }
     if (path === '/api/runs') return json(req.frame().url().includes('sample') ? [project] : [])
     if (path === '/api/runs/sample') return json(project)
     if (path === '/api/runs/sample/models') {
@@ -100,7 +124,8 @@ try {
     }
     if (path === '/api/pilot') {
       const d = req.postDataJSON()
-      if (d.action === 'settings' && d.model) Object.assign(settings, d)
+      if (d.action === 'settings' && ('model' in d || 'min_remaining_percent' in d || 'access' in d))
+        Object.assign(settings, d)
       return json({ thread: { id: 'new' }, messages: [], status: 'idle', settings, tasks: [] })
     }
     if (path === '/api/presets') return json({ presets: [], current: null })
@@ -179,6 +204,34 @@ try {
     )
   }
   await home()
+  await p.waitForSelector('.cnScroll [data-tg=manage]')
+  assert.equal(await p.locator('.cnTabs button').count(), 5)
+  await shot(p, 'general')
+  await tab('run')
+  await p.click('[data-profile=performance]')
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  assert.deepEqual(profile, { preset: 'performance', max_agents: 4, max_turns: 150, lean_slots: 0 })
+  await picker('[data-pref=lean_slots]').click()
+  await row(/^3$/).click()
+  await p.fill('[data-pref=max_turns]', '123')
+  await p.press('[data-pref=max_turns]', 'Enter')
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  assert.deepEqual(profile, { preset: 'performance', max_agents: 4, max_turns: 123, lean_slots: 3 })
+  await shot(p, 'run')
+  await tab('environment')
+  await p.waitForSelector('.cnToolState')
+  assert.equal(await p.locator('.cnToolState[data-status=ready]').count(), 5)
+  await shot(p, 'environment')
+  await tab('pilot')
+  await p.fill('#pilotFloor', '27')
+  await p.press('#pilotFloor', 'Enter')
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  assert.equal(settings.min_remaining_percent, 27)
+  await picker('#pilotAccess').click()
+  await row(/^只读$/).click()
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  assert.equal(settings.access, 'read')
+  await shot(p, 'pilot-desktop')
   await picker('#pilotModel').waitFor({ state: 'visible' })
   const initialBox = await p.locator('#pilotModal').boundingBox()
   await picker('#pilotModel').click()
@@ -200,6 +253,7 @@ try {
   await p.keyboard.press('Escape')
   await tab('connections')
   assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  await shot(p, 'accounts')
   await action('account')
   await action('device')
   await p.waitForSelector('.cnLogin a')
@@ -279,17 +333,24 @@ try {
   await action('defaults')
   await p.waitForFunction(() => document.querySelector('.spaceFoot small').textContent === '已保存')
   assert.equal(catalog.defaults.efforts.prover, 'high')
+  await p.click('.cnBack')
+  await p.click('.cnBack')
+  await shot(p, 'mobile-nav')
   await tab('pilot')
   assert.ok(await p.isHidden('#pilotFloor'))
   await effort('#pilotModel', /^ds-chat$/, /^最大$/)
   await shot(p, 'pilot')
   assert.match(await message(), /api.deepseek.com/)
-  await p.click('[data-pilot=applyPrefs]')
+  assert.notEqual(settings.model, route)
+  await p.click('.cnSavePilot')
+  await p.waitForSelector('.cnSaved:has-text("已保存")')
+  await p.keyboard.press('Escape')
   await p.waitForSelector('#pilotModal', { state: 'hidden' })
   assert.equal(settings.model, route)
   assert.equal(settings.effort, 'max')
   await p.setViewportSize({ width: 1050, height: 780 })
-  await p.click('[data-pilot=create]')
+  await p.click('#pick')
+  await p.click('#newProject')
   await p.waitForSelector('#intakeDestinations')
   assert.match(await p.innerText('#intakeDestinations'), /api.deepseek.com/)
   await p.click('#moreConfig')

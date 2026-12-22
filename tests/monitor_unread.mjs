@@ -103,6 +103,17 @@ try {
   const unread = p.locator('.pilotThread[data-new]')
   await unread.waitFor()
   assert.equal(await unread.count(), 1)
+  assert.deepEqual(
+    await unread.evaluate((el) => {
+      const dot = getComputedStyle(el, '::after')
+      return [
+        dot.backgroundColor,
+        Math.abs(el.getBoundingClientRect().right - el.parentElement.getBoundingClientRect().right) < 12 &&
+          parseFloat(dot.right) < 16,
+      ]
+    }),
+    ['rgb(0, 0, 0)', true],
+  )
   await shot('history')
   await unread.click()
   await waitRead()
@@ -152,7 +163,17 @@ try {
   await p.press('#ownerText', 'Enter')
   await p.waitForSelector(homeHistory + '[data-replying]')
   await p.click(homeHistory)
-  await p.waitForSelector('.pilotThread')
+  await p.waitForSelector('.pilotThread[data-replying]')
+  assert.ok(
+    await p
+      .locator('.pilotThread[data-replying]')
+      .first()
+      .evaluate(
+        (el) =>
+          parseFloat(getComputedStyle(el, '::after').right) < 16 &&
+          el.getBoundingClientRect().right > el.parentElement.getBoundingClientRect().right - 12,
+      ),
+  )
   requests.length = 0
   release()
   await unread.waitFor()

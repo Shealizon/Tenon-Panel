@@ -79,6 +79,48 @@ class InteractiveMonitorTests(unittest.TestCase):
     def act(self, action, status=200, **fields):
         return self.request(self.path + "/action", dict(action=action, **fields), status=status)
 
+    def test_purge_is_interactive_only_and_requires_an_exact_confirmation(self):
+        self.create()
+        preview = dict(action="preview", kind="project", id=self.run.id)
+        path = "/api/purge"
+        self.request(path, preview, headers={"Origin": "https://example.invalid"}, status=403)
+        self.request(path, preview, headers={"Sec-Fetch-Site": "cross-site"}, status=403)
+        self.request(path, preview, headers={"Content-Type": "text/plain"}, status=415)
+        self.request(path, dict(preview, allArchived=True), status=400)
+        plan = self.request(path, preview)
+        self.assertEqual(plan["items"][0]["id"], self.run.id)
+        self.assertNotIn(str(self.home), json.dumps(plan))
+        confirm = dict(action="confirm", token=plan["token"])
+        self.request(path, dict(confirm, ids=[self.run.id]), status=400)
+        self.assertTrue(self.run.database.is_file())
+        self.request(path, dict(confirm, action="cancel"))
+        self.request(path, confirm, status=400)
+        self.serve(edit_budget=True)
+        self.request(path, preview, status=404)
+        self.serve(interactive=False)
+        self.request(path, preview, status=501)
+        self.assertTrue(self.run.database.is_file())
+        self.start.assert_not_called()
+        self.model.assert_not_called()
+
+    def test_purge_rechecks_after_preview_and_handles_double_confirm(self):
+        self.create()
+        path = "/api/purge"
+        preview = dict(action="preview", kind="project", id=self.run.id)
+        first = self.request(path, preview)
+        self.request("/api/projects/update", dict(id=self.run.id, changes=dict(title="Renamed")))
+        self.request(path, dict(action="confirm", token=first["token"]), status=400)
+        self.assertTrue(self.run.database.is_file())
+        next_plan = self.request(path, preview)
+        self.assertEqual(next_plan["items"][0]["title"], "Renamed")
+        confirm = dict(action="confirm", token=next_plan["token"])
+        self.assertEqual(self.request(path, confirm)["projects"], [self.run.id])
+        self.request(path, confirm, status=400)
+        self.assertFalse(self.request("/api/runs"))
+        self.assertFalse(self.run.path.exists())
+        self.start.assert_not_called()
+        self.model.assert_not_called()
+
     def test_scoped_replan_before_resume(self):
         from tenon_runtime.proof import ProofProject
         from tenon_runtime.scope import assign, materialize
@@ -468,9 +510,9 @@ class InteractiveMonitorTests(unittest.TestCase):
                 models,
                 dict(
                     version=0,
-                    default="gpt-6.3-astra",
+                    default="custom-x",
                     editable=True,
-                    choices=["gpt-6.3-astra", "custom-x"],
+                    choices=["custom-x"],
                     roles=dict(owner=None, manager=None, prover=None, doctor=None, curator=None),
                 ),
             )
@@ -541,6 +583,27 @@ class InteractiveMonitorTests(unittest.TestCase):
         operations = [e["data"] for e in self.run.events() if e["kind"] == "tool_call"]
         self.assertEqual([e["request"] for e in operations], ["drain", "pause", "stop"])
         self.assertTrue(all(e["channel"] == "monitor" and e["actor"] == "local" for e in operations))
+
+    def test_language_belongs_to_new_project_and_survives_changes_to_ui(self):
+        en, zh = ({"X-Tenon-Language": locale} for locale in ("en", "zh-CN"))
+        problem = dict(problem="原文用中文，代码和引文不应被改写。", system_env="basic")
+        first = self.request("/api/projects", problem, headers=en)["id"]
+        self.request("/api/projects", dict(problem, edit=first), headers=zh)
+        second = self.request("/api/projects", problem, headers=zh)["id"]
+        for run, locale in ((first, "en"), (second, "zh-CN")):
+            self.assertEqual(self.request(f"/api/runs/{run}")["language"], locale)
+        self.request(
+            f"/api/runs/{first}/action",
+            {"action": "chat", "message": "请用中文解释。"},
+            headers=zh,
+        )
+        prompt = self.model.call_args.args[0]
+        self.assertIn("explicit language preference", prompt)
+        self.assertIn("If unclear, use English", prompt)
+        self.assertIn("请用中文解释。", prompt)
+        self.assertIn(problem["problem"], prompt)
+        self.assertNotIn("用中文简短回答", prompt)
+        self.start.assert_not_called()
 
     def test_idle_chat_replies_without_resuming_and_is_not_charged_automatically(self):
         self.create()

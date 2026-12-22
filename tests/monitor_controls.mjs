@@ -108,7 +108,8 @@ try {
   await p.evaluate(() =>
     localStorage.setItem('tenon.recent.environment', JSON.stringify(['/test/Dir A', '/sample'])),
   )
-  await p.click('[data-pilot=create]')
+  await p.click('#pick')
+  await p.click('#newProject')
   await box('proofStrategy').click()
   await assertFits()
   await shot('strategy')

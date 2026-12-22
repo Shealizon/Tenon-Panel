@@ -38,6 +38,11 @@ try {
 from web_fixtures import PEER
 from pathlib import Path
 import os,shlex,sys
+# This fixture exercises the legacy studio of an existing workspace.
+# An empty runs directory is also created when browsing examples on first launch.
+(Path(os.environ['TENON_HOME']) / 'preferences.json').write_text(
+    '{"preset":"balanced","max_agents":2,"max_turns":100,"lean_slots":0}'
+)
 path=Path(os.environ['TENON_CODEX'])
 path.write_text('#!/bin/sh\\nexec '+shlex.join([sys.executable,'-u','-c',PEER,str(path.with_name('held'))]))
 path.chmod(0o700)`,
@@ -342,8 +347,13 @@ print(json.dumps(Journal.select(Path(sys.argv[1]),sys.argv[2]).info()))`,
     await pickAction(action)
     await p.waitForSelector('#projectDialog', { state: 'hidden' })
     await p.click('[data-filter=' + filter + ']')
-    await p.waitForSelector('.choice:has-text("窄屏重命名") .pmFavorite')
-    assert.equal(await p.locator('.choice .pmArchived').count(), Number(filter === 'archive'))
+    await p.waitForSelector('#choices .choice:has-text("窄屏重命名")')
+    const tools = p.locator('#choices .pmTools')
+    assert.equal(await tools.locator('[data-project=favorite]').getAttribute('aria-pressed'), 'true')
+    assert.equal(
+      await tools.locator('[data-project=archived]').getAttribute('aria-pressed'),
+      String(filter === 'archive'),
+    )
   }
   await pickAction('summary')
   await p.waitForSelector('#projectDialog table')

@@ -1,4 +1,5 @@
-// Run against a served copy of the gh-pages example. No Tenon service required.
+// Pass the served public replay URL, then optionally the desktop /examples/kakeya/ URL.
+// Both views must agree on message text, proof statements and Lean source.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 const root = new URL(process.argv[2])
@@ -20,16 +21,44 @@ try {
   })
   async function ready(locale, selector) {
     await p.waitForSelector('html[lang="' + locale + '"] ' + selector)
-    assert.equal(await p.locator('#language span').textContent(), locale === 'en' ? '中文' : 'EN')
+    assert.equal(await p.locator('header #language').count(), 0)
+    assert.equal(await p.locator('#language').isVisible(), false)
+    assert.equal(
+      await p.locator('#replaySettings').getAttribute('aria-label'),
+      locale === 'en' ? 'Settings' : '设置',
+    )
+    assert.equal(await p.locator('#language span').textContent(), locale === 'en' ? '简体中文' : 'English')
   }
   async function go(query, locale, selector) {
     await p.goto(new URL('?' + query, root).href)
     await ready(locale, selector)
   }
   const at = (param) => new URL(p.url()).searchParams.get(param)
+  async function preferences() {
+    await p.click('#replaySettings')
+    await p.waitForSelector('#replaySettingsPanel:popover-open #language')
+    assert.equal(await p.getAttribute('#replaySettings', 'aria-expanded'), 'true')
+    assert.ok(
+      await p.locator('#replaySettingsPanel').evaluate((panel) => {
+        const r = panel.getBoundingClientRect()
+        const gear = document.querySelector('#replaySettings').getBoundingClientRect()
+        const button = panel.querySelector('#language')
+        const b = button.getBoundingClientRect()
+        return (
+          r.left >= 0 &&
+          r.right <= innerWidth &&
+          r.top >= gear.bottom &&
+          r.bottom <= innerHeight &&
+          button.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+        )
+      }),
+    )
+  }
   async function toggle(locale, selector) {
+    await preferences()
     await p.click('#language')
     await ready(locale, selector)
+    assert.equal(await p.evaluate(() => localStorage.getItem('tenon.language')), locale)
   }
   async function checkHeader(locale) {
     await go('lang=' + locale, locale, '.caseStudy')
@@ -59,6 +88,14 @@ try {
           .map((button) => button.id)
       })
       assert.deepEqual(blocked, [], locale + ' header at ' + width)
+      if ([320, 821, 1181].includes(width)) {
+        await preferences()
+        if (width === 320) await p.click('#closeSettings')
+        else if (width === 821) await p.mouse.click(3, 3)
+        else await p.keyboard.press('Escape')
+        await p.waitForSelector('#language', { state: 'hidden' })
+        assert.equal(await p.getAttribute('#replaySettings', 'aria-expanded'), 'false')
+      }
     }
     await nav.evaluate((el) => (el.style.maxWidth = '145px'))
     assert.ok(await nav.evaluate((el) => el.scrollWidth > el.clientWidth), locale + ' stage overflow')
@@ -80,6 +117,7 @@ try {
     }
   }
   await go('opening=options', 'en', '#pilotHome [data-message="3"]')
+  const englishQuestion = await p.locator('[data-message="0"] .chatBody').first().innerText()
   const original = p.locator('[data-message="0"] [data-original]').first()
   const question = await original.textContent()
   await toggle('zh-CN', '#pilotHome [data-message="3"]')
@@ -94,6 +132,11 @@ try {
   assert.ok(await p.locator('#sheet .messageTranslation [data-original]').first().isVisible())
   const route = 'scene=tree&event=235159&node=hausdorff&panel=node&focus=hausdorff&down=2&up=1&hideDefs=1'
   await go(route, 'en', '.goalText .translation')
+  await preferences()
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#language', { state: 'hidden' })
+  assert.equal(at('node'), 'hausdorff')
+  assert.equal(at('panel'), 'node')
   const lean = await p.locator('#sheet .statement pre').first().textContent()
   assert.match(lean, /dimH_eq_three/)
   const goal = p.locator('#sheet .goalText .prose')
@@ -115,7 +158,7 @@ try {
       await p.evaluate(
         () =>
           document.documentElement.scrollWidth <= innerWidth &&
-          document.querySelector('#language').getBoundingClientRect().right <= innerWidth,
+          document.querySelector('#replaySettings').getBoundingClientRect().right <= innerWidth,
       ),
       'graph at ' + width,
     )
@@ -136,6 +179,39 @@ try {
   await go('panel=references', 'en', '#sheet')
   assert.match(await p.locator('#sheet').innerText(), /Kakeya/i)
   for (const locale of ['en', 'zh-CN']) await checkHeader(locale)
+  if (process.argv[3]) {
+    const desktop = new URL(process.argv[3])
+    const sample = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce' })
+    sample.on('pageerror', (e) => errors.push(e.message))
+    sample.on('request', (r) => {
+      if (r.method() !== 'GET' || !r.url().startsWith(desktop.href)) errors.push(r.url())
+    })
+    const perLanguage = async (lang, path, target) => {
+      await sample.goto(new URL(`?${path}&lang=${lang}`, desktop).href)
+      await sample.waitForSelector(`html[lang="${lang}"] ` + target)
+      assert.equal(await sample.locator('meta[name="tenon-local-example"]').count(), 1)
+      assert.equal(await sample.locator('.translation,.parallelText').count(), 0)
+    }
+    for (const lang of ['zh-CN', 'en']) {
+      await perLanguage(lang, 'panel=intro', '#sheet [data-message="7"]')
+      assert.equal(
+        await sample.locator('#sheet [data-message="0"] .chatBody').innerText(),
+        lang === 'en' ? englishQuestion : question,
+      )
+      assert.equal(
+        await sample.locator('[data-copy-message="0"]').getAttribute('aria-label'),
+        lang === 'en' ? 'Copy message' : '复制消息',
+      )
+      await perLanguage(lang, route, '#sheet .goalText .prose')
+      assert.equal(
+        await sample.locator('#sheet .goalText .prose').innerText(),
+        lang === 'en' ? english : chinese,
+      )
+      assert.equal(await sample.locator('#sheet .statement pre').first().textContent(), lean)
+    }
+    await sample.close()
+    console.log('Desktop recordings follow the active language with no translation controls.')
+  }
   assert.deepEqual(errors, [])
   console.log(
     'Bilingual replay, stage navigation, original messages, proof statements, timeline, graph, references, search and Lean source passed.',

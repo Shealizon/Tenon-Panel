@@ -10,53 +10,236 @@
   max-height: 14dvh;
   overflow: auto;
 }
-/* One fixed shell for Pilot and local model settings. The scroll area owns
-   every expanding field; confirmations never move the selected action. */
+/* The same dialog is used by Pilot search, actions and settings. Restrict
+   the two-column shell to settings and keep action rows out of the scroller. */
 #pilotModal:has(.cnTabs) {
-  --pad: 20px;
-  width: min(522px, 100% - 26px);
-  height: min(612px, 88dvh);
+  --pad: 25px;
+  --rail: 180px;
+  width: min(804px, 100% - 28px);
+  height: min(570px, 88dvh);
+  background: linear-gradient(to right, #f7f9fd var(--rail), white var(--rail));
+}
+#pilotModal[open]:has(.cnTabs) {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 #pilotModal:has(.cnTabs) .spaceBody {
-  display: flex;
-  flex-direction: column;
-  padding: 14px 0 0;
-  overflow: hidden;
-  scrollbar-gutter: auto;
+  display: contents;
 }
-.cnTabs {
-  flex: none;
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  margin: 0 var(--pad) 4px;
-  background: #eff2f8;
-  border-radius: 12px;
+#pilotModal:has(.cnTabs) .spaceHead {
+  grid-column: 1 / -1;
+  justify-content: start;
+  gap: 0;
+  padding: 0 12px 0 0;
+  border-bottom: 0;
+  min-height: 61px;
 }
-.cnTabs button {
-  flex: 1;
-  min-height: 34px;
-  color: #596781;
-  font-size: 14px;
-  font-weight: 520;
+#pilotModal:has(.cnTabs) #pilotTitle {
+  width: var(--rail);
+  padding-inline: 21px;
+  align-self: stretch;
+  border-right: 1px solid var(--line);
+  font-size: 17px;
+}
+#cnTitle {
+  font-size: 17px;
+  font-weight: 620;
+  margin: 0 auto 0 var(--pad);
+  outline: none;
+}
+.cnBack:not(.nested) {
+  display: none;
+}
+.cnBack {
+  margin-left: 12px;
+}
+.cnBack.nested + #cnTitle {
+  margin-left: 3px;
+}
+.cnSaved {
+  margin: 0 12px;
   white-space: nowrap;
 }
+#pilotModal .cnSaved {
+  color: #087760;
+}
+.cnTabs {
+  grid-row: 2 / -1;
+  display: flex;
+  align-items: stretch;
+  letter-spacing: normal;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px 10px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.cnTabs button {
+  flex: none;
+  width: 100%;
+  justify-content: start;
+  padding: 0 11px;
+  min-height: 40px;
+  gap: 10px;
+  color: #43516b;
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color 0.13s,
+    background-color 0.13s;
+}
+:root:lang(en) .cnTabs button {
+  padding-inline: 7px;
+  gap: 7px;
+  font-size: 13px;
+}
+.cnTabs button svg {
+  flex: none;
+}
+.cnTabs button svg:last-child {
+  display: none;
+}
+.cnTabs button:hover {
+  background: #edf1f8;
+}
 .cnTabs button[aria-pressed='true'] {
-  background: white;
+  background: #e8eeff;
   color: var(--blue);
-  box-shadow: 0 1px 3px #1c346021;
+  font-weight: 600;
 }
 .cnTabs button:disabled {
   cursor: default;
-  opacity: 0.78;
+  opacity: 0.74;
 }
 .cnScroll {
+  grid-column: 2;
   scroll-padding: 18px;
-  padding: 15px var(--pad) 18px;
+  padding: 1px var(--pad) 18px;
   overflow: auto;
   min-height: 0;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.cnScroll[data-page='edit'] {
+  padding-top: 9px;
+}
+.cnScroll .cnLine,
+.cnScroll:is([data-page='pilot'], [data-page='run']) .spaceField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 61px;
+  width: 100%;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0;
+  border-radius: 0;
+  text-align: left;
+  text-decoration: none;
+  font-size: 14px;
+  color: var(--ink);
+  border-bottom: 1px solid #e9edf4;
+  font-weight: 450;
+}
+.cnScroll :is(button, a).cnLine:hover {
+  color: var(--blue);
+}
+.cnLine > svg,
+.cnLine > small {
+  flex: none;
+  color: var(--sub);
+}
+.cnLine > small {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 60%;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.cnScroll span > small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.cnLocation span {
+  min-width: 0;
+}
+.cnLocation bdi {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+.cnLocation button.icon {
+  flex: none;
+}
+.cnScope {
+  color: var(--sub);
+  font-size: 13px;
+  margin: 7px 0 12px;
+}
+.cnScroll[data-page='run'] .spaceField :is(input, .tnChoice) {
+  width: min(42%, 154px);
+}
+.cnModes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  background: #f0f3f9;
+  border-radius: 11px;
+  margin-bottom: 12px;
+}
+.cnModes button {
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 3px;
+  min-height: 36px;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.cnModes button[aria-pressed='true'] {
+  color: var(--blue);
+  font-weight: 600;
+  background: white;
+  box-shadow: 0 1px 4px #17244918;
+}
+.cnTools .cnLine {
+  min-height: 55px;
+}
+.cnTools .cnLine small {
+  overflow-wrap: anywhere;
+}
+.cnToolState {
+  flex: none;
+  min-width: 64px;
+  font-size: 13px;
+  text-align: end;
+  color: var(--sub);
+}
+.cnToolState[data-status='ready'] {
+  color: #087760;
+}
+.cnToolState:is([data-status='error'], [data-status='missing']) {
+  color: #ac5129;
+}
+.cnScroll .tgSetupLink {
+  color: var(--blue);
+}
+.cnScroll .cnConnection {
+  border-bottom: 1px solid #e9edf4;
+  border-radius: 0;
+  padding-inline: 0;
+}
+.cnScroll .cnConnection:hover {
+  background: transparent;
 }
 .cnScroll input {
   accent-color: var(--blue);
@@ -66,7 +249,7 @@
   max-width: 65%;
 }
 .cnScroll .spaceField #pilotFloor {
-  width: 65%;
+  width: min(42%, 154px);
 }
 .cnScroll:has(#cnDefault) {
   padding-block: 11px 12px;
@@ -110,8 +293,15 @@
 .cnScroll input::-webkit-inner-spin-button {
   appearance: none;
 }
+#pilotModal:has(.cnTabs) :is(.spaceFoot, .spaceError) {
+  grid-column: 2;
+  padding-inline: var(--pad);
+}
 #pilotModal:has(.cnTabs) .spaceFoot {
   gap: 6px;
+}
+#pilotModal:has(.cnTabs) .spaceFoot:has(small:only-child:empty) {
+  display: none;
 }
 #pilotModal:has(.cnTabs) .spaceFoot small {
   flex: 1;
@@ -135,6 +325,8 @@
 }
 .cnConnection span {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   color: var(--ink);
   line-height: 1.7;
@@ -167,12 +359,40 @@
   gap: 9px;
 }
 .cnIdentity {
+  flex-wrap: wrap;
   min-height: 42px;
   color: var(--ink);
+}
+.cnIdentity .cnEmail,
+.cnConnection .cnEmail {
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: 450;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.cnConnection .cnEmail {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cnConnection .cnEmail:not([hidden]) + .cnSession {
+  display: none;
 }
 .cnIdentity small {
   margin-left: auto;
   color: var(--sub);
+}
+@media (max-width: 480px) {
+  .cnConnection[data-action='account'] {
+    gap: 8px;
+  }
+  .cnIdentity .cnEmail {
+    order: 1;
+    flex: 1 0 100%;
+    padding-inline-start: 28px;
+  }
 }
 .cnAccount {
   padding: 0 5px;
@@ -339,11 +559,92 @@ button.cnConnection:hover span {
   flex: 1;
   line-height: 1.45;
 }
+@media (max-width: 650px) {
+  #pilotModal:has(.cnTabs) {
+    --pad: 18px;
+    --rail: 0px;
+    background: white;
+  }
+  #pilotModal:has(.cnTabs) .spaceHead {
+    border-bottom: 1px solid var(--line);
+    padding-right: 8px;
+    min-height: 55px;
+  }
+  #pilotModal:has(.cnTabs) #pilotTitle {
+    display: none;
+  }
+  #pilotModal:has(.cnList) #pilotTitle {
+    display: flex;
+    flex: 1;
+    border: 0;
+  }
+  #pilotModal:has(.cnList) :is(.cnScroll, .cnSaved, .cnBack, #cnTitle, .spaceFoot, .spaceError),
+  #pilotModal .cnTabs:not(.cnList) {
+    display: none;
+  }
+  .cnTabs {
+    grid-column: 1 / -1;
+    border: 0;
+    padding: 8px;
+    gap: 0;
+  }
+  #pilotModal .cnTabs button {
+    background: none;
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 15px;
+    min-height: 53px;
+    gap: 12px;
+    padding-inline: 12px;
+  }
+  #pilotModal .cnTabs button:is(:hover, :focus-visible) {
+    background: #edf2ff;
+    color: var(--blue);
+  }
+  .cnTabs button svg {
+    color: var(--sub);
+  }
+  .cnTabs button svg:last-child {
+    display: block;
+    margin-left: auto;
+  }
+  .cnBack:not(.nested) {
+    display: flex;
+  }
+  .cnBack {
+    margin-left: 6px;
+  }
+  #cnTitle {
+    font-size: 16px;
+    margin-left: 3px;
+  }
+  .cnScroll {
+    padding-top: 11px;
+  }
+  .cnLocation span {
+    min-width: 0;
+  }
+  .cnLocation bdi {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--sub);
+    overflow-wrap: anywhere;
+    user-select: text;
+    white-space: pre-wrap;
+  }
+  .cnLocation button.icon {
+    flex: none;
+  }
+  .cnScope {
+    margin-top: 5px;
+  }
+}
 @media (max-width: 445px) {
   #pilotModal:has(.cnTabs) {
     --pad: 12px;
   }
-  .cnTabs svg,
   .roleLine > svg {
     display: none;
   }
@@ -356,9 +657,33 @@ button.cnConnection:hover span {
   .cnScroll:has(#cnDefault) {
     --label: 66px;
   }
-  .cnTabs button,
-  #pilotModal .cnScroll {
+  #pilotModal .cnScroll,
+  #pilotModal .cnLine,
+  #pilotModal .cnScroll .spaceField {
     font-size: 13px;
+    gap: 8px;
+  }
+  .cnToolState {
+    min-width: 42px;
+  }
+  #pilotModal .cnScroll .spaceField:has(#pilotModel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cnScroll .spaceField:has(#pilotModel) > span {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .cnScroll .spaceField:has(#pilotModel) .tnChoice {
+    max-width: none;
+    width: 100%;
+  }
+  .cnModes button {
+    font-size: 12px;
+  }
+  .cnSaved {
+    margin: 0 4px;
   }
   #pilotModal:has(.cnTabs) .spaceFoot {
     flex-wrap: wrap;
@@ -371,96 +696,7 @@ button.cnConnection:hover span {
     padding-inline: 7px 10px;
   }
 }
-.cnFeed {
-  padding: 0 2px 9px;
-  margin-bottom: 15px;
-  border-bottom: 1px solid var(--line);
-}
-.cnFeed label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 43px;
-  cursor: pointer;
-  font-weight: 520;
-  white-space: nowrap;
-}
-.cnFeed label small {
-  font-weight: 400;
-  white-space: normal;
-  line-height: 1.4;
-}
-.cnFeed [role='switch'] {
-  appearance: none;
-  flex: none;
-  position: relative;
-  margin: 0 0 0 auto;
-  border: 0;
-  border-radius: 16px;
-  width: 34px;
-  height: 20px;
-  background: #c6cede;
-}
-.cnFeed [role='switch']:checked {
-  background: var(--blue);
-}
-.cnFeed [role='switch']:before {
-  content: '';
-  position: absolute;
-  inset: 3px auto 3px 3px;
-  width: 14px;
-  background: white;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px #23355933;
-}
-.cnFeed [role='switch']:checked:before {
-  transform: translateX(14px);
-}
-@media (max-width: 445px), (max-height: 680px) {
-  .cnScroll:has(.cnFeed) {
-    padding-block: 9px 7px;
-  }
-  .cnFeed {
-    padding-bottom: 5px;
-    margin-bottom: 9px;
-  }
-  .cnFeed label {
-    min-height: 39px;
-    gap: 8px;
-  }
-  .cnScroll:has(.cnFeed) .spaceField {
-    margin-bottom: 7px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cnFeed [role='switch'] {
-    transition: background-color 0.16s;
-  }
-  .cnFeed [role='switch']:before {
-    transition: transform 0.16s ease-out;
-  }
-}
-
-/* Keep all four settings tabs readable when the home feed is enabled. */
-:root:lang(en) .cnTabs button {
-  flex: 1 1 auto;
-  padding-inline: 5px;
-}
-@media (max-width: 560px) {
-  :root:lang(en) .cnTabs svg {
-    display: none;
-  }
-}
 @media (max-width: 461px) {
-  :root:lang(en) .cnTabs:has([data-tab='homepage']) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  :root:lang(en) .cnTabs button {
-    white-space: normal;
-    line-height: 1.25;
-    padding: 5px;
-  }
   :root:lang(en) .cnScroll .spaceField .tnChoice {
     padding-inline: 8px;
   }

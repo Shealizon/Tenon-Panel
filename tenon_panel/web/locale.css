@@ -115,37 +115,15 @@
     border-color: transparent;
   }
 }
-.translation {
-  margin: 10px 0;
-  color: var(--sub);
-  font-size: 13px;
-  line-height: 1.65;
-  text-align: left;
-}
-.translation > summary,
-.translation > button {
-  cursor: pointer;
-  color: var(--blue);
-  font-size: 13px;
-  font-weight: 500;
-}
-.translation > summary {
-  display: list-item;
-}
-.translation > div,
-.translation > p {
-  padding: 8px 12px;
-  margin: 6px 0;
-  border-inline-start: 2px solid var(--line);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
 /* Keep the project selector and the expanding tool labels on one line. */
 header {
   /* Keep room for five tools and the project menu. Stages shrink first. */
+  grid-template-columns: auto minmax(0, max-content) minmax(min(48vw, 460px), 1fr);
+}
+header:has(> #language) {
   grid-template-columns: auto minmax(0, max-content) minmax(min(48vw, 460px), 1fr) auto;
 }
-body[data-page='home'] header {
+body[data-page='home'] header:has(> #language) {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 header > #language {
@@ -153,8 +131,11 @@ header > #language {
 }
 @media (max-width: 820px) {
   body:not([data-page='home']) header {
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: 6px;
+  }
+  body:not([data-page='home']) header:has(> #language) {
+    grid-template-columns: auto auto minmax(0, 1fr);
   }
   body:not([data-page='home']) #language {
     grid-row: 1;
@@ -163,7 +144,7 @@ header > #language {
     height: 30px;
     padding: 0 5px;
   }
-  body:not([data-page='home']) #nav {
+  body:not([data-page='home']) header:has(> #language) #nav {
     grid-column: 3;
   }
   body:not([data-page='home']) .identity b {
@@ -205,5 +186,59 @@ header > #language {
   }
   body[data-page='home'] header :is(#pilotToolbar button, .panelLink) {
     width: 32px;
+  }
+}
+
+/* Language is shared by all projects. Keep the action next to the dialog title. */
+.settingsLanguage {
+  flex: none;
+  margin-inline-start: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  gap: 5px;
+  padding: 6px 9px;
+  font-size: 13px;
+  color: #405473;
+  font-weight: 530;
+  white-space: nowrap;
+}
+.settingsLanguage:hover,
+.settingsLanguage:focus-visible {
+  color: var(--blue);
+  background: var(--soft);
+}
+.spaceHead .settingsLanguage {
+  margin-inline-end: 8px;
+}
+/* A budget edit changes the status line. Keep the controls at rest. */
+#budgetPanel .budgetBar {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto auto;
+}
+@media (max-width: 475px) {
+  #budgetPanel .budgetBar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(16px, auto);
+    row-gap: 0;
+    padding-block: 9px 5px;
+  }
+  #budgetPanel .budgetBar > span {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    line-height: 16px;
+  }
+}
+@media (max-width: 400px) {
+  .settingsLanguage {
+    padding-inline: 7px;
+  }
+  .settingsLanguage svg {
+    display: none;
+  }
+  #budgetPanel .budgetBar {
+    column-gap: 7px;
+  }
+  #budgetPanel .budgetBar h2 {
+    font-size: 16px;
   }
 }

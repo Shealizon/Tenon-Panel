@@ -1,0 +1,303 @@
+"""One-time import of ordinary, owner-controlled proof projects."""
+
+from functools import lru_cache
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+import threading
+
+from tenon_runtime import collections, connections, preferences
+from tenon_runtime.monitor_library import delivery_current
+from tenon_runtime.report import save_review
+from tenon_runtime.state import RunError, encode, run_ids
+from . import example_run as recipes
+
+TITLES = {
+    "add": ("Commutativity of addition", "加法交换律"),
+    "prime": ("Is every prime odd?", "所有素数都是奇数吗？"),
+    "even": ("An even product", "连续自然数的积是偶数"),
+    "sqrt": ("The irrationality of √2", "√2 的无理性"),
+    "route": ("Repairing a false lemma", "错误引理与证明改线"),
+}
+
+# Read-only compatibility for existing English imports from 0.20.
+_DISPLAY_VERSION = "en.1:45603117aeda0a5e7148f872f0be084796fb11e0a6d23fa2cbb5f47c755c491e"
+_LEXICON_HASH = "4b578ee3038ca759e7d2783509af721d13e5acb7ce29dd482bb3145a55ae4039"
+_LABEL_FIELDS = frozenset(
+    (
+        "short_name",
+        "statement",
+        "via",
+        "steps",
+        "reason",
+        "blocked",
+        "detail",
+        "summary",
+        "message",
+        "text",
+        "instruction",
+        "assumptions",
+        "note",
+    )
+)
+
+
+@lru_cache(maxsize=1)
+def _labels():
+    raw = (Path(__file__).with_name("examples_data") / "legacy-labels.json.gz").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != _LEXICON_HASH:
+        return None, {}
+    return json.loads(gzip.decompress(raw))
+
+
+def display_labels(home, run, view):
+    """Apply exact phrase matches only to the panel response, after all evidence checks."""
+    from tenon_runtime.monitor_data import _json, _read
+
+    if view.get("language", "en") != "en":
+        return view
+    with _read(home, run) as (_, _, row):
+        config = _json(row.get("config"))
+    if config.get("language") != "en" or config.get("display_labels") != _DISPLAY_VERSION:
+        return view
+    try:
+        document, labels = _labels()
+    except (OSError, ValueError, EOFError):
+        return view
+    if (
+        not document
+        or not isinstance(config.get("document"), dict)
+        or config["document"].get("sha256") != document
+    ):
+        return view
+
+    def project(data, key=None):
+        if isinstance(data, dict):
+            return {k: project(v, k) for k, v in data.items()}
+        if isinstance(data, list):
+            return [project(v, key) for v in data]
+        if isinstance(data, str) and key in _LABEL_FIELDS:
+            return labels.get(data, data)
+        return data
+
+    sections = (
+        "statement",
+        "scope",
+        "goals",
+        "delivery",
+        "input",
+        "progress",
+        "events",
+        "jobs",
+        "task_prefix",
+    )
+    return {**view, **{k: project(view[k], k) for k in sections if k in view}}
+
+
+def _prepare(home, folder, key, lang):
+    token = recipes.locale.set(lang)
+    try:
+        db = getattr(recipes, key)(folder, TITLES[key][lang == "zh-CN"])
+    finally:
+        recipes.locale.reset(token)
+    target = home / "runs" / db.id
+    info = db.info()
+    config = info["config"]
+    default = connections.defaults(home)
+    config.update(model=default["model"], **connections.for_project(default))
+    prefs = preferences.load(home)
+    config.update({k: prefs[k] for k in ("max_agents", "lean_slots", "mode", "max_turns") if k in prefs})
+    source = Path(info["source"]).relative_to(db.path)
+    with db.connect(write=True) as conn:
+        conn.execute("UPDATE run SET source=?,config=?", (str(target / source), encode(config)))
+    save_review(db, project_path=target / "project")
+    proof = json.loads((db.path / "delivery.json").read_bytes())
+    if info["state"] == "completed" and (
+        not proof["accepted"]
+        or not delivery_current(
+            db.path, config, json.loads((db.project / ".proof-project.json").read_bytes())
+        )
+    ):
+        raise RunError("Proof data is incomplete. · 工程核验记录不完整。")
+    if key == "prime" and proof["counts"] != {"refuted": 1}:
+        raise RunError("Missing counterexample. · 未找到反例核验记录。")
+    return db
+
+
+def _lock(home):
+    """One publisher, across tabs and server processes. Never queue a stale request."""
+    fd = os.open(home / ".examples.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    stream = os.fdopen(fd, "r+b")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return stream
+    except BlockingIOError:
+        stream.close()
+        return None
+
+
+def _new_group(state, lang):
+    links = collections.example_links(state)
+    if links["group"]:
+        return state["imports"]
+    state["exampleHistory"] = links["ids"]
+    base = "示例项目" if lang == "zh-CN" else "Examples"
+    names = {g["name"].casefold() for g in state["groups"]}
+    name = base
+    n = 1
+    while name.casefold() in names:
+        n += 1
+        name = f"{base} {n}"
+    manifest = dict(group=uuid4().hex, name=name)
+    state["groups"].append(dict(id=manifest["group"], name=name, description="", icon="folder", color="blue"))
+    state["imports"] = manifest
+    return manifest
+
+
+def _catalog(home, lang):
+    data = collections.read(home)
+    manifest = data.get("imports", {})
+    if not isinstance(manifest, dict) or any(not isinstance(value, str) for value in manifest.values()):
+        raise RunError("Invalid import history. · 导入记录损坏。")
+    links = collections.example_links(data)
+    existing = set(run_ids(home))
+    group = links["group"]
+    progress = None
+    if group and manifest.get("initializing"):
+        # In-flight work owns the lock. If the app exited mid-build the next
+        # session offers an explicit retry, never an unattended second import.
+        probe = _lock(home)
+        if probe is not None:
+            probe.close()
+        pending = [key for key in TITLES if key not in manifest]
+        if pending:
+            progress = dict(
+                status="failed" if probe else "running",
+                done=len(TITLES) - len(pending),
+                total=len(TITLES),
+                current=pending[0],
+            )
+    return dict(
+        group=group,
+        seen=bool(manifest or links["ids"]),
+        progress=progress,
+        items=[
+            dict(key=k, title=title[lang == "zh-CN"], installed=bool(group and manifest.get(k) in existing))
+            for k, title in TITLES.items()
+        ],
+    )
+
+
+def _publish(home, key, lang, expected):
+    runs = home / "runs"
+    runs.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if runs.is_symlink():
+        raise RunError("Invalid projects folder. · 项目目录异常。")
+    with TemporaryDirectory(dir=runs, prefix=".import-") as temp:
+        db = _prepare(home, Path(temp), key, lang)
+        target = runs / db.id
+        if any(os.path.lexists(f) for f in (target, target.with_suffix(".location"))):
+            raise RunError("Project ID conflict")
+        # Do not overwrite a rename/dissolve made while Lean was running.
+        with collections._edit(home) as state:
+            if collections.example_links(state)["group"] != expected:
+                raise RunError(collections.STALE)
+            imports = _new_group(state, lang)
+            initial = imports.get("initializing")
+            imports[key] = db.id
+            state["members"][db.id] = imports["group"]
+            if TITLES.keys() <= imports.keys():
+                imports.pop("initializing", None)
+            collections._bump(state)
+        try:
+            db.path.rename(target)
+        except OSError:
+            with collections._edit(home) as state:
+                if state.get("imports", {}).get(key) == db.id:
+                    state["imports"].pop(key)
+                    if initial:
+                        state["imports"]["initializing"] = initial
+                    state["members"].pop(db.id, None)
+                    collections._bump(state)
+            raise
+
+
+def _build(home, group, lang, lock):
+    with lock:
+        for key in TITLES:
+            state = collections.read(home)
+            if collections.example_links(state)["group"] != group:
+                return
+            # An entry means the key was published, even if the user has
+            # since moved, edited or deleted the project. Never replenish it.
+            if key in state["imports"]:
+                continue
+            try:
+                _publish(home, key, lang, group)
+            except Exception:
+                # Leave the marker intact for user-initiated retries. Do not
+                # expose compiler diagnostics or local paths to the browser.
+                return
+
+
+def _start(home, *, language=None):
+    lock = _lock(home)
+    if not lock:
+        return
+    try:
+        with collections._edit(home) as data:
+            if language:
+                if data["version"] or data["groups"] or data.get("imports") or run_ids(home):
+                    return
+                manifest = _new_group(data, language)
+                manifest["initializing"] = language
+                collections._bump(data)
+            else:
+                manifest = data.get("imports", {})
+                language = manifest.get("initializing")
+                if language not in ("en", "zh-CN") or not collections.example_links(data)["group"]:
+                    return
+        worker = threading.Thread(
+            name="tenon-examples", target=_build, args=(home, manifest["group"], language, lock), daemon=True
+        )
+        worker.start()
+        lock = None  # hand ownership to the worker
+        return worker
+    finally:
+        if lock:
+            lock.close()
+
+
+def initialize(home, lang):
+    """Called once, after the first successful setup in an empty workspace."""
+    return _start(Path(home), language=lang)
+
+
+def dispatch(home, data):
+    home = Path(home).resolve()
+    lang = data.get("lang", "en")
+    if lang not in ("en", "zh-CN") or data.keys() - {"action", "key", "lang"}:
+        raise RunError("Invalid import. · 导入参数无效。")
+    action = data.get("action")
+    if action == "list":
+        return _catalog(home, lang)
+    if action == "retry":
+        _start(home)
+        return _catalog(home, lang)
+    key = data.get("key")
+    if action != "import" or not isinstance(key, str) or key not in TITLES:
+        raise RunError("Unknown project. · 未找到项目。")
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock = _lock(home)
+    if not lock:
+        raise RunError("An import is in progress. · 正在导入示例项目。")
+    with lock:
+        catalog = _catalog(home, lang)
+        if not any(r["key"] == key and r["installed"] for r in catalog["items"]):
+            _publish(home, key, lang, catalog["group"])
+    return _catalog(home, lang)

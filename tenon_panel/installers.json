@@ -1,0 +1,42 @@
+{
+  "elan-aarch64-apple-darwin.tar.gz": {
+    "url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-aarch64-apple-darwin.tar.gz",
+    "sha256": "168e74a381e01c4d6d322f04dc72ab08fec416cbfb3aaa7805f209231f61acf6",
+    "bytes": 2228884
+  },
+  "elan-aarch64-unknown-linux-gnu.tar.gz": {
+    "url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-aarch64-unknown-linux-gnu.tar.gz",
+    "sha256": "bcbd317af7c5b6a14c55cbaa601045f4bd2513ec36ae38cc0764bd894e270695",
+    "bytes": 5465029
+  },
+  "elan-x86_64-apple-darwin.tar.gz": {
+    "url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-apple-darwin.tar.gz",
+    "sha256": "bc2d0b6e303237480fe03080469f758748775a3f84d84c979e6ecce0517f425e",
+    "bytes": 2365881
+  },
+  "elan-x86_64-unknown-linux-gnu.tar.gz": {
+    "url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4",
+    "bytes": 5350019
+  },
+  "codex-aarch64-apple-darwin.tar.gz": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-aarch64-apple-darwin.tar.gz",
+    "sha256": "284f2bc9c57035c21502ccbec64ffee0f3b10f869f84c639b2cfaf636c9bfb60",
+    "bytes": 119935290
+  },
+  "codex-aarch64-unknown-linux-musl.tar.gz": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-aarch64-unknown-linux-musl.tar.gz",
+    "sha256": "822d7addc8c196cb61a6e34a6f5f95bbd8a60932c348784e70d6535582097a04",
+    "bytes": 127298425
+  },
+  "codex-x86_64-apple-darwin.tar.gz": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-apple-darwin.tar.gz",
+    "sha256": "f5fc19594f8154963cb3f38eb9fd1f98c2f5288a6c7f2b3a6ae5b76aab0011ff",
+    "bytes": 130017036
+  },
+  "codex-x86_64-unknown-linux-musl.tar.gz": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-unknown-linux-musl.tar.gz",
+    "sha256": "8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74",
+    "bytes": 125716598
+  }
+}

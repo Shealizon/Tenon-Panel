@@ -44,6 +44,17 @@ from tenon_runtime.workspace import update_project as _update_project
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {
+    "/start.html": ("start.html", "text/html"),
+    "/start.css": ("start.css", "text/css"),
+    "/start.js": ("start.js", "text/javascript"),
+    "/guide.css": ("guide.css", "text/css"),
+    "/guide.js": ("guide.js", "text/javascript"),
+    "/collections.css": ("collections.css", "text/css"),
+    "/collections.js": ("collections.js", "text/javascript"),
+    "/purge.css": ("purge.css", "text/css"),
+    "/delivery.js": ("delivery.js", "text/javascript"),
+    "/delivery.css": ("delivery.css", "text/css"),
+    "/purge.js": ("purge.js", "text/javascript"),
     "/": ("index.html", "text/html"),
     "/amend.js": ("amend.js", "text/javascript"),
     "/references.js": ("references.js", "text/javascript"),
@@ -55,7 +66,6 @@ ASSETS = {
     "/panel.css": ("panel.css", "text/css"),
     "/i18n.js": ("i18n.js", "text/javascript"),
     "/locale.css": ("locale.css", "text/css"),
-    "/translate.js": ("translate.js", "text/javascript"),
     "/panel.js": ("panel.js", "text/javascript"),
     "/controls.js": ("controls.js", "text/javascript"),
     "/controls.css": ("controls.css", "text/css"),
@@ -77,6 +87,7 @@ ASSETS = {
     "/workspace.css": ("workspace.css", "text/css"),
     "/presets.css": ("presets.css", "text/css"),
     "/pilot.js": ("pilot.js", "text/javascript"),
+    "/suggestions.js": ("suggestions.js", "text/javascript"),
     "/quotes.js": ("quotes.js", "text/javascript"),
     "/presets.js": ("presets.js", "text/javascript"),
     "/intake.js": ("intake.js", "text/javascript"),
@@ -93,6 +104,9 @@ ASSETS = {
     "/library.js": ("library.js", "text/javascript"),
     "/library.css": ("library.css", "text/css"),
     "/model.js": ("model.js", "text/javascript"),
+    "/lean.svg": ("lean.svg", "image/svg+xml"),
+    "/community.svg": ("community.svg", "image/svg+xml"),
+    "/codex.png": ("codex.png", "image/png"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
 }
 for font in (WEB / "katex" / "fonts").glob("KaTeX_*.woff2"):
@@ -153,11 +167,18 @@ class Monitor(BaseHTTPRequestHandler):
         host = self.headers.get("Host")
         return host in (f"localhost:{port}", f"127.0.0.1:{port}") and self.headers.get_all("Host") == [host]
 
+    def _language(self):
+        value = self.headers.get("X-Tenon-Language")
+        return value if value in ("en", "zh-CN") else None
+
     def _dispatch(self):
         # Keep other web origins and DNS rebinding away from the local journal.
         if not self._local_host():
             return self._send(403, {"error": "仅接受本机访问"})
         path = urlsplit(self.path).path
+        setup = getattr(self.server, "setup", None)
+        if path == "/" and setup and setup.show(urlsplit(self.path).query):
+            path = "/start.html"
         if path in ASSETS:
             file, mime = ASSETS[path]
             return self._send(200, (WEB / file).read_bytes(), mime)
@@ -170,6 +191,16 @@ class Monitor(BaseHTTPRequestHandler):
                 options = {"interactive": self.server.interactive, "connections": self.server.interactive}
                 if self.server.interactive:
                     options["workspace"] = True
+                    options["purge"] = True
+                    options["deliveryTools"] = True
+                    if setup:
+                        options.update(
+                            onboarding=True,
+                            preview=setup.preview,
+                            prefs=setup.prefs(),
+                            needsSetup=setup.show("") and not setup.preview,
+                        )
+                    options["collections"] = True
                     options["max_agents_limit"] = slots.MAX_SLOTS
                     options["choices"] = role_models.snapshot({}, editable=False, home=self.server.home)[
                         "choices"
@@ -189,19 +220,23 @@ class Monitor(BaseHTTPRequestHandler):
             prefix = "/api/runs/"
             page = re.fullmatch(r"/api/runs/([^/]+)/events/([1-9][0-9]{0,17})", path)
             if page and RUN_ID.fullmatch(page[1]):
-                return self._send(200, earlier_events(self.server.home, page[1], int(page[2])))
+                from .examples import display_labels
+
+                view = earlier_events(self.server.home, page[1], int(page[2]))
+                return self._send(200, display_labels(self.server.home, page[1], view))
             if path.startswith(prefix) and RUN_ID.fullmatch(path[len(prefix) :]):
+                from .examples import display_labels
+
                 cursor = re.fullmatch(r"after=([1-9][0-9]{0,17})", urlsplit(self.path).query)
-                return self._send(
-                    200,
-                    snapshot(
-                        self.server.home,
-                        path[len(prefix) :],
-                        edit_budget=self.edit_budget,
-                        after=int(cursor[1]) if cursor else 0,
-                        interactive=self.server.interactive,
-                    ),
+                run = path[len(prefix) :]
+                view = snapshot(
+                    self.server.home,
+                    run,
+                    edit_budget=self.edit_budget,
+                    after=int(cursor[1]) if cursor else 0,
+                    interactive=self.server.interactive,
                 )
+                return self._send(200, display_labels(self.server.home, run, view))
             if path.startswith(prefix) and "/library" in path:
                 run_id, _, endpoint = path[len(prefix) :].partition("/")
                 match = re.fullmatch(r"library(?:/([0-9a-f]{24}))?", endpoint)
@@ -261,13 +296,22 @@ class _LocalEditor(Monitor):
             return self._send(403, {"error": "请通过本机证明空间操作"})
         match = re.fullmatch(r"/api/runs/([^/]+)/(budget|models|mode|action)", self.path)
         project = re.fullmatch(
-            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims)", self.path
+            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery)",
+            self.path,
         )
         media = self.headers.get_content_type()
         if self.path in ("/api/documents", "/api/references/pdf") and self.server.interactive:
             from tenon_runtime import documents
 
             endpoint, limit = "documents", documents.PDF_LIMIT if media == "application/pdf" else 512
+        elif self.path == "/api/examples" and self.server.interactive:
+            endpoint, limit = "examples", 4096
+        elif self.path == "/api/purge" and self.server.interactive:
+            endpoint, limit = "purge", 1024 * 1024
+        elif self.path == "/api/collections" and self.server.interactive:
+            endpoint, limit = "collections", 1024 * 1024
+        elif self.path == "/api/setup" and getattr(self.server, "setup", None) and self.server.interactive:
+            endpoint, limit = "setup", 4096
         elif self.path == "/api/connections" and self.server.interactive:
             endpoint, limit = "connections", 256 * 1024
         elif self.path == "/api/projects" and self.server.interactive:
@@ -310,6 +354,60 @@ class _LocalEditor(Monitor):
             data = json.loads(body.decode("utf-8"), object_pairs_hook=unique_keys)
             if not isinstance(data, dict):
                 raise ValueError
+            setup = getattr(self.server, "setup", None)
+            # Browsing recordings can temporarily load Core before the user
+            # has chosen an account. Never fall back to a discovered CLI here.
+            action = data.get("action")
+            if (
+                setup
+                and not setup.preview
+                and (
+                    (endpoint == "examples" and action != "list")
+                    or endpoint in ("create", "action", "doctor")
+                    or (endpoint == "delivery" and action == "note")
+                    or (
+                        endpoint == "pilot"
+                        and (action in ("send", "retry", "confirm_draft", "apply", "organize"))
+                    )
+                    or (endpoint == "references" and action in ("parse", "deep"))
+                )
+                and setup.show("")
+            ):
+                return self._send(409, {"error": "Finish setup first. · 请先完成配置。"})
+            if endpoint == "examples":
+                from .examples import dispatch as import_examples
+
+                return self._send(200, import_examples(self.server.home, data))
+            if endpoint == "purge":
+                try:
+                    return self._send(200, self.server.purge.dispatch(data))
+                except RunError:
+                    raise
+                except (OSError, sqlite3.Error, RuntimeError, TypeError, AttributeError, KeyError):
+                    return self._send(503, {"error": "操作未完成，请检查项目文件和本机权限"})
+            if endpoint == "collections":
+                from tenon_runtime.collections import dispatch
+
+                try:
+                    return self._send(200, dispatch(self.server.home, data))
+                except (OSError, TypeError, AttributeError, KeyError):
+                    return self._send(400, {"error": "项目集设置无效"})
+            if endpoint == "setup":
+                try:
+                    return self._send(200, self.server.setup.dispatch(data))
+                except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+                    return self._send(400, {"error": "Setup unavailable. Check your settings and try again."})
+            preview = getattr(getattr(self.server, "setup", None), "preview", False)
+            if preview or self.headers.get("X-Tenon-Practice") == "1":
+                if (
+                    (endpoint == "connections" and data.get("action") != "list")
+                    or endpoint in ("create", "action", "quota", "open", "doctor", "delivery")
+                    or (
+                        endpoint == "pilot"
+                        and data.get("action") in ("send", "retry", "confirm_draft", "apply", "organize")
+                    )
+                ):
+                    return self._send(403, {"error": "Preview only · 仅供预览"})
             if endpoint == "connections":
                 from tenon_runtime.connections import dispatch
 
@@ -351,7 +449,10 @@ class _LocalEditor(Monitor):
 
                         ranges = self.headers.get_all("Range")
                         result = dispatch(
-                            self.server.home, data, byte_range=",".join(ranges) if ranges else None
+                            self.server.home,
+                            data,
+                            byte_range=",".join(ranges) if ranges else None,
+                            language=self._language(),
                         )
                     else:
                         from tenon_runtime.revisions import dispatch
@@ -377,7 +478,9 @@ class _LocalEditor(Monitor):
                     ):
                         pending = []
                         try:
-                            result = dispatch(self.server.home, data, pending_intake=pending)
+                            result = dispatch(
+                                self.server.home, data, pending_intake=pending, language=self._language()
+                            )
                             if pending:
                                 Thread(
                                     target=finish_submission,
@@ -389,6 +492,8 @@ class _LocalEditor(Monitor):
                             if pending:
                                 pending[0](abort=True)
                             raise
+                    elif endpoint == "pilot":
+                        result = dispatch(self.server.home, data, language=self._language())
                     else:
                         result = dispatch(self.server.home, data)
                     if endpoint == "pilot" and data.get("action") == "download_file":
@@ -419,6 +524,14 @@ class _LocalEditor(Monitor):
         home = self.server.home
         if endpoint == "inspect":
             return self._send(200, commission.inspect_directory(data))
+        if endpoint == "delivery":
+            from tenon_runtime.delivery_tools import dispatch
+            from tenon_runtime.state import Halt
+
+            try:
+                return self._send(200, dispatch(home, data))
+            except Halt:
+                return self._send(409, {"error": "请先检查当前项目状态。"})
         if endpoint == "claims":
             from tenon_runtime.monitor_data import claim_index
 
@@ -446,7 +559,7 @@ class _LocalEditor(Monitor):
                 raise RunError("无法打开选择窗口，请粘贴本机目录路径")
             return self._send(200, {"path": result.stdout.rstrip("\n")})
         if endpoint == "create" and "edit" not in data:
-            result = commission.create(home, data)
+            result = commission.create(home, data, language=self._language())
             if data.get("system_env") == "mathlib":
                 from tenon_runtime.mathlib_warm import prewarm
 
@@ -632,6 +745,10 @@ def listener(home, port, *, edit_budget=False, interactive=False):
         raise RunError(f"无法监听本机端口 {port}，可用 --port 0 自动选择") from exc
     server.home = Path(home).expanduser().resolve()
     server.interactive = interactive
+    if interactive:
+        from tenon_runtime.purge import Purge
+
+        server.purge = Purge(server.home)
     server.library = Library(server.home)
     return server
 
@@ -689,8 +806,12 @@ def serve(home, args):
         url = f"http://127.0.0.1:{server.server_port}/"
         if args.run:
             url += "?run=" + args.run
-        announce(args, {"url": url, "pid": os.getpid()})
         if interactive:
+            from .setup_service import Setup
+
+            server.setup = Setup(server.home)
+        announce(args, {"url": url, "pid": os.getpid()})
+        if interactive and not server.setup.show(""):
             from tenon_runtime.mathlib_warm import prewarm
 
             prewarm(home)

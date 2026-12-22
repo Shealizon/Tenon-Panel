@@ -39,46 +39,123 @@
   background: var(--soft);
   color: var(--blue);
 }
-#choices {
+#choices,
+#pilotRecent {
   container: project-list / inline-size;
 }
-.pmItem {
-  position: relative;
-  border-radius: 10px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 71px;
+#sheet.pick .pmFilters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  gap: 2px;
+  padding: 8px 0;
 }
-.pmItem + .pmItem {
-  margin-top: 2px;
+#sheet.pick .pmFilters::-webkit-scrollbar {
+  display: none;
+}
+#sheet.pick .pmFilters button {
+  flex: none;
+  font-size: 13px;
+  padding-inline: 6px;
+  outline-offset: -2px;
+}
+#sheet.pick .pmFilters button[aria-pressed='true'] {
+  font-weight: 600;
+}
+@container reader (max-width: 505px) {
+  #sheet.pick .pmFilters button {
+    font-size: 12.5px;
+    padding-inline: 4px;
+  }
+}
+#sheet.pick .pmFilters [data-filter='star'] svg {
+  display: none;
+}
+@container reader (max-width: 424px) {
+  :lang(en) #sheet.pick .pmFilters {
+    gap: 1px;
+    justify-content: space-between;
+  }
+  :lang(en) #sheet.pick .pmFilters button {
+    font-size: 12px;
+    padding-inline: 3px;
+    min-height: 33px;
+  }
+  :lang(en) #sheet.pick .pmFilters [data-filter='star'] {
+    min-width: 27px;
+  }
+  :lang(en) #sheet.pick .pmFilters [data-filter='star'] svg {
+    display: block;
+    margin: auto;
+  }
+  :lang(en) #sheet.pick .pmFilters [data-filter='star'] span {
+    display: none;
+  }
+}
+.pmItem {
+  --status-width: 100px;
+  position: relative;
+  border-radius: 9px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 39px;
+}
+.pmItem :is(.choice, .pmTools .icon):focus-visible {
+  outline-offset: -2px;
+}
+.pmItem:has(.choice[aria-pressed='true']) {
+  background: var(--soft);
 }
 .pmItem:is(:hover, :has(:focus-visible), :has(.pmMore[aria-expanded='true'])) {
-  background: var(--paper);
-  --actions-space: var(--actions-width, 92px);
+  background: #eff3fc;
 }
 .pmItem .choice {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--status-width);
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 39px;
+  line-height: 1.5;
+  text-align: left;
+  font-size: 14px;
+}
+.pmItem .choiceTitle {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-weight: 480;
+  color: var(--ink);
+}
+.pmItem .choice[aria-pressed='true'] .choiceTitle {
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+.pmStatus {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
   min-width: 0;
 }
-.pmItem .choice:focus-visible {
-  outline-offset: -3px;
+.projectState[data-tone='refuted'] {
+  color: #7042ba;
 }
-.pmItem .choice small {
-  gap: 8px;
-  padding-left: 23px;
-}
-.pmMeta :is(.pmFavorite, .pmArchived) {
-  display: inline-flex;
-  flex: none;
-}
-.pmMeta .projectState {
+.pmStatus .projectState {
+  font-weight: 500;
+  font-size: 12.5px;
   gap: 4px;
-  font-size: 12px;
 }
-.pmMeta .projectState::before {
-  content: '';
-  width: 1px;
-  height: 12px;
-  background: #cfd8e8;
-  margin: 0 5px 0 1px;
+.pmStatus .projectState > span:not(.activityGlyph) {
+  max-width: calc(var(--status-width) - 21px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pmStatus .pmLoading + .projectState {
+  display: none !important;
 }
 .pmMode {
   flex: none;
@@ -92,10 +169,6 @@
   color: #de9016;
   fill: currentColor;
 }
-/* Only the text column contracts. The row and the action targets stay put. */
-.pmItem:has(.pmTools) .choice {
-  padding-right: calc(10px + var(--actions-space, 0px));
-}
 .pmTools {
   position: absolute;
   right: 5px;
@@ -107,15 +180,12 @@
   pointer-events: none;
 }
 .pmTools .icon {
-  width: 30px;
+  width: 31px;
   height: 32px;
-}
-.pmTools .icon:focus-visible {
-  outline-offset: -2px;
 }
 .pmTools .icon:not(:disabled):hover,
 .pmMore[aria-expanded='true'] {
-  background: var(--soft);
+  background: #dfe8fe;
   color: var(--blue);
 }
 .pmTools [data-project='favorite']:not(:disabled):hover {
@@ -125,20 +195,104 @@
 .pmTools [data-project='archived'][aria-pressed='true'] {
   color: var(--blue);
 }
-.pmItem:is(:hover, :has(:focus-visible), :has(.pmMore[aria-expanded='true'])) .pmTools {
+.pmItem:not(:has([aria-busy='true'])):is(:hover, :has(:focus-visible), :has(.pmMore[aria-expanded='true']))
+  .pmTools {
   opacity: 1;
   pointer-events: auto;
+}
+@media (hover: hover) {
+  .pmItem:has(.pmTools):not(:has([aria-busy='true'])):is(
+      :hover,
+      :has(:focus-visible),
+      :has(.pmMore[aria-expanded='true'])
+    )
+    .pmStatus {
+    opacity: 0;
+  }
 }
 .pmMore svg {
   stroke-width: 3;
 }
-@container project-list (max-width:428px) {
+#projectPreview {
+  position: fixed;
+  pointer-events: none;
+  background: white;
+  padding: 14px 16px;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  z-index: 40;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow:
+    0 12px 32px #1a2b4517,
+    0 2px 6px #13234908;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#projectPreview strong {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.pmContext {
+  margin-top: 5px;
+  color: var(--sub);
+}
+.pmPreviewSummary,
+.pmPreviewSummary span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pmPreviewSummary {
+  gap: 10px;
+  color: var(--sub);
+  margin-top: 9px;
+  font-size: 12.5px;
+}
+.pmPreviewSummary span + span {
+  margin-left: auto;
+  flex: none;
+}
+.pmPreviewSummary bdi {
+  overflow-wrap: anywhere;
+}
+#projectPreview dl {
+  margin: 11px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+#projectPreview dt {
+  color: var(--sub);
+}
+#projectPreview dd {
+  margin: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+@container project-list (max-width: 373px) {
   .pmItem {
-    --actions-width: 36px;
+    --status-width: 96px;
   }
-  .pmMeta time > span,
-  .pmMeta .projectState > span:not(.activityGlyph) {
-    display: none;
+  .pmStatus .projectState {
+    font-size: 12px;
+  }
+  .pmStatus .projectState > span:not(.activityGlyph) {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container project-list (max-width: 422px) {
+  .pmItem {
+    --status-width: 92px;
   }
   .pmTools button:not(.pmMore) {
     display: none;
@@ -161,7 +315,19 @@
     height: 40px;
   }
   .pmItem:has(.pmTools) .choice {
-    padding-right: 50px;
+    padding-right: 48px;
+    min-height: 44px;
+  }
+  .pmItem {
+    contain-intrinsic-size: auto 44px;
+  }
+  @container project-list (max-width:390px) {
+    .pmItem {
+      --status-width: 24px;
+    }
+    .pmStatus .projectState > span:not(.activityGlyph) {
+      display: none;
+    }
   }
 }
 #projectMenu:not(:popover-open) {
@@ -207,14 +373,12 @@
   .pmItem {
     transition: background-color 0.14s;
   }
-  .pmItem:has(.pmTools) .choice {
-    transition: padding-right 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  .pmTools,
+  .pmStatus {
+    transition: opacity 0.12s ease;
   }
-  .pmTools {
-    transition: opacity 0.08s;
-  }
-  .pmItem:is(:hover, :has(:focus-visible), :has(.pmMore[aria-expanded='true'])) .pmTools {
-    transition: opacity 0.1s 0.06s;
+  #projectPreview:not([hidden]) {
+    animation: grow 0.145s ease-out;
   }
   #projectMenu:popover-open {
     animation: appear 0.14s ease-out;

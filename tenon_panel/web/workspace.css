@@ -155,7 +155,7 @@ body[data-page='home'] #stage {
 }
 #pilotHome.pilotLanding {
   align-self: flex-start;
-  margin-block: max(0px, 50dvh - 262px) auto;
+  margin-block: clamp(0px, 42dvh - 225px, 26dvh) auto;
   height: auto;
   padding: clamp(20px, 5vh, 52px) 0 24px;
 }
@@ -178,7 +178,7 @@ body[data-page='home'] #stage {
 }
 .pilotGreeting {
   text-align: center;
-  margin: 0 auto 22px;
+  margin: 0 auto 24px;
 }
 .pilotGreeting h1 {
   font-size: clamp(23px, 4cqw, 28px);
@@ -186,7 +186,7 @@ body[data-page='home'] #stage {
   letter-spacing: -0.04em;
   line-height: 1.5;
 }
-#pilotHome:not(.pilotLanding) :is(.pilotGreeting, #pilotRecent),
+#pilotHome:not(.pilotLanding) :is(.pilotGreeting, #pilotRecent, #homePrompts),
 .pilotLanding #ownerList {
   display: none;
 }
@@ -194,7 +194,7 @@ body[data-page='home'] #stage {
   padding: 4px 0;
 }
 #pilotHome #ownerComposeBox {
-  border-radius: 20px;
+  border-radius: 26px;
   padding: 10px 12px;
   box-shadow:
     0 10px 35px #2540730a,
@@ -283,15 +283,139 @@ body[data-page='home'] #stage {
 #pilotSuggestions svg {
   color: #546fab;
 }
-#pilotSuggestions [data-pilot='create'] {
-  background: transparent;
+#homePrompts {
+  order: 1;
+  width: min(648px, 98%);
+  margin: 14px auto 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
 }
-#pilotSuggestions [data-pilot='create']:hover {
+#homePrompts[hidden] {
+  display: none;
+}
+#homePrompts button {
+  justify-content: flex-start;
+  padding: 9px 14px;
+  border: 1px solid #e2e8f3;
+  background: rgba(255, 255, 255, 0.66);
+  min-height: 38px;
+  color: var(--sub);
+  font-weight: 460;
+  font-size: 14px;
+  line-height: 1.45;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-wrap: pretty;
+}
+#homePrompts button:is(:hover, :focus-visible) {
+  color: var(--blue-dark);
+  background: #eaf0ff;
+  border-color: #c9d5f3;
+}
+#pilotRecent .psHead > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+#pilotRecent [data-tg='examples'] {
+  color: var(--blue);
+}
+#pilotRecent [data-tg='examples'] + button::before {
+  content: '';
+  height: 13px;
+  border-inline-start: 1px solid var(--line);
+  margin-right: 6px;
+}
+#pilotRecent .psHead [data-pilot='projects'] {
+  display: inline-flex;
+  flex-direction: row;
+}
+#pilotRecent .psHead [data-pilot='projects'] svg {
+  order: 1;
+  width: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #homePrompts button {
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      transform 0.16s;
+  }
+  #homePrompts button:active {
+    transform: translateY(1px);
+  }
+}
+@container (max-width: 590px) {
+  #homePrompts {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    margin-block-start: 9px;
+  }
+  #homePrompts button {
+    padding-block: 7px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+  #pilotRecent .psHead {
+    gap: 2px;
+    padding-left: 6px;
+  }
+  #pilotRecent .psHead > div {
+    gap: 3px;
+  }
+  #pilotRecent .psHead button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
+@container (max-width: 350px) {
+  #pilotRecent .psHead button svg {
+    display: none;
+  }
+  #pilotRecent .psHead b {
+    font-size: 12px;
+  }
+  #pilotRecent .psHead [data-tg='examples'] + button::before {
+    display: none;
+  }
+}
+.pilotProjectSources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+  min-width: 0;
+}
+.pilotProjectSources button.subtle {
+  max-width: 100%;
+  display: block;
+  text-align: left;
   background: var(--soft);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--blue-dark);
+}
+.pilotProjectSources button svg {
+  width: 14px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.pilotProjectSources button:is(:hover, :focus-visible) {
+  background: #dee9ff;
 }
 #pilotRecent {
-  width: min(560px, 97%);
-  margin: clamp(22px, 5vh, 48px) auto 20px;
+  width: min(648px, 98%);
+  margin: 18px auto 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 #pilotRecent > .psHead {
   padding-left: 10px;
@@ -299,69 +423,6 @@ body[data-page='home'] #stage {
   color: var(--sub);
   font-size: 13px;
 }
-#pilotRecent > [data-feed] {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  width: 100%;
-  text-align: left;
-  min-height: 52px;
-  padding: 7px 11px;
-  font-size: 14px;
-  line-height: 1.4;
-  gap: 11px;
-}
-#pilotRecent > a[data-feed] {
-  color: inherit;
-  text-decoration: none;
-  border-radius: 9px;
-}
-#pilotRecent > a[data-feed]:is(:hover, :focus-visible) {
-  color: var(--blue);
-}
-#pilotRecent > [data-feed] > span > small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-top: 3px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--sub);
-}
-#pilotRecent > [data-feed] > span {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: auto;
-  font-weight: 540;
-}
-#pilotRecent > [data-feed] > svg,
-#pilotRecent time {
-  color: var(--sub);
-}
-#pilotRecent > [data-feed='attention'] > svg {
-  color: var(--warn);
-}
-#pilotRecent > [data-feed='ideas'] > svg {
-  color: var(--blue);
-}
-#pilotRecent time {
-  font-size: 12px;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-#pilotRecent .projectState {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-#pilotRecent .projectState span {
-  font-size: 12px;
-}
-#pilotRecent > [data-feed]:hover,
 .pilotChoice button,
 #threadList > div:hover,
 #threadList > div[data-here='true'],
@@ -382,6 +443,15 @@ body[data-page='home'] #stage {
 }
 #pilotPanel #pilotSuggestions {
   margin: 0 8px 10px;
+}
+#pilotPanel #pilotSuggestions:has(button:nth-child(4)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: center;
+  width: min(370px, calc(100% - 16px));
+}
+#pilotPanel #pilotSuggestions:has(button:nth-child(4)) button {
+  height: 100%;
 }
 #pilotPanel #ownerText {
   min-width: 0;
@@ -837,8 +907,17 @@ body[data-page='home'] #stage {
   color: var(--sub);
 }
 @media (hover: hover) {
-  #threadList > div:not(:hover, :focus-within) .icon:not([aria-pressed='true']) {
+  #threadList > div:not(:hover, :focus-within) .icon {
+    width: 0;
+    padding: 0;
     opacity: 0;
+    overflow: hidden;
+  }
+  #threadList > div:is(:hover, :focus-within) .pilotThread::after {
+    opacity: 0;
+  }
+  #threadList > div:is(:hover, :focus-within) .pilotThread {
+    padding-right: 6px;
   }
 }
 #threadList > div {
@@ -866,10 +945,6 @@ body[data-page='home'] #stage {
   padding: 13px 0;
 }
 @container (max-width:475px) {
-  #pilotRecent .projectState span,
-  #pilotRecent time {
-    display: none;
-  }
   #assistantTools button {
     width: 27px;
   }
@@ -1054,11 +1129,21 @@ body[data-page='home'] #stage {
   overflow: hidden;
 }
 .pilotIntro strong {
+  color: var(--ink);
+  line-height: 1.5;
+  font-size: 17px;
+  font-weight: 570;
+  margin-bottom: 8px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+.pilotIntro small {
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 .pilotFresh #ownerList {
   display: none;
