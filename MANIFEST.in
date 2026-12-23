@@ -1,6 +1,6 @@
 include LICENSE README.zh-CN.md
 include .prettierrc.json package.json package-lock.json
-include scripts/*.mjs scripts/*.py scripts/*.m
+include scripts/*.mjs scripts/*.py scripts/*.m scripts/*.cmd
 include tests/*.py tests/*.mjs tests/*.m
 include docs/proof-graph.png
 include docs/*.md

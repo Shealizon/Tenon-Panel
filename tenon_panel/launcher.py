@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import selectors
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -17,7 +16,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tenon_panel import __version__
 from tenon_panel.desktop_session import endpoint, reserve, serve
-from tenon_panel.local_http import LoopbackServer
+from tenon_panel.local_http import LoopbackServer, detached_info
 from tenon_panel.setup_service import HERE, Setup, core_ready, environment
 
 FILES = {
@@ -145,7 +144,7 @@ def _announce(info, opts, *, starting=False):
 
 def _detach(opts, home):
     # The child participates in the same election as foreground and Finder launches.
-    cmd = [sys.executable, "-B", "-s", str(Path(__file__).resolve()), "--no-browser", "--json"]
+    cmd = [sys.executable, "-X", "utf8", "-B", "-s", str(Path(__file__).resolve()), "--no-browser", "--json"]
     if sys.flags.isolated:
         cmd.insert(1, "-I")
     if opts.preview:
@@ -155,38 +154,14 @@ def _detach(opts, home):
     else:
         cmd.extend(("--home", str(home)))
     cmd.extend(("--port", str(opts.port)))
-    child = subprocess.Popen(
-        cmd,
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        with child.stdout as pipe, selectors.DefaultSelector() as ready:
-            ready.register(pipe, selectors.EVENT_READ)
-            if not ready.select(timeout=25):
-                raise TimeoutError("Desktop startup timed out. 面板启动超时。")
-            try:
-                data = json.loads(pipe.readline())
-            except ValueError:
-                raise RuntimeError("Desktop failed to start. 面板启动失败。") from None
-            if not data.get("running"):
-                raise RuntimeError(data.get("error", "Desktop failed to start. 面板启动失败。"))
-            return data
-    except BaseException:
-        if child.poll() is None:
-            child.terminate()
-        child.wait(timeout=3)
-        raise
+    return detached_info(cmd)
 
 
 def _launch(opts):
     base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "tenon"
     if opts.preview:
         base = (opts.home or base.parent / "tenon-preview") / "sandbox"
-        os.environ.update(TENON_PRACTICE="1", CODEX_HOME=str(base / "mock-codex"))
+        os.environ["TENON_PRACTICE"] = "1"
     else:
         base = opts.home or Path(os.getenv("TENON_HOME") or base)
     home = base.expanduser().resolve()
@@ -250,11 +225,13 @@ def main(argv=None, *, propagate=False):
         return 130
     except (RuntimeError, ValueError, OSError) as exc:
         error = str(exc)
-        if isinstance(exc, OSError) and exc.errno == errno.EADDRINUSE:
+        if isinstance(exc, OSError) and (
+            exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) in (10013, 10048)
+        ):
             error = f"Port {opts.port} is busy. Try --port 0. 端口已占用，请用 --port 0 自动选择。"
         if propagate:
             raise RuntimeError(error) from exc
-        print(json.dumps({"error": error}, ensure_ascii=False) if opts.json else error, file=sys.stderr)
+        print(json.dumps({"error": error}) if opts.json else error, file=sys.stderr)
         return 2
     return 0
 

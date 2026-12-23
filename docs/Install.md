@@ -4,6 +4,10 @@
 
 The local bundle includes the two Python packages, the Mac app, a Homebrew tap and the agent skill. You only need one installation method. Every interactive launcher opens the workspace selected by `TENON_HOME` or `--home`. The default location is `~/.local/state/tenon` unless you have set `XDG_STATE_HOME`.
 
+## Windows
+
+Extract the full native kit and run **Start.cmd** on Windows 10/11 x64 with 64-bit Python 3.12+. The two local wheels run in a dedicated user environment. [Windows checks and upgrade guide](Windows.md)
+
 ## Start with an agent
 
 Give Codex or another local agent the extracted folder and ask it to run `Tenon-Skill/skills/tenon/scripts/bootstrap.py open` with Python 3.9 or later. It can reuse an existing installation or install the bundled packages. The setup page handles the account connection.
@@ -58,7 +62,7 @@ Before updating, close the interactive panel and run the installer for the new v
 Keep matching checkouts side by side. Use an environment with Python 3.9+, build, wheel and setuptools 77.0.3 or later. From Tenon-Panel run the following commands with a fresh output directory.
 
 ```sh
-python scripts/build_packages.py --output dist/0.22.0
+python scripts/build_packages.py --windows --output dist/0.22.0
 uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
 ```
 

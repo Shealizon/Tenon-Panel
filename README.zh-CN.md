@@ -16,6 +16,8 @@
 
 > 请用 [Tenon Skill](https://github.com/Shealizon/Tenon-Skill) 安装 Tenon 并打开本地面板。先用一个小例子检查 Lean，暂不调用模型。
 
+**Windows 原生版。** 完整解压后双击 **Start.cmd** 启动，双击 **Check.cmd** 在临时工作区检查运行环境和凭据。详见 [Windows 安装与验收](docs/Windows.md)。
+
 **使用 Apple 芯片的 Mac。** 双击 **Tenon.app**。在菜单栏的 Tenon 图标下可以打开工作区、复制地址或退出。再次双击会打开同一工作区。本地版本使用临时签名，未经 Apple 公证。[从源码构建](docs/Desktop.zh-CN.md)
 
 **在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.22.0** 目录运行下面这条命令即可启动。
@@ -72,7 +74,7 @@ tenon
 面板服务运行在本机，界面在默认浏览器打开。关闭标签页后，再次启动即可回到同一工作区。也可以用 `tenon desktop --status` 查询地址。重复启动会复用原有服务。
 
 1. **准备环境。** 面板检查 Tenon 核心、Elan、Lean、Lake 和 Codex。点击安装缺少的组件，随后在本机核验一个小证明。使用 API 时可跳过 Codex。需要 Mathlib 时再添加。
-2. **连接账号。** 使用已有的 Codex 登录，或在浏览器完成 ChatGPT 授权。也可以填写兼容 OpenAI 的 API 地址和密钥。
+2. **连接账号。** 在 Tenon 中通过浏览器或设备码登录 ChatGPT。Tenon 与 Codex App 分开保存对话。也可以填写兼容 OpenAI 的 API 地址和密钥。
 3. **设置运行偏好。** 首次配置时，面板从当前连接提供的模型中推荐可用选项。选择节省、均衡或高性能，按需调整推理强度、模型并发、Lean 并发与请求上限。
 
 首页根据项目进展在本机生成最多四条问题，不消耗模型额度。点击问题直接发给 Pilot。「帮我形式化这篇论文…」只填入输入框，方便先上传论文。

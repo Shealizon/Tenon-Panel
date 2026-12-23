@@ -1029,6 +1029,96 @@ assert.equal(parentTask(actual).events.at(-1).ms, undefined)
 assert.equal(parentTask(bound).events.find((e) => e.kind === 'applying').ms, 1000)
 assert.equal(working.history.find((t) => t.goal === 'limit').elapsedMs, 4000)
 
+export function proofActivityReplay(request = {}) {
+  const sample = { ...run, jobs: [], state: 'running', max_agents: 4, events: [] }
+  const a = { role: 'prover', task_id: 'prove:a', task: 'a', goal: 'a', job: 1 }
+  function emit(kind, data = {}) {
+    const id = sample.events.length + 1
+    return sample.events.push({
+      id,
+      kind,
+      agent: 'prover:a',
+      data: { ...a, ...data },
+      time: new Date(id * 3000).toISOString(),
+    })
+  }
+  const call = (tool, extra) => emit('tool_call', { tool, model_action: true, outcome: 'success', ...extra })
+  emit('start')
+  emit('assigned')
+  call('proof.read', { revision: 0, model_action: false })
+  const write = emit('model_request', request)
+  for (let i = 0; i < (request.read_warn || 12); i++) {
+    emit('model_result', { success: true })
+    call(i % 2 ? 'file.read' : 'lean.search')
+    emit('model_request', request)
+  }
+  const warning = sample.events.length
+  emit('model_result', { success: true })
+  const check = emit('tool_started', { tool: 'proof.edit' })
+  call('proof.edit', { ok: false, revision: 1 })
+  const revise = emit('model_request')
+  emit('model_result', { success: true })
+  call('task.propose')
+  const handoff = emit('delivered')
+  emit('rejected', { handoff: true })
+  emit('assigned', { job: 2 })
+  call('proof.read', { revision: 1, model_action: false, job: 2 })
+  const retry = emit('model_request', { job: 2 })
+  return { sample, write, warning, check, revise, handoff, retry }
+}
+{
+  const { sample, write, warning, check, revise, handoff, retry } = proofActivityReplay()
+  const task = (id) => flow(sample, project(sample, id)).tasks.find((t) => t.key === 'prove:a')
+  const result = (id) => taskOutcome(task(id), project(sample, id))
+  assert.equal(result(write).label, '编写证明')
+  assert.equal(result(write + 3).label, '检索声明')
+  assert.equal(result(write + 6).label, '阅读源码')
+  assert.equal(result(warning - 3).warning, undefined)
+  assert.equal(result(warning).label, '持续检索 · 尚未试证')
+  assert.equal(result(warning).warning, true)
+  assert.equal(task(warning).work.requests, 13)
+  assert.equal(task(warning).work.reads, 12)
+  assert.equal(task(warning).work.revision, 0)
+  assert.equal(result(check).label, 'Lean 试检')
+  assert.equal(result(revise).label, '修正证明')
+  assert.equal(task(revise).work.revision, 1)
+  assert.equal(task(revise).work.reads, 0)
+  assert.equal(result(handoff).label, '等待重新规划')
+  assert.equal(task(retry).work.requests, 1)
+  assert.equal(task(retry).work.revision, 1)
+  assert.equal(task(retry).work.reads, 0)
+  const clipped = {
+    ...sample,
+    events_truncated: true,
+    task_prefix: sample.events.slice(0, 2),
+    events: sample.events.slice(3, warning),
+  }
+  const frame = project(clipped)
+  const partial = flow(clipped, frame).running[0]
+  assert.equal(partial.work.clipped, true)
+  assert.equal(taskOutcome(partial, frame).label, '持续检索')
+  // An empty handoff has no task.propose tool call and no candidate for Lean.
+  const returned = { ...sample, events: sample.events.slice(0, warning + 1) }
+  const send = (kind, data) => {
+    const prior = returned.events.at(-1)
+    returned.events.push({ ...prior, kind, id: prior.id + 1, data: { ...prior.data, ...data } })
+    const frame = project(returned)
+    return flow(returned, frame)
+  }
+  const reviewing = send('delivered', { outcome: 'stalled', read_streak: 22 })
+  assert.equal(reviewing.submitted.length, 0)
+  assert.equal(reviewing.running[0].work.reads, 22)
+  assert.equal(taskOutcome(reviewing.running[0], project(returned)).label, '等待重新规划')
+  const rejected = send('rejected', { outcome: 'stalled' })
+  assert.equal(taskOutcome(rejected.history[0], project(returned)).label, '已反馈问题')
+  const flash = proofActivityReplay({ read_warn: 3 })
+  for (const id of [flash.warning - 3, flash.warning]) {
+    const frame = project(flash.sample, id)
+    const active = flow(flash.sample, frame).running[0]
+    assert.equal(!!taskOutcome(active, frame).warning, id === flash.warning)
+  }
+}
+
 {
   const timed = { ...run, jobs: [], events: [] }
   function emit(ms, kind, actor = {}, extra = {}) {
@@ -1079,6 +1169,13 @@ assert.equal(working.history.find((t) => t.goal === 'limit').elapsedMs, 4000)
   assert.equal(proofAt(pending).timing, true)
   assert.equal(proofAt(pending + 2).timing, false)
   assert.equal(taskOutcome(proofAt(pending + 2), project(timed, pending + 2)).label, '等待重试')
+  const wake = structuredClone(timed)
+  wake.events[pending + 1].data.category = 'wake'
+  const wakeFrame = project(wake, pending + 2)
+  const retry = flow(wake, wakeFrame).tasks.find((t) => t.key === worker.task_id)
+  assert.equal(taskOutcome(retry, wakeFrame).label, '唤醒后重试')
+  assert.equal(retry.events.at(-1).label, '唤醒后重试')
+  assert.equal(wakeFrame.occupied, 0)
   assert.deepEqual(proofAt(stop).halt, { state: 'blocked', detail: '等待用户确认', phase: 'processing' })
   assert.equal(rows(stop).find((t) => t.key === plan.task_id).halt.phase, 'ready')
   assert.equal(proofAt(stop).elapsedMs, 1400)

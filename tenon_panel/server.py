@@ -37,7 +37,7 @@ from tenon_runtime.workspace import (
     visible,
 )
 
-from .local_http import LoopbackServer
+from .local_http import LoopbackServer, detached_info
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {
@@ -526,9 +526,24 @@ class _LocalEditor(Monitor):
         if endpoint == "pick":
             if set(data) != {"kind"} or data["kind"] not in ("location", "environment"):
                 raise RunError("请选择目录用途")
+            kind = "Lean 工程" if data["kind"] == "environment" else "项目保存位置"
+            if os.name == "nt":
+                # Tk owns its main thread in a short-lived, isolated process.
+                script = (
+                    "import json,sys; from tkinter import filedialog; "
+                    "print(json.dumps(filedialog.askdirectory(title=sys.argv[1], mustexist=True)))"
+                )
+                result = subprocess.run(
+                    [sys.executable, "-I", "-c", script, "选择" + kind],
+                    capture_output=True,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    timeout=180,
+                )
+                if result.returncode:
+                    raise RunError("无法打开选择窗口，请粘贴本机目录路径")
+                return self._send(200, {"path": json.loads(result.stdout)})
             if sys.platform != "darwin":
                 raise RunError("当前系统请粘贴本机目录路径")
-            kind = "Lean 工程" if data["kind"] == "environment" else "项目保存位置"
             script = f'POSIX path of (choose folder with prompt "选择{kind}")'
             result = subprocess.run(
                 ["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=180
@@ -599,9 +614,12 @@ class _LocalEditor(Monitor):
             target = folder if data["where"] == "folder" else monitor_report.workspace(home, run_id)
             if not target.is_dir() or target.resolve() != target or not target.is_relative_to(folder):
                 raise RunError("无法打开该项目目录")
-            if sys.platform != "darwin":
+            if os.name == "nt":
+                os.startfile(str(target), "explore")
+            elif sys.platform == "darwin":
+                subprocess.run(["/usr/bin/open", "-a", "Finder", str(target)], check=True, timeout=10)
+            else:
                 raise RunError("请复制目录路径后打开")
-            subprocess.run(["/usr/bin/open", "-a", "Finder", str(target)], check=True, timeout=10)
             return self._send(200, {"ok": True})
         raise RunError("未知的项目操作")
 
@@ -738,22 +756,10 @@ def serve(home, args):
             cmd += ["--run", args.run]
         if edit_budget:
             cmd.append("--edit-budget")
-        process = subprocess.Popen(
-            cmd,
-            cwd=Path(__file__).resolve().parents[1],
-            start_new_session=True,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-        with process.stdout as pipe:
-            line = pipe.readline()
-        if not line:
-            raise RunError("本机页面服务启动失败")
-        info = json.loads(line)
-        if "error" in info:
-            raise RunError(info["error"])
+        try:
+            info = detached_info(cmd, cwd=Path(__file__).resolve().parents[1])
+        except (OSError, RuntimeError) as exc:
+            raise RunError(str(exc)) from exc
         announce(args, info)
         return
     with listener(home, args.port, edit_budget=edit_budget, interactive=interactive) as server:

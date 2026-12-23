@@ -277,6 +277,8 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 
 面板向本机 API 发送 `X-Tenon-Language`，取值为 `en` 或 `zh-CN`。通过 `POST /api/projects` 或 `POST /api/pilot` 的 `confirm_draft` 创建项目时会保存语言。`GET /api/runs` 和 `GET /api/runs/{id}` 的 `language` 字段表示保存的语言。早期项目可能没有此字段。切换界面语言不改写已有项目。
 
+`POST /api/connections` 的 `action=list` 返回当前工作区的 `codex_login`，取值为 `managed`（Tenon 已登录）或 `signed-out`（未登录）。使用 `codex_login`、`codex_status`、`codex_cancel` 完成或取消授权。使用 `codex_logout` 退出登录并保留历史记录。以上操作仅涉及 Tenon 工作区的独立登录。
+
 桌面版首次配置先检查 `GET /api/capabilities` 的 `needsSetup`。完成环境验证、登录和偏好保存后再提交模型任务。未完成配置时，发送消息、启动证明等操作返回 HTTP 409。
 
 | 接口 | 操作 |

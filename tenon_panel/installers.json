@@ -38,5 +38,20 @@
     "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-unknown-linux-musl.tar.gz",
     "sha256": "8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74",
     "bytes": 125716598
+  },
+  "elan-x86_64-pc-windows-msvc.zip": {
+    "url": "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-pc-windows-msvc.zip",
+    "sha256": "299606d5465efeb44be5601366c4867e668ca0bad96cf3d4e25654f8e271853c",
+    "bytes": 2606792
+  },
+  "codex-x86_64-pc-windows-msvc.exe.zip": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-x86_64-pc-windows-msvc.exe.zip",
+    "sha256": "d82d17aad11c86801df9d00182335bd20e95e6dd412abeef5fde441387e2873d",
+    "bytes": 205904572
+  },
+  "codex-aarch64-pc-windows-msvc.exe.zip": {
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-aarch64-pc-windows-msvc.exe.zip",
+    "sha256": "d5305aba4639e2d5aeae453427d1939ec8161c6634494dc9d083a2f81de08a78",
+    "bytes": 190742225
   }
 }

@@ -161,7 +161,7 @@ def stage_wheel(work, builder, repo, name, patterns):
     return wheel, version
 
 
-def package(work, resources, builder, core):
+def package(work, resources, builder, core, identity="-"):
     panel, version = stage_wheel(
         work,
         builder,
@@ -226,9 +226,10 @@ def package(work, resources, builder, core):
                 "-I",
                 "-B",
                 "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); from tenon_runtime.credentials import build; build(sys.argv[2])",
+                "import sys; sys.path.insert(0, sys.argv[1]); from tenon_runtime.credentials import build; build(sys.argv[2], identity=sys.argv[3])",
                 work / "tenon_lean",
                 helper,
+                identity,
             ]
         )
         helper.chmod(0o755)
@@ -315,7 +316,7 @@ def mac_icon(resources):
         run(["/usr/bin/iconutil", "-c", "icns", "-o", resources / "Tenon.icns", iconset])
 
 
-def native(bundle, version, preview, interpreter):
+def native(bundle, version, preview, interpreter, identity="-"):
     base = bundle / "Contents" if MAC else bundle
     exe = (base / "MacOS" if MAC else base) / "Tenon"
     exe.parent.mkdir(parents=True, exist_ok=True)
@@ -351,8 +352,9 @@ def native(bundle, version, preview, interpreter):
             LSUIElement=True,
         )
         (base / "Info.plist").write_bytes(plistlib.dumps(info))
+        flags = ["--timestamp=none"] if identity == "-" else ["--options", "runtime", "--timestamp"]
         for code in (interpreter, *base.rglob("*.so"), bundle):
-            run(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", code])
+            run(["/usr/bin/codesign", "--force", "--sign", identity, *flags, code])
         verify_signature(bundle)
 
 
@@ -415,7 +417,12 @@ def main():
     parser.add_argument("--core", type=Path, default=PANEL.parent / "Tenon", help="Tenon source checkout")
     parser.add_argument("--output", type=Path, default=PANEL / "dist", help="Parent of the new bundle")
     parser.add_argument("--preview", action="store_true", help="Always run in the isolated preview mode")
+    parser.add_argument(
+        "--mac-identity", default="-", help="SHA-1 fingerprint of a Developer ID Application certificate"
+    )
     args = parser.parse_args()
+    if args.mac_identity != "-" and (not MAC or not re.fullmatch(r"[A-Fa-f0-9]{40}", args.mac_identity)):
+        parser.error("--mac-identity requires macOS and a 40-character certificate fingerprint")
     require(MAC or sys.platform.startswith("linux"), "Build on the target macOS or Linux machine")
     require(platform.machine().lower() in ("arm64", "aarch64", "x86_64", "amd64"), "Unsupported architecture")
     name = "Tenon Preview" if args.preview else "Tenon"
@@ -428,9 +435,9 @@ def main():
         bundle = work / "Tenon 冷启动" / dest.name
         resources = (bundle / "Contents" if MAC else bundle) / "Resources"
         print("Building core and panel wheels locally...", flush=True)
-        version = package(work, resources, args.builder.absolute(), args.core.resolve())
+        version = package(work, resources, args.builder.absolute(), args.core.resolve(), args.mac_identity)
         interpreter = runtime(resources)
-        native(bundle, version, args.preview, interpreter)
+        native(bundle, version, args.preview, interpreter, args.mac_identity)
         audit(bundle)
         print("Testing the desktop launcher in temporary homes...", flush=True)
         test = PANEL / "tests" / "check_desktop.py"

@@ -310,15 +310,52 @@
 .cnScroll .spaceField {
   gap: 5px;
 }
+.cnScroll .cnSecret {
+  flex-wrap: wrap;
+}
+.cnSecret #cnKey {
+  flex: 0 0 65%;
+}
 .cnKeyLabel {
   display: flex;
-  flex: 1;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: 0 6px;
   flex-wrap: wrap;
 }
-.cnKeyLabel button {
+.cnStorage {
+  margin-right: auto;
+  display: flex;
+  width: fit-content;
+  padding: 3px;
+  gap: 2px;
+  background: #eff3fa;
+  border-radius: 10px;
+  margin-top: 2px;
+}
+.cnStorage button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  transition:
+    background 120ms ease,
+    box-shadow 120ms ease,
+    color 120ms ease;
+}
+.cnStorage button:hover,
+.cnStorage button[aria-pressed='true'] {
+  color: var(--blue);
+}
+.cnStorage button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 4px #23478920;
+}
+.cnKeyLabel > button {
   color: var(--blue);
   padding: 5px 4px;
 }

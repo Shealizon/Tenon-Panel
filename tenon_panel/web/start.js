@@ -338,7 +338,10 @@ function accountView() {
     ? t('无需登录，演示不会消耗额度。', 'No sign-in or credits required.')
     : account.login
       ? `<span class="signed">${icon('check', 15)}${t('已登录', 'Signed in')}</span>${account.email ? `<bdi class="accountEmail">${esc(account.email)}</bdi>` : ''}`
-      : t('使用已有的 ChatGPT 订阅', 'Use your ChatGPT subscription.')
+      : t(
+          '单独登录，对话与 Codex App 分开保存。',
+          'Sign in for Tenon. Chats stay separate from the Codex app.',
+        )
   const accountButton = demo
     ? state(icon('check') + t('仅供预览', 'Preview'))
     : env.rows.codex.status === 'ready'
@@ -355,8 +358,8 @@ function accountView() {
       t('连接你的模型', 'Connect a model'),
       demo
         ? t(
-            '预览使用本地教学记录。正式版会自动识别登录状态，并通过浏览器授权。',
-            'This preview uses recorded examples. The full app detects your account or opens sign-in in your browser.',
+            '预览使用本地教学记录。正式版可登录 ChatGPT 或连接 API。',
+            'This preview uses recorded examples. In the full app, sign in with ChatGPT or connect an API.',
           )
         : account.login
           ? t(

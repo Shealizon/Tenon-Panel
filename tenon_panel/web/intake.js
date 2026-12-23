@@ -856,7 +856,7 @@ export function installIntake(
     }
     const api = catalog?.active ? catalog.active !== 'codex' : !!catalog?.connections?.length
     form.elements[fee].closest('label').hidden = !api && !draft.budget?.[fee]
-    form.elements.min_remaining_percent.closest('label').hidden = !!catalog?.active && api
+    form.elements.min_remaining_percent.closest('label').hidden = catalog?.subscription === false
     const choices = catalog?.choices || view().run?.models?.choices || view().choices || []
     const group = $('intakeModels')
     const keys = [

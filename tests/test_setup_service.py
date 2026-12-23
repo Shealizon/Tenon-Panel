@@ -31,6 +31,7 @@ CODEX = """
 import json, os, sys
 from pathlib import Path
 profile = Path(os.environ['CODEX_HOME'])
+assert profile.is_relative_to(Path.home() / 'workspace' / 'codex')
 if sys.argv[-2:] == ['login', 'status']:
     sys.exit(0 if (profile / 'auth.json').is_file() else 1)
 assert sys.argv[1] == 'app-server'
@@ -173,7 +174,7 @@ class SetupTests(unittest.TestCase):
         self.post("state")
 
     def test_manifest_and_input_validation(self):
-        for system in ("Darwin", "Linux"):
+        for system in ("Darwin", "Linux", "Windows"):
             for machine in ("arm64", "AMD64"):
                 with (
                     patch.object(setup.platform, "system", return_value=system),
@@ -181,6 +182,8 @@ class SetupTests(unittest.TestCase):
                 ):
                     for key in ("elan", "codex"):
                         name, spec = setup.package_spec(key)
+                        if system == "Windows":
+                            self.assertTrue(name.endswith(".zip"))
                         self.assertTrue(spec["url"].startswith("https://github.com/"))
                         self.assertTrue(spec["url"].endswith("/" + name))
                         self.assertRegex(spec["sha256"], "^[0-9a-f]{64}$")
@@ -243,6 +246,31 @@ class SetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             self.setup.download("codex")
         self.assertFalse(path.exists())
+
+    def test_windows_install_verified_bundle_and_elan(self):
+        with patch.object(setup.platform, "system", return_value="Windows"):
+            for key in ("codex", "elan"):
+                name, _ = setup.package_spec(key)
+                raw = io.BytesIO()
+                with zipfile.ZipFile(raw, "w") as archive:
+                    archive.writestr("elan-init.exe" if key == "elan" else name[:-4], b"binary")
+                    archive.writestr("bin/codex-exec-server.exe", b"helper")
+                archive_file = self.root / name
+                archive_file.write_bytes(raw.getvalue())
+                with (
+                    patch.object(self.setup, "download", return_value=(archive_file, name[:-4])),
+                    patch.object(self.setup, "command") as command,
+                    patch.object(setup, "WINDOWS", True),
+                ):
+                    self.setup.install(key)
+                    if key == "elan":
+                        self.assertTrue(command.call_args.args[0][0].endswith("elan-init.exe"))
+                    else:
+                        self.assertEqual((self.tools / "bin/codex.exe").read_bytes(), b"binary")
+                        self.assertEqual(
+                            (self.tools / "bin/bin/codex-exec-server.exe").read_bytes(), b"helper"
+                        )
+                        self.assertEqual(os.environ["TENON_CODEX"], str(self.codex))
 
     def test_install_only_the_named_executable(self):
         buf = io.BytesIO()
@@ -372,7 +400,11 @@ class SetupTests(unittest.TestCase):
             f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -I -B {shlex.quote(str(peer))} "$@"\n'
         )
         self.codex.chmod(0o700)
+        personal = self.root / "cli" / "auth.json"
+        personal.parent.mkdir()
+        personal.write_text("personal-account")
         self.assertFalse(self.post("accounts")["login"])
+        self.assertEqual(self.post("list", endpoint="connections")["codex_login"], "signed-out")
         ticket = self.post("codex_login", endpoint="connections", version=0)["ticket"]
         self.addCleanup(codex_login._pending.pop, self.home, None)
         deadline = time.monotonic() + 6
@@ -410,7 +442,12 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(connections.defaults(self.home)["model"], "gpt-5.4")
         for name in ("preferences.json", "connections.json"):
             self.assertNotIn("scientist+lab", (self.home / name).read_text())
-        self.assertFalse((self.root / "cli").exists())
+        view = self.post("list", endpoint="connections")
+        self.assertEqual(view["codex_login"], "managed")
+        signed_out = self.post("codex_logout", endpoint="connections", version=view["version"])
+        self.assertEqual(signed_out["codex_login"], "signed-out")
+        self.assertFalse(self.post("accounts")["login"])
+        self.assertEqual(personal.read_text(), "personal-account")
         self.open.assert_not_called()
         self.vault.assert_not_called()
 

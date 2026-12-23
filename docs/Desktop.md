@@ -69,6 +69,8 @@ The [Kakeya replay](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) is
 
 ## Check account setup and continuation
 
+Desktop and CLI share the same account and model settings within a Tenon workspace. If you previously used the local Codex sign-in, open **Settings → Accounts & models → Codex** and sign in once for Tenon. Accounts already authorized in Tenon continue to work. Signing out removes Tenon credentials and keeps chat history. Switching accounts affects the entire workspace. Tenon uses a separate Codex session directory when you change accounts or it cannot verify your identity.
+
 With Lean 4.35.0 installed, run the command below. The test uses a temporary home and local account and model responses to exercise browser sign-in, device authorization, API model selection, restart and continuation. The installed Lean compiler checks the proof.
 
 ```sh

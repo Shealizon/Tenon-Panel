@@ -115,7 +115,7 @@ const tools = {
   'reference.cite': tr('记录引用', 'Record citation'),
   'source.read': tr('阅读原文', 'Read source text'),
   'source.search': tr('检索原文', 'Search source text'),
-  'lean.check': tr('试编译', 'Trial compilation'),
+  'lean.check': tr('试检', 'Trial check'),
   'lean.definition': tr('查阅定义', 'Look up a definition'),
   'lean.types': tr('批量查类型', 'Look up types'),
   'lean.search': tr('检索 Lean 声明', 'Search Lean declarations'),
@@ -144,6 +144,42 @@ const receipts = {
   'file.search': tr('检索文件', 'Search files'),
   'file.list': tr('查看文件目录', 'Browse directory'),
   'verify.status': tr('查看核验进度', 'Check verification progress'),
+}
+// Show the most recent observed activity, never infer progress from a timer.
+const lookupNames = {
+  'lean.search': tr('检索声明', 'Searching declarations'),
+  'file.search': tr('检索源码', 'Searching source'),
+  'file.read': tr('阅读源码', 'Reading source'),
+}
+function trackProof(task, step, cutoff) {
+  const { kind, data } = step
+  if (kind === 'assigned') delete task.work
+  if (kind !== 'tool_call' && kind !== 'model_request' && kind !== 'delivered') return
+  const work = (task.work ??= { requests: 0, reads: 0, clipped: task.start < cutoff })
+  if (kind === 'model_request') {
+    work.requests++
+    work.readWarn = data.read_warn === 3 ? 3 : 12
+    return
+  }
+  if (kind === 'delivered') {
+    work.replanning = !data.proposed_by && (['stalled', 'handoff'].includes(data.outcome) || work.replanning)
+    if (Number.isInteger(data.read_streak)) work.reads = data.read_streak
+    return
+  }
+  const { tool, revision, preflight, ok, model_action } = data
+  if (Number.isInteger(revision) && revision >= 0) work.revision = revision
+  if (preflight) return
+  if (tool === 'lean.check' || (tool === 'proof.edit' && typeof ok === 'boolean')) work.checked = true
+  if (tool !== 'lean.check' && (/^(?:lean|file|source|reference)\./.test(tool) || tool === 'proof.read')) {
+    if (model_action === false || (tool === 'proof.read' && !work.requests)) return
+    work.reads++
+    work.lookup = step
+    return
+  }
+  if (callFailed(data)) return
+  if (tool === 'task.propose') work.replanning = true
+  else work.reads = 0
+  work.progress = step
 }
 const actions = {
   split: tr('拆分目标', 'Split goal'),
@@ -291,6 +327,7 @@ export function* flowSteps(run, f, batch = Infinity) {
     const step = { ...e, label, detail: detail || '' },
       clock = clocks.get(task)
     task.events.push(step)
+    if (task.role === 'prover' && !task.alternativeJob) trackProof(task, step, cutoff)
     if ((e.kind === 'tool_call' || e.kind === 'batch_checked') && valid(e.data.duration_ms))
       step.ms = e.data.duration_ms
     if (e.kind === 'task_preparing' || e.kind === 'task_queued' || e.kind === 'dispatch_wait') {
@@ -900,13 +937,14 @@ export function* flowSteps(run, f, batch = Infinity) {
         task.attempt = (task.attempt || 0) + 1
         task.agent = agent || task.agent
       }
-      const step = d.handoff
-        ? k === 'assigned'
-          ? tr('重新分组', 'Regroup')
-          : tr('移交规划', 'Hand off to planning')
-        : k === 'assigned' && task.attempt > 1
-          ? tr(`第 ${task.attempt} 次尝试`, `Attempt ${task.attempt}`)
-          : proofSteps[k]
+      let step = proofSteps[k]
+      if (d.handoff)
+        step = k === 'assigned' ? tr('重新分组', 'Regroup') : tr('移交规划', 'Hand off to planning')
+      else if (k === 'assigned' && task.attempt > 1)
+        step = tr(`第 ${task.attempt} 次尝试`, `Attempt ${task.attempt}`)
+      else if (k === 'delivered' && ['stalled', 'handoff'].includes(d.outcome))
+        step = tr('交回任务', 'Task returned')
+      else if (k === 'rejected' && d.outcome === 'stalled') step = tr('请求复核', 'Review requested')
       const alternate =
         k === 'delivered' && d.proposed_by === 'manager:' + key && d.source !== 'declare_proof'
       if (alternate && alternatives.has(job)) alternatives.get(job).selected = true
@@ -1006,7 +1044,11 @@ export function* flowSteps(run, f, batch = Infinity) {
         add(
           task,
           e,
-          d.retry ? tr(`第 ${d.retry} 次重试`, `Retry ${d.retry}`) : tr('重试', 'Retry'),
+          d.category === 'wake'
+            ? tr('唤醒后重试', 'Retry after wake')
+            : d.retry
+              ? tr(`第 ${d.retry} 次重试`, `Retry ${d.retry}`)
+              : tr('重试', 'Retry'),
           valid(d.delay_ms)
             ? d.delay_ms / 1000 + tr(' 秒后重试，不占用模型名额', ' s until retry · model slot released')
             : '',
@@ -1283,7 +1325,7 @@ export function* flowSteps(run, f, batch = Infinity) {
     else if (task.lease) running.push(task)
     else if (task.status === 'ready') ready.push(task)
     else if (task.status === 'queued') queue.push(task)
-    else if (task.status === 'delivered') submitted.push(task)
+    else if (task.status === 'delivered' && !task.work?.replanning) submitted.push(task)
     else running.push(task)
   }
   // Prefer scheduler order. Older journals only contain priority and arrival.
@@ -1548,9 +1590,7 @@ export function taskOutcome(t, frame) {
   const attempt = first < 0 ? events : events.slice(first)
   const last = (kind) => attempt.findLast((e) => e.kind === kind)
   const edit = attempt.findLast((e) => e.kind === 'tool_call' && e.data.tool === 'proof.edit')
-  const proposal = attempt.some(
-    (e) => e.kind === 'tool_call' && e.data.tool === 'task.propose' && e.data.outcome === 'success',
-  )
+  const proposal = t.work?.replanning
   const answer = last('reply')?.data.text
   const result = (label, text = '', refs = []) => ({ label, text, refs })
   if (t.role === 'system' && own(branchEvents, events[0]?.kind)) {
@@ -1631,7 +1671,7 @@ export function taskOutcome(t, frame) {
       const action =
         {
           building: tr('构建依赖', 'Build dependencies'),
-          checking: tr('试编译', 'Trial compilation'),
+          checking: tools['lean.check'],
           applying: tr('正式核验', 'Final check'),
           conditional_checking: tr('条件核验', 'Conditional check'),
         }[t.status] || t.operation
@@ -1654,13 +1694,38 @@ export function taskOutcome(t, frame) {
       )
     if (['ready', 'preparing', 'queued'].includes(t.status))
       return result(statusName[t.status], edit ? draftState(edit.data) : '')
+    if (proposal && ['processing', 'delivered'].includes(t.status))
+      return result(tr('等待重新规划', 'Awaiting replanning'))
     if (t.status === 'delivered')
-      return proposal
-        ? result(tr('已交回建议', 'Proposal returned'))
-        : result(tr('候选已提交', 'Candidate submitted'), tr('等待核验', 'Awaiting verification'))
-    if (t.status === 'processing' && attempt.at(-1)?.kind === 'model_retry')
-      return result(tr('等待重试', 'Awaiting retry'), attempt.at(-1).detail)
+      return result(tr('候选已提交', 'Candidate submitted'), tr('等待核验', 'Awaiting verification'))
+    if (t.status === 'processing' && attempt.at(-1)?.kind === 'model_retry') {
+      const retry = attempt.at(-1)
+      return result(
+        retry.data.category === 'wake' ? retry.label : tr('等待重试', 'Awaiting retry'),
+        retry.detail,
+      )
+    }
     if (t.status === 'processing' && t.operation) return result(tr('正在', 'In progress · ') + t.operation)
+    if (t.status === 'checking') return result(statusName.checking)
+    const w = t.work
+    if (w?.requests && ['processing', 'proving'].includes(t.status)) {
+      if (w.reads >= w.readWarn) {
+        const untried = !w.checked && !w.revision && !w.clipped
+        return {
+          ...result(
+            untried
+              ? tr('持续检索 · 尚未试证', 'Extended search · No trial yet')
+              : tr('持续检索', 'Extended search'),
+          ),
+          warning: true,
+        }
+      }
+      if (w.reads && w.lookup) return result(lookupNames[w.lookup.data.tool] || w.lookup.label)
+      if (w.progress?.data.ok === false) return result(tr('修正证明', 'Revising proof'))
+      if (w.progress?.data.ok === true && draftCheck(w.progress.data.tool))
+        return result(tr('试检通过', 'Trial passed'))
+      if (!goal?.definition && t.status === 'proving') return result(tr('编写证明', 'Writing proof'))
+    }
     return result('')
   }
   if (t.role === 'doctor' && last('doctor_decision')) {
@@ -1796,11 +1861,12 @@ export function taskOutcome(t, frame) {
   )
   const reason = failure?.detail || failure?.data.detail || failure?.data.reason || failure?.data.error_type
   if (failure?.data.handoff) return result(tr('已移交规划', 'Sent for planning'), reason)
-  const rejected = proposal
-    ? tr('已反馈问题', 'Issue reported')
-    : isManager(t.role)
-      ? tr('方案未通过', 'Plan rejected')
-      : tr('核验未通过', 'Verification failed')
+  const rejected =
+    proposal || failure?.data.outcome === 'stalled'
+      ? tr('已反馈问题', 'Issue reported')
+      : isManager(t.role)
+        ? tr('方案未通过', 'Plan rejected')
+        : tr('核验未通过', 'Verification failed')
   const label = {
     rejected,
     invalidated: tr('条件核验失效', 'Conditional result invalidated'),

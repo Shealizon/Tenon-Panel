@@ -2,7 +2,7 @@
 // All credential files, provisioned tools and account responses live in the fixture.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -75,6 +75,7 @@ try {
   await page.goto(base)
   await click('advance')
   await page.waitForSelector('[data-do=signin]')
+  assert.match(await page.innerText('.accountLine'), /Codex App|Codex app/)
   assert.equal(await page.locator('[data-do=settings]').isDisabled(), true)
   await page.locator('summary').click()
   await page.fill('#base', 'http://127.0.0.1:' + api.address().port + '/v1')
@@ -100,6 +101,12 @@ try {
     'gpt-5-mini',
   ])
   assert.equal(await page.innerText('.accountEmail'), 'user@example.invalid')
+  const profile = () =>
+    JSON.parse(readFileSync(join(home, 'state', 'connections.json'), 'utf8')).codex_profile
+  const accountId = profile()
+  const privateDir = join(home, 'state', 'codex', accountId)
+  const marker = join(privateDir, 'history-test')
+  writeFileSync(marker, 'keep')
   await click('back')
   assert.equal(await page.innerText('.accountEmail'), 'user@example.invalid')
   await checkMenu('connection')
@@ -109,6 +116,8 @@ try {
   writeFileSync(join(home, 'chatgptDeviceCode'), '')
   await page.waitForSelector('#model')
   assert.equal(await page.inputValue('#model'), 'gpt-5.4')
+  assert.equal(profile(), accountId)
+  assert.equal(readFileSync(marker, 'utf8'), 'keep')
   for (const [width, height] of [
     [1150, 756],
     [320, 640],
@@ -188,6 +197,15 @@ try {
   assert.equal(await page.innerText('.cnConnection .cnEmail'), 'user@example.invalid')
   await page.click('.cnConnection[data-action=account]')
   assert.equal(await page.innerText('.cnIdentity .cnEmail'), 'user@example.invalid')
+  assert.equal(await page.locator('[data-action^=codex_]').count(), 1)
+  await page.click('[data-action=codex_logout]')
+  await page.click('[data-action=codex_logout]')
+  await page.waitForSelector('.cnConnection[data-action=account]')
+  assert.match(await page.innerText('.cnSession'), /未登录|Signed out/)
+  assert.equal(await page.locator('.cnConnection .cnEmail:visible').count(), 0)
+  assert.equal(existsSync(join(privateDir, 'auth.json')), false)
+  assert.equal(readFileSync(marker, 'utf8'), 'keep')
+  assert.equal(readFileSync(join(home, 'cli', 'auth.json'), 'utf8'), 'personal')
   assert.deepEqual(requests, [['GET', '/v1/models']])
   assert.ok(!readFileSync(join(home, 'rpc'), 'utf8').includes('turn/start'))
   assert.deepEqual(errors, [])

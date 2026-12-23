@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 PANEL = Path(__file__).resolve().parents[1]
 
@@ -54,9 +54,36 @@ def verify_package(folder, name):
     return version, wheel, source
 
 
+def windows_bundle(target, core, version):
+    """The Windows kit uses the same two verified wheels as the other platforms."""
+    name = f"Tenon-{version}-Windows"
+    dest = target / (name + ".zip")
+    sources = [
+        PANEL / "scripts/Start.cmd",
+        PANEL / "scripts/Check.cmd",
+        PANEL / "scripts/windows.py",
+        PANEL / "docs/Windows.md",
+        PANEL / "tests/test_desktop_session.py",
+        core / "tests/test_native_port.py",
+        core / "tests/test_credential_platforms.py",
+    ]
+    with ZipFile(dest, "x", ZIP_DEFLATED) as archive:
+        for path in sources:
+            data = path.read_bytes()
+            if path.suffix == ".cmd":
+                data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            archive.writestr(f"{name}/{path.name}", data)
+        for path in sorted((target / "wheels").iterdir()):
+            archive.write(path, f"{name}/wheels/{path.name}")
+    digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+    dest.with_suffix(".zip.sha256").write_text(f"{digest}  {dest.name}\n", encoding="ascii")
+    print(f"{dest.name}  SHA256 {digest}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--windows", action="store_true", help="Include native Windows startup and checks")
     parser.add_argument("--core", type=Path, default=PANEL.parent / "Tenon")
     args = parser.parse_args()
     target = args.output.resolve()
@@ -88,6 +115,8 @@ def main():
                 shutil.copyfile(path, dest / path.name)
                 sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
             (dest / "SHA256SUMS").write_text("".join(sums), encoding="ascii")
+    if args.windows:
+        windows_bundle(target, args.core.resolve(), packages[0][0])
     print(f"Tenon {packages[0][0]} packages ready in {target}")
 
 

@@ -4,6 +4,10 @@
 
 本地安装包提供桌面应用、Python 包、Homebrew 安装源和智能体 Skill。选一种方式即可。交互面板按 `TENON_HOME` 或 `--home` 指定的工作区复用。未设置 `XDG_STATE_HOME` 时，默认工作区是 `~/.local/state/tenon`。
 
+## Windows
+
+在 Windows 10/11 x64 上安装 64 位 Python 3.12 或更新版本。完整解压 Windows 包后双击 **Start.cmd**。两份本地 wheel 会装入单独的用户环境。[Windows 验收与升级说明](Windows.md)
+
 ## 让智能体安装
 
 把解压目录交给 Codex 等能操作本机的智能体，请它用 Python 3.9 或更高版本运行 `Tenon-Skill/skills/tenon/scripts/bootstrap.py open`。它会复用匹配的安装或安装随附的包。账号登录在面板里完成。
@@ -58,7 +62,7 @@ tenon
 将同版本的两个源码仓库放在同一父目录下，准备包含 Python 3.9 及以上版本、build、wheel 和 setuptools 77.0.3 及以上版本的环境。在 Tenon-Panel 目录运行下列命令，使用新的输出目录。
 
 ```sh
-python scripts/build_packages.py --output dist/0.22.0
+python scripts/build_packages.py --windows --output dist/0.22.0
 uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
 ```
 

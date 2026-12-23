@@ -318,7 +318,7 @@ export function installProjects({
     button.setAttribute('aria-expanded', 'true')
     menu.setAttribute('aria-label', button.getAttribute('aria-label'))
     const compact = !button.parentNode.querySelector('[data-project=favorite]').offsetWidth
-    const folder = btn(id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))
+    const folder = btn(id, 'folder', 'goal', t('打开文件夹', 'Open folder'))
     const content =
       (compact ? toggles(row, false) : '') +
       (row.state === 'preparing'
@@ -480,7 +480,7 @@ export function installProjects({
         <button class="icon" data-project="clipboard" aria-label="${t('复制', 'Copy ')}${label}">${ic('copy', 15)}</button></dd>`,
         )
         .join('')}</dl>
-        <div class="pmActions">${btn(r.id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))}${btn(r.id, 'doctor', 'diagnose', t('检查工程', 'Check project'))}</div>`)
+        <div class="pmActions">${btn(r.id, 'folder', 'goal', t('打开文件夹', 'Open folder'))}${btn(r.id, 'doctor', 'diagnose', t('检查工程', 'Check project'))}</div>`)
     } else
       render(
         (ids.length > 1 ? btn(ids[0], 'backPair', 'prev', t('返回搜索', 'Back to search')) : '') +
@@ -522,7 +522,7 @@ export function installProjects({
     render(`<h3 class="pmHealth${items.length ? ' issue' : ''}" title="${t('检查记录与工程结构，不运行 Lean', 'Check records and project structure without running Lean')}">
       ${items.length ? ic('alert', 18) + t('发现 ', 'Found ') + items.length + t(' 项问题', items.length === 1 ? ' issue' : ' issues') : ic('tick', 18) + t('工程结构正常', 'Project structure is intact')}</h3>
       ${items.map((text) => `<p class="pmNotice">${esc(text)}</p>`).join('')}
-      <div class="pmActions">${btn(id, 'folder', 'goal', t('在 Finder 中显示', 'Show in Finder'))}</div>`)
+      <div class="pmActions">${btn(id, 'folder', 'goal', t('打开文件夹', 'Open folder'))}</div>`)
   }
   async function exports(id) {
     const render = (body) => show(t('导出', 'Export'), body, 'export')

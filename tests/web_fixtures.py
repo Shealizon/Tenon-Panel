@@ -18,7 +18,7 @@ from tenon_runtime.state import Journal, encode
 def local_turns():
     """Keep patched model fixtures in their test interpreter."""
 
-    def spawn(entry, payload, *, pass_fds):
+    def spawn(entry, payload, *, pass_fds, key_home=None):
         (fd,) = pass_fds
         threading.Thread(target=entry, args=(dict(payload, fd=os.dup(fd)),), daemon=True).start()
         return os.getpid()

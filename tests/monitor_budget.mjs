@@ -233,6 +233,51 @@ try {
   await p.waitForSelector('#usageTip:visible')
   assert.doesNotMatch(await p.innerText('#usageTip'), /Token|未设置|记录不完整/)
   assert.match(await p.innerText('#usageTip'), /请求已用 55%/)
+  Object.assign(b, {
+    api_only: true,
+    quota_provider: 'opencode-go',
+    min_remaining_percent: null,
+    api_incomplete: true,
+  })
+  await p.goto('http://localhost/?run=demo&budget=1')
+  await p.waitForSelector('#usageTip:visible')
+  assert.match(await p.innerText('#usageTip'), /OpenCode Go · 额度未知/)
+  assert.doesNotMatch(await p.innerText('#usageTip'), /API 费用/)
+  b.windows = [
+    { name: 'rolling', remaining: 75, minutes: 300, resets_at: 2063414400 },
+    { name: 'weekly', remaining: 65, minutes: 10080, resets_at: 2063414400 },
+    { name: 'monthly', remaining: 42, resets_at: 2063414400 },
+  ]
+  b.quota_fresh = true
+  await poll()
+  assert.match(await p.innerText('#usageTip'), /OpenCode Go · 订阅剩余 42%/)
+  assert.match(await p.innerText('#usageTip'), /月度 42%/)
+  view.budget_editable = true
+  for (const width of [375, 1280]) {
+    await p.setViewportSize({ width, height: 760 })
+    await p.goto(url)
+    await choose('min_remaining_percent')
+    assert.equal(await p.locator('.windows > div').count(), 3)
+    assert.match(await p.innerText('.windows'), /月度/)
+    assert.equal((await p.innerText('.windows')).match(/重置/g)?.length, 3)
+    assert.ok(await p.locator('.windows').evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
+  }
+  const refresh = p.locator('#budgetPanel [data-project="quota"]')
+  assert.ok(await refresh.isHidden())
+  view.manageable = true
+  b.quota_fresh = false
+  await poll()
+  assert.match(await p.innerText('.windows'), /上次剩余 42%/)
+  assert.ok(await refresh.isVisible())
+  view.state = 'running'
+  await poll()
+  assert.ok(await refresh.isHidden())
+  view.state = 'paused'
+  view.manageable = false
+  Object.assign(b, { quota_provider: null, min_remaining_percent: 20, windows: [] })
+  await p.goto(url)
+  await p.waitForSelector('#budgetPanel:visible')
+  assert.ok(await p.isHidden('[data-limit="min_remaining_percent"]'))
   assert.equal(writes.length, 2)
   assert.deepEqual(errors, [])
   console.log('Budget editor and responsive playback passed')

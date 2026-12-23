@@ -13,7 +13,7 @@ const second = route.replace('ds-chat', 'ds-lite')
 const catalog = {
   version: 0,
   active: 'codex',
-  codex_login: 'local',
+  codex_login: 'signed-out',
   codex_choices: ['astra', 'astra-mini'],
   codex_efforts: {
     astra: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
@@ -142,7 +142,7 @@ try {
     if (path === '/api/connections') {
       const { action, connection: c, defaults } = req.postDataJSON()
       actions.push(action)
-      if (['authorize', 'delete'].includes(action)) {
+      if (['authorize', 'delete', 'revoke'].includes(action)) {
         assert.deepEqual(req.postDataJSON(), {
           action,
           id: catalog.connections[0].id,
@@ -154,6 +154,10 @@ try {
         failure = ''
         await gate?.promise
         return r.fulfill({ status: 400, json: { error } })
+      }
+      if (action === 'revoke') {
+        Object.assign(catalog.connections[0], { revoked: true, has_key: false })
+        catalog.version++
       }
       if (action === 'delete') {
         catalog.connections = []
@@ -280,8 +284,12 @@ try {
   await p.keyboard.press('Escape')
   await tab('connections')
   assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  assert.equal(await p.innerText('.cnSession'), '未登录')
+  assert.equal(await p.locator('[data-action=account] .cnActive').count(), 0)
   await shot(p, 'accounts')
   await action('account')
+  assert.match(await p.innerText('.cnAccount'), /单独登录/)
+  assert.equal(await p.locator('[data-action^=codex_]').count(), 0)
   await action('device')
   await p.waitForSelector('.cnLogin a')
   await shot(p, 'login')
@@ -300,7 +308,20 @@ try {
   await p.waitForSelector('[data-action=new]')
   assert.match(await p.innerText('#pilotModal'), /已登录/)
   assert.deepEqual(await p.locator('#pilotModal').boundingBox(), initialBox)
+  await action('account')
+  await p.waitForSelector('.cnIdentity .cnEmail:visible')
+  assert.match(await p.innerText('.cnAccount'), /分开保存对话/)
+  await action('codex_logout')
+  assert.ok(!actions.includes('codex_logout'))
+  await action('cancel')
   await action('new')
+  await p.click('[data-storage=session]')
+  assert.ok(await p.isDisabled('[data-action=save]'))
+  await p.fill('#cnKey', secret)
+  assert.ok(await p.isEnabled('[data-action=save]'))
+  await shot(p, 'session')
+  await p.fill('#cnKey', '')
+  await p.click('[data-storage=system]')
   await picker('#cnProvider').click()
   await row(/OpenCode Go/).click()
   assert.equal(await p.inputValue('#cnName'), 'OpenCode Go')
@@ -346,7 +367,7 @@ try {
   failure = denied
   gate = Promise.withResolvers()
   await action('authorize')
-  await status.filter({ hasText: '等待钥匙串授权' }).waitFor()
+  await status.filter({ hasText: '等待系统授权' }).waitFor()
   await p.dispatchEvent('[data-action=authorize]', 'click')
   await shot(p, 'authorizing')
   gate.resolve()
@@ -355,7 +376,7 @@ try {
   assert.equal(await status.textContent(), '')
   await shot(p, 'denied')
   await action('authorize')
-  await status.filter({ hasText: '钥匙串已授权' }).waitFor()
+  await status.filter({ hasText: '已授权' }).waitFor()
   assert.equal(await error.textContent(), '')
   assert.equal(await p.inputValue('#cnLimit'), '3')
   await p.fill('#cnKey', replacement)
@@ -514,6 +535,29 @@ try {
   assert.equal(await p.inputValue('#commissionText'), 'Test claim')
   assert.equal(await p.inputValue('#intakeModels [name=default]'), catalog.defaults.model)
   assert.equal(adoptions, 1)
+  const connection = catalog.connections[0]
+  const original = { ...connection }
+  connection.provider = 'opencode-go'
+  connection.base_url = 'https://opencode.ai/inference/go/openai/v1'
+  await p.goto('http://tenon.test/')
+  await home()
+  await tab('pilot')
+  await p.waitForSelector('#pilotFloor:visible')
+  await p.keyboard.press('Escape')
+  await p.click('#pick')
+  await p.click('#newProject')
+  await p.waitForSelector('#intakeDestinations')
+  await p.click('#moreConfig')
+  await p.waitForSelector('#intake [name=min_remaining_percent]:visible')
+  project.state = 'blocked'
+  project.detail =
+    '无法读取有效的订阅剩余额度（无法访问 OpenCode Go 凭据，请检查模型连接授权）。已保留进度，恢复时将重新查询。'
+  await p.goto('http://tenon.test/?run=sample')
+  await p.locator('#alert [data-pilot=credentials]').click()
+  await p.waitForSelector('[data-action=authorize]')
+  assert.equal(await p.inputValue('#cnKey'), '')
+  await p.keyboard.press('Escape')
+  Object.assign(connection, original)
   project.state = 'paused'
   project.detail = denied
   await p.goto('http://tenon.test/?run=sample')
@@ -530,10 +574,18 @@ try {
   assert.equal(await p.inputValue('#cnKey'), '')
   await p.keyboard.press('Escape')
   assert.ok(await p.locator('#ownerError [data-pilot=retry]').isVisible())
-  pilotError = ''
+  pilotError = '请在设置中登录 Codex'
   catalog.active = 'codex'
+  catalog.codex_login = 'signed-out'
   catalog.defaults = { roles: {}, efforts: {}, model: 'astra' }
   catalog.choices = catalog.codex_choices
+  await p.goto('http://tenon.test/?lang=en')
+  await p.getByRole('button', { name: 'Manage connection' }).click()
+  await p.getByRole('button', { name: 'Browser sign-in' }).waitFor()
+  await fit()
+  await shot(p, 'codex-signin-narrow')
+  await p.keyboard.press('Escape')
+  pilotError = ''
   await p.goto('http://tenon.test/?lang=en')
   await home()
   await tab('connections')
@@ -551,12 +603,49 @@ try {
   assert.equal(await status.textContent(), '')
   assert.equal(await p.innerText('[data-action=delete]'), 'Delete')
   await action('authorize')
-  await status.filter({ hasText: 'Keychain access granted' }).waitFor()
+  await status.filter({ hasText: 'Access granted' }).waitFor()
+  await action('revoke')
+  assert.ok(!actions.includes('revoke'))
+  await action('revoke')
+  await status.filter({ hasText: 'Revoked' }).waitFor()
+  assert.equal(actions.filter((x) => x === 'revoke').length, 1)
+  await p.click('[data-edit]')
+  assert.equal(await p.locator('[data-action=revoke],[data-action=authorize]').count(), 0)
+  assert.ok(await p.isDisabled('[data-action=save]'))
+  await fit()
+  await shot(p, 'revoked')
   await action('delete')
   await action('delete')
   await status.filter({ hasText: 'Deleted' }).waitFor()
   assert.equal(await p.locator('[data-edit]').count(), 0)
   assert.equal(actions.filter((x) => x === 'delete').length, 2)
+  await action('new')
+  await p.click('[data-storage=session]')
+  await p.fill('#cnKey', secret)
+  await action('test')
+  await p.waitForSelector('[name=model][value="ds-chat"]')
+  await action('save')
+  await p.waitForSelector('[data-edit]')
+  assert.equal(catalog.connections[0].storage, 'session')
+  await p.click('[data-edit]')
+  assert.ok(await p.isVisible('[data-action=revoke]'))
+  assert.equal(await p.locator('[data-action=authorize]').count(), 0)
+  await p.click('[data-storage=system]')
+  assert.ok(await p.isDisabled('[data-action=save]'))
+  await p.click('[data-storage=session]')
+  assert.ok(await p.isEnabled('[data-action=save]'))
+  await shot(p, 'session-narrow')
+  for (const mode of ['session', 'system']) {
+    Object.assign(catalog.connections[0], { storage: mode, has_key: mode === 'system' })
+    catalog.key_store = 'wincred'
+    await p.goto('http://tenon.test/?lang=en')
+    await home()
+    await tab('connections')
+    await p.click('[data-edit]')
+    assert.equal(await p.locator('[data-action=authorize]').count(), 0)
+    assert.equal(await p.isDisabled('[data-action=save]'), mode === 'session')
+    await fit()
+  }
   assert.deepEqual(errors, [])
   console.log('Connections, secret handling, defaults, Pilot, project roles and CNY caps passed')
 } finally {

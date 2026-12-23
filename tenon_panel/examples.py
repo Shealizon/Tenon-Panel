@@ -1,7 +1,6 @@
 """One-time import of ordinary, owner-controlled proof projects."""
 
 from functools import lru_cache
-import fcntl
 import gzip
 import hashlib
 import json
@@ -11,6 +10,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 import threading
 
+from tenon.portable import file_lock, open_local
 from tenon_runtime import collections, connections, preferences
 from tenon_runtime.monitor_library import delivery_current
 from tenon_runtime.report import save_review
@@ -125,10 +125,10 @@ def _prepare(home, folder, key, lang):
 
 def _lock(home):
     """One publisher, across tabs and server processes. Never queue a stale request."""
-    fd = os.open(home / ".examples.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fd = open_local(home / ".examples.lock", os.O_CREAT | os.O_RDWR)
     stream = os.fdopen(fd, "r+b")
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        file_lock(fd, blocking=False)
         return stream
     except BlockingIOError:
         stream.close()

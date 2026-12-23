@@ -519,6 +519,11 @@ class InteractiveMonitorTests(unittest.TestCase):
     def test_role_model_edit_is_versioned_run_local_and_independent_of_budget(self):
         with patch.dict(os.environ, CODEX_HOME=str(self.home)):
             (self.home / "models_cache.json").write_text(
+                '{"models":[{"slug":"personal","visibility":"list"}]}'
+            )
+            private = self.home / "codex/default"
+            private.mkdir(parents=True, exist_ok=True)
+            (private / "models_cache.json").write_text(
                 json.dumps(
                     {
                         "models": [

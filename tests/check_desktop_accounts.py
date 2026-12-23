@@ -40,6 +40,7 @@ if sys.argv[1:] == ["--version"]:
 if sys.argv[-2:] == ["login", "status"]:
     sys.exit(0 if (profile / 'auth.json').exists() else 1)
 assert sys.argv[1] == 'app-server'
+assert profile.is_relative_to(home / 'state' / 'codex')
 def send(**data):
     print(json.dumps(data), flush=True)
 for line in sys.stdin:
@@ -193,16 +194,16 @@ def exercise(bundle, home, lean_bin):
         ready = state(port)
         assert ready["verified"], ready
         account = request(port, "/api/setup", action="accounts")
-        assert account["login"] and account["routes"][0]["preferred"] == "gpt-5.4", account
-        assert "gpt-6.3-astra" not in json.dumps(account)
-        assert account["email"] == "user@example.invalid"
-        assert request(port, "/api/setup", action="identity", version=account["version"]) == {
-            "email": "user@example.invalid"
-        }
+        assert not account["login"] and not account["routes"] and account["email"] is None, account
         for device in (False, True):
             login(port, home, account["version"], device)
             account = request(port, "/api/setup", action="accounts", refresh=True)
             assert account["login"] and account["routes"][0]["preferred"] == "gpt-5.4", account
+            assert "gpt-6.3-astra" not in json.dumps(account)
+            assert account["email"] == "user@example.invalid"
+            assert request(port, "/api/setup", action="identity", version=account["version"]) == {
+                "email": "user@example.invalid"
+            }
             assert auth.read_text() == "original"
         prefs = dict(preset="performance", max_agents=2, max_turns=19, lean_slots=1)
         request(

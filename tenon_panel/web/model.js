@@ -76,7 +76,7 @@ export const statusName = {
   interrupting: tr('正在中断', 'Interrupting'),
   building: tr('构建 Lean 依赖', 'Building Lean dependencies'),
   proving: tr('正在证明', 'Proving'),
-  checking: tr('Lean 试编译', 'Lean trial compilation'),
+  checking: tr('Lean 试检', 'Lean trial check'),
   delivered: tr('等待核验', 'Awaiting verification'),
   contested: tr('等待声明裁决', 'Awaiting conflict resolution'),
   conditional_checking: tr('条件核验中', 'Checking conditionally'),
@@ -233,7 +233,7 @@ export function moments(run) {
       if (marks.at(-1)?.label === label) marks.pop()
       mark(e, label)
     }
-    if (k === 'tool_started' && draftCheck(d.tool)) mark(e, tr('Lean 试编译', 'Lean trial compilation'))
+    if (k === 'tool_started' && draftCheck(d.tool)) mark(e, statusName.checking)
     if (
       (k === 'split' && marks.at(-1)?.label !== tr('展开子目标', 'Expand subgoals')) ||
       (isSplit(e) && d.children?.length)

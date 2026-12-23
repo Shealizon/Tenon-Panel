@@ -14,6 +14,7 @@ import {
   stages,
   project,
   claimBucket,
+  draftCheck,
   proofIndex,
   moments,
   layout,
@@ -678,10 +679,10 @@ function cue(role, text, busy = false) {
   return `<button class="cue" ${task ? `data-focus-task="${task.id}"` : 'data-action="journal"'}>${entity(entities.actor(role, role, task?.level))}${busy ? pulse() : ''}<span class="message">${esc(text)}</span>${ic('next', 15)}</button>`
 }
 function interruption() {
-  const access = f.state === 'paused' && credentialIssue(f.detail)
+  const issue = quotaIssue(f.state, f.detail)
+  const access = credentialIssue(issue && !run.budget?.quota_fresh ? issue : f.state === 'paused' && f.detail)
   if (access && !f.historical && run.interactive && pilot && capabilities?.connections)
     return `<button class="attention" data-pilot="credentials">${ic('pause')}<strong>${stateName.paused}</strong><span>${access}</span>${tr('管理连接', 'Manage connection')} ${ic('next', 15)}</button>`
-  const issue = quotaIssue(f.state, f.detail)
   if (issue && projects && !f.historical && run.manageable) {
     if (run.budget?.quota_fresh) return ''
     return `<button class="attention" data-project="quota">${ic('gauge')}<strong>${tr('额度读取失败', 'Could not read quota')}</strong><span>${esc(issue)}</span>${tr('重新读取', 'Retry')} ${ic('next', 15)}</button>`
@@ -813,7 +814,7 @@ function source() {
     }[run.strategy],
     tr('模型并发 ', 'Model slots ') + run.max_agents,
     run.max_agents_limit > 4 ? tr('Lean 并发 ', 'Lean slots ') + (run.lean_slots || tr('自动', 'Auto')) : '',
-    run.budget?.min_remaining_percent
+    run.budget?.min_remaining_percent && (!run.budget.api_only || run.budget.quota_provider)
       ? tr('订阅保留 ', 'Reserve quota ') + run.budget.min_remaining_percent + '%'
       : '',
   ].filter(Boolean)
@@ -2194,7 +2195,7 @@ function eventLinks(e) {
 }
 function taskResult(t, phase, open) {
   if (open && t.batch && (isDone(t) || (t.active && t.lease !== 'lean_wait'))) return ''
-  const { label, text, refs, compact } = taskOutcome(t, f)
+  const { label, text, refs, compact, warning } = taskOutcome(t, f)
   const outcome = label || (t.active ? phase : '')
   const summary = clean(!open && compact ? compact : text)
     .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -2212,7 +2213,7 @@ function taskResult(t, phase, open) {
       ? `<button class="moreTargets" data-more="${t.id}" aria-label="${tr('查看其余', 'Show remaining')} ${keys.length - 3} ${tr('项', 'items')}">+${keys.length - 3}</button>`
       : ''
   if (!outcome && !summary && !short) return ''
-  return `<div class="taskResult" id="result-${t.id}"${t.dispatch?.detail ? ' title="' + esc(t.dispatch.detail) + '"' : ''}>
+  return `<div class="taskResult${warning ? ' longSearch' : ''}" id="result-${t.id}"${t.dispatch?.detail ? ' title="' + esc(t.dispatch.detail) + '"' : ''}>
     ${outcome && outcome !== t.title ? `<strong>${esc(outcome)}</strong>` : ''}
     ${summary ? `<span class="resultText">${mentions(mathSummary(summary, open ? 210 : 100), t.end)}</span>` : ''}
     ${t.audit && t.active && t.audit.total && t.audit.phase !== 'build' ? tr('<progress class="auditMeter" aria-label="下游调用检查" max="', '<progress class="auditMeter" aria-label="Downstream check" max="') + Number(t.audit.total) + '" value="' + Number(t.audit.done) + '"></progress>' : ''}
@@ -2241,6 +2242,23 @@ function stepRow(t, e, previous) {
     ${model ? `<div class="cnNotice">${esc([model, e.data.effort].filter(Boolean).join(' · '))}</div>` : ''}
     ${eventLinks(e)}
     ${info ? `<p>${mentions(e.detail, e.id)}</p>` : ''}
+  </div>`
+}
+function proofStats(work) {
+  if (!work?.requests) return ''
+  const { requests, reads, revision, clipped, progress, lookup } = work
+  const last = progress || lookup
+  const action =
+    last && draftCheck(last.data.tool) && typeof last.data.ok === 'boolean'
+      ? last.data.ok
+        ? tr('试检通过', 'Trial passed')
+        : tr('试检未通过', 'Trial failed')
+      : last?.label
+  return `<div class="proofStats">
+    <span>${clipped ? tr('近期请求', 'Recent requests') : tr('本次请求', 'Requests this attempt')} ${requests}</span>
+    ${reads ? `<span>${tr('连续查阅', 'Consecutive lookups')} ${reads}</span>` : ''}
+    ${revision > 0 ? `<span>${tr('草稿', 'Draft')} v${revision}</span>` : revision === 0 ? `<span>${tr('尚无草稿', 'No draft')}</span>` : ''}
+    ${last ? `<span class="proofUpdate">${progress ? tr('最近进展', 'Last progress') : tr('最近操作', 'Last action')} · ${esc(action)} <time>${time(last.time)}</time></span>` : ''}
   </div>`
 }
 function taskRow(t) {
@@ -2316,17 +2334,18 @@ function taskRow(t) {
             : transferred
               ? 'transferred'
               : 'issue'
-  const marker = transferred
-    ? ic('branch', 14)
-    : held
-      ? ic('dependencies', 15)
-      : queued
-        ? ic(t.lease || t.dispatch ? 'clock' : waitingStatus[t.status] || 'clock', 14)
-        : active && !executing
-          ? ic(phaseIcon(t.status), 15)
-          : active
-            ? '<i class="spinner"></i>'
-            : ic(done ? 'tick' : halted ? 'pause' : 'alert', 12)
+  const marker =
+    transferred || (t.status === 'delivered' && t.work?.replanning)
+      ? ic('branch', 14)
+      : held
+        ? ic('dependencies', 15)
+        : queued
+          ? ic(t.lease || t.dispatch ? 'clock' : waitingStatus[t.status] || 'clock', 14)
+          : active && !executing
+            ? ic(phaseIcon(t.status), 15)
+            : active
+              ? '<i class="spinner"></i>'
+              : ic(done ? 'tick' : halted ? 'pause' : 'alert', 12)
   const parent = open && t.parent && collaboration().tasks.find((task) => task.id === t.parent)
   const actor = entities.actor(t.agent, t.role, t.level)
   const targets = objects.map((n) => entities.claim(n.key).id).join(tr('、', ', '))
@@ -2354,6 +2373,7 @@ function taskRow(t) {
         <span class="taskMeta" id="time-${t.id}">${taskTime(t)}${ic('next', 14)}</span>
       </div>
       ${result}
+      ${open && !t.batch ? proofStats(t.work) : ''}
       ${
         open && (!t.batch || waits)
           ? `<div class="taskSteps">${t.batch ? '' : '<span>' + t.events.length + tr(' 个步骤</span>', ' steps</span>')}

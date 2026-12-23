@@ -344,7 +344,6 @@ export async function connectionSettings({
   function pilot() {
     const run = view().run
     const reviewOnly = run?.models?.mismatch && ['completed', 'stopped'].includes(run.state)
-    const api = !!data.active && data.active !== 'codex'
     const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
     const cost = s.api_cents > 0 ? t(' · API 约 ¥', ' · API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
     scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('对话模型', 'Pilot model')}"></select></label>
@@ -358,7 +357,7 @@ export async function connectionSettings({
       picker = find('#pilotModel')
     access.value = reviewOnly ? 'read' : s.access || 'confirm'
     access.disabled = !!reviewOnly
-    floor.closest('label').hidden = api
+    floor.closest('label').hidden = !data.subscription
     const d = data.defaults,
       inherit = d.roles.pilot || d.model
     modelChoices(
@@ -419,7 +418,10 @@ export async function connectionSettings({
         .join('')}`
     const active = find('#cnActive')
     if (active) {
-      active.add(new Option('Codex', 'codex'))
+      const signedOut = data.codex_login === 'signed-out'
+      const codex = new Option(signedOut ? t('Codex · 未登录', 'Codex · Signed out') : 'Codex', 'codex')
+      codex.disabled = signedOut && data.active !== 'codex'
+      active.add(codex)
       for (const c of data.connections) active.add(new Option(c.name, c.id))
       active.value = data.active
     }
@@ -483,7 +485,7 @@ export async function connectionSettings({
   let lookup
   async function accountLabel() {
     const label = find('.cnEmail')
-    if (!label || !onboarding || !['local', 'managed'].includes(data.codex_login)) return
+    if (!label || !onboarding || data.codex_login !== 'managed') return
     const version = data.version
     if (lookup?.version !== version)
       lookup = { version, result: post('/api/setup', { action: 'identity', version }).catch(() => null) }
@@ -493,21 +495,25 @@ export async function connectionSettings({
     if (label.closest('.cnConnection')) label.title = identity.email
     label.hidden = false
   }
+  function keyStatus(c) {
+    if (c.revoked) return t('已撤销', 'Revoked')
+    if (c.storage === 'session')
+      return c.has_key ? t('临时密钥', 'Session key') : t('待输入密钥', 'Key required')
+    return c.has_key ? t('密钥已保存', 'Key saved') : t('无密钥', 'No key')
+  }
+  function codexStatus() {
+    return data.codex_login === 'managed' ? t('已登录', 'Signed in') : t('未登录', 'Signed out')
+  }
   function connections() {
     const active = (id) =>
       id === data.active ? `<small class="cnActive">${t('使用中', 'Active')}</small>` : ''
-    const status = {
-      local: t('跟随本机登录', 'Local sign-in'),
-      managed: t('已登录', 'Signed in'),
-      'signed-out': t('未登录', 'Signed out'),
-    }[data.codex_login]
     scroll.innerHTML =
-      `<button class="cnConnection" data-action="account" ${status ? '' : 'disabled'}>${ic('agent', 17)}
-      <span>Codex<small class="cnEmail" hidden></small><small class="cnSession">${status || t('本机订阅', 'Local subscription')}</small></span>${active('codex')}${status ? ic('next', 14) : ''}</button>` +
+      `<button class="cnConnection" data-action="account">${ic('agent', 17)}
+      <span>Codex<small class="cnEmail" hidden></small><small class="cnSession">${codexStatus()}</small></span>${data.codex_login === 'managed' ? active('codex') : ''}${ic('next', 14)}</button>` +
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
-      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} · ${c.has_key ? t('密钥已保存', 'Key saved') : t('无密钥', 'No key')}</small></span>
+      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} · ${keyStatus(c)}</small></span>
       ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')
@@ -522,11 +528,10 @@ export async function connectionSettings({
     )
   }
   function account() {
-    const local = data.codex_login === 'local',
-      managed = data.codex_login === 'managed'
+    const managed = data.codex_login === 'managed'
     scroll.innerHTML = `<div class="cnAccount">
-      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><bdi class="cnEmail" hidden></bdi><small>${local ? t('跟随本机登录', 'Local sign-in') : managed ? t('已登录', 'Signed in') : t('未登录', 'Signed out')}</small></div>
-      <p>${t('凭证保存在本机 Tenon 后台。切换账号对所有项目生效。', 'Tenon stores credentials locally. Switching accounts affects all projects.')}</p>
+      <div class="cnIdentity">${ic('agent', 19)}<strong>Codex</strong><bdi class="cnEmail" hidden></bdi><small>${codexStatus()}</small></div>
+      <p>${managed ? t('Tenon 与 Codex App 分开保存对话。切换账号对所有项目生效。', 'Tenon keeps its chats separate from the Codex app. Switching accounts affects all projects.') : t('请在 Tenon 中单独登录。对话与 Codex App 分开保存。', 'Sign in for Tenon. Chats stay separate from the Codex app.')}</p>
       <div class="cnLogin" role="status"></div>
       <div class="cnActions"><button data-action="login" class="primary">${managed ? t('切换账号', 'Switch account') : t('浏览器登录', 'Browser sign-in')}</button>
       <button data-action="device" class="subtle">${t('设备码登录', 'Device code')}</button></div></div>`
@@ -534,7 +539,6 @@ export async function connectionSettings({
     foot.insertAdjacentHTML(
       'beforeend',
       `${managed ? `<button class="subtle" data-action="codex_logout">${t('退出登录', 'Sign out')}</button>` : ''}
-      ${!local ? `<button class="subtle" data-action="codex_local">${t('跟随本机', 'Use local login')}</button>` : ''}
       <button class="subtle" data-action="cancel">${t('返回', 'Back')}</button>`,
     )
   }
@@ -610,10 +614,14 @@ export async function connectionSettings({
       <option value="openai">${t('OpenAI 兼容', 'OpenAI compatible')}</option></select></label>
       <label class="spaceField">${t('名称', 'Name')}<input id="cnName" maxlength="64" value="${esc(name)}" placeholder="${t('连接名称', 'Connection name')}"></label>
       <label class="spaceField">Base URL<input id="cnUrl" type="url" value="${esc(base_url)}" placeholder="https://…/v1" autocomplete="off" spellcheck="false"></label>
-      <div class="spaceField"><span class="cnKeyLabel"><label for="cnKey">API Key</label>
-        ${has_key ? `<button class="subtle" data-action="authorize">${t('重新授权', 'Reauthorize')}</button>` : ''}</span>
-        <input id="cnKey" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false"
-        placeholder="${has_key ? t('已保存，留空不变', 'Blank keeps saved key') : t('仅保存在系统钥匙串', 'System keychain only')}"></div>
+      <div class="spaceField cnSecret"><label for="cnKey">API Key</label>
+        <input id="cnKey" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false">
+        <div class="cnKeyLabel"><div class="cnStorage" role="group" aria-label="${t('密钥保存方式', 'Key storage')}">
+          <button type="button" data-storage="system">${ic('shield', 14)}${t('系统保存', 'System vault')}</button>
+          <button type="button" data-storage="session" title="${t('仅当前进程和本次启动的任务可用', 'Available to this process and tasks it starts')}">${ic('clock', 14)}${t('仅本次', 'Session only')}</button>
+        </div>
+        ${has_key && editing.storage !== 'session' && data.key_store !== 'wincred' ? `<button class="subtle" data-action="authorize">${t('重新授权', 'Reauthorize')}</button>` : ''}
+        ${has_key || (id && editing.storage === 'session' && !editing.revoked) ? `<button class="subtle" data-action="revoke">${t('撤销', 'Revoke')}</button>` : ''}</div></div>
       <div class="cnPair"><label>${t('并发', 'Concurrency')}<input id="cnLimit" type="number" min="1" value="${limit}"></label>
       <label><input type="checkbox" id="cnStream" ${stream ? 'checked' : ''}>${t('流式响应', 'Stream responses')}</label></div>
       <div class="cnSection">${t('模型', 'Models')}<button class="subtle" data-action="test">${t('获取列表', 'Fetch list')}</button>
@@ -628,12 +636,41 @@ export async function connectionSettings({
       <button class="subtle" data-action="cancel">${t('取消', 'Cancel')}</button><button class="primary" data-action="save">${t('保存', 'Save')}</button>`,
     )
     key().oninput = keyChanged
+    for (const button of scroll.querySelectorAll('[data-storage]')) {
+      button.onclick = () => {
+        invalidate()
+        selectStorage(button.dataset.storage)
+      }
+    }
+    selectStorage(editing.storage || 'system')
     requestAnimationFrame(() => key()?.focus({ preventScroll: true }))
+  }
+  function selectStorage(mode) {
+    const changed = mode !== (editing.storage || 'system')
+    for (const button of scroll.querySelectorAll('[data-storage]'))
+      button.setAttribute('aria-pressed', button.dataset.storage === mode)
+    key().required =
+      (changed && (editing.has_key || editing.storage === 'session')) ||
+      editing.revoked ||
+      (mode === 'session' && !editing.has_key) ||
+      !!key().dataset.retry
+    key().placeholder = editing.revoked
+      ? t('已撤销，请输入新密钥', 'Revoked. Enter a new key')
+      : !changed && editing.has_key && !key().dataset.retry
+        ? mode === 'session'
+          ? t('留空沿用临时密钥', 'Blank keeps session key')
+          : t('已保存，留空不变', 'Blank keeps saved key')
+        : mode === 'session'
+          ? t('请输入临时密钥', 'Enter session key')
+          : t('请输入密钥', 'Enter API key')
+    keyChanged()
   }
   function keyChanged() {
     const entered = !!key().value.trim()
     const authorize = find('[data-action="authorize"]')
-    if (authorize) authorize.disabled = entered
+    if (authorize) authorize.disabled = entered || !!find('[data-storage="session"][aria-pressed="true"]')
+    const revoke = find('[data-action="revoke"]')
+    if (revoke) revoke.disabled = entered
     find('[data-action="save"]').disabled = key().required && !entered
   }
   function addModel(m) {
@@ -689,6 +726,7 @@ export async function connectionSettings({
       provider: find('#cnProvider').value,
       base_url: find('#cnUrl').value.trim(),
       key: key().value.trim() || undefined,
+      storage: find('[data-storage][aria-pressed="true"]').dataset.storage,
       stream: find('#cnStream').checked,
       limit: Number(find('#cnLimit').value),
       models,
@@ -797,17 +835,9 @@ export async function connectionSettings({
       if (action === 'login' || action === 'device') return startLogin(action === 'device')
       if (
         action === 'codex_logout' &&
-        !confirm(button, t('移除本机 Tenon 的登录凭证。', 'Remove local Tenon credentials.'))
-      )
-        return
-      if (
-        action === 'codex_local' &&
         !confirm(
           button,
-          t(
-            '改用本机 Codex 登录，移除 Tenon 的登录凭证。',
-            'Use the local Codex login and remove Tenon credentials.',
-          ),
+          t('移除 Tenon 登录凭证，保留对话记录。', 'Remove Tenon credentials and keep chat history.'),
         )
       )
         return
@@ -825,6 +855,17 @@ export async function connectionSettings({
         find('#cnModels').lastElementChild.querySelector('input').focus()
         return
       }
+      if (
+        action === 'revoke' &&
+        !confirm(
+          button,
+          t(
+            '撤销此连接的本机密钥，保留模型设置。在途请求可能完成。',
+            'Remove local access and keep model settings. In-flight requests may finish.',
+          ),
+        )
+      )
+        return
       if (
         action === 'delete' &&
         !confirm(
@@ -846,14 +887,18 @@ export async function connectionSettings({
         return
       const body = { version: data.version }
       if (action === 'defaults') body.defaults = readDefaults()
-      else if (action === 'delete' || action === 'authorize') body.id = editing.id
+      else if (['delete', 'authorize', 'revoke'].includes(action)) body.id = editing.id
       else if (['save', 'test', 'probe'].includes(action)) body.connection = connection(row)
       invalidate()
       pending = true
       const original = button.textContent
-      if (action === 'authorize') feedback(t('等待钥匙串授权…', 'Waiting for keychain access…'))
-      else if ((action === 'save' && body.connection.key) || (action === 'delete' && editing.has_key))
-        feedback(t('正在更新钥匙串…', 'Updating keychain…'))
+      if (action === 'authorize') feedback(t('等待系统授权…', 'Waiting for system authorization…'))
+      else if (action === 'revoke') feedback(t('正在撤销…', 'Revoking…'))
+      else if (
+        (action === 'save' && body.connection.key && body.connection.storage !== 'session') ||
+        (action === 'delete' && editing.has_key && editing.storage !== 'session')
+      )
+        feedback(t('正在更新系统凭据…', 'Updating credentials…'))
       else
         button.textContent = ['probe', 'test'].includes(action)
           ? t('连接中…', 'Connecting…')
@@ -865,7 +910,7 @@ export async function connectionSettings({
         if (!alive()) return
         if (action === 'authorize') {
           apply(response)
-          feedback(t('钥匙串已授权', 'Keychain access granted'))
+          feedback(t('已授权', 'Access granted'))
         } else if (action === 'test') {
           const list = find('#cnModels')
           const existing = new Set(body.connection.models.map((m) => m.model))
@@ -884,7 +929,19 @@ export async function connectionSettings({
         else {
           apply(response)
           render(tab)
-          feedback(action === 'delete' ? t('已删除', 'Deleted') : t('已保存', 'Saved'))
+          if (response.remove_failed)
+            error.textContent = t(
+              '已撤销本机访问。系统凭据未删除，请在系统中清理。',
+              'Access revoked. Remove the remaining credential in your system vault.',
+            )
+          else
+            feedback(
+              {
+                revoke: t('已撤销', 'Revoked'),
+                delete: t('已删除', 'Deleted'),
+                codex_logout: t('已退出登录', 'Signed out'),
+              }[action] || t('已保存', 'Saved'),
+            )
         }
       } catch (err) {
         if (!alive()) return
@@ -892,6 +949,7 @@ export async function connectionSettings({
         if (action === 'save' && body.connection.key) {
           // A blank retry must not silently keep the previous key after a failed rotation.
           key().value = ''
+          key().dataset.retry = 'true'
           key().required = true
           key().placeholder = t('请重新输入密钥', 'Re-enter API key')
           keyChanged()
@@ -915,7 +973,7 @@ export async function connectionSettings({
     showList(false)
     render(
       'connections',
-      data.connections.find((c) => c.id === data.active),
+      data.active === 'codex' ? { provider: 'codex' } : data.connections.find((c) => c.id === data.active),
     )
   } else if (!compact.matches) render('general')
 }

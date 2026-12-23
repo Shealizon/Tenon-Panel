@@ -10,12 +10,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.request import urlopen
 
 from tenon_panel import launcher
-from tenon_panel.desktop_session import endpoint
+from tenon_panel.desktop_session import _file_session, endpoint, serve
 
 
 class DesktopSessionTests(unittest.TestCase):
@@ -23,10 +24,11 @@ class DesktopSessionTests(unittest.TestCase):
         isolated = tempfile.TemporaryDirectory(prefix="tenon desktop test ")
         self.addCleanup(isolated.cleanup)
         self.root = Path(isolated.name).resolve()
-        self.home = self.root / ("workspace " * 12)
+        self.home = self.root / ("测试 " + "workspace " * (3 if os.name == "nt" else 12) + "home")
         self.env = dict(
             os.environ,
             HOME=str(self.root),
+            PYTHONUTF8="1",
             TENON_HOME=str(self.home),
             CODEX_HOME=str(self.root / "mock-codex"),
             TENON_CODEX="/usr/bin/false",
@@ -46,6 +48,34 @@ class DesktopSessionTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_profile_control_lifecycle_and_stale_marker(self):
+        marker = self.root / "desktop"
+        marker.write_bytes(b"invalid")
+        with _file_session(marker, True, False) as state:
+            self.assertFalse(state["running"])
+        self.assertFalse(marker.exists())
+
+        def owner():
+            with _file_session(marker, False, False) as control:
+                with launcher.DesktopServer(("127.0.0.1", 0), launcher.Bootstrap) as server:
+                    url = f"http://127.0.0.1:{server.server_port}/"
+                    ready.set()
+                    serve(server, control, dict(url=url, pid=os.getpid(), running=True))
+
+        ready = threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            task = pool.submit(owner)
+            try:
+                self.assertTrue(ready.wait(3))
+                with _file_session(marker, False, False) as reuse:
+                    self.assertTrue(reuse["reused"])
+                    self.assertEqual(reuse["pid"], os.getpid())
+            finally:
+                with _file_session(marker, False, True) as stopped:
+                    self.assertFalse(stopped["running"])
+            task.result(timeout=3)
+        self.assertFalse(marker.exists())
 
     def test_offline_start_never_looks_up_local_hostname(self):
         from tenon_panel.server import listener
@@ -78,8 +108,12 @@ class DesktopSessionTests(unittest.TestCase):
 
     def test_workspace_aliases_and_preview(self):
         self.home.mkdir()
-        alias = self.root / "link"
-        alias.symlink_to(self.home, target_is_directory=True)
+        if os.name == "nt":
+            # No Developer Mode or symlink privileges required.
+            alias = self.home / ".." / self.home.name
+        else:
+            alias = self.root / "link"
+            alias.symlink_to(self.home, target_is_directory=True)
         live = self.run_cli("--detach")
         self.assertEqual(self.run_cli("--home", str(alias))["pid"], live["pid"])
         other = self.root / "other"
@@ -94,8 +128,11 @@ class DesktopSessionTests(unittest.TestCase):
 
     def test_crashed_owner_and_port_conflict(self):
         sock = endpoint(self.home)
-        with socket.socket(socket.AF_UNIX) as stale:
-            stale.bind(str(sock))
+        if os.name == "nt":
+            sock.write_bytes(b"stale")
+        else:
+            with socket.socket(socket.AF_UNIX) as stale:
+                stale.bind(str(sock))
         with socket.socket() as taken:
             taken.bind(("127.0.0.1", 0))
             taken.listen()
@@ -129,3 +166,7 @@ class DesktopSessionTests(unittest.TestCase):
         ):
             launcher._browse(owner["url"])
             self.assertIn(owner["url"], err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

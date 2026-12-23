@@ -124,6 +124,32 @@ const errors = new Map([
     '钥匙串未授权，请在模型连接中重新授权',
     'Keychain access denied. Reauthorize the connection in Settings → Accounts & models.',
   ],
+  ['临时密钥无需系统授权，请重新输入密钥', 'Re-enter your session key.'],
+  ['密钥保存方式无效', 'Invalid key storage option.'],
+  ['切换保存方式需重新输入密钥', 'Re-enter the API key to change its storage.'],
+  ['当前连接没有可撤销的密钥', 'This connection has no key to revoke.'],
+  ['临时密钥已失效，请在模型连接中重新输入', 'Session key expired. Re-enter it in Connections.'],
+  [
+    '无法访问 Windows 凭据管理器，请检查当前登录会话',
+    'Cannot access Windows Credential Manager. Check your sign-in session.',
+  ],
+  [
+    'Windows 凭据管理器最多支持 2560 字节，请改用仅本次使用',
+    'Windows Credential Manager accepts up to 2,560 bytes. Use Session only.',
+  ],
+  [
+    '无法保存 API 密钥，请检查 Windows 凭据管理器',
+    'Cannot save the API key. Check Windows Credential Manager.',
+  ],
+  [
+    '无法删除旧密钥，请检查 Windows 凭据管理器',
+    'Cannot remove the previous key. Check Windows Credential Manager.',
+  ],
+  [
+    '未安装 secret-tool，请安装 libsecret-tools 或改用仅本次使用',
+    'Install libsecret-tools or choose Session only.',
+  ],
+  ['无法访问 Secret Service，请解锁密钥环或改用仅本次使用', 'Unlock your keyring or choose Session only.'],
   ['未找到 API 密钥，请重新保存', 'API key not found. Enter and save it again.'],
   ['无法保存 API 密钥，请检查钥匙串', 'Could not save the API key. Check your keychain.'],
   ['无法删除旧密钥，请重新授权后重试', 'Could not remove the old API key. Reauthorize and retry.'],
@@ -133,6 +159,15 @@ const errors = new Map([
     '单次授权已结束，后台任务仍无权访问钥匙串',
     'One-time access expired. Background jobs still lack keychain access.',
   ],
+  ['请在设置中登录 Codex', 'Sign in to Codex in Tenon settings.'],
+  ['账号验证失败，请检查 Codex 登录状态', 'Check your Codex sign-in in Tenon settings.'],
+  [
+    '授权未完成，请重试或换用另一种登录方式',
+    'Sign-in did not finish. Try again or choose another sign-in method.',
+  ],
+  ['授权超时，请重新登录', 'Authorization timed out. Sign in again.'],
+  ['登录已失效，请重新登录', 'Your session expired. Sign in again.'],
+  ['模型设置已更新，请重新打开设置', 'Model settings changed. Reopen settings.'],
   ['授权已超时，请重试', 'Authorization timed out. Try again.'],
   ['请填写 API Key', 'Enter an API key.'],
   ['API Key 格式无效', 'Invalid API key format.'],
@@ -239,6 +274,20 @@ export function systemMessage(value) {
 
 // Short labels for live views that can open the affected connection directly.
 export function credentialIssue(value) {
+  if (value === '请在设置中登录 Codex' || value === '账号验证失败，请检查 Codex 登录状态')
+    return t('请在 Tenon 中登录 Codex', 'Sign in to Codex for Tenon')
+  if (
+    value === '无法访问 Windows 凭据管理器，请检查当前登录会话' ||
+    value?.startsWith?.('未安装 secret-tool') ||
+    value?.startsWith?.('无法访问 Secret Service')
+  )
+    return t('系统凭据不可用', 'System credentials unavailable')
+  if (value === '临时密钥已失效，请在模型连接中重新输入')
+    return t('请重新输入临时密钥', 'Enter the session key again')
+  if (value === '无法访问 OpenCode Go 凭据，请检查模型连接授权')
+    return t('OpenCode Go 凭据不可用', 'OpenCode Go credentials unavailable')
+  if (value === '请检查 OpenCode Go 密钥和订阅状态')
+    return t('请检查 OpenCode Go 密钥和订阅状态', 'Check your OpenCode Go key and subscription')
   if (value === '钥匙串未授权，请在模型连接中重新授权') return t('钥匙串未授权', 'Keychain access denied')
   if (value === '未找到 API 密钥，请重新保存') return t('未找到 API 密钥', 'API key not found')
   if (value === '授权已超时，请重试') return t('授权超时', 'Authorization timed out')

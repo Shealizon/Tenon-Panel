@@ -18,6 +18,7 @@ import time
 from urllib.request import Request, urlopen
 import zipfile
 
+WINDOWS = os.name == "nt"
 HERE = Path(__file__).resolve().parent
 CHAIN = "leanprover/lean4:v4.35.0"
 CODEX_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
@@ -26,21 +27,18 @@ ROOT = Path(os.environ.get("TENON_TOOLS_HOME", Path.home() / ".local/share/tenon
 
 
 def environment():
-    folders = [
-        ROOT / "bin",
-        ROOT / "elan/bin",
-        Path.home() / ".elan/bin",
-        Path.home() / ".local/bin",
-        Path("/opt/homebrew/bin"),
-        Path("/usr/local/bin"),
-    ]
+    suffix = ".exe" if WINDOWS else ""
+    folders = [ROOT / "elan/bin", Path.home() / ".elan/bin", Path.home() / ".local/bin"]
+    if not WINDOWS:
+        folders.extend([Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
     os.environ["PATH"] = os.pathsep.join(
         dict.fromkeys([str(ROOT / "bin"), *os.get_exec_path(), *map(str, folders)])
     )
-    if (ROOT / "elan/bin/elan").exists():
+    if (ROOT / ("elan/bin/elan" + suffix)).exists():
         os.environ["ELAN_HOME"] = str(ROOT / "elan")
-    if (ROOT / "bin/codex").is_file():
-        os.environ.setdefault("TENON_CODEX", str(ROOT / "bin/codex"))
+    tool = ROOT / ("bin/codex" + suffix)
+    if tool.is_file():
+        os.environ.setdefault("TENON_CODEX", str(tool))
 
 
 def activate(folder):
@@ -82,7 +80,9 @@ def core_ready():
 
 def codex():
     specified = os.getenv("TENON_CODEX")
-    return shutil.which(specified) if specified else shutil.which("codex") or shutil.which(CODEX_APP)
+    if specified:
+        return shutil.which(specified)
+    return shutil.which("codex") or (shutil.which(CODEX_APP) if sys.platform == "darwin" else None)
 
 
 def inspect(args, timeout=7, cwd=None):
@@ -95,6 +95,7 @@ def inspect(args, timeout=7, cwd=None):
             text=True,
             errors="replace",
             cwd=cwd or HERE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return result.stdout.strip() if result.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
@@ -108,7 +109,11 @@ def package_spec(key):
         "Darwin": "apple-darwin",
         "Linux": "unknown-linux-" + ("musl" if key == "codex" else "gnu"),
     }.get(system)
-    name = f"{key}-{arch}-{target}.tar.gz"
+    if system == "Windows":
+        # Elan publishes an x64 Windows installer. Keep Codex native on Arm.
+        name = "elan-x86_64-pc-windows-msvc.zip" if key == "elan" else f"codex-{arch}-pc-windows-msvc.exe.zip"
+    else:
+        name = f"{key}-{arch}-{target}.tar.gz"
     return name, json.loads((HERE / "installers.json").read_text())[name]
 
 
@@ -117,10 +122,11 @@ DEMO_MODELS = {"demo": ["low", "medium", "high"], "demo-fast": ["low", "medium"]
 
 def preview_catalog(home):
     """Keep the sandbox independent of the user's Codex account and model list."""
-    folder = home / "mock-codex"
-    if folder.is_symlink():
-        raise ValueError("Invalid preview directory")
-    folder.mkdir(mode=0o700, exist_ok=True)
+    folder = home / "codex" / "default"
+    for path in (folder.parent, folder):
+        if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+            raise ValueError("Invalid preview directory")
+        path.mkdir(mode=0o700, exist_ok=True)
     file = folder / "models_cache.json"
     if not file.exists():
         models = [
@@ -277,10 +283,14 @@ class Setup:
                             raise ValueError("size")
                         f.write(chunk)
                         self.progress(key, done, total, (done - start) / max(0.1, time.monotonic() - begin))
-        if hashlib.sha256(path.read_bytes()).hexdigest() != spec["sha256"]:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != spec["sha256"]:
             path.unlink(missing_ok=True)
             raise ValueError("checksum")
-        return path, name[:-7]
+        return path, name.removesuffix(".tar.gz").removesuffix(".zip")
 
     def checkpoint(self):
         self.resume.wait()
@@ -298,16 +308,22 @@ class Setup:
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             self.process = proc
             try:
                 while proc.poll() is None:
                     if self.cancel.wait(0.15):
-                        self.signal(signal.SIGTERM)
-                        try:
-                            proc.wait(timeout=3)
-                        except subprocess.TimeoutExpired:
-                            self.signal(signal.SIGKILL)
+                        if WINDOWS:
+                            from tenon.portable import kill_tree
+
+                            kill_tree(proc)
+                        else:
+                            self.signal(signal.SIGTERM)
+                            try:
+                                proc.wait(timeout=3)
+                            except subprocess.TimeoutExpired:
+                                self.signal(signal.SIGKILL)
                         proc.wait()
                         raise InterruptedError()
                 self.checkpoint()
@@ -363,10 +379,22 @@ class Setup:
             self.update(key, "unpacking")
             with tempfile.TemporaryDirectory(dir=ROOT) as t:
                 tool = Path(t) / ("elan-init" if key == "elan" else "codex")
-                with tarfile.open(source, "r:gz") as archive:
-                    member = next(m for m in archive if m.isfile() and Path(m.name).name in (name, tool.name))
-                    with archive.extractfile(member) as inp, tool.open("wb") as out:
-                        shutil.copyfileobj(inp, out)
+                if WINDOWS:
+                    tool = tool.with_suffix(".exe")
+                    with zipfile.ZipFile(source) as archive:
+                        if key == "codex":
+                            # Preserve the verified Windows CLI's adjacent runtime and sandbox tools.
+                            archive.extractall(t)
+                            (Path(t) / name).rename(tool)
+                        else:
+                            archive.extract(tool.name, t)
+                else:
+                    with tarfile.open(source, "r:gz") as archive:
+                        member = next(
+                            m for m in archive if m.isfile() and Path(m.name).name in (name, tool.name)
+                        )
+                        with archive.extractfile(member) as inp, tool.open("wb") as out:
+                            shutil.copyfileobj(inp, out)
                 tool.chmod(0o755)
                 if key == "elan":
                     self.command(
@@ -375,7 +403,14 @@ class Setup:
                     )
                 else:
                     (ROOT / "bin").mkdir(exist_ok=True)
-                    os.replace(tool, ROOT / "bin/codex")
+                    if WINDOWS:
+                        for sibling in Path(t).iterdir():
+                            if sibling != tool:
+                                if sibling.is_dir():
+                                    shutil.copytree(sibling, ROOT / "bin" / sibling.name, dirs_exist_ok=True)
+                                else:
+                                    os.replace(sibling, ROOT / "bin" / sibling.name)
+                    os.replace(tool, ROOT / "bin" / tool.name)
             environment()
         elif key == "lean":
             self.command(["elan", "toolchain", "install", CHAIN])
@@ -558,12 +593,17 @@ class Setup:
                 threading.Thread(target=self.worker, args=(keys, action != "check"), daemon=True).start()
             elif action == "pause" and self.busy:
                 self.resume.clear()
-                self.signal(signal.SIGSTOP)
+                # Windows pauses at the next download or setup boundary.
+                if not WINDOWS:
+                    self.signal(signal.SIGSTOP)
             elif action in ("resume", "stop"):
+                # Resume before notifying the cancellation thread. A SIGCONT
+                # following SIGTERM can race an already exiting process group.
+                if not WINDOWS and not self.resume.is_set():
+                    self.signal(signal.SIGCONT)
                 if action == "stop":
                     self.cancel.set()
                 self.resume.set()
-                self.signal(signal.SIGCONT)
             elif action not in ("state", "check", "install", "verify", "pause"):
                 raise ValueError()
             return self.state()

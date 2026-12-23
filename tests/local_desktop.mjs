@@ -30,10 +30,12 @@ sys.path.insert(0, str(Path('tests').resolve()))
 from check_desktop_accounts import PEER
 from tenon_panel.launcher import main
 (Path.home() / 'peer.py').write_text(PEER)
+personal = Path.home() / 'cli'
+personal.mkdir()
+(personal / 'auth.json').write_text('personal')
 if sys.argv.pop() == 'existing':
-    import os
-    profile = Path(os.environ['CODEX_HOME'])
-    profile.mkdir()
+    profile = Path.home() / 'state/codex/default'
+    profile.mkdir(parents=True)
     (profile / 'auth.json').write_text('chatgpt')
 main()`,
       '--no-browser',

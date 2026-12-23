@@ -87,6 +87,7 @@ function valid(k, v) {
   return v == null ? k !== attempts : Number.isSafeInteger(v) && v > 0 && (k !== floor || v <= 100)
 }
 function period(w) {
+  if (w.name === 'monthly') return t('月度', 'Monthly')
   const n = w.minutes
   if (!n) return w.name === 'primary' ? t('主窗口', 'Primary window') : t('次窗口', 'Secondary window')
   return n % 1440 === 0
@@ -95,9 +96,13 @@ function period(w) {
       ? n / 60 + t(' 小时', ' h')
       : n + t(' 分钟', ' min')
 }
+function showFee(b) {
+  return b[fee] || b.api_cents || (b.quota_provider !== 'opencode-go' && (b.has_api || b.api_incomplete))
+}
 function summary(b) {
   // Never label missing history as zero. A subscription is displayed as the
   // remaining account percentage, not as a percentage of a local token cap.
+  const go = b.quota_provider === 'opencode-go'
   const available = keys.filter(
     (k) =>
       b[k] &&
@@ -105,22 +110,22 @@ function summary(b) {
       (k !== floor || b.quota_fresh) &&
       (k !== tokens || b.token_complete),
   )
-  const share = (k) => (k === floor ? (100 - used(b, k)) / Math.max(1, 100 - b[k]) : used(b, k) / b[k])
-  const key = b.hit?.[0] || available.sort((a, c) => share(c) - share(a))[0] || attempts
+  const share = (k) => (k === floor ? (100 - used(b, k)) / Math.max(1, 100 - (b[k] || 0)) : used(b, k) / b[k])
+  const key =
+    b.hit?.[0] || (go && b.quota_fresh ? floor : available.sort((a, c) => share(c) - share(a))[0]) || attempts
   const missing = (key === tokens && !b.token_complete) || (key === fee && b.api_incomplete)
   const ratio = missing ? null : share(key)
   const percent =
     ratio == null ? '—' : (ratio < 1 ? Math.floor(ratio * 100 + 1e-8) : Math.round(ratio * 100)) + '%'
   const count = (k) => fmt(used(b, k)) + (b[k] ? ' / ' + fmt(b[k]) : '')
   const labels = {
-    [fee]:
-      b.has_api || b[fee] || b.api_incomplete || b.api_cents
-        ? 'API ' +
-          (b.api_incomplete
-            ? t('费用不完整', 'Incomplete cost data')
-            : t('约 ¥', '≈ ¥') + amount(fee, b.api_cents || 0)) +
-          (b[fee] ? ' / ¥' + amount(fee, b[fee]) : '')
-        : '',
+    [fee]: showFee(b)
+      ? 'API ' +
+        (b.api_incomplete
+          ? t('费用不完整', 'Incomplete cost data')
+          : t('约 ¥', '≈ ¥') + amount(fee, b.api_cents || 0)) +
+        (b[fee] ? ' / ¥' + amount(fee, b[fee]) : '')
+      : '',
     [tokens]: b.token_complete
       ? count(tokens) + t(' Token', ' tokens')
       : b.tokens
@@ -131,10 +136,13 @@ function summary(b) {
     [attempts]: count(attempts) + t(' 次请求', ' requests'),
     [floor]: b.windows.length
       ? (b.quota_fresh ? '' : t('上次', 'Last recorded · ')) +
+        (go ? 'OpenCode Go · ' : '') +
         t('订阅剩余 ', 'Quota remaining ') +
         used(b, floor) +
         '%'
-      : '',
+      : go
+        ? t('OpenCode Go · 额度未知', 'OpenCode Go · Quota unavailable')
+        : '',
   }
   const header =
     key === floor
@@ -256,7 +264,9 @@ function currentUsage(b, k) {
     return b.tokens ? t('至少 ', 'At least ') + fmt(b.tokens) : t('记录不完整', 'Incomplete records')
   if (k === floor)
     return !b.windows.length
-      ? ''
+      ? b.quota_provider === 'opencode-go'
+        ? t('额度未知', 'Quota unavailable')
+        : ''
       : (b.quota_fresh ? t('剩余 ', 'Remaining ') : t('上次剩余 ', 'Last remaining ')) + used(b, k) + '%'
   return t('已用 ', 'Used ') + fmt(used(b, k)) + (k === tokens ? '' : ' ' + unitLabel(k, used(b, k)))
 }
@@ -415,7 +425,7 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
           ${k === floor ? `<input type="range" min="1" max="100" aria-label="${t('保留百分比', 'Reserve percentage')}">` : ''}
           </fieldset>
           <div class="limitPreview" id="preview-${k}" aria-live="polite"></div>
-          ${k === floor ? '<div class="windows"></div>' : ''}
+          ${k === floor ? `<button type="button" hidden class="subtle" data-project="quota">${t('读取额度', 'Check quota')}</button><div class="windows"></div>` : ''}
         </div></div>`,
         )
         .join('')}
@@ -637,10 +647,8 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
         current = node.querySelector('.limitRow'),
         v = draft[k],
         expandedHere = expanded === k
-      if (k === fee)
-        node.hidden =
-          !b.has_api && !b.api_incomplete && !b.api_cents && v == null && b[k] == null && !edited(k)
-      if (k === floor) node.hidden = !!b.api_only && !edited(k)
+      if (k === fee) node.hidden = !showFee(b) && v == null && !edited(k)
+      if (k === floor) node.hidden = !!b.api_only && !b.quota_provider && !edited(k)
       const ok = valid(k, v),
         cap = !ok
           ? t('待修正', 'Needs review')
@@ -898,6 +906,12 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
             ? t('只读', 'Read-only')
             : ''
     enabled = !reason
+    el('[data-project="quota"]').hidden =
+      !enabled ||
+      !run.manageable ||
+      b.quota_provider !== 'opencode-go' ||
+      b.quota_fresh ||
+      !['paused', 'blocked', 'waiting'].includes(run.state)
     usage.update(b)
     draw()
   }

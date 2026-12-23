@@ -30,7 +30,11 @@ export function catalogOf(data) {
       capabilities[route] = { ...m, base_url: c.base_url }
     }
   }
-  return { ...data, labels, capabilities }
+  const subscription =
+    !data.active ||
+    data.active === 'codex' ||
+    data.connections.some((c) => c.id === data.active && c.provider === 'opencode-go')
+  return { ...data, labels, capabilities, subscription }
 }
 export function modelLabel(catalog, route) {
   return (

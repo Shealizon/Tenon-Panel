@@ -2859,6 +2859,10 @@ body[data-sleeping] *::after {
 .taskHeader:not(:disabled):active {
   filter: none;
 }
+.taskHeader:focus-visible {
+  outline-width: 2px;
+  outline-offset: 0;
+}
 .taskHeader .entity {
   font-weight: 530;
 }
@@ -2987,12 +2991,17 @@ body[data-sleeping] *::after {
 .task.running.lean .spinner {
   border-color: var(--green) var(--green) #d7f1eb #d7f1eb;
 }
-.task:is(.issue, .suspended) .taskResult strong {
+.task:is(.issue, .suspended) .taskResult strong,
+.task .taskResult.longSearch strong {
   color: var(--warn);
+}
+.taskResult.longSearch strong {
+  white-space: normal;
 }
 .task.conditional .taskResult strong {
   color: #7043ba;
 }
+.proofStats,
 .taskSteps,
 .resultRefs {
   display: flex;
@@ -3000,6 +3009,7 @@ body[data-sleeping] *::after {
   gap: 5px;
   flex-wrap: wrap;
 }
+.proofStats,
 .taskSteps {
   gap: 5px 13px;
   margin-top: 10px;
@@ -3009,6 +3019,13 @@ body[data-sleeping] *::after {
 }
 .taskSteps .originTask {
   margin-left: auto;
+}
+.proofStats .proofUpdate {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.proofStats + .taskSteps {
+  margin-top: 5px;
 }
 .taskResult .ref,
 .taskResult .lookup {

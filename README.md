@@ -16,6 +16,8 @@
 
 > Use [Tenon Skill](https://github.com/Shealizon/Tenon-Skill) to install Tenon and open my local workspace. Check Lean with a small example before using a model.
 
+**On Windows.** Extract the Windows kit and open **Start.cmd**. **Check.cmd** tests a disposable workspace and temporary credential. [Install and check on Windows](docs/Windows.md)
+
 **On a Mac with Apple silicon.** Open **Tenon.app**. The Tenon icon in the menu bar opens the workspace, copies its address or quits the launcher. Double-clicking again brings up the same workspace. The local build uses an ad hoc signature and has no Apple notarization. [Build from source](docs/Desktop.md)
 
 **With uv on macOS or Linux.** In the extracted **0.22.0** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
@@ -72,7 +74,7 @@ The [replay guide](examples/kakeya/) also shows how the agents handled a refuted
 The panel runs on your Mac or Linux computer and opens in your default browser. If you close the tab, launch it again or use `tenon desktop --status` to find the address. Reopening the same workspace reuses the running service.
 
 1. **Environment.** Check Tenon Core, Elan, Lean, Lake and Codex. Install missing components and verify a small proof locally. API users can skip Codex. Add Mathlib when a project needs it.
-2. **Account.** Reuse a Codex sign-in, authorize ChatGPT in your browser or enter an OpenAI-compatible API endpoint and key.
+2. **Account.** Sign in to ChatGPT for Tenon using your browser or a device code. Tenon keeps its chats separate from the Codex app. You can also enter an OpenAI-compatible API endpoint and key.
 3. **Preferences.** The first run recommends a model from the list available to your account. Start with Economy, Balanced or Performance. Adjust reasoning effort, model and Lean parallelism, and the request limit per project.
 
 Home suggests up to four questions based on the state of your projects. Selecting a question sends it to Pilot. **Formalize a paper…** fills the composer so you can attach a paper first. Generating suggestions uses no model requests.

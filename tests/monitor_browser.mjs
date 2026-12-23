@@ -33,6 +33,7 @@ import {
   verifyReplay,
   alternativeReplay,
   doctorReplay,
+  proofActivityReplay,
 } from './monitor_flow.mjs'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -767,7 +768,7 @@ try {
   assert.equal(await usage.innerText(), '4 / 4')
   assert.equal(await active.locator('.task').count(), 5)
   assert.equal(await sheet.locator('[data-list=queue] b').innerText(), '3')
-  assert.equal(await active.getByText('Lean 试编译').count(), 1)
+  assert.equal(await active.getByText('Lean 试检').count(), 1)
   await atFrame(submitted)
   assert.equal(await sheet.locator('[data-list=submitted] b').innerText(), '2')
   assert.equal(await sheet.locator('#submittedList').isHidden(), true)
@@ -992,6 +993,50 @@ try {
   assert.match(await diagnostic.locator('.events').innerText(), /请求诊断/)
   await diagnostic.locator('[data-node=a]').first().click()
   await sheet.locator('[data-prover]').first().waitFor()
+  const activity = proofActivityReplay()
+  Object.assign(sample, activity.sample, { id: 'sample', event_count: activity.sample.events.length })
+  sample.scope = { event_id: 1, items: [{ goal: 'main', statement: '不确定性原理' }] }
+  sample.goals = { ...sample.goals, a: { title: 'L52 convolution identity', statement: '卷积恒等式' } }
+  for (const width of [1280, 320]) {
+    await p.setViewportSize({ width, height: 800 })
+    await atFrame(activity.warning)
+    const row = active.locator('.task')
+    assert.equal(await row.locator('.longSearch strong').innerText(), '持续检索 · 尚未试证')
+    assert.equal(await row.locator('.proofStats').count(), 0)
+    await row.locator('.taskHeader').press('Enter')
+    assert.match(
+      await row.locator('.proofStats').innerText(),
+      /本次请求 13.*连续查阅 12.*尚无草稿.*最近操作 · 读取文件/s,
+    )
+    assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    if (process.env.SCREENSHOTS)
+      await sheet.screenshot({ path: process.env.SCREENSHOTS + '/search-' + width + '.png' })
+    await atFrame(activity.check)
+    assert.equal(await row.locator('.taskResult strong').innerText(), 'Lean 试检')
+    if (process.env.SCREENSHOTS)
+      await sheet.screenshot({ path: process.env.SCREENSHOTS + '/check-' + width + '.png' })
+    await atFrame(activity.revise)
+    assert.equal(await row.locator('.taskResult strong').innerText(), '修正证明')
+    await row.locator('.taskHeader').click()
+    assert.match(await row.locator('.proofStats').innerText(), /草稿 v1.*最近进展 · 试检未通过/s)
+    assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    if (process.env.SCREENSHOTS)
+      await sheet.screenshot({ path: process.env.SCREENSHOTS + '/revision-' + width + '.png' })
+    await atFrame(activity.handoff)
+    assert.equal(await row.locator('.taskResult strong').innerText(), '等待重新规划')
+    assert.equal(await sheet.locator('#submittedList').count(), 0)
+    if (process.env.SCREENSHOTS)
+      await sheet.screenshot({ path: process.env.SCREENSHOTS + '/handoff-' + width + '.png' })
+  }
+  const flash = proofActivityReplay({ read_warn: 3 })
+  sample.events = flash.sample.events
+  sample.event_count = sample.events.length
+  await atFrame(flash.warning)
+  assert.equal(await active.locator('.longSearch strong').innerText(), '持续检索 · 尚未试证')
+  await active.locator('.taskHeader').click()
+  assert.match(await active.locator('.proofStats').innerText(), /本次请求 4.*连续查阅 3/s)
+  if (process.env.SCREENSHOTS) await sheet.screenshot({ path: process.env.SCREENSHOTS + '/flash-320.png' })
+  await p.setViewportSize({ width: 1280, height: 800 })
   // Both preparation surfaces use the same delayed interpolation. Advancing
   // the virtual clock changes the tenths in place before the next HTTP poll.
   const epoch = Date.UTC(2026, 11, 18, 10, 5, 0)
