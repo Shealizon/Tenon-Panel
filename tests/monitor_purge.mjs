@@ -40,8 +40,8 @@ for i,title in enumerate(["A <script>","B","C","D"]):
     chat("Chat "+title)
 # Hold the first recursive cleanup until the UI test releases it.
 import time
-remove = purge_queue.shutil.rmtree
-def held(path):
+remove = purge_queue._remove_tree
+def held(path, expected):
     if not (home / "proceed").exists():
         for _ in range(200):
             if (home / "proceed").exists():
@@ -50,9 +50,8 @@ def held(path):
     if not (home / "retry").exists():
         (home / "retry").touch()
         raise PermissionError
-    remove(path)
-held.avoids_symlink_attacks = remove.avoids_symlink_attacks
-purge_queue.shutil.rmtree = held
+    remove(path, expected)
+purge_queue._remove_tree = held
 with server.listener(home,0,interactive=True) as s:
     print(s.server_port)
     s.serve_forever()

@@ -286,6 +286,7 @@
   margin-bottom: 8px;
 }
 .cnScroll:has(#cnDefault) .spaceField .tnChoice {
+  flex: none;
   max-width: none;
   width: calc(100% - var(--label));
 }
@@ -293,6 +294,14 @@
   margin-top: 11px;
   padding-top: 4px;
   min-height: 32px;
+}
+.cnSection [data-action='codex_refresh'] {
+  padding-block: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cnSection [aria-busy='true'] svg {
+    animation: spin 0.85s linear infinite;
+  }
 }
 .cnScroll:has(#cnDefault) .roleLine {
   min-height: 45px;

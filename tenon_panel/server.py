@@ -44,6 +44,7 @@ ASSETS = {
     "/start.html": ("start.html", "text/html"),
     "/start.css": ("start.css", "text/css"),
     "/start.js": ("start.js", "text/javascript"),
+    "/mathlib.js": ("mathlib.js", "text/javascript"),
     "/guide.css": ("guide.css", "text/css"),
     "/guide.js": ("guide.js", "text/javascript"),
     "/collections.css": ("collections.css", "text/css"),

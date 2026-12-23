@@ -2041,6 +2041,8 @@ export function installPilot({
     let notice = issue
       ? issue + btn('credentials', tr('管理连接', 'Manage connection'), 'settings')
       : esc(systemMessage(data.error))
+    if (view().onboarding && data.error === 'Codex CLI 不兼容，请在环境设置中更新')
+      notice += btn('setupCodex', tr('检查环境', 'Check environment'), 'settings')
     if (!pending(data) && data.messages.at(-1)?.role === 'user')
       notice += btn('retry', data.error ? tr('重试', 'Retry') : tr('重新回答', 'Try again'), 'regenerate')
     set('ownerError', notice)
@@ -2989,6 +2991,7 @@ export function installPilot({
     if (op === 'organize') return view().presets.save()
     if (op === 'preferences') return preferences()
     if (op === 'credentials') return preferences(true)
+    if (op === 'setupCodex' && view().onboarding) return location.assign('/?setup=1')
     if (op === 'settings') {
       modal.close()
       return settings()

@@ -130,6 +130,10 @@ const errors = new Map([
   ['当前连接没有可撤销的密钥', 'This connection has no key to revoke.'],
   ['临时密钥已失效，请在模型连接中重新输入', 'Session key expired. Re-enter it in Connections.'],
   [
+    '当前会话无法访问 Windows 凭据管理器，请在 Windows 桌面登录后重试',
+    'This session cannot access Windows Credential Manager. Sign in to the Windows desktop and try again there.',
+  ],
+  [
     '无法访问 Windows 凭据管理器，请检查当前登录会话',
     'Cannot access Windows Credential Manager. Check your sign-in session.',
   ],
@@ -159,8 +163,18 @@ const errors = new Map([
     '单次授权已结束，后台任务仍无权访问钥匙串',
     'One-time access expired. Background jobs still lack keychain access.',
   ],
+  ['未能刷新 Codex 模型，已保留原列表', 'Could not refresh Codex models. Kept the previous list.'],
+  ['请先登录 Codex', 'Sign in to Codex first.'],
   ['请在设置中登录 Codex', 'Sign in to Codex in Tenon settings.'],
   ['账号验证失败，请检查 Codex 登录状态', 'Check your Codex sign-in in Tenon settings.'],
+  ['Codex CLI 不兼容，请在环境设置中更新', 'Update Codex CLI in Environment settings.'],
+  [
+    '当前 Codex 模型不可用，请在设置中切换模型',
+    'This Codex model is unavailable. Choose another in settings.',
+  ],
+  ['Codex 拒绝了请求，请检查模型和 CLI 版本', 'Codex rejected the request. Check the model and CLI version.'],
+  ['Codex 连接中断，请重试', 'Codex disconnected. Try again.'],
+  ['Codex 响应超时，请重试', 'Codex timed out. Try again.'],
   [
     '授权未完成，请重试或换用另一种登录方式',
     'Sign-in did not finish. Try again or choose another sign-in method.',
@@ -235,6 +249,10 @@ const errors = new Map([
   ['归档预览已变化，请重新确认', 'The archive preview changed. Review it again.'],
   ['删除预览已失效，请重新确认', 'This preview expired. Open a new preview.'],
   ['项目或对话已更改，请重新确认', 'The project or chat changed. Review it again.'],
+  [
+    '项目文件被占用或权限不足，请关闭相关程序后重试',
+    'Project files are in use or access was denied. Close related apps and try again.',
+  ],
   ['核验记录与当前工程不一致，请先复核工程。', 'The project changed. Review its verification records first.'],
   ['请先完成核验并生成交付记录。', 'Finish verification and prepare a delivery record first.'],
   [
@@ -268,7 +286,15 @@ const errors = new Map([
   ['对话助手当前为只读', 'Pilot is read only.'],
   ['助手处于只读模式', 'The assistant is read only.'],
 ])
+// Previous releases recorded the same code after a generic service error.
+export const codexProtocolIssue = (value) =>
+  typeof value === 'string' && value.includes('(unsupported_protocol)')
 export function systemMessage(value) {
+  if (codexProtocolIssue(value))
+    return t(
+      '上次使用的本机 Codex CLI 不支持会话归属校验。更新后可从检查点继续。如指定了 CLI 路径，请更新对应程序。',
+      'The local Codex CLI could not verify session ownership. Update it, then resume from the checkpoint. If a custom CLI path is set, update that executable.',
+    )
   return (isEnglish() && errors.get(value)) || value
 }
 
@@ -276,6 +302,8 @@ export function systemMessage(value) {
 export function credentialIssue(value) {
   if (value === '请在设置中登录 Codex' || value === '账号验证失败，请检查 Codex 登录状态')
     return t('请在 Tenon 中登录 Codex', 'Sign in to Codex for Tenon')
+  if (value === '当前会话无法访问 Windows 凭据管理器，请在 Windows 桌面登录后重试')
+    return t('请在 Windows 桌面重试', 'Retry on the Windows desktop')
   if (
     value === '无法访问 Windows 凭据管理器，请检查当前登录会话' ||
     value?.startsWith?.('未安装 secret-tool') ||

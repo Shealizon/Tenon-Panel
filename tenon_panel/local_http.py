@@ -28,7 +28,7 @@ def detached_info(cmd, *, cwd=None):
         cmd,
         cwd=cwd,
         start_new_session=True,
-        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,

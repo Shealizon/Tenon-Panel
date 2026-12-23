@@ -76,7 +76,7 @@ export function modelChoices(input, catalog, inherit, value, effort = null, proj
   }
   input.replaceChildren(...items)
   if (value && !items.some((o) => o.value === value)) {
-    const retired = new Option(t('不可用 · ', 'Unavailable · ') + modelLabel(catalog, value), value)
+    const retired = new Option(modelLabel(catalog, value) + t(' · 未列出', ' · Unlisted'), value)
     retired.disabled = true
     input.add(retired)
   }
@@ -100,7 +100,8 @@ export function modelChoices(input, catalog, inherit, value, effort = null, proj
   input.setDetail = (level) => {
     last = input.value
     const options = levels(last || inherit)
-    input.detailValue = options.includes(level) ? level : ''
+    const unlisted = !catalog.choices?.includes(last || inherit)
+    input.detailValue = options.includes(level) || (unlisted && level) ? level : ''
     const text = options.length
       ? effortNames[input.detailValue || (!last && projectEffort) || 'auto'] || input.detailValue
       : ''

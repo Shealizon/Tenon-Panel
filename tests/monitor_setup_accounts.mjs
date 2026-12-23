@@ -73,8 +73,39 @@ try {
     assert.ok(await field.evaluate((button) => document.activeElement === button))
   }
   await page.goto(base)
+  await page.waitForSelector('[data-do=advance]:enabled')
+  // An installed toolchain can fail the smoke proof. Both retry controls must
+  // rerun that proof without installing packages or exposing process output.
+  const lean = join(home, 'lean')
+  const original = readFileSync(lean, 'utf8')
+  writeFileSync(
+    lean,
+    '#!/bin/sh\nif [ "$1" = Check.lean ]; then echo private-lean-output >&2; exit 17; fi\n' + original,
+  )
+  const operations = []
+  page.on('request', (req) => {
+    if (req.url() === base + 'api/setup') operations.push(req.postDataJSON().action)
+  })
+  for (const action of ['advance', 'verify']) {
+    const failed = page.waitForResponse(async (res) => {
+      if (res.url() !== base + 'api/setup') return false
+      const state = await res.json()
+      return !state.busy && state.rows?.lean.status === 'error'
+    })
+    await click(action)
+    assert.doesNotMatch(await (await failed).text(), /private-lean-output/)
+    await page.waitForSelector('#package-lean [data-do=verify]:enabled')
+    assert.equal(await page.locator('[data-do=install-lean]').count(), 0)
+    assert.match(await page.innerText('[data-do=advance]'), /Retry verification/)
+    assert.doesNotMatch(await page.innerText('body'), /private-lean-output/)
+  }
+  writeFileSync(lean, original)
   await click('advance')
   await page.waitForSelector('[data-do=signin]')
+  assert.deepEqual(
+    operations.filter((op) => op === 'verify' || op === 'install'),
+    ['verify', 'verify', 'verify'],
+  )
   assert.match(await page.innerText('.accountLine'), /Codex App|Codex app/)
   assert.equal(await page.locator('[data-do=settings]').isDisabled(), true)
   await page.locator('summary').click()

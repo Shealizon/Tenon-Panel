@@ -1,4 +1,5 @@
 import { t as tr } from './i18n.js'
+import { mathlibNotice, mathlibPanel, renderMathlib } from './mathlib.js'
 import { downloadArchive } from './projects.js'
 // A single shelf for global and run-scoped browsing. Only the server can
 // calculate closed dependencies, verify sources and commit a new version.
@@ -606,11 +607,16 @@ export function installPresets({
 
   // Optional first-use download. The server controls the toolchain and all
   // sources. Closing the dialog never publishes a commission.
+  let showDownload
   async function ensureSystem(key) {
     if (key !== 'mathlib') return true
     const state = async () => (await api('systems')).systems.find((p) => p.id === key)
     const initial = await state()
     if (initial.ready) return true
+    if (showDownload) {
+      showDownload()
+      return false
+    }
     const t = ++revision
     popup(
       tr('首次准备环境', 'First-time setup'),
@@ -621,13 +627,14 @@ export function installPresets({
     )
     return new Promise((resolve) => {
       const action = modal.querySelector('[data-ps="install"]')
-      const description = modal.querySelector('.spaceBody p')
+      const description = modal.querySelector('.spaceBody')
       description.setAttribute('role', 'status')
-      let timer
+      let notice, row
+      const visible = () => t === revision && modal.open && description.isConnected
       modal.addEventListener(
         'close',
         () => {
-          clearTimeout(timer)
+          if (action.disabled && showDownload) showDownload()
           resolve(false)
         },
         { once: true },
@@ -638,36 +645,49 @@ export function installPresets({
         const abort = modal.querySelector('.spaceFoot [data-ps="close"]')
         abort.textContent = tr('后台下载', 'Download in background')
         abort.title = tr('关闭后请重新确认委托', 'Confirm your task again after closing')
-        description.textContent = tr('获取锁定依赖…', 'Fetching pinned dependencies…')
+        description.innerHTML = mathlibPanel
+        const started = performance.now()
+        let active = true,
+          timer
+        showDownload = () => {
+          notice = mathlibNotice(ic)
+          notice(row)
+        }
+        const display = (progress) => {
+          row = {
+            status: 'installing',
+            elapsed: Math.floor((performance.now() - started) / 1000),
+            ...progress,
+          }
+          if (visible()) renderMathlib(description, row)
+          else if (notice) notice(row)
+          else showDownload()
+        }
+        display({ stage: 'deps' })
         const update = async () => {
           const info = await state().catch(() => null)
-          if (t !== revision || !modal.open || !action.disabled) return
-          if (info?.stage)
-            description.textContent =
-              tr(
-                info.stage,
-                {
-                  获取锁定依赖: 'Fetching pinned dependencies',
-                  下载编译缓存: 'Downloading build cache',
-                  检查导入: 'Checking imports',
-                }[info.stage] || info.stage,
-              ) + '…'
-          timer = setTimeout(update, 1300)
+          if (!active) return
+          if (info) display(info.progress || { stage: row.stage })
+          timer = setTimeout(update, document.hidden ? 3500 : 900)
         }
         timer = setTimeout(update, 800)
         try {
           await api('install_mathlib')
-          if (t !== revision || !modal.open) return
+          notice?.({ status: 'ready' })
+          if (!visible()) return
           resolve(true)
           modal.close()
         } catch (e) {
-          if (t !== revision || !modal.open) return
+          notice?.({ status: 'error' })
+          if (!visible()) return
           description.textContent = e.message
           action.disabled = false
           action.textContent = tr('重试', 'Retry')
           abort.textContent = tr('取消', 'Cancel')
         } finally {
+          active = false
           clearTimeout(timer)
+          showDownload = null
         }
       }
     })

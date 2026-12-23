@@ -21,8 +21,10 @@ import zipfile
 WINDOWS = os.name == "nt"
 HERE = Path(__file__).resolve().parent
 CHAIN = "leanprover/lean4:v4.35.0"
+LEAN_VERSION = CHAIN.split(":v")[-1]
 CODEX_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 PACKAGES = ("core", "elan", "lean", "codex", "mathlib")
+MATHLIB_STAGES = ("deps", "build", "index", "download", "unpack", "verify", "publish")
 ROOT = Path(os.environ.get("TENON_TOOLS_HOME", Path.home() / ".local/share/tenon/desktop")).resolve()
 
 
@@ -102,6 +104,55 @@ def inspect(args, timeout=7, cwd=None):
         return ""
 
 
+class CommandError(RuntimeError):
+    """Keep a small, safe diagnostic. Tool output can contain private paths and URLs."""
+
+    def __init__(self, returncode, log):
+        super().__init__("command")
+        self.returncode = returncode
+        size = log.seek(0, os.SEEK_END)
+        log.seek(max(0, size - 4096))
+        tail = log.read(4096).lower()
+        if WINDOWS and re.search(rb"os error 3[23]\b|sharing violation|being used by another process", tail):
+            self.reason = "locked"
+        elif b"no space left" in tail or b"not enough space on the disk" in tail:
+            self.reason = "space"
+        elif b"permission denied" in tail or b"access is denied" in tail:
+            self.reason = "access"
+        elif b"could not resolve host" in tail or b"connection timed out" in tail:
+            self.reason = "network"
+        else:
+            self.reason = ""
+
+
+def codex_status(tool, version):
+    if not version:
+        return "missing"
+    if not WINDOWS:
+        return "ready"
+    # Older CLIs can pass login and model/list yet omit thread provenance.
+    # Probe with a disposable profile, without opening a user session or sending a turn.
+    from tenon_runtime.codex import Codex, CodexError, CodexTimeout
+
+    for _ in range(2):
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with Codex(root, home=root, executable=tool, timeout=10) as client:
+                    client._connect()
+                    client._open_thread(None)
+            return "ready"
+        except (OSError, CodexTimeout):
+            continue
+        except CodexError as exc:
+            if exc.category not in ("transport", "timeout", "server_busy"):
+                return "incompatible"
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return "incompatible"
+    # Transient startup failures do not establish a protocol mismatch.
+    return "error"
+
+
 def package_spec(key):
     system = platform.system()
     arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
@@ -171,10 +222,12 @@ class Setup:
         self.busy = False
         self.checked = False
         self.verified = False
+        self.mathlib_started = None
         self.current = ""
         self.process = None
         self.account = None
         self.observed_codex = None
+        self.catalog_cli = None
         self.temporary = None
 
     def prefs(self):
@@ -208,6 +261,15 @@ class Setup:
         with self.lock:
             self.rows[key] = dict(status=status, **data)
 
+    def refresh_catalog(self, tool):
+        try:
+            from tenon_runtime.codex_login import refresh_models
+
+            refresh_models(self.home, tool=tool, background=True)
+        except (ImportError, RuntimeError, OSError):
+            # The last good catalog remains usable, even offline or with an older core.
+            pass
+
     def check(self):
         environment()
         self.verified = False
@@ -219,7 +281,13 @@ class Setup:
         def native():
             tool = codex()
             value = inspect([tool, "--version"]) if tool else ""
-            self.update("codex", "ready" if value else "missing", version=value[:52])
+            status = codex_status(tool, value) if version else ("ready" if value else "missing")
+            self.update(
+                "codex", status, version=value[:52], **({"code": "probe"} if status == "error" else {})
+            )
+            if version and not self.preview and status == "ready" and self.catalog_cli != (tool, value):
+                self.catalog_cli = (tool, value)
+                threading.Thread(target=self.refresh_catalog, args=(tool,), daemon=True).start()
 
         def lean():
             elan = inspect(["elan", "--version"])
@@ -239,9 +307,12 @@ class Setup:
             ):
                 direct = None
             value = inspect(cmd + ["lean", "--version"]) if available or direct else ""
-            ok = bool(re.search(r"version 4\.35\.0\b", value) and inspect(cmd + ["lake", "--version"]))
+            ok = bool(
+                re.search(rf"version {re.escape(LEAN_VERSION)}\b", value)
+                and inspect(cmd + ["lake", "--version"])
+            )
             self.lean_cmd = cmd
-            self.update("lean", "ready" if ok else "missing", version="4.35.0" if ok else "")
+            self.update("lean", "ready" if ok else "missing", version=LEAN_VERSION if ok else "")
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             a, b = pool.submit(native), pool.submit(lean)
@@ -297,7 +368,25 @@ class Setup:
         if self.cancel.is_set():
             raise InterruptedError()
 
-    def command(self, argv, cwd=None, **env):
+    def read_mathlib_progress(self, stream):
+        # The installer is a separate process. Never forward logs or paths to the browser.
+        with stream:
+            for line in iter(lambda: stream.readline(256), b""):
+                try:
+                    item = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(item, dict) or item.get("stage") not in MATHLIB_STAGES:
+                    continue
+                done, total = item.get("done"), item.get("total")
+                details = {}
+                if item.get("cleaning") is True:
+                    details = dict(cleaning=True)
+                elif type(done) is int and type(total) is int and 0 <= done <= total and 0 < total <= 10**9:
+                    details = dict(done=done, total=total)
+                self.update("mathlib", "installing", stage=item["stage"], **details)
+
+    def command(self, argv, cwd=None, *, mathlib=False, **env):
         self.checkpoint()
         with tempfile.TemporaryFile() as log:
             proc = subprocess.Popen(
@@ -305,12 +394,16 @@ class Setup:
                 cwd=cwd or ROOT,
                 env=dict(os.environ, **env),
                 stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
+                stdout=subprocess.PIPE if mathlib else log,
+                stderr=log,
                 start_new_session=True,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             self.process = proc
+            reader = None
+            if mathlib:
+                reader = threading.Thread(target=self.read_mathlib_progress, args=(proc.stdout,), daemon=True)
+                reader.start()
             try:
                 while proc.poll() is None:
                     if self.cancel.wait(0.15):
@@ -328,8 +421,10 @@ class Setup:
                         raise InterruptedError()
                 self.checkpoint()
                 if proc.returncode:
-                    raise RuntimeError("command")
+                    raise CommandError(proc.returncode, log)
             finally:
+                if reader:
+                    reader.join()
                 self.process = None
 
     def signal(self, sig):
@@ -421,16 +516,45 @@ class Setup:
                 [
                     sys.executable,
                     "-c",
-                    "from pathlib import Path; from tenon_runtime.presets import dispatch; import sys; dispatch(Path(sys.argv[1]), dict(action='install_mathlib'))",
+                    "from pathlib import Path; from tenon_runtime.presets import dispatch; "
+                    "import inspect, json, sys; "
+                    "report = lambda row: print(json.dumps(row), flush=True); "
+                    "opts = {'progress': report} if 'progress' in inspect.signature(dispatch).parameters else {}; "
+                    "dispatch(Path(sys.argv[1]), dict(action='install_mathlib'), **opts)",
                     str(self.home),
-                ]
+                ],
+                mathlib=True,
             )
         self.checkpoint()
-        self.update(key, "ready")
+        if key != "mathlib":
+            self.update(key, "ready")
+
+    def verify_lean(self):
+        self.current = "lean"
+        self.verified = False
+        self.update("lean", "verifying")
+        for attempt in range(2):
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp)
+                    (path / "Check.lean").write_text(
+                        "example (n : Nat) : n + 0 = n := rfl\n", encoding="utf-8"
+                    )
+                    self.command(self.lean_cmd + ["lean", "Check.lean"], path)
+                break
+            except (CommandError, OSError) as exc:
+                locked = getattr(exc, "winerror", None) in (32, 33) or getattr(exc, "reason", "") == "locked"
+                if not WINDOWS or attempt or not locked:
+                    raise
+                self.cancel.wait(0.3)
+                self.checkpoint()
+        self.update("lean", "ready", version=LEAN_VERSION)
+        self.verified = True
 
     def worker(self, keys, verify):
         try:
-            if not self.checked or not keys:
+            # A failed example does not imply a missing installation, even for older clients.
+            if not self.checked or not keys or self.rows["lean"].get("code") == "lean_check":
                 self.check()
             for key in keys:
                 self.checkpoint()
@@ -440,13 +564,7 @@ class Setup:
                     if self.rows[key]["status"] != "ready":
                         raise RuntimeError("verify")
             if verify and all(self.rows[k]["status"] == "ready" for k in ("core", "lean")):
-                self.current = "lean"
-                self.update("lean", "verifying")
-                with tempfile.TemporaryDirectory() as tmp:
-                    (Path(tmp) / "Check.lean").write_text("example (n : Nat) : n + 0 = n := rfl\n")
-                    self.command(self.lean_cmd + ["lean", "Check.lean"], Path(tmp))
-                self.update("lean", "ready", version="4.35.0")
-                self.verified = True
+                self.verify_lean()
         except InterruptedError:
             if self.current:
                 self.update(self.current, "missing")
@@ -456,16 +574,40 @@ class Setup:
                 if str(e) in ("checksum", "version", "bundle", "git", "verify", "command")
                 else "download"
             )
-            self.update(self.current or "core", "error", code=code)
+            details = {}
+            if self.current == "mathlib":
+                stage = self.rows["mathlib"].get("stage")
+                if stage in MATHLIB_STAGES:
+                    details["stage"] = stage
+            if self.current in ("mathlib", "lean") and isinstance(e, CommandError):
+                details.update(exit_code=e.returncode, reason=e.reason)
+            if self.current == "lean":
+                if self.rows["lean"]["status"] == "verifying":
+                    code = "lean_check"
+                elif code in ("command", "download"):
+                    code = "lean_install"
+                if isinstance(e, OSError):
+                    if getattr(e, "winerror", None) in (32, 33):
+                        details["reason"] = "locked"
+                    elif isinstance(e, PermissionError):
+                        details["reason"] = "access"
+            self.update(self.current or "core", "error", code=code, **details)
         finally:
             with self.lock:
                 self.busy = False
+                self.mathlib_started = None
                 self.current = ""
                 self.resume.set()
 
     def state(self):
+        rows = self.rows.copy()
+        if self.mathlib_started is not None:
+            if rows["mathlib"]["status"] in ("optional", "checking", "missing"):
+                rows["mathlib"] = dict(status="installing", stage="prepare")
+            if rows["mathlib"]["status"] == "installing":
+                rows["mathlib"] = dict(rows["mathlib"], elapsed=int(time.monotonic() - self.mathlib_started))
         return dict(
-            rows=self.rows.copy(),
+            rows=rows,
             busy=self.busy,
             current=self.current,
             verified=self.verified,
@@ -588,6 +730,9 @@ class Setup:
                     or (k in ("core", "lean", "elan") and "mathlib" in keys)
                 ]
                 self.busy = True
+                self.mathlib_started = time.monotonic() if "mathlib" in keys else None
+                if self.mathlib_started is not None and self.rows["mathlib"]["status"] == "error":
+                    self.update("mathlib", "optional")
                 self.cancel.clear()
                 self.resume.set()
                 threading.Thread(target=self.worker, args=(keys, action != "check"), daemon=True).start()

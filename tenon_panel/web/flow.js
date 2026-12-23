@@ -1,4 +1,4 @@
-import { t as tr } from './i18n.js'
+import { t as tr, codexProtocolIssue, systemMessage } from './i18n.js'
 import {
   isManager,
   managerState,
@@ -691,7 +691,15 @@ export function* flowSteps(run, f, batch = Infinity) {
     } else if (k === 'state' && own(halt, d.state)) {
       const issue = quotaIssue(d.state, d.detail)
       const skipped = tasks.at(-1)
-      if (
+      if (d.state === 'failed' && codexProtocolIssue(d.detail))
+        notice(
+          e,
+          'system',
+          tr('Codex CLI 不兼容', 'Incompatible Codex CLI'),
+          systemMessage(d.detail),
+          d.state,
+        )
+      else if (
         d.state === 'blocked' &&
         skipped?.events.at(-1)?.kind === 'partial_unchanged' &&
         skipped.summary === d.detail
@@ -1056,7 +1064,15 @@ export function* flowSteps(run, f, batch = Infinity) {
         )
       finish(task, e)
     } else if (k === 'model_service_paused') {
-      if (d.category === 'usage_limit')
+      if (d.category === 'unsupported_protocol')
+        notice(
+          e,
+          'system',
+          tr('暂停新请求', 'Pause new requests'),
+          tr('Codex CLI 无法核对会话归属', 'Codex CLI could not verify session ownership'),
+          'failed',
+        )
+      else if (d.category === 'usage_limit')
         notice(
           e,
           'system',
@@ -1606,6 +1622,10 @@ export function taskOutcome(t, frame) {
   const haltEvent = t.role === 'system' && last('state')?.data
   const stop = t.halt || haltEvent
   if (stop) {
+    if (stop.state === 'failed' && codexProtocolIssue(stop.detail))
+      return haltEvent
+        ? result('', t.summary)
+        : result(tr('已中断', 'Interrupted'), tr('Codex CLI 不兼容', 'Incompatible Codex CLI'))
     const reason = stop.detail || ''
     const budget = budgetStop(stop.state, reason)
     const issue = quotaIssue(stop.state, reason)

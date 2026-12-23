@@ -773,3 +773,8 @@ a {
     transition: none !important;
   }
 }
+
+#package-mathlib [data-ml-value] {
+  min-width: 5ch;
+  text-align: right;
+}

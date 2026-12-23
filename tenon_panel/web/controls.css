@@ -357,3 +357,51 @@ button.tnChoice:disabled {
 .pmDownloads summary {
   padding-inline-end: 11px;
 }
+
+/* Same Mathlib meter in setup and in the workspace. */
+.mlMeter {
+  overflow: hidden;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: #e9eef9;
+}
+.mlMeter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+  transform-origin: left;
+}
+.mlMeter:not([aria-valuenow]) i {
+  width: 35%;
+  background: linear-gradient(90deg, #91a6ff, var(--blue), #91a6ff);
+}
+[data-ml-value] {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: var(--blue);
+}
+[data-ml-stage] {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mlMeter[aria-valuenow] i {
+    transition: transform 280ms ease-out;
+  }
+  .mlMeter:not([aria-valuenow]) i {
+    animation: mlLoad 1.55s ease-in-out infinite;
+  }
+  .mlMeter.stopped i {
+    animation-play-state: paused;
+  }
+  @keyframes mlLoad {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
+  }
+}

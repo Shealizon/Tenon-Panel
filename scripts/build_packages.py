@@ -65,6 +65,7 @@ def windows_bundle(target, core, version):
         PANEL / "docs/Windows.md",
         PANEL / "tests/test_desktop_session.py",
         core / "tests/test_native_port.py",
+        core / "tests/test_evidence_history.py",
         core / "tests/test_credential_platforms.py",
     ]
     with ZipFile(dest, "x", ZIP_DEFLATED) as archive:

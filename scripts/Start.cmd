@@ -14,6 +14,7 @@ if errorlevel 1 (
     set "python=py.exe -3"
 )
 %python% -I -X utf8 -B "%~dp0windows.py" %*
+if "%errorlevel%"=="3" exit /b 3
 if errorlevel 1 (
     echo Tenon did not start. See Windows.md for details.
     pause

@@ -1018,6 +1018,17 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.attention.protocol {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.attention.protocol > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: normal;
+  max-width: 100%;
+}
 .attention.bad {
   background: #fff0ef;
   color: #ac382c;

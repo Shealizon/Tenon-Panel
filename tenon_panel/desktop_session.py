@@ -18,10 +18,10 @@ def endpoint(home, preview=False):
     key = (b"preview:" if preview else b"live:") + os.fsencode(os.path.normcase(home.resolve()))
     name = hashlib.sha256(key).hexdigest()[:32]
     if os.name == "nt":
-        from tenon.portable import private
+        from tenon.portable import private, private_dir
 
         folder = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Tenon" / "desktop"
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_dir(folder, parents=True)
         if not private(folder):
             raise PermissionError("Unsafe desktop control directory. 请检查启动器目录的权限。")
         return folder / name

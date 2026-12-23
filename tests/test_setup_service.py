@@ -357,12 +357,50 @@ class SetupTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in install.call_args_list], ["elan", "lean"])
             self.assertTrue(final["verified"], final)
             verify.assert_called_once()
-            verify.side_effect = RuntimeError("command")
+            verify.side_effect = setup.CommandError(17, io.BytesIO(SECRET.encode()))
             self.setup.dispatch(dict(action="verify"))
             failed = self.wait()
             self.assertFalse(failed["verified"])
-            self.assertEqual(failed["rows"]["lean"], dict(status="error", code="command"))
+            self.assertEqual(
+                failed["rows"]["lean"], dict(status="error", code="lean_check", exit_code=17, reason="")
+            )
+            self.assertNotIn(SECRET, json.dumps(failed))
+            verify.side_effect = command
+            self.setup.dispatch(dict(action="install", keys=["lean"]))
+            self.assertTrue(self.wait()["verified"])
+            self.assertEqual(verify.call_count, 3)
+            self.assertEqual(install.call_count, 2)
         self.open.assert_not_called()
+
+    def test_lean_windows_file_lock_retries_once_without_bypassing_verification(self):
+        self.setup.checked = True
+        self.setup.lean_cmd = ["elan", "run", setup.CHAIN]
+        self.setup.update("core", "ready")
+        self.setup.update("lean", "ready")
+        with patch.object(setup, "WINDOWS", True), patch.object(self.setup, "command") as run:
+            locked = setup.CommandError(1, io.BytesIO(b"sharing violation (os error 32)"))
+            run.side_effect = [locked, None]
+            self.setup.worker(["lean"], True)
+            self.assertTrue(self.setup.verified)
+            self.assertNotEqual(run.call_args_list[0].args[1], run.call_args_list[1].args[1])
+            run.reset_mock()
+            run.side_effect = locked
+            self.setup.worker(["lean"], True)
+            self.assertFalse(self.setup.verified)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(self.setup.rows["lean"]["reason"], "locked")
+            self.assertEqual(self.setup.rows["lean"]["code"], "lean_check")
+
+    def test_lean_installation_failure_is_distinct_from_proof_failure(self):
+        self.setup.checked = True
+        self.setup.update("lean", "missing")
+        failure = setup.CommandError(1, io.BytesIO(b"could not resolve host: private-host"))
+        with patch.object(self.setup, "command", side_effect=failure):
+            self.setup.worker(["lean"], True)
+        self.assertFalse(self.setup.verified)
+        self.assertEqual(
+            self.setup.rows["lean"], dict(status="error", code="lean_install", exit_code=1, reason="network")
+        )
 
     def test_signed_out_and_preview_never_offer_unobserved_models(self):
         self.panel()
@@ -600,6 +638,77 @@ class SetupTests(unittest.TestCase):
             cmd.assert_not_called()
             self.open.assert_not_called()
 
+    def test_mathlib_progress_is_live_and_only_publish_marks_it_ready(self):
+        self.setup.checked = True
+        for key in ("core", "lean", "elan"):
+            self.setup.update(key, "ready")
+        self.setup.update("mathlib", "optional")
+        self.tools.mkdir(exist_ok=True)
+        # A real child blocks after flushing one update. No network or Lake required.
+        script = """
+from pathlib import Path
+import time
+print('{"stage":"download","done":18,"total":24,"private":"not public"}',flush=True)
+while not Path('release').is_file(): time.sleep(.02)
+print('{"stage":"verify"}',flush=True)
+"""
+        run = self.setup.command
+
+        def launch(argv, **kwargs):
+            self.assertTrue(kwargs["mathlib"])
+            run([sys.executable, "-I", "-B", "-c", script], **kwargs)
+
+        def check():
+            self.assertEqual(self.setup.rows["mathlib"], dict(status="installing", stage="verify"))
+            self.setup.update("mathlib", "ready")
+
+        with (
+            patch.object(setup.shutil, "which", return_value="git"),
+            patch.object(self.setup, "command", side_effect=launch),
+            patch.object(self.setup, "check", side_effect=check),
+            patch.object(self.setup, "verify_lean"),
+        ):
+            initial = self.setup.dispatch(dict(action="install", keys=["mathlib"]))
+            self.assertEqual(initial["rows"]["mathlib"]["status"], "installing")
+            try:
+                deadline = time.monotonic() + 4
+                while time.monotonic() < deadline:
+                    row = self.setup.dispatch(dict(action="state"))["rows"]["mathlib"]
+                    if row.get("done") == 18:
+                        break
+                    time.sleep(0.02)
+                self.assertGreaterEqual(row.pop("elapsed"), 0)
+                self.assertEqual(row, dict(status="installing", stage="download", done=18, total=24))
+            finally:
+                (self.tools / "release").touch()
+            self.assertEqual(self.wait()["rows"]["mathlib"], {"status": "ready"})
+
+    def test_mathlib_failure_keeps_last_stage_without_log_or_stale_percentage(self):
+        self.setup.checked = True
+
+        def fail(key):
+            self.setup.current = key
+            self.setup.read_mathlib_progress(
+                io.BytesIO(b'{"stage":"download","done":1,"total":2,"cleaning":true}\n')
+            )
+            self.assertEqual(self.setup.rows[key], dict(status="installing", stage="download", cleaning=True))
+            raise setup.CommandError(1, io.BytesIO(b"private paths here"))
+
+        with patch.object(self.setup, "install", side_effect=fail):
+            self.setup.worker(["mathlib"], False)
+        self.assertEqual(
+            self.setup.rows["mathlib"],
+            dict(status="error", stage="download", code="command", exit_code=1, reason=""),
+        )
+
+    def test_mathlib_progress_cannot_publish_or_expose_logs(self):
+        self.setup.read_mathlib_progress(
+            io.BytesIO(
+                b'warning: secret\n{"stage":"build","done":6,"total":1}\n{"stage":"ready","private":true}\n'
+            )
+        )
+        self.assertEqual(self.setup.rows["mathlib"], dict(status="installing", stage="build"))
+
     def test_signed_in_without_model_inventory_has_no_fallback_selection(self):
         self.codex.write_text("#!/bin/sh\nexit 0\n")
         self.codex.chmod(0o700)
@@ -667,6 +776,62 @@ class SetupTests(unittest.TestCase):
             self.post("save", version=3, model="gpt-6.3-astra", prefs=PREFS, expected=400)
             self.assertEqual(path.read_text(), previous)
         self.vault.assert_not_called()
+
+    def test_startup_and_upgraded_cli_refresh_once_without_delaying_setup(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def refresh(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+
+        with (
+            patch.object(setup, "codex", return_value=str(self.codex)),
+            patch.object(setup, "inspect", return_value="codex-cli 1") as inspect,
+            patch.object(codex_login, "refresh_models", side_effect=refresh) as lookup,
+        ):
+            try:
+                self.setup.dispatch({"action": "check"})
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.wait()["checked"])
+                self.setup.check()
+                lookup.assert_called_once_with(self.home, tool=str(self.codex), background=True)
+                entered.clear()
+                inspect.return_value = "codex-cli 2"
+                self.setup.check()
+                self.assertTrue(entered.wait(2))
+                self.setup.preview = True
+                inspect.return_value = "codex-cli 3"
+                self.setup.check()
+                self.assertEqual(lookup.call_count, 2)
+            finally:
+                release.set()
+
+    def test_windows_login_alone_cannot_certify_codex_thread_support(self):
+        from tenon_runtime.codex import CodexError
+
+        with patch.object(setup, "WINDOWS", True), patch("tenon_runtime.codex.Codex") as ctor:
+            client = ctor.return_value.__enter__.return_value
+            client._open_thread.side_effect = CodexError("private", "unsupported_protocol")
+            self.assertEqual(setup.codex_status(self.codex, "codex-cli 0.118.0"), "incompatible")
+            client._open_thread.assert_called_once_with(None)
+            self.assertNotEqual(ctor.call_args.kwargs["home"], self.home)
+            client._open_thread.side_effect = None
+            self.assertEqual(setup.codex_status(self.codex, "codex-cli 0.179.0"), "ready")
+            client.turn.assert_not_called()
+
+    def test_windows_transient_probe_failure_retries_without_assuming_incompatibility(self):
+        from tenon_runtime.codex import CodexError, CodexTimeout
+
+        with patch.object(setup, "WINDOWS", True), patch("tenon_runtime.codex.Codex") as ctor:
+            client = ctor.return_value.__enter__.return_value
+            client._open_thread.side_effect = [PermissionError(), None]
+            self.assertEqual(setup.codex_status(self.codex, "codex-cli 0.179.0"), "ready")
+            self.assertEqual(ctor.call_count, 2)
+            self.assertNotEqual(ctor.call_args_list[0].kwargs["home"], ctor.call_args_list[1].kwargs["home"])
+            client._open_thread.side_effect = [CodexTimeout("late"), CodexError("closed", "transport")]
+            self.assertEqual(setup.codex_status(self.codex, "codex-cli 0.179.0"), "error")
+            self.assertEqual(ctor.call_count, 4)
+            client.turn.assert_not_called()
 
     def test_blank_workspace_still_opens_setup_and_respects_explicit_codex_path(self):
         (self.home / "runs").mkdir()

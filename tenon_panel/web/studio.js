@@ -1,4 +1,4 @@
-import { apiFetch, t, systemMessage } from './i18n.js'
+import { apiFetch, t, systemMessage, codexProtocolIssue } from './i18n.js'
 // Interactive service only. Commands bind to the run and state the user saw.
 import { time } from './model.js'
 const intake = await import('./intake.js').catch(() => null)
@@ -216,7 +216,7 @@ export function installStudio({
         ? primary('settings', 'settings', t('调整预算', 'Adjust budget'), 'notice')
         : run.planning?.replan
           ? primary('replan', 'branch', t('重新规划', 'Replan'))
-          : stalled
+          : stalled || (f.state === 'failed' && codexProtocolIssue(f.detail))
             ? primary('resume', 'play', t('继续证明', 'Resume proof'))
             : primary(
                 'resume',

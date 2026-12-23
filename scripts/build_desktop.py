@@ -207,6 +207,7 @@ def package(work, resources, builder, core, identity="-"):
         "installers.json",
         "web/start.html",
         "web/start.js",
+        "web/mathlib.js",
         "web/start.css",
         "web/index.html",
         "web/guide.js",

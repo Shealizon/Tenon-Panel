@@ -65,7 +65,9 @@ const project = {
 }
 const errors = [],
   actions = []
-let logins = 0,
+let onboarding = true,
+  incompatible = false,
+  logins = 0,
   adoptions = 0,
   failure = '',
   pilotError = '',
@@ -87,7 +89,7 @@ try {
         workspace: true,
         interactive: true,
         connections: true,
-        onboarding: true,
+        onboarding,
         prefs: profile,
         choices: catalog.choices,
       })
@@ -105,6 +107,11 @@ try {
           { status: 'ready', version: '4.35.0' },
         ]),
       )
+      if (action === 'install') {
+        assert.deepEqual(req.postDataJSON().keys, ['codex'])
+        incompatible = false
+      }
+      if (incompatible) rows.codex.status = 'incompatible'
       return json({ rows, checked: true, busy: false })
     }
     if (path === '/api/runs') return json(req.frame().url().includes('sample') ? [project] : [])
@@ -163,6 +170,12 @@ try {
         catalog.connections = []
         catalog.version++
       }
+      if (action === 'codex_refresh') {
+        assert.deepEqual(req.postDataJSON(), { action, version: catalog.version })
+        catalog.choices = catalog.codex_choices = ['next', 'astra-mini']
+        catalog.codex_efforts = { next: ['high'], 'astra-mini': ['low', 'medium'] }
+        catalog.version++
+      }
       if (action === 'codex_login') return json({ ticket: 'mock' + ++logins, status: 'starting' })
       if (action === 'codex_status') {
         if (logins === 2) return json({ status: 'failed', error: '授权未完成' })
@@ -194,7 +207,12 @@ try {
       }
       return json(catalog)
     }
-    const file = path === '/' ? 'index.html' : path.slice(1)
+    const file =
+      path === '/'
+        ? new URL(req.url()).searchParams.get('setup') === '1'
+          ? 'start.html'
+          : 'index.html'
+        : path.slice(1)
     if (!/^[\w./-]+$/.test(file) || file.includes('..')) return r.abort()
     const type = {
       html: 'text/html',
@@ -287,6 +305,9 @@ try {
   assert.equal(await p.innerText('.cnSession'), '未登录')
   assert.equal(await p.locator('[data-action=account] .cnActive').count(), 0)
   await shot(p, 'accounts')
+  await tab('defaults')
+  assert.ok(await p.isHidden('[data-action=codex_refresh]'))
+  await p.click('.cnBack')
   await action('account')
   assert.match(await p.innerText('.cnAccount'), /单独登录/)
   assert.equal(await p.locator('[data-action^=codex_]').count(), 0)
@@ -314,6 +335,43 @@ try {
   await action('codex_logout')
   assert.ok(!actions.includes('codex_logout'))
   await action('cancel')
+  await tab('defaults')
+  await effort('#cnDefault', /^astra$/, /^Ultra$/)
+  await effort('[data-role=prover]', /^astra-mini$/, /^中$/)
+  const refresh = p.locator('[data-action=codex_refresh]')
+  const before = await refresh.boundingBox()
+  gate = Promise.withResolvers()
+  failure = '未能刷新 Codex 模型，已保留原列表'
+  await refresh.click()
+  await p.waitForSelector('[data-action=codex_refresh][aria-busy=true]')
+  assert.match(await message(), /正在刷新模型/)
+  await shot(p, 'refreshing')
+  gate.resolve()
+  await p.waitForSelector('.spaceError:has-text("已保留原列表")')
+  assert.equal(await p.locator('#cnDefault option[value=astra]:enabled').count(), 1)
+  assert.equal(await p.inputValue('[data-role=prover]'), 'astra-mini')
+  assert.deepEqual(await refresh.boundingBox(), before)
+  await refresh.click()
+  await p.waitForSelector('.spaceFoot:has-text("已刷新 2 个模型")')
+  await shot(p, 'refreshed')
+  assert.equal(await p.inputValue('#cnDefault'), 'astra')
+  assert.equal(await p.getAttribute('#cnDefault', 'data-detail'), 'Ultra')
+  assert.equal(await p.getAttribute('[data-role=prover]', 'data-detail'), '中')
+  assert.equal(await p.inputValue('[data-role=prover]'), 'astra-mini')
+  assert.ok(await p.isDisabled('[data-action=defaults]'))
+  assert.ok(await p.isDisabled('#cnDefault option[value=astra]'))
+  assert.equal(await p.locator('#cnDefault option[value=next]').count(), 1)
+  assert.equal(await p.innerText('#pilotModal .spaceError'), '')
+  assert.deepEqual(await refresh.boundingBox(), before)
+  await p.setViewportSize({ width: 360, height: 620 })
+  await fit()
+  await shot(p, 'refreshed-narrow')
+  await effort('#cnDefault', /^next$/, /^高$/)
+  assert.ok(await p.isEnabled('[data-action=defaults]'))
+  assert.equal(catalog.defaults.model, 'astra')
+  assert.ok(!actions.includes('defaults'))
+  await p.setViewportSize({ width: 1120, height: 775 })
+  await p.click('.cnBack')
   await action('new')
   await p.click('[data-storage=session]')
   assert.ok(await p.isDisabled('[data-action=save]'))
@@ -400,6 +458,7 @@ try {
   await tab('defaults')
   await picker('#cnActive').click()
   await row(/^DeepSeek$/).click()
+  assert.ok(await refresh.isHidden())
   assert.equal(await p.locator('#cnDefault option[value=astra]').count(), 0)
   await effort('[data-role=prover]', /^ds-chat$/, /^高$/)
   assert.match(await message(), /api.deepseek.com/)
@@ -646,8 +705,92 @@ try {
     assert.equal(await p.isDisabled('[data-action=save]'), mode === 'session')
     await fit()
   }
+  // A saved model can disappear from the live list. Keep the pinned chat
+  // visible and editable without switching either preference on refresh.
+  catalog.codex_login = 'managed'
+  Object.assign(settings, {
+    model_override: 'astra',
+    effort_override: 'ultra',
+    session_model: 'astra',
+    session_effort: 'ultra',
+    session_editable: true,
+  })
+  await p.goto('http://tenon.test/?lang=en')
+  await home()
+  await tab('connections')
+  await tab('defaults')
+  await fit()
+  failure = '未能刷新 Codex 模型，已保留原列表'
+  await p.getByRole('button', { name: 'Refresh models' }).click()
+  await error.filter({ hasText: 'Kept the previous list' }).waitFor()
+  await shot(p, 'refresh-failed-en')
+  await refresh.click()
+  await status.filter({ hasText: 'Refreshed 2 models' }).waitFor()
+  await fit()
+  await p.click('.cnBack')
+  await p.click('.cnBack')
+  await tab('pilot')
+  for (const picker of ['#pilotModel', '#threadModel']) {
+    assert.equal(await p.inputValue(picker), 'astra')
+    assert.equal(await p.getAttribute(picker, 'data-detail'), 'Ultra')
+    assert.ok(await p.isEnabled(picker))
+  }
+  await shot(p, 'refresh-pilot-en')
+  await picker('#threadModel').click()
+  assert.equal(await row(/Unlisted/).getAttribute('aria-disabled'), 'true')
+  assert.equal(await row(/^next$/).count(), 1)
+  await p.keyboard.press('Escape')
+  assert.equal(settings.session_model, 'astra')
+
+  // Both old and current checkpoints can reopen setup and return to the same
+  // project without changing preferences, switching models or resuming by themselves.
+  const failureRun = (detail) => {
+    const events = run.events.slice(0, 6)
+    const add = (kind, data) => events.push({ kind, data, id: events.length + 1, time: events[0].time })
+    add('model_service_paused', { category: 'unsupported_protocol' })
+    add('state', { state: 'failed', detail })
+    Object.assign(project, {
+      state: 'failed',
+      detail,
+      delivery: null,
+      actions: ['resume'],
+      events,
+      event_count: events.length,
+    })
+  }
+  incompatible = true
+  failureRun('模型服务异常，已停止新请求。恢复后可用 resume 续跑 (unsupported_protocol)')
+  await p.setViewportSize({ width: 1160, height: 720 })
+  await p.goto('http://tenon.test/?run=sample&panel=journal')
+  await p.locator('#historyList').getByText('Codex CLI 不兼容', { exact: true }).first().waitFor()
+  assert.doesNotMatch(await p.innerText('#historyList'), /unsupported_protocol|等待已发出的请求返回/)
+  await shot(p, 'protocol-old')
+  await p.getByRole('button', { name: /更新运行环境/ }).click()
+  await p.locator('#package-codex [data-do=install-codex]').click()
+  await p.getByRole('button', { name: '返回项目' }).click()
+  await p.locator('#dock [data-studio=resume]').filter({ hasText: '继续证明' }).waitFor()
+  assert.equal(new URL(p.url()).searchParams.get('run'), 'sample')
+  await p.setViewportSize({ width: 320, height: 620 })
+  failureRun('本机 Codex CLI 不支持会话归属校验，请更新运行环境后继续 (unsupported_protocol)')
+  for (const ready of [true, false]) {
+    onboarding = ready
+    await p.goto('http://tenon.test/?lang=en&run=sample')
+    const alert = p.locator('#alert button')
+    await alert.waitFor()
+    assert.match(await alert.innerText(), ready ? /Update environment/ : /Update local CLI/)
+    assert.equal(await alert.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(await p.locator('#alert [data-action=setupCodex]').count(), Number(ready))
+    await shot(p, 'protocol-small-' + ready)
+    if (ready) {
+      await alert.click()
+      await p.getByRole('button', { name: 'Back to project' }).click()
+      await p.locator('#dock [data-studio=resume]').filter({ hasText: 'Resume proof' }).waitFor()
+    }
+  }
   assert.deepEqual(errors, [])
-  console.log('Connections, secret handling, defaults, Pilot, project roles and CNY caps passed')
+  console.log(
+    'Connections, model refresh, secret handling, defaults, Pilot, project roles and CNY caps passed',
+  )
 } finally {
   await browser.close()
 }

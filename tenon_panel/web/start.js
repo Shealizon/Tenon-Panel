@@ -1,4 +1,5 @@
 import './controls.js'
+import { mathlibMeter, mathlibStages, renderMathlib } from './mathlib.js'
 import { t, language, installLanguage, systemMessage } from './i18n.js'
 const $ = (id) => document.getElementById(id)
 const esc = (s) =>
@@ -96,6 +97,7 @@ async function post(path, data) {
 }
 const setup = (action, extra) => post('setup', { action, ...extra })
 const connect = (action, extra) => post('connections', { action, ...extra })
+const returnRun = new URLSearchParams(location.search).get('run')
 const openWorkspace = (flags) => location.assign('/?' + new URLSearchParams({ lang: language, ...flags }))
 function tabs() {
   $('steps').innerHTML = names
@@ -126,25 +128,41 @@ function move(i) {
 }
 function required() {
   return ['core', 'elan', 'lean', ...(skipCodex ? [] : ['codex'])].filter(
-    (k) => env.rows[k].status !== 'ready',
+    (k) => env.rows[k].status !== 'ready' && env.rows[k].code !== 'lean_check',
   )
 }
+const retryProof = t('重新核验', 'Retry verification')
 const titles = {
   checksum: t('下载校验未通过，点击重新下载。', 'Integrity check failed. Download again.'),
-  command: t('执行失败，请检查网络和磁盘空间。', 'Check your network and free disk space, then retry.'),
+  command: t('组件安装失败', 'Could not install component'),
+  lean_check: t('Lean 示例核验失败', 'Lean proof check failed'),
+  lean_install: t('Lean 工具链安装失败', 'Lean toolchain installation failed'),
   git: t('安装 Mathlib 需要 Git。', 'Install Git to add Mathlib.'),
   bundle: t('请从完整发行包打开 Tenon。', 'Open the complete Tenon desktop bundle.'),
   version: t('需要匹配的 Tenon 核心。', 'A matching Tenon core is required.'),
   verify: t('请重新安装或检查工具链版本。', 'Check the toolchain version and reinstall.'),
   download: t('下载未完成，请确认网络连接后重试。', 'Check your connection and resume the download.'),
 }
+const reasons = {
+  locked: t('文件被占用', 'File in use'),
+  space: t('磁盘空间不足', 'Disk full'),
+  access: t('无访问权限', 'Access denied'),
+  network: t('下载连接失败', 'Download failed'),
+}
 const mb = (v) => (v / 1048576).toFixed(1) + ' MB'
 function packageRow([key, [name, info]]) {
   const r = env?.rows[key] || { status: 'checking' }
   const busy = ['installing', 'verifying', 'unpacking'].includes(r.status)
+  const mathlib = key === 'mathlib' && busy
   let action = ''
   let hint = r.version ? esc(r.version) + ' · ' : ''
-  if (r.status === 'ready') action = state(icon('check', 17) + t('就绪', 'Ready'))
+  if (r.code === 'probe') {
+    info = t('暂时无法检测 Codex', 'Codex check unavailable')
+    action = btn('check', t('重新检测', 'Check again'), 'mini', env?.busy)
+  } else if (r.status === 'incompatible') {
+    info = t('未通过会话隔离检查', 'Session isolation check failed')
+    action = btn('install-' + key, t('更新', 'Update'), 'mini', env?.busy)
+  } else if (r.status === 'ready') action = state(icon('check', 17) + t('就绪', 'Ready'))
   else if (r.status === 'checking') action = state(spin + t('检查中', 'Checking'), 'running')
   else if (busy) {
     const text = env.paused
@@ -166,21 +184,38 @@ function packageRow([key, [name, info]]) {
               'Elan 正在准备 Lean 和 Lake，首次安装可能需要几分钟。',
               'Elan is preparing Lean and Lake. This may take several minutes.',
             )
-    if (key === 'mathlib')
-      info = t(
-        '准备依赖并核验数学库，首次下载可能需要数 GB。',
-        'Preparing and checking Mathlib. The first download can use several GB.',
-      )
+    if (mathlib) {
+      info = '<span data-ml-stage></span>'
+      action = state('<span data-ml-value></span>', 'running')
+    }
   } else {
-    if (r.code) info = `<span class="failure">${titles[r.code] || titles.download}</span>`
+    if (r.code) {
+      const exit = Number.isInteger(r.exit_code) ? t('退出码 ', 'Exit code ') + r.exit_code : ''
+      const stage = key === 'mathlib' && mathlibStages[r.stage]
+      const summary = stage ? stage + t('失败', ' failed') : titles[r.code] || titles.download
+      const message = [summary, reasons[r.reason], exit].filter(Boolean)
+      info = `<span class="failure">${esc(message.join(' · '))}</span>`
+    }
+    const retry = r.code === 'lean_check'
     action = btn(
-      'install-' + key,
-      r.code ? t('重试', 'Retry') : key === 'mathlib' ? t('添加', 'Add') : t('安装', 'Install'),
+      retry ? 'verify' : 'install-' + key,
+      retry
+        ? retryProof
+        : r.code
+          ? t('重试', 'Retry')
+          : key === 'mathlib'
+            ? t('添加', 'Add')
+            : t('安装', 'Install'),
       'mini',
       env?.busy,
     )
   }
-  return `<div class="row" id="package-${key}">${tiles(key)}<div class="copy"><strong>${name}</strong><small>${hint}${info}</small>${busy ? `<div class="busy ${r.total ? 'known' : ''}"><i style="width:${r.total ? (100 * r.done) / r.total : 35}%"></i></div>` : ''}</div><div class="ops">${action}</div></div>`
+  const meter = mathlib
+    ? mathlibMeter
+    : busy
+      ? `<div class="busy ${r.total ? 'known' : ''}"><i style="width:${r.total ? (100 * r.done) / r.total : 35}%"></i></div>`
+      : ''
+  return `<div class="row" id="package-${key}">${tiles(key)}<div class="copy"><strong>${name}</strong><small>${hint}${info}</small>${meter}</div><div class="ops">${action}</div></div>`
 }
 function environment() {
   const missing = env ? required() : []
@@ -211,26 +246,44 @@ function environment() {
     }
     $('package-' + entry[0]).dataset.render = markup
   }
-  if (env?.rows.codex.status === 'missing' && !$('useApi'))
+  if (env?.rows.mathlib.status === 'installing')
+    renderMathlib($('package-mathlib'), env.rows.mathlib, env.paused)
+  if (['missing', 'incompatible', 'error'].includes(env?.rows.codex.status) && !$('useApi'))
     $('optional').innerHTML =
       `<label class="hint"><input id="useApi" type="checkbox" ${skipCodex ? 'checked' : ''}>${t('使用 API 连接，跳过 Codex', 'Use an API instead and skip Codex')}</label>`
   if (env?.rows.codex.status === 'ready') $('optional').replaceChildren()
+  // Returning to an existing checkpoint must not require saving account or project defaults.
+  if (returnRun && env && !env.busy && env.rows.codex.status === 'ready') {
+    $('actions').innerHTML =
+      state(icon('check') + t('Codex 已就绪', 'Codex is ready')) +
+      btn('returnRun', icon('back') + t('返回项目', 'Back to project'), 'primary')
+    $('actions').dataset.render = ''
+    return
+  }
   const verifying = env?.current === 'lean' && env?.rows.lean.status === 'verifying'
+  const retry = env?.rows.lean.code === 'lean_check' && !missing.length
   const msg = env?.busy
     ? verifying
       ? t('正在核验第一个 Lean 示例…', 'Checking a small Lean proof…')
       : t('正在准备组件…', 'Preparing components…')
     : env?.verified
       ? t('本地 Lean 核验通过', 'Local Lean check passed')
-      : missing.length
-        ? t('安装到独立目录，不会修改其他项目。', 'Tools use a dedicated local directory.')
-        : t('下一步会在本地核验一个简单证明。', 'Next, check a small proof on this computer.')
-  const next = missing.length ? t('安装必要组件', 'Install required components') : need
+      : retry
+        ? t('已检测到 Lean 和 Lake，无需重新安装。', 'Lean and Lake detected. No reinstall needed.')
+        : missing.length
+          ? t('安装到独立目录，不会修改其他项目。', 'Tools use a dedicated local directory.')
+          : t('下一步会在本地核验一个简单证明。', 'Next, check a small proof on this computer.')
+  const next = retry ? retryProof : missing.length ? t('安装必要组件', 'Install required components') : need
   const footer =
     `<small role="status">${msg}</small>` +
     (env?.busy && env?.current && !verifying
       ? `<div class="inline">${btn('stop', t('取消', 'Cancel'))}${btn(env.paused ? 'resume' : 'pause', icon(env.paused ? 'resume' : 'pause', 15) + (env.paused ? t('继续', 'Resume') : t('暂停', 'Pause')), 'mini')}</div>`
-      : btn('advance', env?.busy || !env ? spin : next + icon('arrow', 17), 'primary', !env || env.busy))
+      : btn(
+          'advance',
+          env?.busy || !env ? spin : next + icon('arrow', 17),
+          'primary',
+          !env || env.busy || (!skipCodex && env.rows.codex.code === 'probe'),
+        ))
   if ($('actions').dataset.render !== footer) {
     $('actions').innerHTML = footer
     $('actions').dataset.render = footer
@@ -522,6 +575,7 @@ function settings() {
 }
 async function handle(key) {
   error('')
+  if (key === 'returnRun') return openWorkspace({ run: returnRun })
   if (key === 'browse') {
     if (!env?.busy || env.rows.core?.status !== 'ready') await setup('browse')
     return openWorkspace({ examples: 1, ...(env.preview ? { practice: 1 } : {}) })
@@ -530,7 +584,7 @@ async function handle(key) {
     $('actions').dataset.render = ''
     return move(key === 'back' ? step - 1 : Number(key.slice(5)))
   }
-  if (['stop', 'pause', 'resume', 'check'].includes(key)) {
+  if (['stop', 'pause', 'resume', 'check', 'verify'].includes(key)) {
     if (key === 'stop') checking = false
     return update(key)
   }
@@ -548,8 +602,9 @@ async function handle(key) {
     return update('install', [key.slice(8)])
   }
   if (key === 'advance') {
-    checking = true
     const missing = required()
+    if (!missing.length && env.verified) return accounts()
+    checking = true
     return update(missing.length ? 'install' : 'verify', missing)
   }
   if (key === 'signin' || key === 'device') return login(key === 'device')

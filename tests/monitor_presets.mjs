@@ -69,6 +69,7 @@ const source = [
 ].join('\n')
 const errors = [],
   calls = []
+let finishInstall
 const shelf = [latest]
 const systems = [
   { id: 'mathlib', name: 'Mathlib', ready: false, system: true, default: true, version: '4.35.0' },
@@ -121,6 +122,16 @@ try {
       if (d.action === 'install_mathlib') {
         if (calls.filter((c) => c.action === d.action).length === 1)
           return route.fulfill({ status: 400, json: { error: '下载失败' } })
+        if (calls.filter((c) => c.action === d.action).length === 3) {
+          systems[0].progress = { stage: 'download', done: 20, total: 80 }
+          return new Promise((resolve) => {
+            finishInstall = () => {
+              systems[0].ready = true
+              delete systems[0].progress
+              resolve(json({ systems }))
+            }
+          })
+        }
         systems[0].ready = true
         return json({ systems })
       }
@@ -374,7 +385,24 @@ try {
   await p.waitForSelector('[data-ps=install]:text("重试")')
   await p.click('[data-ps=install]')
   assert.equal(await p.evaluate(() => window.result), true)
+  systems[0].ready = false
+  await p.evaluate(() => {
+    window.result = shelf.ensureSystem('mathlib')
+  })
+  await p.click('[data-ps=install]')
+  await p.waitForSelector('#savePreset [aria-valuenow="25"]')
+  await shot('first-download')
+  await p.click('#savePreset .spaceFoot [data-ps=close]')
+  assert.equal(await p.evaluate(() => window.result), false)
+  await p.waitForSelector('#tgMathlib [aria-valuenow="25"]')
+  await p.click('#tgMathlib button')
+  assert.equal(await p.evaluate(() => shelf.ensureSystem('mathlib')), false)
+  await p.waitForSelector('#tgMathlib [aria-valuenow="25"]')
+  assert.equal(calls.filter((c) => c.action === 'install_mathlib').length, 3)
+  finishInstall()
+  await p.waitForSelector('#tgMathlib strong:has-text("已就绪")')
   assert.deepEqual(errors, [])
+  console.log('PASS first use, background progress and no double installation')
   console.log('Preset shelf, Pilot handoff, reconfiguration, file previews, versions and pin passed')
 } finally {
   await browser.close()

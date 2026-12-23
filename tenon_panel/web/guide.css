@@ -170,13 +170,18 @@
   }
 }
 
-#tgStatus:not([hidden]) {
+.tgNotices {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(18px, env(safe-area-inset-bottom));
   z-index: 15;
   width: min(288px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
+  display: grid;
+  gap: 10px;
+  pointer-events: none;
+}
+.tgNotices .tgProgress:not([hidden]) {
+  pointer-events: auto;
   padding: 12px 15px 16px;
   margin: 0;
   border: 1px solid var(--line);
@@ -184,15 +189,15 @@
   background: white;
   box-shadow: 0 6px 26px #1e304414;
 }
-#tgStatus[hidden] {
+.tgNotices [hidden] {
   display: none;
 }
-#tgStatus strong {
+.tgNotices strong {
   color: var(--ink);
   font-size: 13px;
   font-weight: 580;
 }
-#tgStatus .icon {
+.tgNotices .icon {
   width: 24px;
   height: 24px;
   margin-right: -4px;
@@ -209,7 +214,27 @@
   background: #e3ebff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #tgStatus:not([hidden]) {
+  .tgNotices .tgProgress:not([hidden]) {
     animation: tgIn 0.18s ease-out;
+  }
+}
+
+#tgMathlib a,
+#tgMathlib strong {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--blue);
+}
+#tgMathlib a:hover strong {
+  color: var(--blue);
+}
+#tgMathlib a strong {
+  color: var(--ink);
+}
+@media (max-width: 740px) {
+  body:not(:has(#pilotHome.pilotLanding)) .tgNotices {
+    bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }

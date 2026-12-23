@@ -25,6 +25,7 @@ FILES = {
     "controls.js": "text/javascript",
     "controls.css": "text/css",
     "start.js": "text/javascript",
+    "mathlib.js": "text/javascript",
     "i18n.js": "text/javascript",
     "lean.svg": "image/svg+xml",
     "community.svg": "image/svg+xml",
@@ -178,7 +179,12 @@ def _launch(opts):
 
             setup_service.ROOT = home / "tools"
         environment()
-        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "nt":
+            from tenon.portable import private_dir
+
+            private_dir(home, parents=True)
+        else:
+            home.mkdir(mode=0o700, parents=True, exist_ok=True)
         with DesktopServer(("127.0.0.1", opts.port), Bootstrap) as server:
             server.home = home
             server.interactive = True

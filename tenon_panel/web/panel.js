@@ -6,6 +6,8 @@ import {
   keepLanguage,
   systemMessage,
   credentialIssue,
+  codexProtocolIssue,
+  language,
 } from './i18n.js'
 import { mathText, mathSummary, hasMath, useMathMacros, goalMath } from './math.js'
 import { chatMarkdown } from './markdown.js'
@@ -679,6 +681,13 @@ function cue(role, text, busy = false) {
   return `<button class="cue" ${task ? `data-focus-task="${task.id}"` : 'data-action="journal"'}>${entity(entities.actor(role, role, task?.level))}${busy ? pulse() : ''}<span class="message">${esc(text)}</span>${ic('next', 15)}</button>`
 }
 function interruption() {
+  if (f.state === 'failed' && codexProtocolIssue(f.detail)) {
+    const setup = !f.historical && run.interactive && capabilities?.onboarding
+    const hint = setup
+      ? tr('更新运行环境', 'Update environment')
+      : tr('请更新本机 CLI 后继续', 'Update local CLI to resume')
+    return `<button class="attention protocol" data-action="${setup ? 'setupCodex' : 'journal'}" title="${esc(systemMessage(f.detail))}"><strong>${ic('alert')}${tr('上次使用的 Codex CLI 不兼容', 'Incompatible Codex CLI on last run')}</strong><span>${hint}${ic('next', 15)}</span></button>`
+  }
   const issue = quotaIssue(f.state, f.detail)
   const access = credentialIssue(issue && !run.budget?.quota_fresh ? issue : f.state === 'paused' && f.detail)
   if (access && !f.historical && run.interactive && pilot && capabilities?.connections)
@@ -4376,6 +4385,7 @@ const actions = {
   },
   close: () => closeSheet(),
   retry: () => poll(),
+  setupCodex: () => location.assign('/?' + new URLSearchParams({ setup: 1, lang: language, run: run.id })),
   minus: () => scaleBy(1 / 1.16),
   plus: () => scaleBy(1.16),
   fit: () => {

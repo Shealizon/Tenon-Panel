@@ -298,6 +298,7 @@ export async function connectionSettings({
       optional: t('可选', 'Optional'),
       ready: t('就绪', 'Ready'),
       missing: t('未安装', 'Missing'),
+      incompatible: t('需更新', 'Update required'),
       error: t('异常', 'Error'),
       verifying: t('核验中…', 'Verifying…'),
       installing: t('安装中…', 'Installing…'),
@@ -341,6 +342,7 @@ export async function connectionSettings({
     tools.textContent = checking
     update('state')
   }
+  const sameCodex = (model) => data.active === 'codex' && model && !model.startsWith('api:')
   function pilot() {
     const run = view().run
     const reviewOnly = run?.models?.mismatch && ['completed', 'stopped'].includes(run.state)
@@ -383,7 +385,8 @@ export async function connectionSettings({
     const thread = find('#threadModel')
     if (thread) {
       modelChoices(thread, data, false, s.session_model, s.session_effort)
-      thread.disabled = !s.session_editable || !data.choices.includes(s.session_model)
+      thread.disabled =
+        !s.session_editable || (!sameCodex(s.session_model) && !data.choices.includes(s.session_model))
     }
     let staged = {}
     function assign(fields) {
@@ -413,9 +416,12 @@ export async function connectionSettings({
   function defaults() {
     scroll.innerHTML = `${data.active ? `<label class="spaceField">${t('系统连接', 'System connection')}<select id="cnActive" aria-label="${t('系统连接', 'System connection')}"></select></label>` : ''}
       <label class="spaceField">${t('默认模型', 'Default model')}<select id="cnDefault" aria-label="${t('默认模型', 'Default model')}"></select></label>
-      <div class="cnSection">${t('角色模型', 'Role models')}</div>${Object.keys(roles)
-        .map((k) => roleRow(ic, k))
-        .join('')}`
+      <div class="cnSection">${t('角色模型', 'Role models')}
+        <button type="button" class="subtle" data-action="codex_refresh">${ic('regenerate', 15)}${t('刷新模型', 'Refresh models')}</button></div>${Object.keys(
+          roles,
+        )
+          .map((k) => roleRow(ic, k))
+          .join('')}`
     const active = find('#cnActive')
     if (active) {
       const signedOut = data.codex_login === 'signed-out'
@@ -441,31 +447,49 @@ export async function connectionSettings({
         : Object.keys(data.capabilities).filter((k) => k.startsWith('api:' + id + ':'))
     return { ...data, choices }
   }
-  function showDefaults() {
+  function showDefaults(draft) {
     const catalog = scoped(),
-      d = data.defaults
-    const same = catalog === data,
+      d = draft || data.defaults
+    const same = !!draft || catalog === data,
       model = same ? d.model : catalog.choices[0]
+    find('[data-action=codex_refresh]').hidden =
+      data.codex_login !== 'managed' || find('#cnActive')?.value !== 'codex'
     const levels = new Set(
       inputs()
         .filter((i) => !d.roles[i.dataset.role])
         .map((i) => d.efforts[i.dataset.role]),
     )
-    modelChoices(find('#cnDefault'), catalog, false, model, same && levels.size === 1 ? [...levels][0] : null)
+    const picker = find('#cnDefault')
+    modelChoices(
+      picker,
+      catalog,
+      false,
+      model,
+      draft ? picker.detailValue : same && levels.size === 1 ? [...levels][0] : null,
+    )
     for (const input of inputs()) {
       const k = input.dataset.role
       modelChoices(input, catalog, model, same ? d.roles[k] : null, same ? d.efforts[k] : null)
     }
-    defaultNote()
+    defaultNote(draft && data.codex_choices.length)
   }
-  function defaultNote() {
+  function defaultNote(count) {
+    const missing = !!scroll.querySelector(':is(#cnDefault, [data-role]) option:checked:disabled')
+    find('[data-action=defaults]').disabled = missing
     const changed = find('#cnActive') && find('#cnActive').value !== data.active
     const warning = changed
       ? destinations(data, [find('#cnDefault').value]) ||
         t('切换后，原项目需确认新连接。', 'Existing projects will ask you to confirm the new connection.')
       : ''
     consent(warning)
-    if (!warning) feedback(t('已创建项目保留原配置', 'Existing projects keep their settings'))
+    const refreshed = count
+      ? t('已刷新 ', 'Refreshed ') + count + t(' 个模型', count === 1 ? ' model' : ' models')
+      : ''
+    const note = missing ? t('请重选未列出的模型', 'Replace unlisted models before saving') : warning
+    feedback(
+      [refreshed, note].filter(Boolean).join(' · ') ||
+        t('已创建项目保留原配置', 'Existing projects keep their settings'),
+    )
   }
   function readDefaults() {
     const entries = (fn) =>
@@ -601,7 +625,7 @@ export async function connectionSettings({
   }
   function apply(response) {
     data = catalogOf(response)
-    if (!data.choices.includes(s.model_override)) {
+    if (!sameCodex(s.model_override) && !data.choices.includes(s.model_override)) {
       s.model_override = s.effort_override = null
       s.model = data.defaults.roles.pilot || data.defaults.model
     }
@@ -892,7 +916,11 @@ export async function connectionSettings({
       invalidate()
       pending = true
       const original = button.textContent
-      if (action === 'authorize') feedback(t('等待系统授权…', 'Waiting for system authorization…'))
+      const refreshing = action === 'codex_refresh'
+      if (refreshing) {
+        button.setAttribute('aria-busy', 'true')
+        feedback(t('正在刷新模型…', 'Refreshing models…'))
+      } else if (action === 'authorize') feedback(t('等待系统授权…', 'Waiting for system authorization…'))
       else if (action === 'revoke') feedback(t('正在撤销…', 'Revoking…'))
       else if (
         (action === 'save' && body.connection.key && body.connection.storage !== 'session') ||
@@ -908,7 +936,11 @@ export async function connectionSettings({
       try {
         const response = await call(action, body)
         if (!alive()) return
-        if (action === 'authorize') {
+        if (refreshing) {
+          const draft = readDefaults()
+          apply(response)
+          showDefaults(draft)
+        } else if (action === 'authorize') {
           apply(response)
           feedback(t('已授权', 'Access granted'))
         } else if (action === 'test') {
@@ -962,7 +994,8 @@ export async function connectionSettings({
         pending = false
         for (const el of locked) el.inert = false
         if (button.isConnected) {
-          button.textContent = original
+          if (refreshing) button.removeAttribute('aria-busy')
+          else button.textContent = original
           button.focus({ preventScroll: true })
         }
       }

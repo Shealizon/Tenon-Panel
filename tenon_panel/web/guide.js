@@ -1,7 +1,8 @@
 import { apiFetch, t, language, systemMessage } from './i18n.js'
+import { mathlibNotice, progressNotice } from './mathlib.js'
 
 // The catalog is only an importer. Once published, projects use the normal workspace.
-export function installGuide({ flags, ic, esc, view, poll, toast }) {
+export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }) {
   const modal = document.createElement('dialog')
   modal.id = 'tgModal'
   modal.setAttribute('aria-labelledby', 'tgHeading')
@@ -41,13 +42,34 @@ export function installGuide({ flags, ic, esc, view, poll, toast }) {
       )
     return data
   }
-  const notice = document.createElement('aside')
-  notice.id = 'tgStatus'
-  notice.className = 'tgProgress'
-  notice.setAttribute('role', 'status')
-  notice.setAttribute('aria-live', 'polite')
-  notice.hidden = true
-  document.body.append(notice)
+  const notice = progressNotice('tgStatus')
+  // Observe the same installation across navigation. Never start or stop a job here.
+  function followMathlib() {
+    let show,
+      retries = 0
+    async function read() {
+      try {
+        const res = await apiFetch('/api/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'state' }),
+        })
+        if (!res.ok) throw Error()
+        const { rows, paused } = await res.json()
+        const row = rows.mathlib
+        retries = 0
+        if (row.status === 'installing') {
+          show ||= mathlibNotice(ic, `/?setup=1&lang=${language}`)
+          setTimeout(read, document.hidden ? 3500 : 850)
+        }
+        show?.(row, paused)
+      } catch {
+        if (show || (flags.get('examples') === '1' && ++retries <= 2)) setTimeout(read, 3500)
+      }
+    }
+    read()
+  }
+  if (capabilities?.onboarding) followMathlib()
   let lastProgress = '',
     timer,
     trackedGroup = '',

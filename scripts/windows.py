@@ -68,7 +68,8 @@ def check(python, lean):
     with tempfile.TemporaryDirectory(prefix="tenon-check-") as tmp:
         env = dict(
             os.environ,
-            TENON_HOME=tmp,
+            TENON_HOME=str(Path(tmp) / "home"),
+            LOCALAPPDATA=str(Path(tmp) / "local"),
             CODEX_HOME=str(Path(tmp) / "codex"),
             TENON_CODEX="missing-tenon-smoke",
             PYTHONUTF8="1",
@@ -79,10 +80,12 @@ def check(python, lean):
             env.pop(name, None)
         suites = [
             ["test_native_port.py"],
-            ["test_credential_platforms.py", "SystemVault"],
+            ["test_evidence_history.py"],
+            ["test_credential_platforms.py", "WindowsAPI", "SystemVault"],
             ["test_desktop_session.py"],
         ]
         failures = 0
+        needs_desktop = False
         for suite in suites:
             print(f"\n{suite[0]}", flush=True)
             prefix = []
@@ -96,13 +99,21 @@ def check(python, lean):
             else:
                 env["TENON_TOOLS_HOME"] = str(Path(tmp) / "tools")
             result = subprocess.run([*python, *prefix, HERE / suite[0], *suite[1:], "-v"], cwd=tmp, env=env)
+            if result.returncode == 3 and "SystemVault" in suite:
+                report.append(f"{suite[0]} DESKTOP_REQUIRED")
+                needs_desktop = True
+                continue
             failures += result.returncode != 0
             report.append(f"{suite[0]} {'OK' if result.returncode == 0 else 'FAILED'}")
     # Do not save tracebacks, workspace paths, host names, account data or test keys.
     (HERE / "windows-check.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     if failures:
         raise RuntimeError(f"{failures} Windows checks failed")
+    if needs_desktop:
+        print("Credential Manager check pending. 请在 Windows 桌面登录后双击 Check.cmd。")
+        return 3
     print("Windows checks passed.")
+    return 0
 
 
 def main():
@@ -116,8 +127,7 @@ def main():
     python = install()
     print("CLI", Path(python[0]).with_name("tenon.exe"), flush=True)
     if action.startswith("check"):
-        check(python, action == "check-lean")
-        return 0
+        return check(python, action == "check-lean")
     option = "--detach" if action == "start" else "--" + action
     return subprocess.call([*python, "-m", "tenon_panel.launcher", option])
 
