@@ -486,8 +486,9 @@ function signature(n, s, which = 'copyHeader') {
     : mod && b
       ? entity(b.label)
       : ic('lean', 16) + `<span>${esc(mod ? n.decl : n.file || tr('Lean 声明', 'Lean declaration'))}</span>`
-  const pending = n.decl
-    ? tr('缺少声明记录', 'Missing declaration')
+  const declarationBound = typeof n.decl === 'string' && typeof n.file === 'string'
+  const pending = declarationBound
+    ? tr('声明已登记，签名暂不可用', 'Declaration registered, signature unavailable')
     : tr('待登记声明', 'Awaiting declaration')
   return `<div class="signature" data-inline data-reader="${esc(b?.id)}"><div class="codeTop">${label}
     <div class="codeTools">${fullCode(open)}
@@ -1039,6 +1040,7 @@ function goals() {
     return `<article class="paper">${f.active ? cue('manager', tr('整理目标', 'Defining goals'), true) : empty(tr('暂无形式化目标', 'No formal goals yet'))}</article>`
   const raw = rawGoal === run.id + '/' + n.key
   const assumptions = f.scope?.assumptions
+  const declarationBound = typeof n.decl === 'string' && typeof n.file === 'string'
   return `<article class="paper goalView">
     <div class="goalHead">
       <div class="eyebrow">${ic('target')}<b>${tr('形式化目标', 'Formal goal')}</b>
@@ -1063,9 +1065,11 @@ function goals() {
         ? `<button class="primary" data-page="tree">${tr('查看证明', 'View proof')} ${ic('tree')}</button>`
         : f.active
           ? cue(
-              f.actor || (!n.header ? 'manager' : 'owner'),
+              f.actor || (!n.header && !declarationBound ? 'manager' : 'owner'),
               !n.header
-                ? tr('准备声明', 'Preparing declaration')
+                ? declarationBound
+                  ? tr('声明已登记，签名暂不可用', 'Declaration registered, signature unavailable')
+                  : tr('准备声明', 'Preparing declaration')
                 : run.fixed?.includes(n.key)
                   ? tr('沿用已有声明', 'Existing declaration')
                   : tr('声明已登记', 'Declaration registered'),
