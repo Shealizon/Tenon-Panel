@@ -141,7 +141,6 @@ export function installProjects({
   refreshChoices,
   projectName,
   projectStatus,
-  select,
 }) {
   const modal = document.createElement('dialog')
   modal.id = 'projectDialog'
@@ -425,9 +424,11 @@ export function installProjects({
     poll()
   }
   async function duplicate(id) {
+    const source = name(id)
     const token = show(
       t('创建项目副本', 'Create project copy'),
-      `<p role="status">${ic('clock', 18)}${t('正在创建副本…', 'Creating copy…')}</p>`,
+      `<p role="status">${ic('clock', 18)}${t('正在保存一致的项目快照…', 'Saving a consistent project snapshot…')}</p>
+       <p class="pmNotice">${t('不会启动 Lean 或重新编译。', 'Lean will not be started and nothing will be recompiled.')}</p>`,
       'duplicate',
     )
     try {
@@ -437,17 +438,13 @@ export function installProjects({
       if (revision !== token) return
       show(
         t('项目副本已创建', 'Project copy created'),
-        `<h3 class="pmHealth">${ic('tick', 18)}${t('副本已创建', 'Copy created')}</h3>
-         <p><strong>${esc(result.title || result.id)}</strong></p>
-         <div class="pmActions"><button class="primary" data-project="openCopy" data-id="${esc(result.id)}">${t('打开副本', 'Open copy')}</button>
-         <button class="secondary" data-project="cancel">${t('关闭', 'Close')}</button></div>`,
+        `<h3 class="pmHealth">${ic('tick', 18)}${t('副本已就绪', 'Copy is ready')}</h3>
+         <p class="pmNotice">${esc(source)}${t(' 已复制为 ', ' was copied as ')}<strong>${esc(result.title || result.id)}</strong>。</p>
+         <p class="pmNotice">${t('证明数据、日志、附件和引用来自同一检查点，未启动 Lean 编译。', 'Proof data, logs, attachments and references came from one checkpoint. No Lean build was started.')}</p>
+         <div class="pmActions"><button class="primary" data-project="cancel">${t('完成', 'Done')}</button></div>`,
         'duplicate',
       )
-      toast(
-        result.collection_warning
-          ? t('副本已创建，项目集归属未能同步', 'Copy created, collection membership was not synced')
-          : t('项目副本已创建', 'Project copy created'),
-      )
+      toast(t('项目副本已创建', 'Project copy created'))
     } catch (e) {
       error(e)
     }
@@ -639,11 +636,6 @@ export function installProjects({
     if (!button) return
     const { project: op, id = view().run?.id, file, line } = button.dataset
     if (op === 'cancel') return modal.close()
-    if (op === 'openCopy' && id) {
-      modal.close()
-      if (select) await select(id)
-      return
-    }
     if (op === 'clipboard') {
       try {
         await navigator.clipboard.writeText(button.previousElementSibling.textContent)
