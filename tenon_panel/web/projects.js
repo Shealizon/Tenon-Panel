@@ -329,8 +329,12 @@ export function installProjects({
             'duplicate',
             'copy',
             t('创建项目副本', 'Create project copy'),
-            live(row.state)
-              ? `disabled title="${t('请先暂停项目', 'Pause the project first')}"`
+            live(row.state) || row.state === 'setup_failed'
+              ? `disabled title="${
+                  row.state === 'setup_failed'
+                    ? t('工程尚未准备就绪', 'Project setup is incomplete')
+                    : t('请先暂停项目', 'Pause the project first')
+                }"`
               : '',
           ) +
           btn(id, 'copy', 'copy', t('以此新建', 'New from this')) +
