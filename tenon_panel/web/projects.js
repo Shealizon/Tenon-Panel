@@ -324,15 +324,6 @@ export function installProjects({
       (row.state === 'preparing'
         ? ''
         : btn(id, 'rename', 'pencil', t('重命名', 'Rename')) +
-          btn(
-            id,
-            'duplicate',
-            'copy',
-            t('创建项目副本', 'Create project copy'),
-            live(row.state)
-              ? `disabled title="${t('请先暂停项目', 'Pause the project first')}"`
-              : '',
-          ) +
           btn(id, 'copy', 'copy', t('以此新建', 'New from this')) +
           btn(id, 'compare', 'compare', t('对比项目', 'Compare projects')) +
           btn(id, 'summary', 'gauge', t('运行报告', 'Run report')) +
@@ -418,32 +409,6 @@ export function installProjects({
     )
     if ($('choices')) refreshChoices()
     poll()
-  }
-  async function duplicate(id) {
-    const source = name(id)
-    const token = show(
-      t('创建项目副本', 'Create project copy'),
-      `<p role="status">${ic('clock', 18)}${t('正在保存一致的项目快照…', 'Saving a consistent project snapshot…')}</p>
-       <p class="pmNotice">${t('不会启动 Lean 或重新编译。', 'Lean will not be started and nothing will be recompiled.')}</p>`,
-      'duplicate',
-    )
-    try {
-      const result = await api('duplicate', id)
-      await poll()
-      if ($('choices')) refreshChoices()
-      if (revision !== token) return
-      show(
-        t('项目副本已创建', 'Project copy created'),
-        `<h3 class="pmHealth">${ic('tick', 18)}${t('副本已就绪', 'Copy is ready')}</h3>
-         <p class="pmNotice">${esc(source)}${t(' 已复制为 ', ' was copied as ')}<strong>${esc(result.title || result.id)}</strong>。</p>
-         <p class="pmNotice">${t('证明数据、日志、附件和引用来自同一检查点，未启动 Lean 编译。', 'Proof data, logs, attachments and references came from one checkpoint. No Lean build was started.')}</p>
-         <div class="pmActions"><button class="primary" data-project="cancel">${t('完成', 'Done')}</button></div>`,
-        'duplicate',
-      )
-      toast(t('项目副本已创建', 'Project copy created'))
-    } catch (e) {
-      error(e)
-    }
   }
   function rename(id) {
     show(
@@ -709,7 +674,6 @@ export function installProjects({
         modal.close()
         await studio.newProject({ [op]: id })
       }
-      if (op === 'duplicate') await duplicate(id)
       if (op === 'doctor') await inspect(id)
       if (op === 'preview') await preview(id, file, line)
       if (op === 'export') await exports(id)

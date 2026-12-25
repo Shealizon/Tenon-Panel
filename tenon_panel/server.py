@@ -223,7 +223,7 @@ class _LocalEditor(Monitor):
             return self._send(403, {"error": "请通过本机证明空间操作"})
         match = re.fullmatch(r"/api/runs/([^/]+)/(budget|models|mode|action)", self.path)
         project = re.fullmatch(
-            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery|duplicate)",
+            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery)",
             self.path,
         )
         media = self.headers.get_content_type()
@@ -300,7 +300,7 @@ class _LocalEditor(Monitor):
                 and not setup.preview
                 and (
                     (endpoint == "examples" and action != "list")
-                    or endpoint in ("create", "action", "doctor", "duplicate")
+                    or endpoint in ("create", "action", "doctor")
                     or (endpoint == "delivery" and action == "note")
                     or (
                         endpoint == "pilot"
@@ -339,7 +339,7 @@ class _LocalEditor(Monitor):
                 if (
                     reference_processing
                     or (endpoint == "connections" and data.get("action") != "list")
-                    or endpoint in ("create", "action", "quota", "open", "doctor", "delivery", "duplicate")
+                    or endpoint in ("create", "action", "quota", "open", "doctor", "delivery")
                     or (
                         endpoint == "pilot"
                         and data.get("action") in ("send", "retry", "confirm_draft", "apply", "organize")
@@ -497,8 +497,6 @@ class _LocalEditor(Monitor):
         extra = {"update": {"changes"}, "export": {"kind"}, "open": {"where"}}
         if endpoint != "create" and set(data) != {"id"} | extra.get(endpoint, set()):
             raise RunError("请检查项目参数")
-        if endpoint == "duplicate":
-            return self._send(200, commission.duplicate(home, run_id))
         if endpoint in ("create", "update", "doctor", "quota"):
             verb = "edit" if endpoint == "create" else endpoint
             params = data if verb == "edit" else data.get("changes", {})
