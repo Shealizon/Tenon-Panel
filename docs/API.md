@@ -233,6 +233,7 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | 路径 | 请求体 | 用途 |
 | --- | --- | --- |
 | `/api/projects/doctor` | `{"id":"…"}` | 返回 `issues` 和 `warnings`，检查记录与工程结构，不启动 Lean |
+| `/api/projects/duplicate` | `{"id":"…"}` | 从项目的最新一致检查点创建暂停副本。保留证明数据、日志、附件和引用，不启动模型或 Lean 编译。运行中的项目需先暂停 |
 | `/api/projects/summary` | `{"id":"…"}` | 返回运行指标、`can_export` 与 `export_error` |
 | `/api/projects/export` | `{"id":"…","kind":"project"}` | 成功时返回二进制附件，文件名取 `Content-Disposition` |
 

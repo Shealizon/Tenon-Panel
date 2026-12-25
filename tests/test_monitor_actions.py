@@ -230,6 +230,28 @@ class InteractiveMonitorTests(unittest.TestCase):
         self.request(self.path + "/budget", dict(version=0, changes=dict(max_responses=30)))
         self.assertEqual(self.request(self.path)["budget"]["max_responses"], 30)
 
+    def test_duplicate_project_keeps_data_and_does_not_start_a_worker(self):
+        source = self.create(title="原项目", problem="复制项目的证明数据")
+        result = self.request("/api/projects/duplicate", {"id": source["id"]})
+        self.assertEqual(result["source_run"], source["id"])
+        self.assertEqual(result["title"], "原项目 · 副本")
+        self.assertFalse(result["compiled"])
+        self.assertEqual(result["cache"], "excluded")
+        rows = self.request("/api/runs")
+        clone = next(row for row in rows if row["id"] == result["id"])
+        self.assertEqual((clone["title"], clone["state"]), ("原项目 · 副本", "paused"))
+        self.assertEqual(self.request("/api/runs/" + result["id"])["goal"], source["goal"])
+        self.start.assert_not_called()
+        self.model.assert_not_called()
+
+    def test_duplicate_project_rejects_live_source(self):
+        source = self.create()
+        with self.run.lock():
+            self.run.state("running", pid=123)
+        self.request("/api/projects/duplicate", {"id": source["id"]}, status=400)
+        self.start.assert_not_called()
+        self.model.assert_not_called()
+
     def test_opt_in_does_not_promote_a_read_only_or_budget_service(self):
         self.create()
         self.run.send("历史消息")
