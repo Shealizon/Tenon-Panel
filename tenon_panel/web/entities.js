@@ -183,7 +183,7 @@ function actor(agent, roleHint, level) {
       return ref(
         'prover',
         number,
-        'Prover · Manager',
+        'Prover Manager',
         tr('由规划者兼任证明者', 'Manager acting as prover'),
         'A',
       )
@@ -199,9 +199,9 @@ function actor(agent, roleHint, level) {
     )
   }
   if (name.startsWith('prover:'))
-    return ref('prover', fingerprint(name), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
+    return ref('prover', fingerprint(name), 'Prover', tr('证明者 ', 'Prover ') + name, 'A')
   const worker = name.match(/^(?:worker-|prover[ -]?)(\d+)$/i)
-  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
+  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', tr('证明者 ', 'Prover ') + name, 'A')
   if (name === 'user' || name === 'local')
     return ref('user', 1, tr('你', 'You'), tr('本机用户', 'Local user'), 'U')
   if (['system:verifier', 'verifier'].includes(name))
@@ -250,7 +250,7 @@ export function catalog(run, runs = [], blocks = []) {
     const label = title || taskLabel(key, g) || g.decl?.split('.').at(-1) || key
     const num = (counters.get(kind) || 0) + 1
     counters.set(kind, num)
-    const item = ref(kind, num, label, terms[kind] + ' · ' + (g.statement || g.decl || key))
+    const item = ref(kind, num, label, terms[kind] + ' ' + (g.statement || g.decl || key))
     if (g.display_id) item.id = g.display_id
     references.set(key, item)
     if (!title) {
@@ -283,7 +283,7 @@ export function catalog(run, runs = [], blocks = []) {
           'definition',
           ++nextDefinition,
           label || name.split('.').at(-1),
-          tr('定义 · ', 'Definition · ') + name,
+          tr('定义 ', 'Definition ') + name,
         ),
       )
   }
@@ -299,7 +299,7 @@ export function catalog(run, runs = [], blocks = []) {
         'definition',
         fingerprint(name),
         text(name).split('.').at(-1) || tr('定义', 'Definition'),
-        tr('定义 · ', 'Definition · ') + name,
+        tr('定义 ', 'Definition ') + name,
       )
     )
   }
@@ -317,7 +317,7 @@ export function catalog(run, runs = [], blocks = []) {
       const title = display(b) || b.name.split('.').at(-1)
       label = definitions.get(b.name)
       if (!label || seenDefinitions.has(b.name))
-        label = ref('definition', ++nextDefinition, title, tr('定义 · ', 'Definition · ') + b.name)
+        label = ref('definition', ++nextDefinition, title, tr('定义 ', 'Definition ') + b.name)
       if (!seenDefinitions.has(b.name)) definitions.set(b.name, label)
       seenDefinitions.add(b.name)
     } else {
@@ -327,7 +327,7 @@ export function catalog(run, runs = [], blocks = []) {
       const title = negative
         ? claim(negative).label + tr('的否定', ' negated')
         : display(b) || b.name.split('.').at(-1)
-      label = ref(kind, num, title, terms[kind] + ' · ' + b.name)
+      label = ref(kind, num, title, terms[kind] + ' ' + b.name)
     }
     if (!original && !negative && label.label.endsWith('…')) {
       const last = b.name.split('.').at(-1)
@@ -354,7 +354,7 @@ export function catalog(run, runs = [], blocks = []) {
     topic(statement) ||
     run.goal ||
     tr('未命名项目', 'Untitled project')
-  const project = ref('project', number, label, tr('项目 · ', 'Project · ') + statement)
+  const project = ref('project', number, label, tr('项目 ', 'Project ') + statement)
   const aliases = new Map([
     ['Pilot', actor('pilot')],
     ['Owner', actor('owner')],

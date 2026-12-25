@@ -1,4 +1,5 @@
 // Delivery reads are bound to the live project's snapshot, never a replay frame.
+import { verdictIcon } from './model.js'
 import { t } from './i18n.js'
 
 export function installDelivery({ ic, esc, post, poll, view, toast }) {
@@ -44,13 +45,15 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
     if (!run.delivery) return ''
     const counts = run.delivery.counts
     const confirmed = (counts.proved || 0) + (counts.refuted || 0)
-    const note = f.note
-      ? t('已生成', 'Ready')
-      : pending(run)
-        ? t('生成中…', 'Writing…')
-        : run.owner === 'llm' && run.scope
-          ? t('未生成', 'Unavailable')
-          : t('无', 'None')
+    const note = run.delivery.example_summary
+      ? t('示例说明', 'Example summary')
+      : f.note
+        ? t('已生成', 'Ready')
+        : pending(run)
+          ? t('生成中…', 'Writing…')
+          : run.owner === 'llm' && run.scope
+            ? t('未生成', 'Unavailable')
+            : t('无', 'None')
     return `<dl class="dtSummary">
       <dt>${t('运行状态', 'Run')}</dt><dd>${esc(names[run.state] || run.state)}</dd>
       <dt>${t('Lean 核验', 'Lean verification')}</dt><dd>${f.final ? t('通过', 'Passed') : confirmed + ' / ' + run.delivery.items.length}</dd>
@@ -102,13 +105,15 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
         : ''
     if (!row.checked)
       return `<li><strong>${esc(row.goal)}</strong><div class="dtWarning">${t('没有对应的核验记录', 'No matching Lean record')}</div></li>`
-    const kind =
-      row.status === 'refuted'
-        ? t('反证', 'Refutation')
-        : row.verified
-          ? t('已核验', 'Verified')
-          : t('未通过', 'Not verified')
-    return `<li data-row="${index}"><div class="dtEntry"><strong>${esc(row.decl)}</strong><span>${kind}</span></div>
+    const refuted = row.status === 'refuted' && row.verified
+    const kind = refuted
+      ? t('已证伪', 'Refuted')
+      : row.verified
+        ? t('已核验', 'Verified')
+        : t('未通过', 'Not verified')
+    const tone = refuted ? 'dtRefuted' : row.verified ? 'dtVerified' : 'dtPending'
+    const mark = ic(row.verified ? (refuted ? verdictIcon.refuted : verdictIcon.proved) : 'alert', 15)
+    return `<li data-row="${index}"><div class="dtEntry"><strong>${esc(row.decl)}</strong><span class="${tone}">${mark}${kind}</span></div>
       ${row.standard.length || row.paths.length ? '' : t('无公理依赖', 'No axiom dependencies')}
       ${chips(t('基础公理', 'Standard'), row.standard)}
       ${chips(t('自定义公理', 'Custom'), row.custom, true)}

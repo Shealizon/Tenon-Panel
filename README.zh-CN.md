@@ -26,6 +26,8 @@
 uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 ```
 
+这条命令只安装面板。即使不安装 Tenon Core，也可以打开初始设置并离线浏览内置只读示例。需要完整 CLI 时，再显式使用下面的核心包选项。
+
 <details>
 <summary>长期使用、Homebrew 和源码安装</summary>
 

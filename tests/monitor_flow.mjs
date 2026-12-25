@@ -1067,6 +1067,23 @@ export function proofActivityReplay(request = {}) {
   return { sample, write, warning, check, revise, handoff, retry }
 }
 {
+  const { sample, write } = proofActivityReplay()
+  const start = sample.events[write - 1]
+  sample.events = sample.events.slice(0, write + 1)
+  const item = (kind, data) =>
+    sample.events.push({ ...start, id: sample.events.length + 1, kind, data: { ...start.data, ...data } })
+  const search = item('tool_started', { tool: 'lean.search' })
+  const snapshot = project(sample, search)
+  const task = flow(sample, snapshot).tasks.find((t) => t.key === 'prove:a')
+  assert.equal(task.status, 'processing')
+  assert.match(taskOutcome(task, snapshot).label, /检索/)
+  item('tool_call', { tool: 'lean.search', outcome: 'success' })
+  const next = item('model_request', {})
+  const resumed = flow(sample, project(sample, next)).tasks.find((t) => t.key === 'prove:a')
+  assert.equal(resumed.operation, undefined)
+  assert.notEqual(resumed.status, 'paused')
+}
+{
   const { sample, write, warning, check, revise, handoff, retry } = proofActivityReplay()
   const task = (id) => flow(sample, project(sample, id)).tasks.find((t) => t.key === 'prove:a')
   const result = (id) => taskOutcome(task(id), project(sample, id))
@@ -1074,7 +1091,7 @@ export function proofActivityReplay(request = {}) {
   assert.equal(result(write + 3).label, '检索声明')
   assert.equal(result(write + 6).label, '阅读源码')
   assert.equal(result(warning - 3).warning, undefined)
-  assert.equal(result(warning).label, '持续检索 · 尚未试证')
+  assert.equal(result(warning).label, '持续检索 尚未试证')
   assert.equal(result(warning).warning, true)
   assert.equal(task(warning).work.requests, 13)
   assert.equal(task(warning).work.reads, 12)
@@ -1181,7 +1198,7 @@ export function proofActivityReplay(request = {}) {
   assert.equal(proofAt(stop).elapsedMs, 1400)
   assert.deepEqual(taskOutcome(proofAt(stop), project(timed, stop)), {
     label: '项目受阻',
-    text: '等待用户确认 · 草稿已保存，试检未通过',
+    text: '等待用户确认 草稿已保存，试检未通过',
     refs: [],
   })
   assert.equal(proofAt(restart).halt, undefined)
@@ -1286,14 +1303,14 @@ export function proofActivityReplay(request = {}) {
   assert.equal(rows().length, 1)
   assert.deepEqual(
     plan.events.filter((e) => e.kind !== 'task_ready').map((e) => e.label),
-    ['检索资料库', '参考文献 · 已入库'],
+    ['检索资料库', '参考文献 已入库'],
   )
   assert.equal(plan.events.at(-1).ms, 1323)
   assert.notEqual(frame().nodes.get('a').status, 'accepted')
   emit('reference_result', { status: 'ambiguous', detail: '多个版本', duration_ms: 34 })
   const [, notice] = rows()
   assert.equal(notice.role, 'system')
-  assert.equal(notice.title, '参考文献 · 待确认')
+  assert.equal(notice.title, '参考文献 待确认')
   assert.equal(notice.elapsedMs, 34)
   assert.equal(notice.active, false)
 }
@@ -1331,7 +1348,7 @@ export function proofActivityReplay(request = {}) {
   assert.equal(row('prove:b').queueMs, 1000)
   assert.deepEqual(summary('prove:b'), {
     label: '预算暂停',
-    text: '本轮已用完 200 次模型调用 · 草稿 v2 已保存',
+    text: '本轮已用完 200 次模型调用 草稿 v2 已保存',
     compact: '草稿 v2 已保存',
     refs: [],
   })
@@ -1341,7 +1358,7 @@ export function proofActivityReplay(request = {}) {
   assert.equal(atEnd().summary('prove:b').label, '额度读取失败')
   assert.doesNotMatch(atEnd().summary('prove:b').text, /检查 Codex 登录|关闭订阅/)
   stop.detail = '无法读取有效的订阅剩余额度（已尝试 3 次，查询超时）。已保留进度，恢复时将重新查询。'
-  assert.equal(atEnd().summary('prove:b').text, '已尝试 3 次，查询超时 · 草稿 v2 已保存')
+  assert.equal(atEnd().summary('prove:b').text, '已尝试 3 次，查询超时 草稿 v2 已保存')
   const system = flow(sample, project(sample, sample.events.length)).history[0]
   assert.equal(system.title, '额度读取失败')
   assert.equal(system.summary, '已尝试 3 次，查询超时')

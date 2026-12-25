@@ -58,7 +58,7 @@ try {
   })
   const url = 'http://localhost/?run=demo&settings=1'
   const choose = (k) => p.click('[data-limit="' + k + '"] .limitRow')
-  const input = (k) => p.locator('#budget-' + k)
+  const input = (k) => p.locator('[data-limit=' + k + '] .limitInput input')
   const poll = async () => {
     await Promise.all([
       p.waitForResponse('**/api/runs/demo'),
@@ -162,7 +162,12 @@ try {
   assert.equal(await p.locator('#budgetPanel fieldset:visible').count(), 0)
   assert.equal(await p.locator('.budgetFoot:visible').count(), 0)
   await choose('max_tokens')
-  await input('max_tokens').fill('99,000')
+  const tokens = input('max_tokens')
+  assert.equal(await tokens.getAttribute('inputmode'), 'numeric')
+  assert.equal(await tokens.getAttribute('autocomplete'), 'off')
+  assert.equal(await tokens.getAttribute('data-1p-ignore'), 'true')
+  assert.equal(await tokens.getAttribute('data-lpignore'), 'true')
+  await tokens.fill('99,000')
   assert.match(await p.innerText('#preview-max_tokens'), /27,000/)
   b.tokens = 78000
   await poll()
@@ -241,7 +246,7 @@ try {
   })
   await p.goto('http://localhost/?run=demo&budget=1')
   await p.waitForSelector('#usageTip:visible')
-  assert.match(await p.innerText('#usageTip'), /OpenCode Go · 额度未知/)
+  assert.match(await p.innerText('#usageTip'), /OpenCode Go 额度未知/)
   assert.doesNotMatch(await p.innerText('#usageTip'), /API 费用/)
   b.windows = [
     { name: 'rolling', remaining: 75, minutes: 300, resets_at: 2063414400 },
@@ -250,7 +255,7 @@ try {
   ]
   b.quota_fresh = true
   await poll()
-  assert.match(await p.innerText('#usageTip'), /OpenCode Go · 订阅剩余 42%/)
+  assert.match(await p.innerText('#usageTip'), /OpenCode Go 订阅剩余 42%/)
   assert.match(await p.innerText('#usageTip'), /月度 42%/)
   view.budget_editable = true
   for (const width of [375, 1280]) {

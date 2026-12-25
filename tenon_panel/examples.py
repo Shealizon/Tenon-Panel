@@ -11,7 +11,7 @@ from uuid import uuid4
 import threading
 
 from tenon.portable import file_lock, open_local
-from tenon_runtime import collections, connections, preferences
+from tenon_runtime import collections, connections, preferences, scope
 from tenon_runtime.monitor_library import delivery_current
 from tenon_runtime.report import save_review
 from tenon_runtime.state import RunError, encode, run_ids
@@ -23,6 +23,29 @@ TITLES = {
     "even": ("An even product", "连续自然数的积是偶数"),
     "sqrt": ("The irrationality of √2", "√2 的无理性"),
     "route": ("Repairing a false lemma", "错误引理与证明改线"),
+}
+
+_NOTES = {
+    "add": (
+        "Use commutativity, then apply the successor function to both sides.",
+        "先用加法交换律交换两个加数，再对等式两边取后继。",
+    ),
+    "prime": (
+        "2 is prime and even. This counterexample refutes the original claim.",
+        "2 是素数且为偶数，构成原命题的反例。",
+    ),
+    "even": (
+        "The parity lemma is verified. Resume the imported project to prove the product is even.",
+        "奇偶性引理已核验。导入后可继续证明乘积为偶数。",
+    ),
+    "sqrt": (
+        "A solution would yield a smaller positive denominator, contradicting infinite descent.",
+        "若存在解，就能构造分母更小的正整数解，由无穷递降法得到矛盾。",
+    ),
+    "route": (
+        "Doubling fails to increase zero. The weaker bound n ≤ n + n suffices after adding one.",
+        "当 n = 0 时严格增大不成立。改用 n ≤ n + n，再将右侧加一即可证明原目标。",
+    ),
 }
 
 # Read-only compatibility for existing English imports from 0.20.
@@ -55,10 +78,59 @@ def _labels():
     return json.loads(gzip.decompress(raw))
 
 
+@lru_cache(maxsize=1)
+def _recorded_goals():
+    from .assets import asset
+
+    catalog = json.loads(asset("/recordings.json")[0])
+    return {
+        (lang, row["goal"]): records["/api/runs/" + row["id"]]
+        for lang, records in catalog.items()
+        for row in records["/api/runs"]
+    }
+
+
+def _example_summary(home, run, view):
+    """Display older imports without modifying their evidence or inventing an Owner event."""
+    result = view.get("delivery")
+    if not result or result.get("note") or view.get("integrity") or not result.get("fingerprint"):
+        return None
+    lang, goal = view.get("language", "en"), view.get("goal")
+    try:
+        if not goal or (lang, goal) not in _recorded_goals():
+            return None
+        manifest = collections.read(home).get("imports", {})
+        if not isinstance(manifest, dict) or not any(manifest.get(key) == run for key in TITLES):
+            return None
+        original = _recorded_goals()[lang, goal]
+        if (
+            original["state"] == view["state"]
+            and original["delivery"]["fingerprint"] == result["fingerprint"]
+        ):
+            return original["delivery"]["note"]
+        # The parity exercise is deliberately supplied halfway through.
+        if (
+            goal == "even"
+            and manifest.get("even") == run
+            and view["state"] == "completed"
+            and result["accepted"]
+        ):
+            root = view["goals"][goal]
+            if root["header"] and all(root[k] == original["goals"][goal][k] for k in ("statement", "header")):
+                return (
+                    "Lean verified that two consecutive natural numbers have an even product.",
+                    "Lean 已核验两个连续自然数的乘积可被 2 整除。",
+                )[lang == "zh-CN"]
+    except (RunError, OSError, KeyError, EOFError, ValueError):
+        return None
+
+
 def display_labels(home, run, view):
     """Apply exact phrase matches only to the panel response, after all evidence checks."""
     from tenon_runtime.monitor_data import matches_document
 
+    if summary := _example_summary(home, run, view):
+        view = dict(view, delivery=dict(view["delivery"], example_summary=summary))
     if view.get("language", "en") != "en":
         return view
     try:
@@ -109,6 +181,14 @@ def _prepare(home, folder, key, lang):
     source = Path(info["source"]).relative_to(db.path)
     with db.connect(write=True) as conn:
         conn.execute("UPDATE run SET source=?,config=?", (str(target / source), encode(config)))
+    result = scope.delivery(db)
+    db.event(
+        "delivery_note",
+        "owner",
+        text=_NOTES[key][lang == "zh-CN"],
+        counts=result["counts"],
+        fingerprint=result["fingerprint"],
+    )
     save_review(db, project_path=target / "project")
     proof = json.loads((db.path / "delivery.json").read_bytes())
     if info["state"] == "completed" and (

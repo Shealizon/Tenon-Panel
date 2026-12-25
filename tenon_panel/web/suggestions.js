@@ -21,7 +21,7 @@ function shortName(text) {
   return letters.length > length ? letters.slice(0, length).join('').trimEnd() + '…' : value
 }
 
-export function suggestions(index, examples, name, t, groupOf = () => '') {
+export function suggestions(index, examples, name, t, groupOf = () => '', rotation = 0) {
   const exclude = new Set(examples?.ids || [])
   const own = index.filter((p) => !p.archived && !exclude.has(p.id))
   const ranked = own
@@ -51,7 +51,7 @@ export function suggestions(index, examples, name, t, groupOf = () => '') {
       items.push({ label, value: [label, ...runs.map((id) => '[' + id + ']')].join(' '), runs })
   }
   for (const { row, rule } of ranked) {
-    if (items.length === 3 || (items.length >= 2 && rule[0] >= 3)) break
+    if (items.length === 2 || (items.length && rule[0] >= 3)) break
     const title = shortName(name(row) || row.id)
     add(
       t(rule[1], rule[2]).replace('$', () => title),
@@ -73,9 +73,26 @@ export function suggestions(index, examples, name, t, groupOf = () => '') {
   if (own.length >= 2) add(t('总结本周的研究进展', 'Summarize this week’s progress'))
   if (verified.length && own.length === 1)
     add(t('检查证明依赖的公理', 'Check the proof’s axiom dependencies'), [verified[0].row.id])
-  add(t('最近有哪些热门数学问题？', 'Which math problems are trending?'))
-  add(t('简单证明一下控制收敛定理', 'Prove dominated convergence'))
-  add(t('推荐几个适合入门的 Lean 问题', 'Suggest a first Lean problem'))
+  // Reserve one prompt for exploring beyond the current project.
+  if (items.length === 3) items.pop()
+  const starters = [
+    t('简单证明一下控制收敛定理', 'Prove dominated convergence'),
+    t('最近有哪些热门数学问题？', 'Which math problems are worth exploring?'),
+    t('证明素数有无穷多个', 'Prove there are infinitely many primes'),
+    t('证明有限树有 n − 1 条边', 'Count the edges of a finite tree'),
+    t('用反证法证明 √2 无理', 'Prove √2 irrational by contradiction'),
+    t('推导贝叶斯公式', 'Derive Bayes’ rule'),
+    t('证明紧集的连续像是紧集', 'Show continuous maps preserve compactness'),
+    t('证明柯西–施瓦茨不等式', 'Prove Cauchy–Schwarz'),
+    t('形式化一个基础数论命题', 'Formalize an elementary number theory result'),
+    t('证明一个有限群的基本性质', 'Prove a basic property of finite groups'),
+    t('给出一个初等拓扑的 Lean 例子', 'Give a Lean example from point-set topology'),
+    t('研究一个组合数学问题', 'Explore a combinatorics problem'),
+    t('证明一个线性代数恒等式', 'Prove a linear algebra identity'),
+    t('推荐几个适合入门的 Lean 问题', 'Suggest a first Lean problem'),
+  ]
+  const start = Math.abs(Number(rotation) || 0) % starters.length
+  for (let i = 0; i < starters.length && items.length < 3; i++) add(starters[(start + i) % starters.length])
   items.push({
     label: t('帮我形式化这篇论文…', 'Formalize a paper…'),
     value: t('帮我形式化这篇论文。', 'Help me formalize this paper. '),

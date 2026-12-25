@@ -20,7 +20,7 @@ async function upload(file) {
 
 const isBib = (f) => /\.(bib|ris)$/i.test(f.name)
 const isLink = (x) => x.arxiv || /^https:\/\/.*\.pdf($|[?#])/i.test(x.url || '')
-const describe = (x) => [x.authors?.join(', '), x.year, x.arxiv || x.doi].filter(Boolean).join(' · ')
+const describe = (x) => [x.authors?.join(', '), x.year, x.arxiv || x.doi].filter(Boolean).join(' ')
 const statuses = {
   waiting: t('待识别', 'Pending'),
   pending: t('识别中', 'Matching'),
@@ -165,7 +165,7 @@ export function installImporter(ctx) {
       }
       $('refSummary').textContent = waiting
         ? t('按书目题名或编号联网查询', 'Search online by title or ID')
-        : stats.join(' · ')
+        : stats.join(' ')
       primary.textContent = busy
         ? t('处理中…', 'Working…')
         : detect
@@ -196,7 +196,7 @@ export function installImporter(ctx) {
           ? `<select data-option="${i}" aria-label="${t('选择对应文献', 'Choose the matching paper')}"><option value="">${t('选择匹配项', 'Choose a match')}</option>${options
               .map(
                 (x, j) =>
-                  `<option value="${j}" ${row.item === x ? 'selected' : ''}>${esc([title(x), describe(x)].filter(Boolean).join(' · '))}</option>`,
+                  `<option value="${j}" ${row.item === x ? 'selected' : ''}>${esc([title(x), describe(x)].filter(Boolean).join(' '))}</option>`,
               )
               .join('')}</select>`
           : ''

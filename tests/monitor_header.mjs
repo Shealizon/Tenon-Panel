@@ -49,7 +49,7 @@ try {
   assert.equal(await p.getAttribute('html', 'lang'), 'en')
   assert.equal(await p.locator('header :is(#language, .settingsLanguage)').count(), 0)
   assert.equal(await nav.locator('button').count(), 4)
-  assert.equal(await p.locator('header .panelLink:visible').count(), 5)
+  assert.equal(await p.locator('header .panelLink:visible').count(), 7)
 
   async function checkHeader(width) {
     if (width) await p.setViewportSize({ width, height: 760 })

@@ -422,7 +422,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       checkpoint = create(
         e,
         'system',
-        tr('联合核验 ', 'Batch verification · ') +
+        tr('联合核验 ', 'Batch verification ') +
           d.goals.length +
           tr(' 项', d.goals.length === 1 ? ' item' : ' items'),
         'system:verifier',
@@ -579,7 +579,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       )
       if (grouped) {
         t.goal = null
-        t.title = tr(`恢复 ${t.events.length} 个分支`, `Branches resumed · ${t.events.length}`)
+        t.title = tr(`恢复 ${t.events.length} 个分支`, `Branches resumed ${t.events.length}`)
       }
     } else if (k === 'reference_requested') {
       if (current && ongoing.has(current.status)) {
@@ -600,7 +600,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         : ambiguous
           ? tr('待确认', 'Awaiting confirmation')
           : tr('获取失败', 'Retrieval failed')
-      const step = add(task, e, tr('参考文献 · ', 'Paper · ') + label, d.detail)
+      const step = add(task, e, tr('参考文献 ', 'Paper ') + label, d.detail)
       if (valid(d.duration_ms)) step.ms = d.duration_ms
       if (!live) {
         task.title = step.label
@@ -628,7 +628,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         task,
         e,
         (d.mode === 'solo' ? tr('整组直证', 'Direct proof of full group') : tr('分组证明', 'Grouped proof')) +
-          ' · ' +
+          ' ' +
           d.goals.length +
           tr(' 项', d.goals.length === 1 ? ' item' : ' items'),
       )
@@ -645,7 +645,7 @@ export function* flowSteps(run, f, batch = Infinity) {
           d.ok
             ? tr('联合试编译通过', 'Batch compilation passed')
             : n
-              ? tr('试编译 · ', 'Trial compilation · ') + n + tr(' 项待修正', ' to fix')
+              ? tr('试编译 ', 'Trial compilation ') + n + tr(' 项待修正', ' to fix')
               : tr('联合试编译未通过', 'Batch compilation failed'),
           '',
           'processing',
@@ -739,7 +739,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         changes.push(
           `Lean ${d.previous_lean_slots || tr('自动', 'Auto')} → ${d.lean_slots || tr('自动', 'Auto')}`,
         )
-      notice(e, 'user', tr('调整并发', 'Adjust concurrency'), changes.join(' · '))
+      notice(e, 'user', tr('调整并发', 'Adjust concurrency'), changes.join(' '))
     } else if (k === 'mode_changed') {
       notice(
         e,
@@ -801,19 +801,17 @@ export function* flowSteps(run, f, batch = Infinity) {
           ? d.detail
           : [
               d.limit_s && tr('时限 ', 'Time limit ') + taskDuration(d.limit_s * 1000),
-              d.isolated && tr('独立 ', 'Isolated · ') + d.isolated,
-              d.batches && tr(`合批 ${d.batches} 组`, `Batches · ${d.batches}`),
+              d.isolated && tr('独立 ', 'Isolated ') + d.isolated,
+              d.batches && tr(`合批 ${d.batches} 组`, `Batches ${d.batches}`),
               d.resumed &&
-                tr('续验 ', 'Resumed · ') + d.resumed + tr(' 项', d.resumed === 1 ? ' item' : ' items'),
+                tr('续验 ', 'Resumed ') + d.resumed + tr(' 项', d.resumed === 1 ? ' item' : ' items'),
               d.fallback &&
-                tr('回退 ', 'Fallback · ') + d.fallback + tr(' 项', d.fallback === 1 ? ' item' : ' items'),
+                tr('回退 ', 'Fallback ') + d.fallback + tr(' 项', d.fallback === 1 ? ' item' : ' items'),
               d.rechecking &&
-                tr('拆回 ', 'Split out · ') +
-                  d.rechecking +
-                  tr(' 项', d.rechecking === 1 ? ' item' : ' items'),
+                tr('拆回 ', 'Split out ') + d.rechecking + tr(' 项', d.rechecking === 1 ? ' item' : ' items'),
             ]
               .filter(Boolean)
-              .join(' · ')
+              .join(' ')
       if (
         prev?.kind === 'verification_progress' &&
         prev.data.phase === d.phase &&
@@ -875,7 +873,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       changes.push(e)
     } else if (k === 'interface_repaired') {
       const task = jobs.get(job) || current
-      if (task) add(task, e, tr('修复声明导入', 'Fix declaration imports'), d.detail)
+      if (task) add(task, e, tr('修复声明环境', 'Fix declaration environment'), d.detail)
     } else if (k === 'interfaces_refreshed') {
       const task = current || turns.get(agent)
       if (task) add(task, e, tr('检查其他分支新发布的定义', 'Check new definitions from other branches'))
@@ -887,7 +885,7 @@ export function* flowSteps(run, f, batch = Infinity) {
       const task = current || turns.get(agent) || create(e, planner(e), title, agent || planner(e), key)
       task.title = title
       task.goal = key
-      const label = k === 'route' ? title + ' · v' + d.version : title
+      const label = k === 'route' ? title + ' v' + d.version : title
       add(task, e, label, d.via || d.detail, current ? undefined : 'completed')
     } else if (k === 'refuted') {
       const task =
@@ -1043,6 +1041,8 @@ export function* flowSteps(run, f, batch = Infinity) {
               finish(member, e)
             }
           }
+      } else if (d.repair === 'isolate') {
+        add(task, e, tr('已隔离异常会话，重新请求', 'Retrying in an isolated session'), '', 'processing')
       } else if (invalid && own(repairs, d.repair)) {
         task.repair = d.repair
         add(task, e, repairs[d.repair], '', 'processing')
@@ -1058,7 +1058,7 @@ export function* flowSteps(run, f, batch = Infinity) {
               ? tr(`第 ${d.retry} 次重试`, `Retry ${d.retry}`)
               : tr('重试', 'Retry'),
           valid(d.delay_ms)
-            ? d.delay_ms / 1000 + tr(' 秒后重试，不占用模型名额', ' s until retry · model slot released')
+            ? d.delay_ms / 1000 + tr(' 秒后重试，不占用模型名额', ' s until retry model slot released')
             : '',
           'processing',
         )
@@ -1127,7 +1127,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         current || jobs.get(job) || (proofTurn(e, key) ? byGoal.get(key) : turns.get(agent || d.role))
       if (task) {
         const label =
-          receipts[d.tool] + (['failed', 'denied'].includes(d.outcome) ? tr('未通过', ' · Failed') : '')
+          receipts[d.tool] + (['failed', 'denied'].includes(d.outcome) ? tr('未通过', ' Failed') : '')
         const end = task.end
         add(task, e, label)
         if (!ongoing.has(task.status)) task.end = end
@@ -1164,8 +1164,8 @@ export function* flowSteps(run, f, batch = Infinity) {
           ? tr('声明预检未通过', 'Declaration precheck failed')
           : tr('声明预检', 'Declaration precheck')
         : d.tool === 'proof.edit' && d.outcome === 'success' && d.ok === false
-          ? tr('已存草稿 · 试检未通过', 'Draft saved · trial check failed')
-          : label + (failed ? tr('未通过', ' · Failed') : '')
+          ? tr('已存草稿 试检未通过', 'Draft saved trial check failed')
+          : label + (failed ? tr('未通过', ' Failed') : '')
       // Older logs sent the reason only to the parent Manager.
       const block = d.tool === 'task.block' && d.outcome === 'success'
       const issue =
@@ -1555,7 +1555,7 @@ function draftState(d) {
   return (
     draft +
     (d.revision == null ? tr('', ' ') : '') +
-    (d.ok === false ? tr('已保存，试检未通过', 'saved · trial check failed') : tr('已保存', 'saved'))
+    (d.ok === false ? tr('已保存，试检未通过', 'saved trial check failed') : tr('已保存', 'saved'))
   )
 }
 // Omit a separate boilerplate success sentence from the summary only.
@@ -1588,9 +1588,9 @@ export function stepOutcome(e) {
           : tr('待确认', 'Awaiting confirmation')
     if (d.tool === 'proof.edit')
       return d.ok === false
-        ? tr('已保存，试检未通过', 'Saved · trial check failed')
+        ? tr('已保存，试检未通过', 'Saved trial check failed')
         : d.ok === true
-          ? tr('已保存，试检通过', 'Saved · trial check passed')
+          ? tr('已保存，试检通过', 'Saved trial check passed')
           : tr('已保存', 'Saved')
     if (d.tool === 'lean.check' || d.tool === 'lean.goals')
       return d.ok === false ? tr('未通过', 'Failed') : d.ok === true ? tr('通过', 'Passed') : ''
@@ -1656,7 +1656,7 @@ export function taskOutcome(t, frame) {
       : budget
         ? tr('预算暂停', 'Paused at budget limit')
         : labels[stop.state] || tr('已中断', 'Interrupted')
-    const summary = result(haltEvent ? '' : label, [context, progress].filter(Boolean).join(' · '))
+    const summary = result(haltEvent ? '' : label, [context, progress].filter(Boolean).join(' '))
     if (budget && progress) summary.compact = progress
     return summary
   }
@@ -1664,7 +1664,7 @@ export function taskOutcome(t, frame) {
     const d = t.audit,
       count = d.phase === 'build' ? '' : d.done + ' / ' + d.total
     return result(
-      (d.attempt > 1 && d.phase !== 'retry' ? tr('续验 · ', 'Resumed · ') : '') + t.events.at(-1).label,
+      (d.attempt > 1 && d.phase !== 'retry' ? tr('续验 ', 'Resumed ') : '') + t.events.at(-1).label,
       count,
     )
   }
@@ -1725,7 +1725,7 @@ export function taskOutcome(t, frame) {
         retry.detail,
       )
     }
-    if (t.status === 'processing' && t.operation) return result(tr('正在', 'In progress · ') + t.operation)
+    if (t.status === 'processing' && t.operation) return result(tr('正在', 'In progress ') + t.operation)
     if (t.status === 'checking') return result(statusName.checking)
     const w = t.work
     if (w?.requests && ['processing', 'proving'].includes(t.status)) {
@@ -1734,7 +1734,7 @@ export function taskOutcome(t, frame) {
         return {
           ...result(
             untried
-              ? tr('持续检索 · 尚未试证', 'Extended search · No trial yet')
+              ? tr('持续检索 尚未试证', 'Extended search No trial yet')
               : tr('持续检索', 'Extended search'),
           ),
           warning: true,
@@ -1824,7 +1824,7 @@ export function taskOutcome(t, frame) {
             : ''
         return result(
           label,
-          [plan, dispatch.length ? tr('已分派证明', 'Proof assigned') : ''].filter(Boolean).join(' · '),
+          [plan, dispatch.length ? tr('已分派证明', 'Proof assigned') : ''].filter(Boolean).join(' '),
           deps,
         )
       }
@@ -1905,6 +1905,6 @@ export function taskOutcome(t, frame) {
   else if (['user', 'system'].includes(t.role)) fallback = t.summary
   else if (t.status === 'blocked') fallback = answer || ''
   else if (t.status === 'failed' && attempt.at(-1)?.label)
-    fallback = tr('最后一步 · ', 'Last step · ') + attempt.at(-1).label
+    fallback = tr('最后一步 ', 'Last step ') + attempt.at(-1).label
   return result(label || tr('待处理', 'Pending'), diagnostic(reason || fallback))
 }

@@ -138,7 +138,7 @@ try {
   await shot('limits-mobile')
   await box('intakePreset').click()
   await press('End')
-  assert.equal(await active.textContent(), '常用分析引理 17 · v2')
+  assert.equal(await active.textContent(), '常用分析引理 17 v2')
   await assertFits()
   await shot('presets')
   await press('Enter')

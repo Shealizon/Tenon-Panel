@@ -322,7 +322,7 @@ try {
   await p.click('[data-ps=prepare]')
   assert.equal(await p.evaluate(() => window.submitted.request.base), 3)
   await p.click('[data-ps=use]')
-  await p.waitForSelector('#envSummary:text("代数引理 · v3")')
+  await p.waitForSelector('#envSummary:text("代数引理 v3")')
   await p.click('#addEnv')
   await p.waitForSelector('#intakePreset:visible')
   assert.equal(await p.inputValue('#intakePreset'), latest.id + '@3')
@@ -371,7 +371,7 @@ try {
     false,
   )
   await p.evaluate(() => window.intake({ preset: { id: '0123456789abcdef01234567', version: 1 } }))
-  await p.waitForSelector('#envSummary:text("代数引理 · v1")')
+  await p.waitForSelector('#envSummary:text("代数引理 v1")')
   await p.click('#closeCreate')
   await p.evaluate(() => {
     window.result = shelf.ensureSystem('mathlib')

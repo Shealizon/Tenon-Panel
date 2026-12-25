@@ -54,7 +54,7 @@ function roleMetrics(rows) {
         if (data.standard_credits != null)
           parts.push(number(data.standard_credits) + t(' 标准点', ' credits'))
         if (data.partial) parts.push(t('记录不完整', 'Partial'))
-        return parts.join(' · ')
+        return parts.join(' ')
       },
     ]),
   ]
@@ -535,7 +535,7 @@ export function installProjects({
     render(`<div class="pmActions pmDownloads">
       ${option('pdf', 'file', ready ? t('数学证明报告', 'Proof report') : t('阶段报告', 'Progress report'), 'PDF')}
       <label><input type="checkbox" id="includeStatistics">${t('附运行统计', 'Include run statistics')}</label>
-      ${ready ? option('readable', 'lean', t('可读 Lean 工程', 'Readable Lean project'), t('重新编译 · ZIP', 'Rebuild · ZIP')) + option('full', 'archive', t('完整成果', 'Full results'), 'ZIP') : ''}
+      ${ready ? option('readable', 'lean', t('可读 Lean 工程', 'Readable Lean project'), t('重新编译 ZIP', 'Rebuild ZIP')) + option('full', 'archive', t('完整成果', 'Full results'), 'ZIP') : ''}
       <details><summary>${t('更多格式', 'More formats')}${ic('down', 15)}</summary>
         ${ready ? option('project', 'lean', t('原始 Lean 工程', 'Original Lean project'), 'ZIP') : ''}
         ${option('tex', 'lean', t('TeX 源码', 'TeX source'), 'TEX')}${option('report', 'file', t('Markdown 与 JSON', 'Markdown and JSON'), 'ZIP')}
@@ -793,10 +793,10 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
           )
         : ''
     const extra = failures
-      ? `<small role="status">${t('成功', 'Succeeded')} ${success} ${t('· 失败', '· Failed')} ${failures}</small>`
+      ? `<small role="status">${t('成功', 'Succeeded')} ${success} ${t('失败', 'Failed')} ${failures}</small>`
       : attempted
         ? undoButton
-        : `<small>${list.length} ${t('项', list.length === 1 ? 'item' : 'items')}${skipped ? t(' · 跳过 ', ' · Skipped ') + skipped + t(' 项', skipped === 1 ? ' item' : ' items') : ''}</small>`
+        : `<small>${list.length} ${t('项', list.length === 1 ? 'item' : 'items')}${skipped ? t(' 跳过 ', ' Skipped ') + skipped + t(' 项', skipped === 1 ? ' item' : ' items') : ''}</small>`
     const retry = btn(
       undo ? 'undoArchive' : 'applyArchive',
       t('重试失败项', 'Retry failed items'),
@@ -821,7 +821,7 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation 
           const mark = attempted
             ? ic(error ? 'alert' : 'tick', 15)
             : `<input type="checkbox" value="${esc(r.id)}" ${chosen(r) ? 'checked' : ''} ${blocked || r.disabled ? 'disabled' : ''}>`
-          return `<label title="${esc(r.title + ' · ' + r.id)}">${mark}<span>${esc(r.title)}
+          return `<label title="${esc(r.title + ' ' + r.id)}">${mark}<span>${esc(r.title)}
           <small><time><i>${esc(date.slice(0, -8))}</i>${esc(date.slice(-8))}</time>
             ${mode ? '<span title="' + mode + '" class="pmMode ' + esc(r.mode) + '">' + ic(r.mode, 13) + '</span>' : ''}
             ${esc(stateName[r.state])}</small></span>

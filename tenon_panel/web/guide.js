@@ -1,5 +1,5 @@
 import { apiFetch, t, language, systemMessage } from './i18n.js'
-import { mathlibNotice, progressNotice } from './mathlib.js'
+import { followMathlib, progressNotice } from './mathlib.js'
 
 // The catalog is only an importer. Once published, projects use the normal workspace.
 export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }) {
@@ -43,33 +43,7 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
     return data
   }
   const notice = progressNotice('tgStatus')
-  // Observe the same installation across navigation. Never start or stop a job here.
-  function followMathlib() {
-    let show,
-      retries = 0
-    async function read() {
-      try {
-        const res = await apiFetch('/api/setup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'state' }),
-        })
-        if (!res.ok) throw Error()
-        const { rows, paused } = await res.json()
-        const row = rows.mathlib
-        retries = 0
-        if (row.status === 'installing') {
-          show ||= mathlibNotice(ic, `/?setup=1&lang=${language}`)
-          setTimeout(read, document.hidden ? 3500 : 850)
-        }
-        show?.(row, paused)
-      } catch {
-        if (show || (flags.get('examples') === '1' && ++retries <= 2)) setTimeout(read, 3500)
-      }
-    }
-    read()
-  }
-  if (capabilities?.onboarding) followMathlib()
+  if (capabilities?.onboarding) followMathlib(ic)
   let lastProgress = '',
     timer,
     trackedGroup = '',
@@ -98,7 +72,7 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
       if (!working) hidden = false
       const title = data.items.find((row) => row.key === current)?.title || label
       notice.hidden = hidden
-      notice.innerHTML = `<div class="tgTop"><strong>${working ? t('正在导入示例项目', 'Preparing examples') : t('示例导入中断', 'Import interrupted')} · ${done}/${total}</strong><button class="icon" type="button" data-tg="hide" aria-label="${t('收起', 'Hide')}">${ic('close', 15)}</button></div>
+      notice.innerHTML = `<div class="tgTop"><strong>${working ? t('正在导入示例项目', 'Preparing examples') : t('示例导入中断', 'Import interrupted')} ${done}/${total}</strong><button class="icon" type="button" data-tg="hide" aria-label="${t('收起', 'Hide')}">${ic('close', 15)}</button></div>
         <div class="tgTop"><span>${working ? '<i class="spinner"></i>' : ''}${esc(title)}</span>${working ? '' : `<button type="button" data-tg="retry">${t('重试', 'Retry')}</button>`}</div>
         ${working ? `<progress aria-label="${label}" max="${total}" value="${done}"></progress>` : ''}`
       if (changed) await refresh()
@@ -198,7 +172,7 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
             const row = el.closest('label')
             row.classList.add('tgWorking')
             const phase = t('本地 Lean 核验', 'Checking with Lean')
-            line.innerHTML = `<span><i class="spinner"></i>${phase} · ${done + 1}/${keys.length}</span><progress max="${keys.length}" value="${done}"></progress>`
+            line.innerHTML = `<span><i class="spinner"></i>${phase} ${done + 1}/${keys.length}</span><progress max="${keys.length}" value="${done}"></progress>`
             if (modal.open) row.scrollIntoView({ block: 'nearest' })
             const updated = await request(key)
             group = updated.group

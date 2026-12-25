@@ -8,6 +8,7 @@
   --blue: #2d50e5;
   --blue-dark: #193bc8;
   --green: #087d67;
+  --refuted: #b62d45;
   --warn: #a15c0e;
   --mono: 'SFMono-Regular', 'Menlo', 'DejaVu Sans Mono', monospace;
   font:
@@ -169,7 +170,7 @@ body[data-page='home'] #pilotLaunch {
   color: var(--blue);
   background: var(--soft);
 }
-.panelLinks:has(:focus-visible) .panelLink:not(:focus-visible) {
+.tools:has(.panelLink:focus-visible):not(:has(.panelLink:hover)) .panelLink:not(:focus-visible) {
   --open: 0;
 }
 @media (hover: hover) {
@@ -177,7 +178,7 @@ body[data-page='home'] #pilotLaunch {
     --open: 1;
     background: var(--soft);
   }
-  .panelLinks:has(.panelLink:hover) .panelLink:not(:hover, :focus-visible) {
+  .tools:has(.panelLink:hover) .panelLink:not(:hover) {
     --open: 0;
   }
   body:not([data-page='home']) .panelLink[aria-expanded='false']:hover {
@@ -219,7 +220,7 @@ body:not([data-page='home']) .tools {
     --caption: calc(4.1em + 6px);
   }
   /* Cross the visual gap without briefly restoring the active caption. */
-  :where(body:not([data-page='home'])) .panelLink:not(#journal):before {
+  :where(body:not([data-page='home'])) .panelLinks .panelLink:not(#journal):before {
     content: '';
     position: absolute;
     inset: 0 0 0 calc(-1 * var(--gap));
@@ -447,6 +448,12 @@ body:is([data-page='source'], [data-page='goals']) #stage {
 }
 .seal.source {
   width: min(310px, 70%);
+}
+.seal.result {
+  color: var(--green);
+}
+.seal.refuted {
+  color: var(--refuted);
 }
 .seal.warn {
   color: #c78136;
@@ -863,7 +870,7 @@ details > summary:is(:hover, :focus-visible) {
   color: var(--warn);
 }
 .goalState[data-tone='refuted'] {
-  color: #b62d45;
+  color: var(--refuted);
 }
 .goalProgress {
   display: flex;
@@ -1521,9 +1528,12 @@ h3 {
   border: 0;
   width: 100%;
 }
-.refuted,
+.refuted:not(.seal),
+.failed {
+  color: var(--refuted);
+  background: #fff1f3;
+}
 .blocked,
-.failed,
 .invalidated,
 .warning {
   color: var(--warn);
@@ -2745,7 +2755,9 @@ body[data-sleeping] *::after {
   font-variant-numeric: tabular-nums;
 }
 .historyPager button {
-  padding: 6px;
+  min-width: 72px;
+  justify-content: center;
+  padding: 6px 10px;
   border-radius: 6px;
 }
 .historyPager button:enabled:hover {
@@ -4162,4 +4174,37 @@ body[data-sleeping] *::after {
 }
 .modelPack button:is(:hover, :focus-visible):enabled {
   background-color: var(--paper);
+}
+
+#recording:not([hidden]) {
+  color: var(--blue);
+  background: #edf2ff;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+#recording::before {
+  content: '‹ ';
+}
+#recording:hover {
+  background: #e0e9ff;
+}
+header:has(#recording:not([hidden])) #home,
+body:has(#recording:not([hidden])) #dockPrefs {
+  display: none;
+}
+.exampleNote {
+  max-width: 34em;
+  margin: 18px auto 0;
+  color: var(--sub);
+  line-height: 1.7;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  #recording:not([hidden]) {
+    font-size: 12px;
+    padding: 5px;
+  }
 }

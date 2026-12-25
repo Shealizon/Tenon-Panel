@@ -3,7 +3,7 @@ import { installRanges } from './ranges.js'
 import { installOutline } from './outline.js'
 // A shared premise has several possible parents. Keep the itinerary the
 // reader actually took, independently of the open detail sheet.
-import { proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js'
+import { verdictIcon, proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js'
 import { claimMeter, installClaimMeter } from './flow.js'
 
 const modes = {
@@ -86,8 +86,19 @@ export function installExplorer({
     const item = n(k),
       conditional = item.verdict === 'conditional'
     const warn = trouble.has(item.status) || item.issues.length
-    const tone = passed(k) ? 'pass' : conditional ? 'hold' : item.active ? 'busy' : warn ? 'warn' : 'idle'
-    const mark = passed(k) ? 'tick' : conditional ? 'dependencies' : warn ? 'alert' : 'clock'
+    const tone =
+      item.status === 'refuted'
+        ? 'refuted'
+        : passed(k)
+          ? 'pass'
+          : conditional
+            ? 'hold'
+            : item.active
+              ? 'busy'
+              : warn
+                ? 'warn'
+                : 'idle'
+    const mark = verdictIcon[item.verdict] || (conditional ? 'dependencies' : warn ? 'alert' : 'clock')
     const title =
       item.status === 'conditional' && valid(k) && !index.pending(k).direct.length
         ? tr('等待正式核验', 'Awaiting final check')
@@ -477,7 +488,7 @@ export function installExplorer({
   function results() {
     if (popup === 'changes')
       return (
-        `<div class="pxCaption"><small>${tr('上次查看后', 'Since last visit')} · ${changeList.length}${tr(' 项', '')}</small>${btn('clear', '', tr('标为已读', 'Mark read'), 'pxDetail')}</div>` +
+        `<div class="pxCaption"><small>${tr('上次查看后', 'Since last visit')} ${changeList.length}${tr(' 项', '')}</small>${btn('clear', '', tr('标为已读', 'Mark read'), 'pxDetail')}</div>` +
         changeList.map(([key, reason]) => listRow(key, reason)).join('')
       )
     if (popup === 'activity') {
@@ -507,7 +518,7 @@ export function installExplorer({
     return index.roots
       .filter((g) => roots.has(g))
       .map((key) => esc(code(key)))
-      .join(' · ')
+      .join(' ')
   }
   function drawPopup() {
     const panel = $('pxPopover')

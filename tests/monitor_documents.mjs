@@ -95,7 +95,7 @@ try {
     await p.click('#attached [data-preview]')
     assert.match(await p.textContent('#attached pre'), /From TeX/)
     await p.setInputFiles('#documents', folder + '/scan.pdf')
-    await p.locator('#attached').filter({ hasText: '无文字层 · 仅存原件' }).waitFor()
+    await p.locator('#attached').filter({ hasText: '无文字层 仅存原件' }).waitFor()
     assert.deepEqual(errors, [])
     console.log('PDF parsing, Pilot attachment, arXiv source switch and project intake OK')
   } else {

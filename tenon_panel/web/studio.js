@@ -202,7 +202,7 @@ export function installStudio({
       action = primary('owner', 'alert', t('待确认', 'Needs confirmation') + (n > 1 ? ' ' + n : ''), 'notice')
     } else if (run.state === 'pausing' || run.state === 'stopping') {
       const count = f.inFlight.length
-      action = `<button class="closing" data-action="journal">${ic('clock', 15)}${run.state === 'stopping' ? t('终止中', 'Stopping') : run.request === 'drain' ? t('交接中', 'Handing off') + (count ? ' · ' + count + t(' 项', ' items') : '') : t('保存进度中', 'Saving progress')}</button>`
+      action = `<button class="closing" data-action="journal">${ic('clock', 15)}${run.state === 'stopping' ? t('终止中', 'Stopping') : run.request === 'drain' ? t('交接中', 'Handing off') + (count ? ' ' + count + t(' 项', ' items') : '') : t('保存进度中', 'Saving progress')}</button>`
     } else if (has(run, 'pause')) {
       action = `<button data-studio="pause" class="runPrimary pauseRun" title="${t('按住 2 秒暂停', 'Hold for 2 seconds to pause')}" ${locked ? 'disabled' : ''}>
         ${ic('pause', 15)}<span>${t('长按暂停', 'Hold to pause')}</span></button>`
@@ -729,7 +729,7 @@ export function installStudio({
             ? t('暂不可发送', 'Sending unavailable')
             : running(run)
               ? ''
-              : t('仅咨询 · 使用模型额度', 'Ask only · Uses model credits')
+              : t('仅咨询 使用模型额度', 'Ask only Uses model credits')
     }
     if (scroll || fresh || bottom) box.scrollTop = box.scrollHeight
   }

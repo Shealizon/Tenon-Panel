@@ -1,6 +1,7 @@
-import { t } from './i18n.js'
+import { t, language, apiFetch } from './i18n.js'
 
 export const mathlibStages = {
+  queued: t('等待必要组件', 'Waiting for required tools'),
   prepare: t('准备环境', 'Preparing environment'),
   deps: t('获取依赖', 'Fetching dependencies'),
   build: t('构建缓存工具', 'Building cache tool'),
@@ -22,7 +23,7 @@ export function renderMathlib(root, { stage, done, total, elapsed = 0, cleaning 
   const counted =
     Number.isSafeInteger(total) && total > 0 && Number.isSafeInteger(done) && done >= 0 && done <= total
   const percent = counted ? Math.floor((100 * done) / total) : null
-  const detail = counted ? label + ' · ' + done.toLocaleString() + ' / ' + total.toLocaleString() : label
+  const detail = counted ? label + ' ' + done.toLocaleString() + ' / ' + total.toLocaleString() : label
   const text = root.querySelector('[data-ml-stage]')
   if (text.textContent !== detail) text.textContent = detail
   const value = root.querySelector('[data-ml-value]')
@@ -30,7 +31,7 @@ export function renderMathlib(root, { stage, done, total, elapsed = 0, cleaning 
   const badge = paused ? t('已暂停', 'Paused') : counted ? percent + '%' : time
   if (value.textContent !== badge) value.textContent = badge
   bar.classList.toggle('stopped', paused)
-  bar.setAttribute('aria-valuetext', detail + ' · ' + badge)
+  bar.setAttribute('aria-valuetext', detail + ' ' + badge)
   if (counted) {
     bar.setAttribute('aria-valuenow', percent)
     bar.firstElementChild.style.transform = 'scaleX(' + done / total + ')'
@@ -71,6 +72,7 @@ export function mathlibNotice(ic, setup = '') {
     if (e.target.closest('button')) box.hidden = true
   }
   return (row, paused) => {
+    if (row.status === 'queued') return renderMathlib(box, { stage: 'queued' }, false)
     if (row.status === 'installing') return renderMathlib(box, row, paused)
     const ready = row.status === 'ready'
     const result = ready
@@ -88,4 +90,31 @@ export function mathlibNotice(ic, setup = '') {
       }, 3400)
     }
   }
+}
+
+// Observe the same installation across navigation. Never start or stop a job here.
+export function followMathlib(ic) {
+  let show,
+    retries = 0
+  async function read() {
+    try {
+      const res = await apiFetch('/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'state' }),
+      })
+      if (!res.ok) throw Error()
+      const { rows, paused } = await res.json()
+      const row = rows.mathlib
+      retries = 0
+      if (['installing', 'queued'].includes(row.status)) {
+        show ||= mathlibNotice(ic, `/?setup=1&lang=${language}`)
+        setTimeout(read, document.hidden ? 3500 : 850)
+      }
+      show?.(row, paused)
+    } catch {
+      if (++retries <= 3) setTimeout(read, 3500)
+    }
+  }
+  read()
 }

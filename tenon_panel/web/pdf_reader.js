@@ -240,7 +240,7 @@ export function readPDF(root, options) {
     const box = highlight(state.layer, a.quote, a.query)
     status.textContent =
       (box ? t('原文匹配', 'Text matched') : t('仅定位到页面', 'Page only')) +
-      t(' · 第 ', ' · Page ') +
+      t(' 第 ', ' Page ') +
       n +
       t(' 页', '')
     if (!a.jump) return
@@ -314,7 +314,7 @@ export function readPDF(root, options) {
       if (!el.querySelector('canvas'))
         el.innerHTML = `<button class="subtle" data-pdf="repaint">${t('重新加载此页', 'Reload page')}</button>`
       else if (anchor?.page === n)
-        status.textContent = t('仅定位到页面 · 第 ', 'Located page ') + n + t(' 页', '')
+        status.textContent = t('仅定位到页面 第 ', 'Located page ') + n + t(' 页', '')
     }
   }
   function update() {
@@ -534,7 +534,7 @@ export function readPDF(root, options) {
         ? t('页码未确认', 'Page unconfirmed')
         : file.size
           ? ''
-          : t('仅原件 · 无文本', 'Original only · No text')
+          : t('仅原件 无文本', 'Original only No text')
     const list = document.createDocumentFragment()
     for (let n = 1; n <= book.numPages; n++) {
       const el = document.createElement('section')

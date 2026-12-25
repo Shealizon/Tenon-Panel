@@ -26,7 +26,7 @@ export function catalogOf(data) {
   for (const c of data.connections) {
     for (const m of c.models) {
       const route = 'api:' + c.id + ':' + m.model
-      labels[route] = c.name + ' · ' + m.model
+      labels[route] = c.name + ' ' + m.model
       capabilities[route] = { ...m, base_url: c.base_url }
     }
   }
@@ -39,7 +39,7 @@ export function catalogOf(data) {
 export function modelLabel(catalog, route) {
   return (
     catalog?.labels?.[route] ||
-    (route?.startsWith('api:') ? 'API · ' + route.split(':').slice(2).join(':') : route) ||
+    (route?.startsWith('api:') ? 'API ' + route.split(':').slice(2).join(':') : route) ||
     t('Codex 默认', 'Codex default')
   )
 }
@@ -55,12 +55,10 @@ export function modelChoices(input, catalog, inherit, value, effort = null, proj
   const project = projectEffort !== undefined
   const auto = (route) =>
     !route && project && projectEffort
-      ? t('继承 · ', 'Inherit · ') + effortNames[projectEffort]
+      ? t('继承 ', 'Inherit ') + effortNames[projectEffort]
       : effortNames.auto
   if (inherit !== false)
-    items.push(
-      new Option((project ? t('项目 · ', 'Project · ') : t('默认 · ', 'Default · ')) + title(inherit), ''),
-    )
+    items.push(new Option((project ? t('项目 ', 'Project ') : t('默认 ', 'Default ')) + title(inherit), ''))
   for (const route of catalog.choices || []) {
     const option = new Option(title(route), route)
     const m = catalog.capabilities?.[route]
@@ -71,12 +69,12 @@ export function modelChoices(input, catalog, inherit, value, effort = null, proj
         m.format,
       ]
         .filter(Boolean)
-        .join(' · ')
+        .join(' ')
     items.push(option)
   }
   input.replaceChildren(...items)
   if (value && !items.some((o) => o.value === value)) {
-    const retired = new Option(modelLabel(catalog, value) + t(' · 未列出', ' · Unlisted'), value)
+    const retired = new Option(modelLabel(catalog, value) + t(' 未列出', ' Unlisted'), value)
     retired.disabled = true
     input.add(retired)
   }
@@ -88,7 +86,7 @@ export function modelChoices(input, catalog, inherit, value, effort = null, proj
     if (!options.length || option.disabled) return
     const current = option.selected ? input.detailValue : ''
     return {
-      label: title(route) + t(' · 思考强度', ' · Reasoning effort'),
+      label: title(route) + t(' 思考强度', ' Reasoning effort'),
       items: ['', ...options].map((v) => ({
         label: v ? effortNames[v] || v : auto(option.value),
         value: v,
@@ -212,10 +210,10 @@ export function roleEditor(panel, { ic, poll, refresh }) {
         list.innerHTML =
           `<div class="modelPack"><b>${
             state === 'preparing'
-              ? t('准备中 · 只读', 'Preparing · Read only')
+              ? t('准备中 只读', 'Preparing Read only')
               : state === 'setup_failed'
-                ? t('准备失败 · 只读', 'Setup failed · Read only')
-                : t('项目已结束 · 只读', 'Project ended · Read only')
+                ? t('准备失败 只读', 'Setup failed Read only')
+                : t('项目已结束 只读', 'Project ended Read only')
           }</b>${canCopy ? `<button type="button" data-project="copy">${ic('copy', 14)}${t('以此新建', 'New from this')}</button>` : ''}</div>` +
           keys
             .map(
@@ -228,7 +226,7 @@ export function roleEditor(panel, { ic, poll, refresh }) {
             level = strength[k] || (!draft[k] && strength.default)
           out.textContent = [modelLabel(base, draft[k] || base.default), effortNames[level]]
             .filter(Boolean)
-            .join(' · ')
+            .join(' ')
         })
       }
       foot.hidden = true

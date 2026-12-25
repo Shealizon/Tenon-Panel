@@ -93,7 +93,7 @@ try {
   await p.waitForSelector('.goalGap[data-node=bound]')
   assert.match(await p.innerText('.goalProgress'), /条件核验通过/)
   assert.match(await p.innerText('.goalProgress'), /直接依赖 0\/1/)
-  assert.equal(await p.locator('.goalProgress [title="直接依赖 · 已核验 0 · 未核验 1"]').count(), 1)
+  assert.equal(await p.locator('.goalProgress [title="直接依赖 已核验 0 未核验 1"]').count(), 1)
   await shot('goals')
   await p.click('.goalProgress [data-gaps]')
   await p.waitForSelector('.nodeTrace[open]')

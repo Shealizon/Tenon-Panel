@@ -124,8 +124,6 @@ class SetupTests(unittest.TestCase):
         if self.setup.busy:
             self.setup.dispatch({"action": "stop"})
             self.wait()
-        if self.setup.temporary:
-            self.setup.temporary.cleanup()
         self.paid.assert_not_called()
 
     def wait(self):
@@ -195,7 +193,7 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(self.tools.exists())
         self.open.assert_not_called()
 
-    def test_core_checksum_temporary_browse_and_permanent_install(self):
+    def test_core_checksum_and_permanent_install(self):
         folder = self.root / "bundle/tenon_panel"
         folder.mkdir(parents=True)
         archive = folder.parent / "tenon_lean-0.22.0-py3-none-any.whl"
@@ -211,13 +209,9 @@ class SetupTests(unittest.TestCase):
             activate.assert_not_called()
             self.assertFalse(self.tools.exists())
             archive.write_bytes(original)
-            self.setup.install_core(temporary=True)
-            tmp = activate.call_args.args[0]
-            self.assertEqual((tmp / ".ready").read_text(), digest)
-            self.assertFalse(self.tools.exists())
             self.setup.install("core")
             self.assertEqual((setup.core_path() / ".ready").read_text(), digest)
-            self.assertNotEqual(tmp, setup.core_path())
+            activate.assert_called_with(setup.core_path())
         self.open.assert_not_called()
 
     def manifest(self, payload):
@@ -261,8 +255,11 @@ class SetupTests(unittest.TestCase):
                     patch.object(self.setup, "download", return_value=(archive_file, name[:-4])),
                     patch.object(self.setup, "command") as command,
                     patch.object(setup, "WINDOWS", True),
+                    patch.object(self.setup, "probe_codex") as probe,
                 ):
                     self.setup.install(key)
+                    if key == "codex":
+                        probe.assert_called_once()
                     if key == "elan":
                         self.assertTrue(command.call_args.args[0][0].endswith("elan-init.exe"))
                     else:
@@ -270,7 +267,37 @@ class SetupTests(unittest.TestCase):
                         self.assertEqual(
                             (self.tools / "bin/bin/codex-exec-server.exe").read_bytes(), b"helper"
                         )
-                        self.assertEqual(os.environ["TENON_CODEX"], str(self.codex))
+                        self.assertEqual(os.environ["TENON_CODEX"], str(self.tools / "bin" / "codex.exe"))
+
+    def test_local_and_managed_cli_switch_only_after_probe_and_remember_selection(self):
+        self.codex.write_text("#!/bin/sh\necho local\n")
+        self.codex.chmod(0o700)
+        managed = self.tools / "bin/codex"
+        managed.parent.mkdir(parents=True)
+        managed.write_text("#!/bin/sh\nexit 1\n")
+        managed.chmod(0o700)
+        self.stack.enter_context(patch.object(setup, "core_ready", return_value=None))
+        self.setup.check()
+        self.assertEqual(self.setup.rows["codex"]["source"], "local")
+
+        def switch(which):
+            self.setup.dispatch(dict(action="install", keys=["codex"], source=which))
+            return self.wait()["rows"]["codex"]
+
+        failed = switch("managed")
+        self.assertTrue(failed["switch_failed"])
+        self.assertEqual(failed["status"], "ready")
+        self.assertEqual(setup.codex(), str(self.codex))
+        managed.write_text("#!/bin/sh\necho managed\n")
+        self.assertEqual(switch("managed")["source"], "managed")
+        self.assertEqual(setup.codex(), str(managed))
+        self.assertEqual(switch("local")["source"], "local")
+        os.environ.pop("TENON_CODEX")
+        setup.environment()
+        self.assertEqual(setup.codex(), str(self.codex))
+        self.assertFalse((self.root / "cli").exists())
+        self.open.assert_not_called()
+        self.vault.assert_not_called()
 
     def test_install_only_the_named_executable(self):
         buf = io.BytesIO()
@@ -665,11 +692,11 @@ print('{"stage":"verify"}',flush=True)
         with (
             patch.object(setup.shutil, "which", return_value="git"),
             patch.object(self.setup, "command", side_effect=launch),
-            patch.object(self.setup, "check", side_effect=check),
+            patch.object(self.setup, "check_mathlib", side_effect=check),
             patch.object(self.setup, "verify_lean"),
         ):
             initial = self.setup.dispatch(dict(action="install", keys=["mathlib"]))
-            self.assertEqual(initial["rows"]["mathlib"]["status"], "installing")
+            self.assertIn(initial["rows"]["mathlib"]["status"], ("installing", "queued"))
             try:
                 deadline = time.monotonic() + 4
                 while time.monotonic() < deadline:
@@ -700,6 +727,13 @@ print('{"stage":"verify"}',flush=True)
             self.setup.rows["mathlib"],
             dict(status="error", stage="download", code="command", exit_code=1, reason=""),
         )
+
+    def test_mathlib_is_queued_while_required_component_is_active(self):
+        self.setup.mathlib_started = time.monotonic()
+        self.setup.current = "lean"
+        self.setup.update("mathlib", "optional")
+        state = self.setup.state()
+        self.assertEqual(state["rows"]["mathlib"], {"status": "queued", "stage": "prepare"})
 
     def test_mathlib_progress_cannot_publish_or_expose_logs(self):
         self.setup.read_mathlib_progress(
@@ -843,3 +877,51 @@ print('{"stage":"verify"}',flush=True)
             self.assertIsNone(setup.codex())
             del os.environ["TENON_CODEX"]
             self.assertEqual(setup.codex(), str(fallback))
+
+    def test_panel_only_readonly_examples_need_no_core_or_workspace_write(self):
+        """The static examples route remains available in a panel-only install."""
+        self.panel()
+        before = sorted(p.relative_to(self.home) for p in self.home.rglob("*") if p.is_file())
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=8)
+        try:
+            conn.request("GET", "/examples-readonly")
+            response = conn.getresponse()
+            body = response.read()
+        finally:
+            conn.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("只读示例".encode(), body)
+        self.assertIn("无需安装组件".encode(), body)
+        after = sorted(p.relative_to(self.home) for p in self.home.rglob("*") if p.is_file())
+        self.assertEqual(before, after)
+        self.assertEqual(self.setup.rows["core"]["status"], "checking")
+
+    def test_local_tool_sources_are_reported_and_stale_codex_path_is_replaced(self):
+        managed = self.tools / "bin/codex"
+        managed.parent.mkdir(parents=True)
+        managed.write_text("#!/bin/sh\necho managed\n")
+        managed.chmod(0o700)
+        os.environ["TENON_CODEX"] = str(self.root / "stale-codex")
+        setup.environment()
+        self.assertEqual(Path(setup.codex()), managed)
+        self.assertEqual(setup.codex_source(str(managed)), "managed")
+
+        with (
+            patch.object(setup, "core_path", return_value=None),
+            patch.object(
+                setup.importlib.util,
+                "find_spec",
+                return_value=type("Spec", (), {"origin": str(self.root / "tenon_runtime" / "__init__.py")})(),
+            ),
+        ):
+            self.assertEqual(setup.core_source(), "local")
+
+    def test_missing_core_and_lean_explain_mathlib_blockers(self):
+        # The test process itself is run from a source checkout. Mask that
+        # importable core so this reproduces a true Panel-only installation.
+        with patch.object(setup, "core_ready", return_value=""):
+            self.setup.check()
+        row = self.setup.state()["rows"]["mathlib"]
+        self.assertEqual(row["status"], "optional")
+        self.assertIn("core", row.get("blocked_by", []))
+        self.assertIn("lean", row.get("blocked_by", []))

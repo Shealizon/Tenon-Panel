@@ -1,4 +1,5 @@
 import { t as tr, isEnglish } from './i18n.js'
+export const verdictIcon = { accepted: 'tick', proved: 'tick', refuted: 'cross' }
 export const runModes = {
   economy: {
     label: tr('经济', 'Economy'),
@@ -810,12 +811,16 @@ export function project(run, through = null) {
       if (negative && ['accepted', 'conditional'].includes(status)) status = 'awaiting_review'
       if (refuted.has(key)) status = 'refuted'
       status = outcomes[result?.status] || status
-      if (integrity && ['accepted', 'refuted'].includes(status)) status = 'awaiting_review'
+
       held =
         !integrity &&
         !negative &&
         ((promoting(status) && (job?.premises?.length ?? job?.conditional)) ||
           (status === 'blocked' && job?.state === 'conditional'))
+    }
+    if (integrity && ['accepted', 'refuted', 'conditional'].includes(status)) {
+      held = false
+      status = 'awaiting_review'
     }
     if (!active && (working.has(status) || Object.hasOwn(waitingStatus, status) || status === 'interrupted'))
       status = ['paused', 'waiting', 'blocked', 'failed', 'interrupted', 'stopped'].includes(state)
@@ -969,7 +974,7 @@ export function project(run, through = null) {
     verify: verify && active,
     certified,
     delivering: delivering && active,
-    note: !historical && run.delivery ? run.delivery.note || '' : note,
+    note: !historical && run.delivery ? run.delivery.note || run.delivery.example_summary || '' : note,
     question,
     actor: active ? lead?.role : null,
     activeTask: lead?.task,

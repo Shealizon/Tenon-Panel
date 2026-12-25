@@ -346,13 +346,13 @@ export async function connectionSettings({
   function pilot() {
     const run = view().run
     const reviewOnly = run?.models?.mismatch && ['completed', 'stopped'].includes(run.state)
-    const total = s.tokens != null ? ' · ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
-    const cost = s.api_cents > 0 ? t(' · API 约 ¥', ' · API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
+    const total = s.tokens != null ? ' ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
+    const cost = s.api_cents > 0 ? t(' API 约 ¥', ' API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
     scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('对话模型', 'Pilot model')}"></select></label>
       ${s.session_model ? `<label class="spaceField"><span>${t('当前对话', 'This chat')}<small>${s.session_editable ? t('下次发送生效', 'Next message') : t('已绑定', 'Pinned')}</small></span><select id="threadModel" aria-label="${t('当前对话模型', 'Current chat model')}"></select></label>` : ''}
       <label class="spaceField">${reviewOnly ? t('跨连接分析', 'Project review') : t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
       <label class="spaceField"><span>${t('订阅保留 %', 'Reserve %')}${s.project_floor ? `<small>${t('本项目至少保留 ', 'Project minimum ')}${s.project_floor}%</small>` : ''}</span><input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
-      <div class="cnLine"><span>${t('累计用量', 'Total usage')}</span><small>${s.calls.toLocaleString()} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' · 用量不完整', ' · Incomplete usage') : ''}</small></div>
+      <div class="cnLine"><span>${t('累计用量', 'Total usage')}</span><small>${s.calls.toLocaleString()} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' 用量不完整', ' Incomplete usage') : ''}</small></div>
 `
     const access = find('#pilotAccess'),
       floor = find('#pilotFloor'),
@@ -425,7 +425,7 @@ export async function connectionSettings({
     const active = find('#cnActive')
     if (active) {
       const signedOut = data.codex_login === 'signed-out'
-      const codex = new Option(signedOut ? t('Codex · 未登录', 'Codex · Signed out') : 'Codex', 'codex')
+      const codex = new Option(signedOut ? t('Codex 未登录', 'Codex Signed out') : 'Codex', 'codex')
       codex.disabled = signedOut && data.active !== 'codex'
       active.add(codex)
       for (const c of data.connections) active.add(new Option(c.name, c.id))
@@ -487,7 +487,7 @@ export async function connectionSettings({
       : ''
     const note = missing ? t('请重选未列出的模型', 'Replace unlisted models before saving') : warning
     feedback(
-      [refreshed, note].filter(Boolean).join(' · ') ||
+      [refreshed, note].filter(Boolean).join(' ') ||
         t('已创建项目保留原配置', 'Existing projects keep their settings'),
     )
   }
@@ -537,7 +537,7 @@ export async function connectionSettings({
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
-      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} · ${keyStatus(c)}</small></span>
+      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} ${keyStatus(c)}</small></span>
       ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')
@@ -607,7 +607,7 @@ export async function connectionSettings({
           if (url.origin !== 'https://auth.openai.com') throw Error(t('授权地址无效', 'Invalid sign-in URL'))
           target.innerHTML = `${status.code ? '<strong>' + esc(status.code) + '</strong>' : ''}
             <a target="_blank" rel="noopener noreferrer">${t('打开 OpenAI 授权页', 'Open OpenAI sign-in')} ${ic('next', 14)}</a>
-            <small>${t('等待授权 · 完成后自动更新', 'Waiting for approval · Updates automatically')}</small>`
+            <small>${t('等待授权 完成后自动更新', 'Waiting for approval Updates automatically')}</small>`
           const link = target.querySelector('a')
           link.href = url.href
           if (modal.contains(document.activeElement) || document.activeElement === document.body)
@@ -634,7 +634,7 @@ export async function connectionSettings({
   function editor() {
     const { id, provider, name, base_url, limit, stream, has_key, models } = editing
     scroll.innerHTML = `<label class="spaceField">${t('接口类型', 'Provider')}<select id="cnProvider" ${id ? 'disabled' : ''}><option value="deepseek">DeepSeek</option>
-      ${data.active ? `<option value="opencode-go">${t('OpenCode Go · 订阅', 'OpenCode Go · Subscription')}</option>` : ''}
+      ${data.active ? `<option value="opencode-go">${t('OpenCode Go 订阅', 'OpenCode Go Subscription')}</option>` : ''}
       <option value="openai">${t('OpenAI 兼容', 'OpenAI compatible')}</option></select></label>
       <label class="spaceField">${t('名称', 'Name')}<input id="cnName" maxlength="64" value="${esc(name)}" placeholder="${t('连接名称', 'Connection name')}"></label>
       <label class="spaceField">Base URL<input id="cnUrl" type="url" value="${esc(base_url)}" placeholder="https://…/v1" autocomplete="off" spellcheck="false"></label>
@@ -718,9 +718,7 @@ export async function connectionSettings({
       <label><input type="checkbox" name="images" ${m.images ? 'checked' : ''}>${t('图片', 'Images')}</label></div>
       <div>${input('context_window', t('上下文', 'Context'))}${input('max_tokens', t('最大输出', 'Max output'))}</div>
       <small>${t('支持的思考强度', 'Reasoning effort')}</small><div class="cnEfforts">${effortKeys.map((e) => `<label><input type="checkbox" name="effort" value="${e}" ${efforts.includes(e) ? 'checked' : ''}>${effortNames[e] || e}</label>`).join('')}</div>
-      <small>${t('价格 · 元 / 百万 Token', 'Price in CNY per million tokens')}</small><div>${Object.keys(
-        prices,
-      )
+      <small>${t('价格 元 / 百万 Token', 'Price in CNY per million tokens')}</small><div>${Object.keys(prices)
         .map((k) => input(k, prices[k], true))
         .join('')}</div>
       </details></div>`,

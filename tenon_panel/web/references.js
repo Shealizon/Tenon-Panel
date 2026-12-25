@@ -132,7 +132,7 @@ export function installReferences(shared) {
         .map((c) =>
           btn(
             'open',
-            mathText(d.title, esc, true) + tr(' · 第 ', ' · Line ') + c.line + tr(' 行', ''),
+            mathText(d.title, esc, true) + tr(' 第 ', ' Line ') + c.line + tr(' 行', ''),
             'book',
             sourceKey(d, c),
             'refLink',
@@ -152,9 +152,9 @@ export function installReferences(shared) {
         const files = match ? doc.files.filter((f) => f.fmt === match[1].toLowerCase()) : []
         const pos = files.length === 1 && +match[2] ? { digest: files[0].digest, line: +match[2] } : null
         const label =
-          tr('来源线索 · ', 'Source match · ') +
+          tr('来源线索 ', 'Source match ') +
           doc.title +
-          (pos ? ' · ' + format(files[0]) + tr(' 第 ', ' line ') + pos.line + tr(' 行', '') : '')
+          (pos ? ' ' + format(files[0]) + tr(' 第 ', ' line ') + pos.line + tr(' 行', '') : '')
         const link = btn(
           'open',
           mathText(label, esc, true),
@@ -381,7 +381,7 @@ export function installReferences(shared) {
           failed
             ? ids.length === 1
               ? reason
-              : `${failed}${tr(' 项失败 · ', ' failed · ')}${reason}`
+              : `${failed}${tr(' 项失败 ', ' failed ')}${reason}`
             : `${tr('已处理 ', 'Processed ')}${ids.length}${tr(' 项资料', ids.length === 1 ? ' source' : ' sources')}`,
         )
       }
@@ -478,7 +478,7 @@ export function installReferences(shared) {
               lock = attached.get(run)?.locked
             if (!matches(q, name, run)) return ''
             return `<label><input type="checkbox" value="${esc(run)}" ${next.has(run) ? 'checked' : ''} ${lock ? 'disabled' : ''}>
-          <span title="${esc(run)}">${hl(name)}<small>${esc(time(record?.created, true))}${record?.archived ? tr(' · 已归档', ' · Archived') : ''}</small></span>${lock ? '<small>' + esc(lock) + '</small>' : ''}</label>`
+          <span title="${esc(run)}">${hl(name)}<small>${esc(time(record?.created, true))}${record?.archived ? tr(' 已归档', ' Archived') : ''}</small></span>${lock ? '<small>' + esc(lock) + '</small>' : ''}</label>`
           })
           .join('') ||
         blank(projects.length ? tr('未找到项目', 'No matching projects') : tr('暂无项目', 'No projects'))
@@ -502,14 +502,14 @@ export function installReferences(shared) {
     if (d.refCount) counts.push(d.refCount + tr(' 条文献', d.refCount === 1 ? ' reference' : ' references'))
     if (d.citations.length)
       counts.push(d.citations.length + tr(' 处引用', d.citations.length === 1 ? ' citation' : ' citations'))
-    const by = [d.authors.join(', '), d.year, d.projects && d.arxiv].filter(Boolean).join(' · ')
+    const by = [d.authors.join(', '), d.year, d.projects && d.arxiv].filter(Boolean).join(' ')
     return `<article class="refCard" data-id="${esc(d.id)}">
       <button type="button" class="refOpen" data-refs="open" value="${esc(locationKey(d.id, d.hit))}">
         <span class="refDoc">${ic(d.kind === '书籍' ? 'book' : 'file', 17)}</span>
         <span><strong>${mathText(d.title, hl, true)}</strong>
         ${by ? `<small class="refCut">${hl(by)}</small>` : ''}
-        <small>${hl(counts.join(' · '))} ${stateTag(d)}</small>
-        ${d.hit ? `<span class="refHit">${tr('第', 'Line')} ${d.hit.line}${tr(' 行　', ' · ')}${hl(d.hit.snippet)}</span>` : ''}</span>
+        <small>${hl(counts.join(' '))} ${stateTag(d)}</small>
+        ${d.hit ? `<span class="refHit">${tr('第', 'Line')} ${d.hit.line}${tr(' 行　', ' ')}${hl(d.hit.snippet)}</span>` : ''}</span>
       </button>${icon('more', 'more', tr('更多操作', 'More actions'), d.id)}${d.projects ? affiliation(d) : ''}</article>`
   }
   function shelf(root) {
@@ -551,7 +551,7 @@ export function installReferences(shared) {
       if (selecting) {
         const checked = items.length && items.every((d) => selected.has(d.id))
         batch.innerHTML = `${btn('toggle', checked ? tr('取消全选', 'Deselect all') : query || filter || project ? tr('选当前', 'Select visible') : tr('全选', 'Select all'))}${query || filter || project ? btn('entire', tr('全库', 'Entire library')) : ''}
-          <small>${tr('已选 ', 'Selected · ')}${selected.size}</small>${icon('auto', 'regenerate', tr('自动解析', 'Auto-parse'))}${icon('deep', 'chat', tr('助手深度解析', 'Analyze with Pilot'))}${icon('end', 'close', tr('取消选择', 'Cancel selection'))}`
+          <small>${tr('已选 ', 'Selected ')}${selected.size}</small>${icon('auto', 'regenerate', tr('自动解析', 'Auto-parse'))}${icon('deep', 'chat', tr('助手深度解析', 'Analyze with Pilot'))}${icon('end', 'close', tr('取消选择', 'Cancel selection'))}`
         batch
           .querySelectorAll('[data-refs=auto],[data-refs=deep]')
           .forEach((b) => (b.disabled = !selected.size))
@@ -828,7 +828,7 @@ export function installReferences(shared) {
       .filter(Boolean)
       .map((text) => ({ text }))
     let bib = (bibliography || refs.map(([line, text]) => ({ line, text }))).concat(extra)
-    const byline = [doc.authors.join(', '), doc.year].filter(Boolean).join(' · ')
+    const byline = [doc.authors.join(', '), doc.year].filter(Boolean).join(' ')
     const citations = doc.citations
       .map(
         (c, i) => `<div class="refRow">
@@ -844,7 +844,7 @@ export function installReferences(shared) {
     }
     root.innerHTML = `<div class="refBar">${btn('all', tr('全部资料', 'All sources'), 'prev')}${stateTag(doc)}${icon('more', 'more', tr('更多操作', 'More actions'), id)}</div>
       <div class="refTitle">${mathText(notation(doc.title))}</div><small>${esc(byline)}</small>
-      <div class="refRow refFormats">${files.map((f, i) => `<button class="subtle" data-refs="file" value="${i}" aria-pressed="${f === file}" title="${esc(f.name)}">${esc(format(f))}${f.pages ? ' · ' + f.pages + tr(' 页', f.pages === 1 ? ' page' : ' pages') : ''}</button>`).join('')}
+      <div class="refRow refFormats">${files.map((f, i) => `<button class="subtle" data-refs="file" value="${i}" aria-pressed="${f === file}" title="${esc(f.name)}">${esc(format(f))}${f.pages ? ' ' + f.pages + tr(' 页', f.pages === 1 ? ' page' : ' pages') : ''}</button>`).join('')}
         ${file ? btn('download', tr('下载原件', 'Download original'), 'download') : btn('upload', tr('补充原件', 'Add source file'), 'attach')}</div>
       ${all ? btn('assign', tr('项目归属', 'Projects'), 'goal') : citations}
       <div class="refAnchor"></div><div class="shelfControls refNav">
@@ -881,7 +881,7 @@ export function installReferences(shared) {
     function metadata() {
       const info = [documentKinds.get(doc.kind) || doc.kind, sources[doc.source], file?.name]
         .filter(Boolean)
-        .join(' · ')
+        .join(' ')
       const linked =
         doc.index?.[digest]?.linkedCount ?? bib.filter((e) => e.doc || e.url || e.arxiv || e.doi).length
       const source = !file
@@ -892,7 +892,7 @@ export function installReferences(shared) {
               file.size.toLocaleString() + tr(' 字符', ' characters'),
             ]
               .filter(Boolean)
-              .join(' · ')
+              .join(' ')
           : tr('未提取到正文', 'No text extracted')
       const note = {
         pending: tr('待解析', 'Pending'),
@@ -915,7 +915,7 @@ export function installReferences(shared) {
         ${note ? `<small data-state="${file.status}">${note}</small>` : ''}
         <div class="refRow">${btn('auto', file?.status === 'failed' ? tr('重新解析', 'Parse again') : tr('自动解析', 'Auto-parse'), 'regenerate')}${btn('deep', tr('助手深度解析', 'Analyze with Pilot'), 'chat')}</div>
         ${doc.summary ? `<h3>${tr('摘要', 'Abstract')}</h3><p>${mathText(doc.summary)}</p>` : ''}
-        ${doc.annotations.length ? `<h3>${tr('补充记录', 'Updates')}</h3>${doc.annotations.map((a) => `<p><small>${a.actor === 'user' ? tr('我', 'Me') : esc(a.actor)} · ${esc(labels[a.field] || a.field)}</small><br>${mathText(typeof a.value === 'object' ? JSON.stringify(a.value) : a.value)}</p>`).join('')}` : ''}`
+        ${doc.annotations.length ? `<h3>${tr('补充记录', 'Updates')}</h3>${doc.annotations.map((a) => `<p><small>${a.actor === 'user' ? tr('我', 'Me') : esc(a.actor)} ${esc(labels[a.field] || a.field)}</small><br>${mathText(typeof a.value === 'object' ? JSON.stringify(a.value) : a.value)}</p>`).join('')}` : ''}`
     }
     function indexRows(q) {
       const tokens = words(q),

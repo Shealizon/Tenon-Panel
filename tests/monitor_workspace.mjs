@@ -1,3 +1,4 @@
+import { suggestions } from '../tenon_panel/web/suggestions.js'
 import { chinesePage } from './locale.mjs'
 // Exercise the entire Pilot UI against a real monitor and local persistence.
 // Stub model replies, quota and resume so no real proof or model call can start.
@@ -36,8 +37,8 @@ from tenon_runtime.codex import Codex
 startup.codex_path=lambda *a,**kw:'/usr/bin/false'
 budget._query_quota=lambda *a,**kw:([dict(remaining=90)],None)
 def reply(self,prompt,schema,**kw):
-    import re
-    if re.search(r'"question":"(?:最近有哪些热门数学问题？|简单证明一下控制收敛定理|总结本周的研究进展|[^"]{1,64} \[\d{8}-\d{6}-[a-f0-9]{10}\])"',prompt):
+    import re,json
+    if any(json.dumps(q,ensure_ascii=False) in prompt.split('"question":')[-1][:len(q)+2] for q in json.loads(sys.argv[2])) or re.search(r'"question":"(?:总结本周的研究进展|[^"]{1,64} \[\d{8}-\d{6}-[a-f0-9]{10}\])"',prompt):
         return 'prompt',dict(message='收到首页问题。',action=dict(kind='reply'))
     if '"question":"关闭 Token 上限"' in prompt:
         return 'two',dict(message='取消 Token 限额',action=dict(kind='budget',changes=[dict(field='max_tokens',value=None)]))
@@ -90,6 +91,11 @@ with listener(Path(sys.argv[1]),0,interactive=True) as s:
     s.serve_forever()
 `,
     home,
+    JSON.stringify([
+      ...new Set(
+        Array.from({ length: 24 }, (_, i) => suggestions([], {}, String, (cn) => cn, undefined, i)[0].value),
+      ),
+    ]),
   ],
   { cwd: new URL('../', import.meta.url), stdio: ['ignore', 'pipe', 'inherit'] },
 )
@@ -127,8 +133,16 @@ try {
     '搜索结论',
   ])
   assert.equal(await p.locator('#pilotHome .pilotActions,#pilotEnvironment,#pilotMode').count(), 0)
-  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '', '搜索结论'])
+  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '设置', '搜索结论'])
   await shot('landing')
+  for (const which of ['[data-pilot=preferences]', '[data-pilot=search]', '#references', '#library']) {
+    const control = p.locator('header ' + which)
+    const before = await control.boundingBox()
+    await control.hover()
+    assert.ok((await control.boundingBox()).width > before.width)
+    assert.equal(await p.locator('header .panelLink:hover').count(), 1)
+    await p.mouse.move(1, 1)
+  }
   for (const width of [960, 821, 720, 390, 320]) {
     await p.setViewportSize({ width, height: 668 })
     assert.ok(
@@ -290,7 +304,7 @@ try {
   await click('#pilotModal [data-tab=project]')
   await wait('.cnScroll #budgetPanel[open]')
   await click('[data-limit=max_tokens] .limitRow')
-  await p.fill('#budget-max_tokens', '456')
+  await p.fill('#budget-units', '456')
   await shot('budget-tab')
   await p.keyboard.press('Escape')
   await p.waitForSelector('#budgetPanel[open]', { state: 'hidden' })
@@ -299,7 +313,7 @@ try {
   await click('header [data-pilot=preferences]')
   await click('#pilotModal [data-tab=project]')
   await wait('.cnScroll #budgetPanel[open]')
-  assert.equal(await p.inputValue('#budget-max_tokens'), '456')
+  assert.equal(await p.inputValue('#budget-units'), '456')
   await click('#budgetPanel [data-reset]')
   await click('#pilotModal [data-pilot=dismiss]')
   await p.waitForSelector('#budgetPanel[open]', { state: 'hidden' })
@@ -362,7 +376,7 @@ try {
   await wait('#ownerText:enabled')
   assert.equal(await p.inputValue('#ownerText'), '草稿')
   // Collapsed captions reserve no space. The rightmost project stays anchored.
-  const links = p.locator('header .panelLink:visible')
+  const links = p.locator('header .panelLinks .panelLink:visible')
   assert.deepEqual(await links.locator('span').allTextContents(), [
     '运行日志',
     '命题库',
@@ -372,7 +386,7 @@ try {
   ])
   const positions = () =>
     p
-      .locator('header .panelLink,header #pick')
+      .locator('header .panelLinks .panelLink,header #pick')
       .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()))
   const captions = () =>
     links.evaluateAll((items) => items.filter((b) => b.querySelector('span').offsetWidth).map((b) => b.id))
@@ -422,7 +436,7 @@ try {
   await p.setViewportSize({ width: 1440, height: 775 })
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   const measure = await p.evaluateHandle(() => {
-    const buttons = [...document.querySelectorAll('header .panelLink')]
+    const buttons = [...document.querySelectorAll('header .panelLinks .panelLink')]
     const widths = []
     let frame
     const sample = () => {
@@ -507,6 +521,26 @@ try {
   assert.ok(await p.locator('#pilotRecent').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await p.setViewportSize({ width: 1110, height: 775 })
   await shot('home-feed')
+  const recentToggle = p.locator('#pilotRecent [data-pilot=toggleRecent]')
+  const withRows = await p.locator('#ownerComposeBox').boundingBox()
+  await recentToggle.click()
+  assert.equal(await p.isVisible('#homeRecentRows'), false)
+  assert.ok((await p.locator('#ownerComposeBox').boundingBox()).y > withRows.y)
+  await shot('home-folded')
+  await recentToggle.click()
+  assert.equal(await p.isVisible('#homeRecentRows'), true)
+  await p.fill('#ownerText', '输入法')
+  await p.dispatchEvent('#ownerText', 'keydown', { key: 'Enter', isComposing: true })
+  assert.equal(await p.inputValue('#ownerText'), '输入法')
+  await p.fill('#ownerText', '')
+  await p.evaluate(() => {
+    const start = Element.prototype.animate
+    window.flights = []
+    Element.prototype.animate = function (...a) {
+      if (this.id === 'ownerComposeBox') window.flights.push(a[0][0].transform)
+      return start.apply(this, a)
+    }
+  })
   const sentPrompts = []
   p.on('request', (req) => {
     if (req.url().endsWith('/api/pilot') && req.postDataJSON()?.action === 'send')
@@ -515,8 +549,10 @@ try {
   for (const key of [0, 1]) {
     const item = p.locator('#homePrompts [data-pilot=prompt]').nth(key)
     const msg = await item.getAttribute('data-answer')
+    await p.emulateMedia({ reducedMotion: key === 0 ? 'no-preference' : 'reduce' })
     await item.click()
     await wait('#pilotHome .ownerLine:has-text("收到首页问题")')
+    assert.equal(await p.evaluate(() => window.flights.length), 1)
     assert.deepEqual(sentPrompts.splice(0), [[msg, 'zh-CN']])
     assert.ok((await p.locator('#pilotHome .userLine').first().innerText()).includes(msg.split(' [')[0]))
     await click('#pilotToolbar [data-pilot=start]')

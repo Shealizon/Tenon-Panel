@@ -116,7 +116,7 @@ export function installPresets({
           <span class="psBadge">${ic(used ? 'tick' : 'layers', 18)}</span>
           <span><strong>${hl(p.name)}</strong>${
             upgrade
-              ? `<small>${tr('可用新版 v', 'Update available · v')}${latest.version}</small>`
+              ? `<small>${tr('可用新版 v', 'Update available v')}${latest.version}</small>`
               : p.match || p.summary || p.count
                 ? `<small>${mathText(p.match || p.summary || p.count + tr(' 个声明', p.count === 1 ? ' declaration' : ' declarations'), hl, true)}</small>`
                 : ''
@@ -159,7 +159,7 @@ export function installPresets({
   }
   function names(heading, items = [], labels = {}) {
     return items.length
-      ? `<details class="psFold"><summary>${heading} · ${items.length} ${ic('down', 15)}</summary>
+      ? `<details class="psFold"><summary>${heading} ${items.length} ${ic('down', 15)}</summary>
       ${items.map((name) => `<div class="psLabel">${label({ name, label: labels[name] })}</div>`).join('')}</details>`
       : ''
   }
@@ -235,14 +235,14 @@ export function installPresets({
         )
         .map(
           ([label, rows]) =>
-            `<details class="psFold" ${label === tr('内部依赖', 'Internal dependencies') && !q ? '' : 'open'}><summary>${hl(label)} · ${rows.length}${ic('down', 15)}</summary>${rows.map(item).join('')}</details>`,
+            `<details class="psFold" ${label === tr('内部依赖', 'Internal dependencies') && !q ? '' : 'open'}><summary>${hl(label)} ${rows.length}${ic('down', 15)}</summary>${rows.map(item).join('')}</details>`,
         )
         .join('') || blank(tr('未找到声明', 'No declarations found'), 'search')
     )
   }
   function display(back = false) {
     const p = selected
-    const exportLabel = tr('导出可读 Lean 工程 · 重新编译', 'Export readable Lean project · Rebuild')
+    const exportLabel = tr('导出可读 Lean 工程 重新编译', 'Export readable Lean project Rebuild')
     root().innerHTML = `<div class="psHead">${btn('browse', tr('全部预设', 'All presets'), 'prev')}<div class="psActions">${p.external ? '' : btn('export', tr('导出', 'Export'), 'download', 'subtle', `aria-label="${exportLabel}" title="${exportLabel}"`)}${btn('audit', tr('核验', 'Verify'), 'shield')}${p.external ? btn('updateSource', tr('更新源码', 'Update source'), 'rewind') : btn('use', tr('使用预设', 'Use preset'), 'plus')}</div></div>
       <div class="psName">${esc(p.name)}${version(p)}</div>${p.summary ? `<p>${text(p.summary)}</p>` : ''}
       <div class="psTabs">${Object.entries({
@@ -367,7 +367,7 @@ export function installPresets({
         <input data-form="github" id="psRepo" aria-label="${tr('仓库地址', 'Repository URL')}" placeholder="https://github.com/owner/repo" value="${esc(repo)}">
         <button data-form="file" class="subtle" id="psUpload">${ic('file', 16)}<span>${tr('选择 .zip 或 .lean 文件', 'Select a .zip or .lean file')}</span></button>
         <input hidden id="psLocal" type="file" accept=".zip,.lean">
-        ${previous ? `<strong>${esc(previous.name)} · v${previous.latest + 1}</strong>` : `<input id="psImportName" aria-label="${tr('预设名称', 'Preset name')}" placeholder="${tr('预设名称（可选）', 'Preset name (optional)')}" maxlength="80">`}
+        ${previous ? `<strong>${esc(previous.name)} v${previous.latest + 1}</strong>` : `<input id="psImportName" aria-label="${tr('预设名称', 'Preset name')}" placeholder="${tr('预设名称（可选）', 'Preset name (optional)')}" maxlength="80">`}
         <small>${tr('仅保存源码快照，用于隔离核验。', 'Only a source snapshot is saved for isolated verification.')}</small>
       </div>`,
       btn('close', tr('取消', 'Cancel')) + `<button class="primary" id="psDoImport">${suffix}</button>`,
@@ -460,7 +460,7 @@ export function installPresets({
     const title =
       {
         passed: tr('内核重检通过', 'Kernel recheck passed'),
-        compiled: tr('编译通过 · 未重检', 'Compiled · No recheck'),
+        compiled: tr('编译通过 未重检', 'Compiled No recheck'),
         ready: tr('环境导入通过', 'Environment imports passed'),
         partial: tr('存在未完成项', 'Unfinished items'),
         static: tr('仅静态检查', 'Static check only'),
@@ -474,14 +474,14 @@ export function installPresets({
       ok: tr('已核验', 'Verified'),
     }
     const sorted = Object.entries(sections)
-    const pin = `${modeNames[result.mode] || ''}${result.target ? ' · ' + esc(result.target) : ''}`
+    const pin = `${modeNames[result.mode] || ''}${result.target ? ' ' + esc(result.target) : ''}`
     const rows = result.rows || [],
       notes = result.errors || []
     const groups = sorted
       .map(([state, heading]) => {
         const list = rows.filter((r) => r.state === state)
         if (!list.length) return ''
-        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} · ${list.length}${ic('down', 15)}</summary>${list
+        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} ${list.length}${ic('down', 15)}</summary>${list
           .map((row) => {
             const b = p.blocks?.find((b) => b.name === row.name && b.module === row.module)
             const line = `<span>${esc(row.name)}<small>${esc(row.axioms.join(tr('、', ', ')) || row.module)}</small></span>`
@@ -493,7 +493,7 @@ export function installPresets({
     const complete = ['passed', 'ready'].includes(result.state)
     return `<div class="psOutcome" role="status" data-ok="${complete}">
       <strong>${ic(complete ? 'tick' : result.state === 'compiled' ? 'info' : 'alert', 17)}${title}</strong>
-      <small>${pin} · ${esc(time(result.created, true))}${result.duration != null ? ' · ' + esc(result.duration) + tr(' 秒', ' s') : ''}</small>
+      <small>${pin} ${esc(time(result.created, true))}${result.duration != null ? ' ' + esc(result.duration) + tr(' 秒', ' s') : ''}</small>
       ${result.constants ? `<p>${tr('内核常量', 'Kernel constants')} ${result.passed} / ${result.constants}　${tr('模块', 'Modules')} ${result.checked} / ${result.scope}</p>` : ''}
       ${result.message ? `<p>${esc(result.message)}</p>` : ''}
       ${notes.map((n) => `<p>${esc(n.file)}<br>${esc(n.message)}</p>`).join('')}
@@ -502,7 +502,7 @@ export function installPresets({
       ${
         result.digest
           ? `<details class="psFold"><summary>${tr('核验依据', 'Verification details')}${ic('down', 15)}</summary>
-        <small>${esc(result.toolchain || tr('未指定工具链', 'No toolchain set'))}${result.mathlib ? '<br>Mathlib · ' + esc(result.mathlib) : ''}<br>SHA-256 · ${esc(result.digest)}</small></details>`
+        <small>${esc(result.toolchain || tr('未指定工具链', 'No toolchain set'))}${result.mathlib ? '<br>Mathlib ' + esc(result.mathlib) : ''}<br>SHA-256 ${esc(result.digest)}</small></details>`
           : ''
       }
     </div>`
@@ -821,7 +821,7 @@ export function installPresets({
       )
       $('psCount').textContent = all
         ? `${tr('已选', 'Selected')} ${goals.length}`
-        : `${tr('已选', 'Selected')} ${picked.size} ${tr('· 依赖', '· Dependencies')} ${deps.size}`
+        : `${tr('已选', 'Selected')} ${picked.size} ${tr('依赖', 'Dependencies')} ${deps.size}`
     }
     let seq = 0,
       ready = false
@@ -839,7 +839,7 @@ export function installPresets({
           : tr('开始整理', 'Start')
       $('psMethod').textContent = manual
         ? tr('仅 Lean 核验', 'Lean checks only')
-        : tr('Curator · 使用模型额度', 'Curator · Uses model credits')
+        : tr('Curator 使用模型额度', 'Curator Uses model credits')
     }
     function update() {
       ready = false
@@ -914,7 +914,7 @@ export function installPresets({
       const choice = dest.value
       if (prior) prior.text = tr('原预设不可用', 'Original preset unavailable')
       for (const p of bases) {
-        const label = p.name + ' · v' + p.version
+        const label = p.name + ' v' + p.version
         if (p.id === initial.id) prior.text = label
         else dest.add(new Option(label, p.id))
       }
@@ -993,7 +993,7 @@ export function installPresets({
               const rows = ordered.filter((f) => f.group === i && matches(tokens, f.keywords))
               return rows.length
                 ? `<details class="psFold" ${q || !i || active.group === i ? 'open' : ''}>
-            <summary>${name} · ${rows.length} ${ic('down', 14)}</summary>
+            <summary>${name} ${rows.length} ${ic('down', 14)}</summary>
             ${rows
               .map(
                 (
@@ -1240,7 +1240,7 @@ export function installPresets({
         const request = { id: selected.id, version: Number(v), base: selected.latest }
         popup(
           tr('恢复预设版本', 'Restore preset version'),
-          `<p>${esc(selected.name)} · v${v} ${tr('将另存为新版。已使用此预设的项目保持原版本。', 'Saves a new version. Existing projects keep the version they already use.')}</p>`,
+          `<p>${esc(selected.name)} v${v} ${tr('将另存为新版。已使用此预设的项目保持原版本。', 'Saves a new version. Existing projects keep the version they already use.')}</p>`,
           btn('close', tr('取消', 'Cancel')) + btn('confirmRestore', tr('恢复', 'Restore'), '', 'primary'),
         )
         modal.querySelector('[data-ps=confirmRestore]').onclick = async (ev) => {

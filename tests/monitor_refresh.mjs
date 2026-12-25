@@ -130,6 +130,17 @@ try {
   await click('#pick')
   await click('.choice[data-select=sample]')
   await p.locator('body[data-page=tree]').waitFor()
+  // A live transition opens delivery once. Deliberate navigation after it survives refresh.
+  await click('nav [data-page=source]')
+  await click('nav [data-page=tree]')
+  const previous = { ...sample }
+  Object.assign(sample, run, { events_truncated: false, event_count: run.events.length })
+  await p.evaluate(() => window.sameFrame())
+  await p.locator('body[data-page=result] .pmResult').waitFor()
+  await click('nav [data-page=tree]')
+  await p.evaluate(() => window.sameFrame())
+  assert.equal(await p.getAttribute('body', 'data-page'), 'tree')
+  Object.assign(sample, previous)
   await p.goto('http://tenon.test/?run=sample&event=' + parallel)
   const position = await p.inputValue('#seek'),
     end = await p.getAttribute('#seek', 'max')

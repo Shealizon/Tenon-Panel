@@ -103,7 +103,7 @@ try {
     await p.fill('#psTarget', 'good')
     await p.click('#psVerify')
     await p.waitForSelector('.psOutcome[data-ok=true]', { timeout: 75000 })
-    assert.match(await p.innerText('.psOutcome'), /指定目标 · good/)
+    assert.match(await p.innerText('.psOutcome'), /指定目标 good/)
     await shot('target')
     await p.click('#savePreset .spaceFoot [data-ps=close]')
     await p.click('#psContent details:not([open]) summary')

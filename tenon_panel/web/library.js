@@ -7,7 +7,7 @@ export const stateText = {
   conditional: tr('条件核验通过', 'Conditional check passed'),
   source: tr('项目源码', 'Project source'),
   signature: tr('仅声明', 'Signature only'),
-  draft: tr('草稿 · 未核验', 'Unverified draft'),
+  draft: tr('草稿 未核验', 'Unverified draft'),
 }
 export function libraryView(run, frame, records, entities) {
   const byId = new Map(),

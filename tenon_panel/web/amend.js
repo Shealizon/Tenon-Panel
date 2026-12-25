@@ -47,7 +47,7 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
       `<textarea aria-label="${t('委托内容', 'Task description')}" spellcheck="false" ${edit ? '' : 'readonly'}>${value(draft)}</textarea>
       ${
         edit && info.items.length
-          ? `<details ${keep.size ? 'open' : ''}><summary>${t('保留原目标 ·', 'Keep original goals ·')} <span id="retainCount">${keep.size}</span>${ic('down', 16)}</summary>
+          ? `<details ${keep.size ? 'open' : ''}><summary>${t('保留原目标', 'Keep original goals')} <span id="retainCount">${keep.size}</span>${ic('down', 16)}</summary>
         ${info.items
           .map(
             (
@@ -70,8 +70,7 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
       dialog.querySelector('#revisionHint').textContent =
         (keep.size
           ? t('仅新增目标重新形式化', 'Formalize only the new goals')
-          : t('重新形式化全部目标', 'Formalize all goals again')) +
-        t(' · 保存后暂停', ' · Pause after saving')
+          : t('重新形式化全部目标', 'Formalize all goals again')) + t(' 保存后暂停', ' Pause after saving')
       dialog.querySelector('[data-rv="save"]').disabled =
         !draft.trim() || (draft.trim() === info.problem && keep.size === info.items.length)
     }
@@ -101,7 +100,7 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
     const data = await request('view', { version })
     body(
       t('委托 v', 'Task v') + version,
-      `<p class="revText">${value(data.problem)}</p><h3>${t('历史节点 ·', 'Past nodes ·')} ${data.nodes.length}</h3>` +
+      `<p class="revText">${value(data.problem)}</p><h3>${t('历史节点', 'Past nodes')} ${data.nodes.length}</h3>` +
         data.nodes
           .map(
             (
@@ -112,12 +111,12 @@ export async function amend({ view, post, ic, esc, poll, toast, studio }, sugges
         ${n.blocked ? `<p>${value(n.blocked)}</p>` : ''}${n.header ? `<pre>${value(n.header)}</pre>` : ''}
         ${(data.citations || [])
           .filter((c) => c.goal === n.goal)
-          .map((c) => `<small>${t('参考资料 · 第', 'Source · Line')} ${c.line}${t(' 行', '')} </small>`)
+          .map((c) => `<small>${t('参考资料 第', 'Source Line')} ${c.line}${t(' 行', '')} </small>`)
           .join('')}
-        ${n.children?.length ? `<small>${t('依赖', 'Dependencies')}　${value(n.children.join(' · '))}</small>` : ''}</details>`,
+        ${n.children?.length ? `<small>${t('依赖', 'Dependencies')}　${value(n.children.join(' '))}</small>` : ''}</details>`,
           )
           .join(''),
-      `<small>${t('只读 · 已存检查点', 'Read-only · Checkpoint saved')}</small>${button('back', t('返回', 'Back'))}`,
+      `<small>${t('只读 已存检查点', 'Read-only Checkpoint saved')}</small>${button('back', t('返回', 'Back'))}`,
     )
   }
   dialog.oncancel = (e) => {

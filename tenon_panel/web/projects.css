@@ -48,7 +48,7 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
-  gap: 2px;
+  gap: 6px;
   padding: 8px 0;
 }
 #sheet.pick .pmFilters::-webkit-scrollbar {
@@ -57,7 +57,7 @@
 #sheet.pick .pmFilters button {
   flex: none;
   font-size: 13px;
-  padding-inline: 6px;
+  padding-inline: 10px;
   outline-offset: -2px;
 }
 #sheet.pick .pmFilters button[aria-pressed='true'] {
@@ -66,7 +66,7 @@
 @container reader (max-width: 505px) {
   #sheet.pick .pmFilters button {
     font-size: 12.5px;
-    padding-inline: 4px;
+    padding-inline: 6px;
   }
 }
 #sheet.pick .pmFilters [data-filter='star'] svg {
@@ -142,7 +142,7 @@
   min-width: 0;
 }
 .projectState[data-tone='refuted'] {
-  color: #7042ba;
+  color: var(--refuted);
 }
 .pmStatus .projectState {
   font-weight: 500;
@@ -725,14 +725,14 @@
   flex-wrap: wrap;
 }
 .pmLinks {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 450px);
   margin: 28px auto 0;
-  gap: 4px;
+  gap: 6px 10px;
 }
 .pmLinks button {
+  justify-content: center;
   color: var(--sub);
   gap: 6px;
   font-size: 13px;
@@ -783,12 +783,10 @@
     align-items: stretch;
   }
   .pmLinks button {
-    flex: 1 1 0;
     flex-direction: column;
     gap: 5px;
     font-size: 12px;
     padding: 8px 2px;
-    max-width: 84px;
   }
   .pmResult .finding {
     flex-direction: column;
@@ -810,7 +808,7 @@
   }
   .pmFilters button {
     font-size: 12.5px;
-    padding-inline: 4px;
+    padding-inline: 6px;
   }
 }
 @media (max-width: 480px) {

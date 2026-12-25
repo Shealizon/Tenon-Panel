@@ -130,7 +130,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       }
       button.setAttribute('aria-pressed', !!depth)
       const levels = shown === Infinity ? tr('全部层级', 'All levels') : depthText(shown)
-      button.setAttribute('aria-label', descriptions[dir] + ' · ' + levels)
+      button.setAttribute('aria-label', descriptions[dir] + ' ' + levels)
       button.disabled = !limit && !depth
       trigger(dir).disabled = !limit
       button.parentElement.title =
@@ -141,7 +141,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
               ? tr('无直接依赖', 'No direct dependencies')
               : tr('暂无引用', 'No uses yet')
             : descriptions[dir] +
-              ' · ' +
+              ' ' +
               levels +
               tr('（最多 ', ' (max ') +
               limit +

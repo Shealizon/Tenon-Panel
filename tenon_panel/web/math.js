@@ -109,7 +109,7 @@ function formula({ body, display }, compact = false) {
     '" role="button" tabindex="0" ' +
     `aria-label="${tr('查看公式', 'View formula')} ` +
     escape(body) +
-    `" title="${tr('放大公式 · 复制', 'Enlarge formula · Copy')} LaTeX" data-tex="` +
+    `" title="${tr('放大公式 复制', 'Enlarge formula Copy')} LaTeX" data-tex="` +
     escape(body) +
     '">' +
     html +

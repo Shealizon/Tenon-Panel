@@ -21,7 +21,9 @@
 uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 ```
 
-长期使用建议安装到独立环境。以下命令会同时提供 `tenon`、`tenon-panel` 和 `tenon-desktop`。若终端找不到命令，运行 `uv tool dir --bin` 查看工具目录。
+这条命令只安装面板。即使没有 Tenon Core，也可以启动面板并离线浏览只读示例。需要完整 CLI 时，再显式提供下面的 `tenon-lean` 核心包。
+
+长期使用建议安装到独立环境。以下命令会显式加入核心包，同时提供 `tenon`、`tenon-panel` 和 `tenon-desktop`。若终端找不到命令，运行 `uv tool dir --bin` 查看工具目录。
 
 ```sh
 uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0

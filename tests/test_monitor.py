@@ -37,7 +37,10 @@ class MonitorTests(unittest.TestCase):
     def test_static_routes_cover_exactly_the_shipped_browser_assets(self):
         shipped = {p.relative_to(WEB).as_posix() for p in WEB.rglob("*") if p.is_file()}
         licenses = {"katex/LICENSE", "katex/fonts/OFL.txt", "pdfjs/LICENSE"}
-        self.assertEqual(shipped, {path for path, _ in ASSETS.values()} | licenses)
+        self.assertTrue((WEB.parent / "examples_data" / ASSETS["/recordings.json"][0]).is_file())
+        self.assertEqual(
+            shipped, {path for url, (path, _) in ASSETS.items() if url != "/recordings.json"} | licenses
+        )
         self.assertTrue(licenses.isdisjoint(path for path, _ in ASSETS.values()))
         self.assertEqual(sum(path.endswith(".woff2") for path in ASSETS), 20)
 

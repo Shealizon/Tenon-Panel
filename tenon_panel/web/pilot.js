@@ -186,7 +186,7 @@ export function installPilot({
   ]
     .map(
       ([op, glyph, label]) =>
-        `<button type="button" data-pilot="${op}" title="${label}" aria-label="${label}">${ic(glyph, 18)}${op === 'search' ? '<span>' + label + '</span>' : ''}</button>`,
+        `<button type="button" ${['preferences', 'search'].includes(op) ? 'class="panelLink"' : ''} data-pilot="${op}" title="${label}" aria-label="${label}">${ic(glyph, 18)}${['preferences', 'search'].includes(op) ? '<span>' + (op === 'search' ? tr('搜索结论', 'Search') : label) + '</span>' : ''}</button>`,
     )
     .join('')
   const historyButton = toolbar.querySelector('[data-pilot=history]')
@@ -282,6 +282,7 @@ export function installPilot({
     // Polling, navigation through history and reloads retain their selection.
     if (fresh) {
       remember('', '')
+      saved('promptRotation', (saved('promptRotation') || 0) + 1 + Math.floor(Math.random() * 12))
       current = null
       direct = null
       busy = false
@@ -294,8 +295,8 @@ export function installPilot({
         'stage',
         `<section id="pilotHome" class="pilotLanding">
         <div class="pilotGreeting"><h1>${tr('今天想研究什么？', 'What would you like to research today?')}</h1></div>
-        ${composition(true)}
         <div id="homePrompts" role="group" aria-label="${tr('推荐输入', 'Suggested prompts')}"></div>
+        ${composition(true)}
         <div id="pilotRecent"></div>
       </section>`,
       )
@@ -313,22 +314,41 @@ export function installPilot({
       .filter((r) => !r.archived)
       .sort((a, b) => (b.updated || b.created || '').localeCompare(a.updated || a.created || ''))
       .slice(0, 5)
-    const prompts = suggestions(state.index, examples, projectName, tr, state.collections?.groupName)
+    const prompts = suggestions(
+      state.index,
+      examples,
+      projectName,
+      tr,
+      state.collections?.groupName,
+      saved('promptRotation') || 0,
+    )
     const buttons = prompts.map(({ label, value, draft, runs }) => {
       const action = draft ? tr('填入输入框', 'Insert draft') : tr('发送给对话助手', 'Send to Pilot')
       const titles = runs.map((id) => projectName(state.index.find((r) => r.id === id)))
-      return `<button type="button" data-pilot="${draft ? 'fillPrompt' : 'prompt'}" data-answer="${esc(value)}" data-runs="${esc(runs.join(' '))}" aria-label="${esc(action + ' · ' + label)}" title="${esc([action, ...titles].join(' · '))}">${esc(label)}</button>`
+      return `<button type="button" data-pilot="${draft ? 'fillPrompt' : 'prompt'}" data-answer="${esc(value)}" data-runs="${esc(runs.join(' '))}" aria-label="${esc(action + ' ' + label)}" title="${esc([action, ...titles].join(' '))}">${esc(label)}</button>`
     })
     set('homePrompts', buttons.join(''))
     const shortcut = examples?.group
       ? `<button type="button" class="subtle" data-tg="examples">${tr('示例项目', 'Examples')}</button>`
       : ''
+    const folded = saved('recentFold') === true
+    const recentToggle =
+      list.length > 0
+        ? btn(
+            'toggleRecent',
+            folded ? tr('展开', 'Expand') : tr('收起', 'Collapse'),
+            folded ? 'down' : 'up',
+            `aria-expanded="${!folded}" aria-controls="homeRecentRows"`,
+            'subtle',
+          )
+        : ''
     set(
       'pilotRecent',
       list.length || shortcut
-        ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div>${list.map((r) => state.projectRow(r)).join('')}`
+        ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${recentToggle}${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div>${list.length ? `<div id="homeRecentRows" class="recentRows" ${folded ? 'hidden' : ''}>${list.map((r) => state.projectRow(r)).join('')}</div>` : ''}`
         : '',
     )
+    $('pilotHome').style.setProperty('--recent-count', folded ? 0 : Math.min(3, list.length))
     state.projects?.syncMenu?.()
     updatePromptVisibility()
   }
@@ -383,7 +403,7 @@ export function installPilot({
       fit()
     }
     el.onkeydown = (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !e.repeat) {
         e.preventDefault()
         if (!pending(current)) $('sendOwner').click()
       }
@@ -573,7 +593,7 @@ export function installPilot({
     q.kind === 'message'
       ? { user: tr('我的消息', 'My message'), pilot: tr('对话助手', 'Pilot'), owner: 'Owner' }[q.role]
       : {
-          paper: tr('参考资料 · 第 ', 'Source · Line ') + q.target?.split(':').at(-1) + tr(' 行', ''),
+          paper: tr('参考资料 第 ', 'Source Line ') + q.target?.split(':').at(-1) + tr(' 行', ''),
           lean: tr('Lean 代码', 'Lean code'),
           claim: tr('命题陈述', 'Claim'),
         }[q.kind]
@@ -587,7 +607,7 @@ export function installPilot({
     const preview =
       q.kind === 'lean' ? esc(title) : mathText(title.replace(/^\*\*(.+)\*\*$/u, '$1'), esc, true)
     return `<button type="button" class="quoteChip" data-pilot="previewQuote" data-index="${i}" ${id ? 'data-at="' + id + '"' : ''}
-      aria-label="${tr('查看引用 ·', 'View quote ·')} ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
+      aria-label="${tr('查看引用', 'View quote')} ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
   }
   function previewQuote(q) {
     const key = current.thread.id
@@ -707,7 +727,7 @@ export function installPilot({
     if (elapsed !== '--:--:--' && elapsed !== '00:00:00') stats.push(elapsed)
     set(
       'projectIntro',
-      `<strong>${mathText(projectName(run), esc, true)}</strong><div>${projectStatus(run).html}</div><small>${esc(stats.join(' · '))}</small>`,
+      `<strong>${mathText(projectName(run), esc, true)}</strong><div>${projectStatus(run).html}</div><small>${esc(stats.join(' '))}</small>`,
     )
   }
   function updateSuggestions() {
@@ -869,7 +889,7 @@ export function installPilot({
       attrs = `data-at="${m.id}"`
     if (c.type === 'saved')
       return `<div class="ctSaved">${ic('tick', 16)}${tr('已保存', 'Saved')}
-      ${btn('viewPreset', c.name + ' · v' + c.version, 'external', attrs)}</div>`
+      ${btn('viewPreset', c.name + ' v' + c.version, 'external', attrs)}</div>`
     if (t?.key !== c.key && c.summary)
       return operation(
         'ctPast',
@@ -892,10 +912,10 @@ export function installPilot({
         ]
           .filter(([, v]) => v)
           .map(([k, v]) => k + ' ' + v)
-          .join(' · ')
+          .join(' ')
       : ''
     const title = r
-      ? mathText(r.name, esc, true) + ' · v' + r.version
+      ? mathText(r.name, esc, true) + ' v' + r.version
       : esc(c.name || tr('整理预设', 'Prepare preset'))
     return operation(
       'ctResult' + (failed ? ' ctFailed' : ''),
@@ -904,7 +924,7 @@ export function installPilot({
       <div class="ctTitle">${failed ? taskStages[t.stage] : tr('Lean 核验通过', 'Lean checks passed')}<time>${elapsed(t.started, t.finished)}</time></div>
       ${r?.summary ? `<div class="chatBody">${mathText(r.summary)}</div>` : ''}
       ${stats ? `<small>${esc(stats)}</small>` : ''}
-      ${t.error ? `<p>${esc(taskStages[t.steps.at(-1).stage])} · ${esc(systemMessage(t.error))}</p>` : ''}
+      ${t.error ? `<p>${esc(taskStages[t.steps.at(-1).stage])} ${esc(systemMessage(t.error))}</p>` : ''}
       ${
         !failed && r.focus?.length
           ? `<div class="ctPicks">${r.focus
@@ -966,9 +986,9 @@ export function installPilot({
       button.toggleAttribute('data-replying', !!working && !count)
       const status = [count && count + tr(' 条未读', ' unread'), working && tr('正在回复', 'Replying')]
         .filter(Boolean)
-        .join(' · ')
+        .join(' ')
       const name = button.getAttribute('aria-label') || button.querySelector('span')?.textContent
-      button.title = status ? name + ' · ' + status : name
+      button.title = status ? name + ' ' + status : name
       if (status) button.setAttribute('aria-description', status)
       else button.removeAttribute('aria-description')
     }
@@ -1083,7 +1103,7 @@ export function installPilot({
             <button data-pilot="returnTask" ${attrs}>
             ${finished ? ic(ready ? 'shield' : 'alert', 19) : '<i class="spinner"></i>'}
             <span><b>${ready ? tr('预设核验通过', 'Preset verified') : esc(taskStages[t.stage])}</b>
-            <small>${esc(t.name || tr('预设整理', 'Preset preparation'))}${finished ? '' : ` · <time data-elapsed="${esc(t.started)}"></time>`}</small></span>
+            <small>${esc(t.name || tr('预设整理', 'Preset preparation'))}${finished ? '' : ` <time data-elapsed="${esc(t.started)}"></time>`}</small></span>
             ${finished ? tr('查看', 'View') : tr('返回', 'Back')}${ic('next', 14)}</button>
             ${finished ? icon('hideTask', 'close', tr('关闭提醒', 'Dismiss alert'), attrs) : ''}</div>`
             })
@@ -1149,7 +1169,7 @@ export function installPilot({
               projectStatus(project).label,
             ]
               .filter(Boolean)
-              .join(' · ')
+              .join(' ')
           : ''
         return `<button data-pilot="hit" data-row="${index}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}" data-run="${esc(i.run)}"
         data-version="${esc(i.version)}" data-decl="${esc(i.decl)}" title="${esc(i.statement)}">
@@ -1158,7 +1178,7 @@ export function installPilot({
       })
       .join('')
     if (dialog) return items || emptySearch(tr('无匹配结果', 'No matches'))
-    return `<div class="pilotHits"><div class="hitHead">${ic('search', 15)}${esc(modes[card.scope])} · ${mathText(card.query, esc, true)}<b>${card.total} ${tr('项', card.total === 1 ? 'item' : 'items')}</b></div>
+    return `<div class="pilotHits"><div class="hitHead">${ic('search', 15)}${esc(modes[card.scope])} ${mathText(card.query, esc, true)}<b>${card.total} ${tr('项', card.total === 1 ? 'item' : 'items')}</b></div>
       <div>${items || `<p>${tr('无匹配结果', 'No matches')}</p>`}</div></div>`
   }
   const emptySearch = (label) =>
@@ -1179,7 +1199,7 @@ export function installPilot({
       if (!(i >= 0)) return ''
       const project = view().index.find((p) => p.id === m.claim_refs[i].run)
       if (!project) return ''
-      const label = esc(projectName(project) + ' · ' + key)
+      const label = esc(projectName(project) + ' ' + key)
       return btn(
         'sourceClaim',
         key,
@@ -1229,7 +1249,7 @@ export function installPilot({
       })
       .filter(Boolean)
     return refs.length
-      ? `<details class="webSources"><summary>${ic('link', 15)}${tr('来源 ·', 'Sources ·')} ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
+      ? `<details class="webSources"><summary>${ic('link', 15)}${tr('来源', 'Sources')} ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
       : ''
   }
   function resources(card, last) {
@@ -1246,7 +1266,7 @@ export function installPilot({
           .join('')
         return `<section class="researchPaper"><div>${ic('book', 18)}<div>
         ${url ? `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${mathText(p.title, esc, true)} ${ic('external', 14)}</a>` : esc(p.title)}
-        <small>${esc([p.authors?.slice(0, 3).join(', '), p.arxiv && 'arXiv ' + p.arxiv].filter(Boolean).join(' · '))}</small></div></div>
+        <small>${esc([p.authors?.slice(0, 3).join(', '), p.arxiv && 'arXiv ' + p.arxiv].filter(Boolean).join(' '))}</small></div></div>
         <div class="paperActions">${files}${view().references ? btn('attachPaper', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), 'book', `data-name="${esc(p.files[0].name)}"`) : ''}${!last || card.action || card.type === 'choice' ? '' : btn('suggest', tr('形式化主要结论', 'Formalize main results'), 'target', `data-answer="${tr('请形式化这篇论文（', 'Formalize the main results of this paper (')}${esc(p.arxiv || p.title)}${tr('）的主要结论，使用已下载的附件', ') using the downloaded files')}"`)}</div></section>`
       })
       .join('')
@@ -1297,12 +1317,6 @@ export function installPilot({
     item(tr('模型并发', 'Model slots'), p.max_agents, p.max_agents !== 4)
     if (p.lean_slots != null)
       item(tr('Lean 并发', 'Lean slots'), p.lean_slots || tr('自动', 'Auto'), !!p.lean_slots)
-    item(
-      tr('保存位置', 'Save to'),
-      p.location || tr('Tenon 默认目录', 'Tenon default folder'),
-      p.location,
-      tr('自定义目录', 'Custom folder'),
-    )
     if (p.environment) item(tr('Lean 工程', 'Lean project'), p.environment)
     for (const [k, name] of Object.entries(limits)) {
       const value = p.budget[k],
@@ -1324,7 +1338,7 @@ export function installPilot({
       for (const [role, model] of roles)
         item(
           role === 'default' ? tr('项目默认', 'Project model') : role[0].toUpperCase() + role.slice(1),
-          model?.replace(/^api:[^:]+:/, 'API · ') || tr('跟随项目', 'Project default'),
+          model?.replace(/^api:[^:]+:/, 'API ') || tr('跟随项目', 'Project default'),
         )
     if (roles.length)
       diff.push(
@@ -1343,7 +1357,7 @@ export function installPilot({
         ? `<dt>${tr('历史请求', 'Past requests')}</dt><dd>${range('requests')} ${tr('次', 'requests')}</dd>
       <dt>${tr('Token', 'Tokens')}</dt><dd>${range('tokens')}</dd><dt>${tr('活跃时长', 'Active time')}</dt><dd>${range('seconds', 60)} ${tr('分钟', 'min')}</dd>
       <dt>${tr('建议请求上限', 'Suggested request limit')}</dt><dd>${e.suggested.toLocaleString()} ${tr('次', 'requests')}</dd>
-      <dt>${tr('估算依据', 'Based on')}</dt><dd>${e.count} ${tr('个相近项目 ·', 'similar projects ·')} ${esc(tr(e.confidence, { 低: 'low', 中: 'medium', 高: 'high' }[e.confidence] || e.confidence))}${tr('可信度', ' confidence')}</dd>`
+      <dt>${tr('估算依据', 'Based on')}</dt><dd>${e.count} ${tr('个相近项目', 'similar projects')} ${esc(tr(e.confidence, { 低: 'low', 中: 'medium', 高: 'high' }[e.confidence] || e.confidence))}${tr('可信度', ' confidence')}</dd>`
         : `<dt>${tr('用量预估', 'Usage estimate')}</dt><dd>${tr('参考不足', 'Insufficient data')}</dd>`
     const lines = p.files
       .map((f) =>
@@ -1371,7 +1385,7 @@ export function installPilot({
       ${card.applied ? '' : icon('draftCollection', 'pencil', tr('更改项目集', 'Change collection'), attr)}</section>`
           : ''
       }
-      <section class="commissionFiles">${lines}<span>${ic('layers', 15)}${esc(env)}${card.toolchain ? ' · Lean ' + esc(card.toolchain) : ''}</span></section>
+      <section class="commissionFiles">${lines}<span>${ic('layers', 15)}${esc(env)}${card.toolchain ? ' Lean ' + esc(card.toolchain) : ''}</span></section>
       ${diff.length ? `<section class="commissionDiff">${diff.join('')}</section>` : ''}
       <details><summary>${tr('全部配置', 'All settings')}${ic('down', 14)}${e.count >= 3 ? `<small>${tr('预计', 'Estimated')} ${range('seconds', 60)} ${tr('分钟', 'min')}</small>` : ''}</summary>
         <dl>${values.join('')}</dl><dl>${estimate}</dl></details>
@@ -1532,6 +1546,22 @@ export function installPilot({
         box.innerHTML = feedbackText(fields) + pictureStrip(fields.images, at)
         delete box.dataset.submission
         hydrateImages()
+        // A receipt is explicitly opened by the user. Load its thumbnails
+        // immediately even when the expanded details sit just below the
+        // viewport, so the copy remains usable without a second scroll.
+        await Promise.all(
+          [...box.querySelectorAll('img[data-image]:not([src])')].map(async (target) => {
+            try {
+              const { url } = await apiThread('image', { at, image: target.dataset.image })
+              if (target.isConnected) target.src = url
+            } catch {
+              if (target.isConnected) {
+                target.alt = tr('图片不可用', 'Image unavailable')
+                target.parentElement.disabled = true
+              }
+            }
+          }),
+        )
       } catch {
         box.textContent = tr(
           '未能读取提交内容，请重新展开',
@@ -1545,14 +1575,14 @@ export function installPilot({
   )
   function feedbackCard(card, id) {
     if (card.applied) {
-      const receipt = tr('反馈已提交 · #', 'Feedback submitted · #') + card.receipt,
+      const receipt = tr('反馈已提交 #', 'Feedback submitted #') + card.receipt,
         p = card.summary
       if (!p) return `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
       const copy = p.copy ? `<section data-submission="${esc(card.proposal)}"></section>` : ''
       return operation(
         'feedbackReceipt',
         esc(p.title),
-        `<p>${esc(feedbackTypes[p.category])}${p.images ? ` · ${p.images} ${tr('张图片', p.images === 1 ? 'image' : 'images')}` : ''}</p>` +
+        `<p>${esc(feedbackTypes[p.category])}${p.images ? ` ${p.images} ${tr('张图片', p.images === 1 ? 'image' : 'images')}` : ''}</p>` +
           copy,
         { receipt },
       )
@@ -1682,7 +1712,7 @@ export function installPilot({
         'ctRevision',
         tr('调整预设', 'Edit preset'),
         `<div>${mathText(card.params.instruction)}</div>
-        ${card.applied ? '' : `<small>${tr('Curator · 使用模型额度', 'Curator · Uses model credits')}</small>${btn('revise', card.params.reselect ? tr('确认重选范围', 'Confirm new scope') : tr('确认调整', 'Confirm changes'), 'arrow', `data-at="${id}"`)}`}`,
+        ${card.applied ? '' : `<small>${tr('Curator 使用模型额度', 'Curator Uses model credits')}</small>${btn('revise', card.params.reselect ? tr('确认重选范围', 'Confirm new scope') : tr('确认调整', 'Confirm changes'), 'arrow', `data-at="${id}"`)}`}`,
         { glyph: 'layers', receipt: card.applied ? tr('调整已提交', 'Changes submitted') : '' },
       )
     }
@@ -1817,6 +1847,17 @@ export function installPilot({
     }
     step(start)
   }
+  // Reuse the polling cadence. Only interpolate an unchanged worker sample,
+  // never add elapsed time to the next sample or to a completed message.
+  let activityClock
+  function liveSteps(data) {
+    const steps = data.activity,
+      last = steps.at(-1),
+      now = performance.now()
+    const key = [data.thread.id, data.stream, steps.length, last.kind, data.elapsed_ms ?? last.ms].join('/')
+    if (key !== activityClock?.key) activityClock = { key, at: now }
+    return [...steps.slice(0, -1), { ...last, ms: last.ms + Math.floor(now - activityClock.at) }]
+  }
   function liveAnswer(data) {
     const list = $('ownerList'),
       follow = nearEnd(list)
@@ -1828,11 +1869,12 @@ export function installPilot({
       )
       const progress = $('pilotProgress'),
         focus = progress.firstElementChild === document.activeElement
-      set('pilotProgress', processBody(data.activity, true))
+      set('pilotProgress', processBody(liveSteps(data), true))
       if (focus) progress.firstElementChild.focus({ preventScroll: true })
       const body = progress.nextElementSibling
       if (body.target !== data.preview) reveal(body, data.preview)
     } else {
+      activityClock = null
       cancelAnimationFrame(frame)
       set(
         'pilotStream',
@@ -1864,7 +1906,7 @@ export function installPilot({
           ref.line ? tr('第 ' + ref.line + ' 行', 'Line ' + ref.line) : '',
         ]
           .filter(Boolean)
-          .join(' · ')
+          .join(' ')
         return btn(
           'sourceProject',
           title,
@@ -2101,6 +2143,7 @@ export function installPilot({
       current.preview += data.delta
       current.status = data.status
       current.activity = data.activity
+      current.elapsed_ms = data.elapsed_ms
       current.offset = data.offset
       liveAnswer(current)
       return scheduleRead(current.preview ? 190 : 400)
@@ -2230,6 +2273,10 @@ export function installPilot({
     }
     clearTimeout(timer)
     busy = true
+    const landing = $('pilotHome')
+    const landingTransition =
+      landing?.classList.contains('pilotLanding') && !matchMedia('(prefers-reduced-motion:reduce)').matches
+    if (landingTransition) landing.classList.add('homeSubmitting')
     fit()
     try {
       const thread = current.thread.id
@@ -2275,12 +2322,33 @@ export function installPilot({
         if (!replay && input === $('ownerText') && pending(data))
           direct = { input, thread: data.thread.id, question: data.messages.at(-1)?.id }
         ++requests
+        const composer = landingTransition && $('ownerComposeBox')
+        const start = composer && composer.getBoundingClientRect()
         render(data, true)
+        if (start && composer.isConnected && data.messages.length) {
+          const end = composer.getBoundingClientRect()
+          const easing = 'cubic-bezier(.2,.8,.25,1)'
+          composer.animate(
+            [
+              { transform: `translate(${start.left - end.left}px,${start.top - end.top}px)` },
+              { transform: 'none' },
+            ],
+            { duration: 320, easing },
+          )
+          $('ownerList').animate(
+            [
+              { opacity: 0, transform: 'translateY(6px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 240, delay: 80, fill: 'backwards', easing },
+          )
+        }
       }
     } finally {
       if (run === context) {
         busy = false
         if (active()) fit()
+        if (landingTransition) landing.classList.remove('homeSubmitting')
       }
     }
   }
@@ -2595,7 +2663,7 @@ export function installPilot({
       `<label class="spaceField">${tr('模型', 'Model')}<select id="pilotModel">${choices.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
       <label class="spaceField">${tr('订阅保留 %', 'Reserve %')}<input id="pilotFloor" type="number" placeholder="${tr('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
       <label class="spaceField">${tr('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${tr('变更前确认', 'Confirm changes')}</option><option value="read">${tr('只读', 'Read-only')}</option></select></label>
-      <small>${s.project_floor ? tr('本项目至少保留 ', 'Project reserve ') + s.project_floor + '% · ' : ''}${tr('助手累计', 'Pilot total')} ${s.calls} ${tr('次请求', s.calls === 1 ? 'request' : 'requests')}${s.tokens != null ? ' · ' + s.tokens.toLocaleString() + tr(' Token', ' tokens') : ''}</small>`,
+      <small>${s.project_floor ? tr('本项目至少保留 ', 'Project reserve ') + s.project_floor + '% ' : ''}${tr('助手累计', 'Pilot total')} ${s.calls} ${tr('次请求', s.calls === 1 ? 'request' : 'requests')}${s.tokens != null ? ' ' + s.tokens.toLocaleString() + tr(' Token', ' tokens') : ''}</small>`,
       (context ? btn('settings', tr('项目设置', 'Project settings'), 'settings') : '') +
         btn('applyPrefs', tr('保存', 'Save'), '', '', 'primary'),
     )
@@ -2984,6 +3052,10 @@ export function installPilot({
       if (b.dataset.runs.split(' ').some((id) => id && !index.some((row) => row.id === id && !row.archived)))
         return refreshHome()
       return send(b.dataset.answer)
+    }
+    if (op === 'toggleRecent') {
+      saved('recentFold', saved('recentFold') !== true)
+      return refreshHome()
     }
     if (op === 'search') return search()
     if (op === 'attach') return $('ownerFiles').click()

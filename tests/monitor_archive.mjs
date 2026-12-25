@@ -113,14 +113,14 @@ try {
   for (const undo of [false, true]) {
     busy('*')
     await batch.getByRole('button', { name: undo ? '恢复本批' : '确认归档' }).click()
-    await batch.getByText('成功 0 · 失败 2').waitFor()
+    await batch.getByText('成功 0 失败 2').waitFor()
     assert.ok(await batch.evaluate((el) => el.open))
     assert.equal(await batch.locator('.opReceipt').count(), 0)
     assert.equal(await batch.getByText('项目忙碌').count(), 2)
     assert.equal((await rows()).filter((r) => r.archived).length, undo ? 2 : 0)
     busy(ids[0])
     await retry.click()
-    await batch.getByText('成功 1 · 失败 1').waitFor()
+    await batch.getByText('成功 1 失败 1').waitFor()
     assert.equal(await batch.getByText('项目忙碌').count(), 1)
     assert.deepEqual(
       (await rows()).filter((r) => r.archived).map((r) => r.id),

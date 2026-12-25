@@ -228,6 +228,9 @@
 .pxState.busy {
   color: #244dd9;
 }
+.pxState.refuted {
+  color: var(--refuted);
+}
 .pxState.warn {
   color: var(--warn);
 }

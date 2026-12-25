@@ -26,6 +26,8 @@
 uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 ```
 
+This installs only the panel. It can open setup and browse bundled read-only examples without installing Tenon Core. The full CLI is an explicit option below.
+
 <details>
 <summary>Keep Tenon installed, use Homebrew or build from source</summary>
 

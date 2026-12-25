@@ -27,27 +27,40 @@ try {
     const errors = [],
       calls = []
     p.on('pageerror', (e) => errors.push(e.message))
-    p.on('dialog', (d) => d.accept())
+    p.on('dialog', (d) => {
+      errors.push('unexpected native dialog')
+      return d.dismiss()
+    })
+    let codex = { status: 'ready', source: 'app', has_local: true }
+    const switches = []
     let mathlib = { status: 'optional' },
       paused = false
     const installing = { status: 'installing', elapsed: 125 }
     const sample = { ...installing, stage: 'download', done: 2500, total: 10000 }
     await p.route('**/api/setup', async (r) => {
-      const { action, keys } = r.request().postDataJSON()
+      const { action, keys, source } = r.request().postDataJSON()
       calls.push(action)
-      if (action === 'install') {
+      if (action === 'install' && keys[0] === 'codex') {
+        switches.push(source)
+        codex =
+          switches.length === 1
+            ? { ...codex, switch_failed: true }
+            : { ...codex, source, switch_failed: false, has_managed: true }
+      } else if (action === 'install') {
         assert.deepEqual(keys, ['mathlib'])
         mathlib = { ...installing, stage: 'deps' }
       }
       const ready = { status: 'ready' }
       await r.fulfill({
         json: {
-          rows: { core: ready, lean: ready, elan: ready, codex: ready, mathlib },
+          rows: { core: ready, lean: ready, elan: ready, codex, mathlib },
           prefs: settings,
           busy: mathlib.status === 'installing',
           current: 'mathlib',
           paused,
           checked: true,
+          verified: true,
+          preview: true,
         },
       })
     })
@@ -73,7 +86,22 @@ try {
         })
     }
     await p.goto(base + '?setup=1&lang=' + lang)
+    const managed = p.locator('[data-do=codex-managed]')
+    assert.match(await managed.innerText(), /安装独立版|Install isolated CLI/)
+    await managed.click()
+    await p
+      .locator('#package-codex')
+      .getByText(/切换失败|Switch failed/)
+      .waitFor()
+    assert.equal(await p.isEnabled('[data-do=advance]'), true)
+    await managed.click()
+    await p.click('[data-do=codex-local]')
+    await managed.waitFor()
+    assert.match(await managed.innerText(), /切换到独立版|Use managed CLI/)
+    assert.deepEqual(switches, ['managed', 'managed', 'local'])
     await p.click('[data-do=install-mathlib]')
+    await p.waitForSelector('dialog.setupDialog [data-ml="confirm"]')
+    await p.click('dialog.setupDialog [data-ml="confirm"]')
     const row = '#package-mathlib '
     await p.waitForSelector(row + '.mlMeter:not([aria-valuenow])')
     assert.equal(await p.innerText(row + '[data-ml-value]'), '02:05')
@@ -83,41 +111,47 @@ try {
     assert.ok(await bar.evaluate((el) => el.isConnected))
     assert.match(await p.innerText(row + '[data-ml-stage]'), /2,500.*10,000/)
     await shot('setup')
-    await p.click('#browse')
+    assert.equal(await p.isEnabled('[data-do=advance]'), true)
+    await p.click('[data-do=advance]')
     await p.waitForSelector('#tgMathlib [aria-valuenow="25"]')
-    await p.waitForSelector('#tgStatus')
-    const a = await p.locator('#tgStatus').boundingBox(),
-      b = await p.locator('#tgMathlib').boundingBox()
-    assert.ok(a.y + a.height <= b.y && b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height)
-    await shot('stack')
+    await p.click('[data-do=settings]')
+    await p.fill('#turns', '83')
+    await p.waitForSelector('#draftStatus')
+    assert.match(await p.innerText('#draftStatus'), /已自动保存|Draft saved/)
+    await p.reload()
+    await p.waitForSelector('#turns')
+    assert.equal(await p.inputValue('#turns'), '83')
+    await p.waitForSelector('#tgMathlib [aria-valuenow="25"]')
+    await shot('prefs')
+    await p.click('[data-do=step-0]')
+    await p.click('#browse')
+    await p.waitForSelector('#recording')
+    await p.waitForSelector('#tgMathlib [aria-valuenow="25"]')
+    assert.match(await p.innerText('body'), /只读示例|Read-only examples/)
+    await p.waitForSelector('#nav button')
+    await shot('readonly')
+    await p.click('#recording')
+    await p.waitForSelector('#package-mathlib [aria-valuenow="25"]')
     paused = true
-    await p.waitForSelector('#tgMathlib .stopped')
+    await p.waitForSelector('#package-mathlib .mlMeter.stopped')
     paused = false
     mathlib = { ...installing, stage: 'verify' }
-    await p.waitForSelector('#tgMathlib .mlMeter:not([aria-valuenow])')
+    await p.waitForSelector('#package-mathlib .mlMeter:not([aria-valuenow])')
     if (width < 500) {
       mathlib = { ...mathlib, cleaning: true }
-      await p.waitForSelector('#tgMathlib [data-ml-stage]:text("Cleaning up")')
+      await p.waitForSelector('#package-mathlib [data-ml-stage]:text("Cleaning up")')
     }
-    await p.click('#tgMathlib button')
-    assert.ok(await p.isHidden('#tgMathlib'))
     mathlib = width > 500 ? { status: 'ready' } : { status: 'error', code: 'command', stage: 'verify' }
-    await p.waitForSelector('#tgMathlib strong')
-    await p.waitForFunction(() => !document.querySelector('#tgMathlib .mlMeter'))
-    assert.match(await p.innerText('#tgMathlib'), width > 500 ? /已就绪/ : /failed/)
-    assert.equal(await p.isVisible('#tgMathlib a'), width < 500)
-    if (width < 500) {
-      await p.click('#tgMathlib a')
-      await p.waitForSelector(row + 'button[data-do=install-mathlib]')
-      assert.match(await p.innerText(row + '.failure'), /Verifying import failed/)
-    }
-    assert.equal(calls.filter((x) => x === 'install').length, 1)
+    await p.waitForFunction(() => !document.querySelector('#package-mathlib .mlMeter'))
+    assert.equal(await p.locator('#package-mathlib .mlMeter').count(), 0)
+    assert.match(await p.innerText('#package-mathlib'), width > 500 ? /Ready|就绪/ : /failed|安装组件失败/)
+    assert.equal(calls.filter((x) => x === 'install').length, switches.length + 1)
     assert.ok(calls.every((x) => ['check', 'install', 'state'].includes(x)))
     assert.deepEqual(errors, [])
     await p.close()
   }
   console.log(
-    'PASS Mathlib setup, examples, stacked notices, pause, hide, completion and error at 1200 and 375 px',
+    'PASS Codex switching and rollback, Mathlib progress, examples, pause and errors at 1200 and 375 px',
   )
 } finally {
   await browser?.close()

@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -23,6 +24,11 @@ HERE = Path(__file__).resolve().parent
 CHAIN = "leanprover/lean4:v4.35.0"
 LEAN_VERSION = CHAIN.split(":v")[-1]
 CODEX_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+CODEX_APPS = (
+    CODEX_APP,
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex",
+    "/Applications/Codex.app/Contents/MacOS/codex",
+)
 PACKAGES = ("core", "elan", "lean", "codex", "mathlib")
 MATHLIB_STAGES = ("deps", "build", "index", "download", "unpack", "verify", "publish")
 ROOT = Path(os.environ.get("TENON_TOOLS_HOME", Path.home() / ".local/share/tenon/desktop")).resolve()
@@ -31,16 +37,29 @@ ROOT = Path(os.environ.get("TENON_TOOLS_HOME", Path.home() / ".local/share/tenon
 def environment():
     suffix = ".exe" if WINDOWS else ""
     folders = [ROOT / "elan/bin", Path.home() / ".elan/bin", Path.home() / ".local/bin"]
-    if not WINDOWS:
+    elan_home = os.environ.get("ELAN_HOME")
+    if elan_home:
+        folders.append(Path(elan_home).expanduser() / "bin")
+    if WINDOWS:
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            folders.extend([Path(local) / "Programs/elan/bin", Path(local) / "bin"])
+        folders.append(Path("C:/Program Files/elan/bin"))
+    else:
         folders.extend([Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
     os.environ["PATH"] = os.pathsep.join(
         dict.fromkeys([str(ROOT / "bin"), *os.get_exec_path(), *map(str, folders)])
     )
     if (ROOT / ("elan/bin/elan" + suffix)).exists():
         os.environ["ELAN_HOME"] = str(ROOT / "elan")
-    tool = ROOT / ("bin/codex" + suffix)
-    if tool.is_file():
-        os.environ.setdefault("TENON_CODEX", str(tool))
+    tool = managed_codex()
+    if not os.environ.get("TENON_CODEX") and (ROOT / "use-local-codex").is_file():
+        if local := local_codex():
+            os.environ["TENON_CODEX"] = local
+    # A stale TENON_CODEX must not hide a freshly installed managed CLI.
+    selected = os.environ.get("TENON_CODEX")
+    if tool.is_file() and (not selected or not _candidate(selected)):
+        os.environ["TENON_CODEX"] = str(tool)
 
 
 def activate(folder):
@@ -80,11 +99,89 @@ def core_ready():
         return ""
 
 
+def core_source():
+    """Return a safe source label for the detected core, never a private path."""
+    path = core_path()
+    if path and (path / ".ready").exists():
+        return "managed"
+    try:
+        spec = importlib.util.find_spec("tenon_runtime")
+    except (ImportError, AttributeError, RuntimeError, ValueError):
+        spec = None
+    if spec and spec.origin:
+        return "local"
+    return ""
+
+
+def _candidate(path):
+    try:
+        path = Path(path).expanduser()
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    except (OSError, TypeError, ValueError):
+        pass
+    return None
+
+
+def managed_codex():
+    return ROOT / ("bin/codex.exe" if WINDOWS else "bin/codex")
+
+
 def codex():
     specified = os.getenv("TENON_CODEX")
     if specified:
-        return shutil.which(specified)
-    return shutil.which("codex") or (shutil.which(CODEX_APP) if sys.platform == "darwin" else None)
+        found = _candidate(specified)
+        if found:
+            return found
+        if "/" not in specified and "\\" not in specified:
+            return shutil.which(specified)
+        return None
+    return _candidate(managed_codex()) or local_codex()
+
+
+def local_codex():
+    candidates = []
+    if sys.platform == "darwin":
+        candidates.extend((CODEX_APP, *[path for path in CODEX_APPS if path != CODEX_APP]))
+    if WINDOWS:
+        local = os.environ.get("LOCALAPPDATA")
+        appdata = os.environ.get("APPDATA")
+        for folder in filter(None, (local, appdata)):
+            candidates.extend(
+                [
+                    Path(folder) / "Programs/Codex/codex.exe",
+                    Path(folder) / "Programs/OpenAI/Codex/codex.exe",
+                    Path(folder) / "npm/codex.cmd",
+                ]
+            )
+    paths = [p for p in os.get_exec_path() if p and Path(p).resolve() != ROOT / "bin"]
+    candidates.append(shutil.which("codex", path=os.pathsep.join(paths)))
+    return next(
+        (found for p in candidates if p and (found := _candidate(p)) and codex_source(found) != "managed"),
+        None,
+    )
+
+
+def tool_source(name):
+    path = shutil.which(name)
+    return "managed" if path and Path(path).resolve().is_relative_to(ROOT) else "local"
+
+
+def codex_source(tool):
+    if not tool:
+        return ""
+    try:
+        path = Path(tool).resolve()
+        managed = (ROOT / "bin").resolve()
+        if path.parent == managed:
+            return "managed"
+        if str(path).startswith(str(Path.home().resolve())):
+            return "local"
+        if sys.platform == "darwin" and "/Applications/" in str(path):
+            return "app"
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return "local"
 
 
 def inspect(args, timeout=7, cwd=None):
@@ -228,7 +325,8 @@ class Setup:
         self.account = None
         self.observed_codex = None
         self.catalog_cli = None
-        self.temporary = None
+        self.lean_cmd = []
+        self.local_cli = None
 
     def prefs(self):
         if not core_ready():
@@ -274,16 +372,27 @@ class Setup:
         environment()
         self.verified = False
         version = core_ready()
-        if self.temporary and core_path() and not (core_path() / ".ready").exists():
-            version = ""
-        self.update("core", "ready" if version else "missing", version=version)
+        self.update(
+            "core",
+            "ready" if version else "missing",
+            version=version,
+            **({"source": core_source()} if version else {}),
+        )
 
         def native():
             tool = codex()
+            if tool and codex_source(tool) != "managed":
+                self.local_cli = tool
             value = inspect([tool, "--version"]) if tool else ""
             status = codex_status(tool, value) if version else ("ready" if value else "missing")
             self.update(
-                "codex", status, version=value[:52], **({"code": "probe"} if status == "error" else {})
+                "codex",
+                status,
+                version=value[:52],
+                source=codex_source(tool),
+                has_local=bool(_candidate(self.local_cli) or local_codex()),
+                has_managed=bool(_candidate(managed_codex())),
+                **({"code": "probe"} if status == "error" else {}),
             )
             if version and not self.preview and status == "ready" and self.catalog_cli != (tool, value):
                 self.catalog_cli = (tool, value)
@@ -291,7 +400,12 @@ class Setup:
 
         def lean():
             elan = inspect(["elan", "--version"])
-            self.update("elan", "ready" if elan else "missing", version=elan.split(" (")[0][:42])
+            self.update(
+                "elan",
+                "ready" if elan else "missing",
+                version=elan.split(" (")[0][:42],
+                source=tool_source("elan") if elan else "",
+            )
             available = any(
                 line.partition(" ")[0] == CHAIN
                 for line in inspect(["elan", "toolchain", "list"]).splitlines()
@@ -312,19 +426,31 @@ class Setup:
                 and inspect(cmd + ["lake", "--version"])
             )
             self.lean_cmd = cmd
-            self.update("lean", "ready" if ok else "missing", version=LEAN_VERSION if ok else "")
+            self.update(
+                "lean",
+                "ready" if ok else "missing",
+                version=LEAN_VERSION if ok else "",
+                source=tool_source("elan" if cmd else "lean") if ok else "",
+            )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             a, b = pool.submit(native), pool.submit(lean)
             a.result()
             b.result()
+        self.check_mathlib()
+        self.checked = True
+
+    def check_mathlib(self):
         ready = False
-        if version:
+        if self.rows["core"]["status"] == "ready" and self.rows["lean"]["status"] == "ready":
             from tenon_runtime.presets import dispatch
 
             ready = dispatch(self.home, {"action": "systems"})["systems"][0]["ready"]
-        self.update("mathlib", "ready" if ready else "optional")
-        self.checked = True
+        if ready:
+            self.update("mathlib", "ready", source="managed")
+        else:
+            missing = [key for key in ("core", "lean") if self.rows[key]["status"] != "ready"]
+            self.update("mathlib", "optional", **({"blocked_by": missing} if missing else {}))
 
     def progress(self, key, done, total, speed=0):
         self.update(key, "installing", done=done, total=total, speed=int(speed))
@@ -435,16 +561,13 @@ class Setup:
             except ProcessLookupError:
                 pass
 
-    def install_core(self, temporary=False):
+    def install_core(self):
         pack = bundled()
         if pack:
             archive, expected = pack
             if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
                 raise ValueError("checksum")
             target = core_path()
-            if temporary:
-                self.temporary = tempfile.TemporaryDirectory()
-                target = Path(self.temporary.name) / "core"
             target.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=target.parent) as t:
                 tmp = Path(t) / "payload"
@@ -497,6 +620,9 @@ class Setup:
                         ELAN_HOME=str(ROOT / "elan"),
                     )
                 else:
+                    # Validate the staged binary before replacing a working installation.
+                    self.probe_codex(str(tool))
+                    self.checkpoint()
                     (ROOT / "bin").mkdir(exist_ok=True)
                     if WINDOWS:
                         for sibling in Path(t).iterdir():
@@ -506,12 +632,11 @@ class Setup:
                                 else:
                                     os.replace(sibling, ROOT / "bin" / sibling.name)
                     os.replace(tool, ROOT / "bin" / tool.name)
+                    self.select_codex(str(managed_codex()))
             environment()
         elif key == "lean":
             self.command(["elan", "toolchain", "install", CHAIN])
         elif key == "mathlib":
-            if not shutil.which("git"):
-                raise RuntimeError("git")
             self.command(
                 [
                     sys.executable,
@@ -548,23 +673,80 @@ class Setup:
                     raise
                 self.cancel.wait(0.3)
                 self.checkpoint()
-        self.update("lean", "ready", version=LEAN_VERSION)
+        self.update(
+            "lean", "ready", version=LEAN_VERSION, source=tool_source("elan" if self.lean_cmd else "lean")
+        )
         self.verified = True
 
-    def worker(self, keys, verify):
+    def probe_codex(self, tool):
+        value = inspect([tool, "--version"]) if tool else ""
+        if not value or (core_ready() and codex_status(tool, value) != "ready"):
+            raise RuntimeError("verify")
+
+    def select_codex(self, tool):
+        # Only a source preference persists. Personal login and sessions stay separate.
+        ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+        marker = ROOT / "use-local-codex"
+        if codex_source(tool) == "managed":
+            marker.unlink(missing_ok=True)
+        else:
+            marker.touch(mode=0o600)
+        os.environ["TENON_CODEX"] = tool
+        self.catalog_cli = self.account = self.observed_codex = None
+
+    def worker(self, keys, verify, source=None):
+        previous = None
+        old_tool = None
         try:
             # A failed example does not imply a missing installation, even for older clients.
             if not self.checked or not keys or self.rows["lean"].get("code") == "lean_check":
                 self.check()
             for key in keys:
                 self.checkpoint()
-                if self.rows[key]["status"] != "ready":
+                if key == "mathlib":
+                    continue
+                if key == "codex" and source:
+                    self.current = key
+                    old_tool = codex()
+                    if self.rows[key]["status"] == "ready":
+                        previous = self.rows[key]
+                    candidate = (
+                        (_candidate(self.local_cli) or local_codex())
+                        if source == "local"
+                        else _candidate(managed_codex())
+                    )
+                    if not candidate and source == "managed":
+                        self.install(key)
+                    else:
+                        self.update(key, "checking")
+                        self.probe_codex(candidate)
+                        self.checkpoint()
+                        self.select_codex(candidate)
+                    self.check()
+                    if self.rows[key]["status"] != "ready":
+                        raise RuntimeError("verify")
+                    previous = None
+                elif self.rows[key]["status"] != "ready":
                     self.install(key)
                     self.check()
                     if self.rows[key]["status"] != "ready":
                         raise RuntimeError("verify")
-            if verify and all(self.rows[k]["status"] == "ready" for k in ("core", "lean")):
+            optional = "mathlib" in keys and self.rows["mathlib"]["status"] != "ready"
+            if optional and verify and not shutil.which("git"):
+                self.current = "mathlib"
+                raise RuntimeError("git")
+            if (
+                verify
+                and (not optional or not self.verified)
+                and all(self.rows[k]["status"] == "ready" for k in ("core", "lean"))
+            ):
                 self.verify_lean()
+            if optional:
+                self.mathlib_started = time.monotonic()
+                self.install("mathlib")
+                self.check_mathlib()
+                if self.rows["mathlib"]["status"] != "ready":
+                    raise RuntimeError("verify")
         except InterruptedError:
             if self.current:
                 self.update(self.current, "missing")
@@ -594,6 +776,10 @@ class Setup:
             self.update(self.current or "core", "error", code=code, **details)
         finally:
             with self.lock:
+                if previous and old_tool:
+                    if codex() != old_tool:
+                        self.select_codex(old_tool)
+                    self.rows["codex"] = dict(previous, switch_failed=not self.cancel.is_set())
                 self.busy = False
                 self.mathlib_started = None
                 self.current = ""
@@ -601,9 +787,17 @@ class Setup:
 
     def state(self):
         rows = self.rows.copy()
+        if not self.resume.is_set() and self.current in rows:
+            rows[self.current] = dict(rows[self.current], paused=True)
         if self.mathlib_started is not None:
+            # Mathlib is queued behind the required tools.  Reporting it as
+            # installing made the whole setup look paused while Elan/Lean
+            # were still being prepared and gave users no useful progress.
             if rows["mathlib"]["status"] in ("optional", "checking", "missing"):
-                rows["mathlib"] = dict(status="installing", stage="prepare")
+                if not self.current or self.current == "mathlib":
+                    rows["mathlib"] = dict(status="installing", stage="prepare")
+                else:
+                    rows["mathlib"] = dict(status="queued", stage="prepare")
             if rows["mathlib"]["status"] == "installing":
                 rows["mathlib"] = dict(rows["mathlib"], elapsed=int(time.monotonic() - self.mathlib_started))
         return dict(
@@ -712,15 +906,12 @@ class Setup:
                     raise ValueError("Invalid preferences") from e
                 preferences.save(self.home, prefs)
                 return {"prefs": prefs}
-            if action == "browse":
-                if self.busy:
-                    raise ValueError()
-                if not core_ready():
-                    self.install_core(temporary=True)
-                return {"ok": True}
             if action in ("check", "install", "verify") and not self.busy:
                 keys = data.get("keys", []) if action == "install" else []
                 if not isinstance(keys, list) or any(k not in PACKAGES for k in keys):
+                    raise ValueError()
+                source = data.get("source")
+                if source is not None and (keys != ["codex"] or source not in ("managed", "local")):
                     raise ValueError()
                 keys = [
                     k
@@ -735,7 +926,9 @@ class Setup:
                     self.update("mathlib", "optional")
                 self.cancel.clear()
                 self.resume.set()
-                threading.Thread(target=self.worker, args=(keys, action != "check"), daemon=True).start()
+                threading.Thread(
+                    target=self.worker, args=(keys, action != "check", source), daemon=True
+                ).start()
             elif action == "pause" and self.busy:
                 self.resume.clear()
                 # Windows pauses at the next download or setup boundary.

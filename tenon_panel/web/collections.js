@@ -272,7 +272,7 @@ export function installCollections({
         return `<section class="clGroup" data-cl-target="${g.id}">
         <div class="clFolder">
           ${check}
-          <button class="clToggle" data-cl="toggle" data-id="${g.id}" aria-expanded="${open}" aria-controls="${id}" title="${esc([g.name, g.description].filter(Boolean).join(' · '))}">
+          <button class="clToggle" data-cl="toggle" data-id="${g.id}" aria-expanded="${open}" aria-controls="${id}" title="${esc([g.name, g.description].filter(Boolean).join(' '))}">
             ${ic('next', 14)}${g.id ? folder(g) : ''}<b>${hl(g.name)}</b><small>${items.length}</small>
           </button>
           ${g.id && !selecting ? small('edit', 'pencil', editName, `data-id="${g.id}"`) : ''}
@@ -331,7 +331,7 @@ export function installCollections({
     const skipped = selected.size - targets.length
     const action = archiveLabel()
     confirmDialog(
-      `${action} · ${count(targets.length)}`,
+      `${action} ${count(targets.length)}`,
       `<ul class="clArchive">${targets.map((r) => `<li>${esc(title(r))}</li>`).join('')}</ul>
       ${skipped ? `<small>${t(`将跳过 ${skipped} 个不可操作的项目`, `Skipping ${skipped} unavailable projects`)}</small>` : ''}`,
       action,
@@ -354,7 +354,7 @@ export function installCollections({
         if (!failed.length) resetSelection()
         toast(
           failed.length
-            ? t(`${failed.length} 个项目操作失败 · ${failed[0]}`, `${failed.length} failed · ${failed[0]}`)
+            ? t(`${failed.length} 个项目操作失败 ${failed[0]}`, `${failed.length} failed ${failed[0]}`)
             : t(`已${action} ${n} 个项目`, `${archived ? 'Archived' : 'Restored'} ${n}`),
         )
         paint()
@@ -480,7 +480,7 @@ export function installCollections({
             partial && t('部分记录', 'partial'),
           ]
             .filter(Boolean)
-            .join(' · ')
+            .join(' ')
           form.querySelector('.clBody').append(note)
         })
         .catch(() => {})
@@ -488,7 +488,7 @@ export function installCollections({
     form.querySelector('[data-cl=dissolve]')?.addEventListener('click', () => {
       confirmDialog(
         t('解散项目集', 'Dissolve collection'),
-        `<p>${esc(name(key))} · ${count(list().filter((r) => of(r.id) === key).length)}</p><p>${t('所有项目都将保留并移至未归类。', 'All projects will be kept and moved to Unassigned.')}</p>`,
+        `<p>${esc(name(key))} ${count(list().filter((r) => of(r.id) === key).length)}</p><p>${t('所有项目都将保留并移至未归类。', 'All projects will be kept and moved to Unassigned.')}</p>`,
         t('解散', 'Dissolve'),
         (_, version) => save('dissolve', { id: key }, version),
       )
@@ -543,7 +543,7 @@ export function installCollections({
       const text = title(r) + ' ' + (r.statement || '')
       const suggestion = rank(
         text,
-        state.groups,
+        state.groups.filter((g) => g.id !== state.examples?.group),
         state.members,
         projects.filter((p) => p.id !== r.id),
       )
@@ -581,7 +581,7 @@ export function installCollections({
     }
     const groups = [...state.groups, ...create]
     const origin = local
-      ? t('本地建议，无模型请求', 'Local suggestions · No model requests')
+      ? t('本地建议，无模型请求', 'Local suggestions No model requests')
       : t('助手建议', 'Suggested by Pilot')
     const createRow = (g) => {
       const marker = moves.length
@@ -593,7 +593,7 @@ export function installCollections({
     }
     const form = confirmDialog(
       heading,
-      `<p class="clNotice">${origin}${moves.length ? ' · ' + count(moves.length) : ''}</p>
+      `<p class="clNotice">${origin}${moves.length ? ' ' + count(moves.length) : ''}</p>
       ${create.length ? `<h3>${moves.length ? t('新建项目集', 'New collections') : t('选择要创建的项目集', 'Choose collections to create')}</h3>${create.map(createRow).join('')}` : ''}
       ${
         moves.length
@@ -602,7 +602,7 @@ export function installCollections({
                 (
                   row,
                   i,
-                ) => `<div class="clReview"><label><input type="checkbox" value="${i}" checked><span>${esc(row.title)}<small>${esc(name(of(row.id)))}${row.reason ? ' · ' + esc(row.reason) : ''}</small></span></label>
+                ) => `<div class="clReview"><label><input type="checkbox" value="${i}" checked><span>${esc(row.title)}<small>${esc(name(of(row.id)))}${row.reason ? ' ' + esc(row.reason) : ''}</small></span></label>
       <select aria-label="${esc(row.title)}" name="dest${i}">${choices(row.to, groups)}</select></div>`,
               )
               .join('')}`
@@ -653,7 +653,7 @@ export function installCollections({
   function proposal(card, id) {
     const { create, moves } = card.params
     return `<div class="clPilotCard">${ic('folder', 18)}
-      <span><strong>${reviewName}</strong><small>${count(moves.length)} · ${t(`新建 ${create.length} 个项目集`, `${create.length} new`)}</small></span>
+      <span><strong>${reviewName}</strong><small>${count(moves.length)} ${t(`新建 ${create.length} 个项目集`, `${create.length} new`)}</small></span>
       <button data-pilot="reviewCollections" data-at="${id}">${t('核对', 'Review')}${ic('next', 14)}</button></div>`
   }
   function intake(draft, editing) {
@@ -679,16 +679,21 @@ export function installCollections({
       if (manual) return
       const suggestion = rank(
         $('projectTitle').value + ' ' + $('commissionText').value.slice(0, 850),
-        state.groups,
+        state.groups.filter((g) => g.id !== state.examples?.group),
         state.members,
         list(),
       )
-      const key = suggestion?.group.id || ''
-      if (choose.value !== key) {
-        choose.value = key
-        choose.dispatchEvent(new Event('change'))
+      note.replaceChildren()
+      if (suggestion) {
+        const accept = document.createElement('button')
+        accept.type = 'button'
+        accept.textContent = t('建议加入 ', 'Suggested collection ') + suggestion.reason
+        accept.onclick = () => {
+          choose.value = suggestion.group.id
+          choose.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        note.append(accept)
       }
-      note.textContent = suggestion ? t('建议 · ', 'Suggested · ') + suggestion.reason : ''
     }
     choose.onchange = (e) => {
       if (e.bubbles || e.isTrusted) {

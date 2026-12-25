@@ -213,7 +213,7 @@ export async function reviewDeletion({ post, ic, esc, toast }, scope) {
     const extra = item.blocked
       ? reasons[item.blocked]
       : project
-        ? chats(item.chats) + (item.external ? t(' · 保留自选目录', ' · Custom folder kept') : '')
+        ? chats(item.chats) + (item.external ? t(' 保留自选目录', ' Custom folder kept') : '')
         : messages(item.messages)
     return `<li><div>${esc(item.title)}${project ? `<small>${esc(item.id)}</small>` : ''}</div><span>${extra}</span></li>`
   }
@@ -226,9 +226,9 @@ export async function reviewDeletion({ post, ic, esc, toast }, scope) {
       const tally = project ? count(n, ' 个项目', ' project', ' projects') : chats(n)
       const total = targets.reduce((sum, item) => sum + (project ? item.chats : item.messages), 0)
       const scopeName =
-        !project && batch ? (scope.run ? t('当前项目', 'Current project') : t('首页', 'Home')) + ' · ' : ''
+        !project && batch ? (scope.run ? t('当前项目', 'Current project') : t('首页', 'Home')) + ' ' : ''
       description.textContent = n
-        ? scopeName + tally + ' · ' + (project ? chats(total) : messages(total))
+        ? scopeName + tally + ' ' + (project ? chats(total) : messages(total))
         : t('暂无可删除的记录', 'Nothing can be deleted')
       items.innerHTML =
         `<ul>${targets.map(line).join('')}</ul>` +

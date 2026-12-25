@@ -123,6 +123,10 @@ def check(bundle, preview, extra_args, browse, home, *, lean=False):
                 "community.svg",
             ):
                 assert request(port, "/" + resource)
+            readonly = request(port, "/examples-readonly")
+            assert "只读示例".encode() in readonly and "无需安装组件".encode() in readonly
+            for resource in ("panel.css", "panel.js", "recordings.json"):
+                assert request(port, "/" + resource)
             initial = state(port)
             assert initial["preview"] is preview and initial["rows"]["core"]["status"] == "missing", initial
             if browse:
@@ -132,8 +136,10 @@ def check(bundle, preview, extra_args, browse, home, *, lean=False):
             assert initial["rows"]["lean"]["status"] == ("ready" if lean else "missing"), initial
             assert not (tools / "core").exists()
             if browse:
-                request(port, "/api/setup", action="browse")
+                assert len(json.loads(request(port, "/recordings.json"))["en"]["/api/runs"]) == 5
                 assert not (tools / "core").exists()
+                assert not (home / "data/runs").exists()
+                return
             else:
                 request(port, "/api/setup", action="install", keys=["core"])
                 updated = state(port)

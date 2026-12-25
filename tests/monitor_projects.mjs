@@ -213,7 +213,18 @@ try {
     await p.setViewportSize({ width, height: 740 })
     const singleRow = (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size === 1
     assert.equal(
-      await p.locator('.pmLinks button').evaluateAll(singleRow),
+      await p.locator('.pmLinks button').evaluateAll((els) => {
+        const boxes = els.map((el) => el.getBoundingClientRect())
+        return (
+          boxes.length > 0 &&
+          boxes.every(
+            (r, i) =>
+              r.left === boxes[i % 3].left &&
+              Math.round(r.top) === Math.round(boxes[3 * Math.floor(i / 3)].top) &&
+              (i < 3 || r.top >= boxes[i - 3].bottom),
+          )
+        )
+      }),
       true,
       'delivery actions at ' + width,
     )

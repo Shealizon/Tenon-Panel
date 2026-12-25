@@ -661,7 +661,7 @@ try {
   assert.equal(await stats.locator('[data-list=leanQueue] b').textContent(), '1')
   assert.equal(await stats.locator('[data-list=queue] b').textContent(), '3')
   const lean = stats.locator('[data-pool=lean] .usage')
-  assert.match(await lean.getAttribute('aria-label'), /Lean 并发 · 自动.*内存压力较高/s)
+  assert.match(await lean.getAttribute('aria-label'), /Lean 并发 自动.*内存压力较高/s)
   await lean.hover()
   await p.waitForFunction(
     () => getComputedStyle(document.querySelector('[data-pool=lean] .usage'), '::after').opacity === '1',
@@ -861,7 +861,7 @@ try {
   assert.equal(await sheet.locator('.task.conditional').count(), 0)
   assert.match(await active.innerText(), /条件通过\s*Lean 正式核验/)
   assert.equal(await rootCard.getAttribute('data-verdict'), 'conditional')
-  assert.match(await rootCard.getAttribute('aria-label'), /条件通过 · 正式核验中/)
+  assert.match(await rootCard.getAttribute('aria-label'), /条件通过 正式核验中/)
   assert.ok(await rootCard.locator('.problem').isVisible())
   await openFromGraph(rootCard)
   assert.match(await sheet.locator('.conditionNote').innerText(), /正在核验完整证明/)
@@ -1001,12 +1001,12 @@ try {
     await p.setViewportSize({ width, height: 800 })
     await atFrame(activity.warning)
     const row = active.locator('.task')
-    assert.equal(await row.locator('.longSearch strong').innerText(), '持续检索 · 尚未试证')
+    assert.equal(await row.locator('.longSearch strong').innerText(), '持续检索 尚未试证')
     assert.equal(await row.locator('.proofStats').count(), 0)
     await row.locator('.taskHeader').press('Enter')
     assert.match(
       await row.locator('.proofStats').innerText(),
-      /本次请求 13.*连续查阅 12.*尚无草稿.*最近操作 · 读取文件/s,
+      /本次请求 13.*连续查阅 12.*尚无草稿.*最近操作 读取文件/s,
     )
     assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     if (process.env.SCREENSHOTS)
@@ -1018,7 +1018,7 @@ try {
     await atFrame(activity.revise)
     assert.equal(await row.locator('.taskResult strong').innerText(), '修正证明')
     await row.locator('.taskHeader').click()
-    assert.match(await row.locator('.proofStats').innerText(), /草稿 v1.*最近进展 · 试检未通过/s)
+    assert.match(await row.locator('.proofStats').innerText(), /草稿 v1.*最近进展 试检未通过/s)
     assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     if (process.env.SCREENSHOTS)
       await sheet.screenshot({ path: process.env.SCREENSHOTS + '/revision-' + width + '.png' })
@@ -1032,7 +1032,7 @@ try {
   sample.events = flash.sample.events
   sample.event_count = sample.events.length
   await atFrame(flash.warning)
-  assert.equal(await active.locator('.longSearch strong').innerText(), '持续检索 · 尚未试证')
+  assert.equal(await active.locator('.longSearch strong').innerText(), '持续检索 尚未试证')
   await active.locator('.taskHeader').click()
   assert.match(await active.locator('.proofStats').innerText(), /本次请求 4.*连续查阅 3/s)
   if (process.env.SCREENSHOTS) await sheet.screenshot({ path: process.env.SCREENSHOTS + '/flash-320.png' })

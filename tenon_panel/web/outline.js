@@ -40,7 +40,7 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
       const badge = check
         ? `<span class="otShared" title="${esc(hint)}">${tr('反例检验', 'Counterexample')}</span>`
         : shared
-          ? `<span class="otShared" title="${tr('共用命题', 'Shared claim')}${source ? tr(` · 第 ${source} 层`, ` · Level ${source}`) : ''}">${ic('link', 14)}<span>${tr('共用', 'Shared')}</span></span>`
+          ? `<span class="otShared" title="${tr('共用命题', 'Shared claim')}${source ? tr(` 第 ${source} 层`, ` Level ${source}`) : ''}">${ic('link', 14)}<span>${tr('共用', 'Shared')}</span></span>`
           : ''
       return `<div class="otRow${here ? ' isCurrent' : ''}${anchor ? ' otRoot' : ''}" data-anchor="${esc(k)}" data-level="${source ?? level}">
         ${edge}${toggle || '<span class="otDot"></span>'}
@@ -76,7 +76,7 @@ export function installOutline({ stage, ic, esc, full, state, btn, heading, blan
           (open ? tr('收起', 'Collapse') : tr('展开', 'Expand')) +
           ' ' +
           code(k) +
-          ' · ' +
+          ' ' +
           children.length +
           tr(' 项', children.length === 1 ? ' item' : ' items')
         const toggle = children.length

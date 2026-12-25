@@ -6,6 +6,7 @@ import { budgetStop, runModes, concurrencyOptions } from './model.js'
 const { roleEditor, needsPrices } = await import('./models.js').catch(() => ({}))
 // The toolbar always shows the committed measurements. An editor can have
 // unsaved changes even while the run and its counters continue to advance.
+const fieldID = (k) => 'budget-' + (k === tokens ? 'units' : k)
 const tokens = 'max_tokens',
   responses = 'max_responses',
   floor = 'min_remaining_percent',
@@ -135,13 +136,13 @@ function summary(b) {
       count(responses) + t(' 轮响应', !b[responses] && b.responses === 1 ? ' response' : ' responses'),
     [attempts]: count(attempts) + t(' 次请求', ' requests'),
     [floor]: b.windows.length
-      ? (b.quota_fresh ? '' : t('上次', 'Last recorded · ')) +
-        (go ? 'OpenCode Go · ' : '') +
+      ? (b.quota_fresh ? '' : t('上次', 'Last recorded ')) +
+        (go ? 'OpenCode Go ' : '') +
         t('订阅剩余 ', 'Quota remaining ') +
         used(b, floor) +
         '%'
       : go
-        ? t('OpenCode Go · 额度未知', 'OpenCode Go · Quota unavailable')
+        ? t('OpenCode Go 额度未知', 'OpenCode Go Quota unavailable')
         : '',
   }
   const header =
@@ -157,7 +158,7 @@ function summary(b) {
         percent
   const primary =
     key === floor
-      ? b.windows.map((w) => period(w) + ' ' + w.remaining + '%').join(' · ')
+      ? b.windows.map((w) => period(w) + ' ' + w.remaining + '%').join(' ')
       : labels[key] || t('Token 记录不完整', 'Incomplete token count')
   const extra = [labels[tokens], labels[responses], labels[attempts], labels[fee]].filter(
     (s) => s && s !== primary,
@@ -166,7 +167,7 @@ function summary(b) {
   // Group short ancillary values, keeping the tooltip small even on old runs.
   const lines = []
   for (const s of extra) {
-    if (lines.length && lines.at(-1).length + s.length <= 20) lines[lines.length - 1] += ' · ' + s
+    if (lines.length && lines.at(-1).length + s.length <= 20) lines[lines.length - 1] += ' ' + s
     else lines.push(s)
   }
   return { ratio, header, primary, lines }
@@ -308,14 +309,14 @@ export function lowBudgets(b) {
   ]) {
     const left = b[key] - used(b, key)
     if (b[key] > 50 && left > 0 && left <= 30)
-      items.push({ key, text: t(`${label}剩余 ${left} ${unit}`, `${label} left · ${left}`) })
+      items.push({ key, text: t(`${label}剩余 ${left} ${unit}`, `${label} left ${left}`) })
   }
   if (b.quota_fresh && b.windows?.length) {
     const w = b.windows.reduce((a, c) => (a.remaining < c.remaining ? a : c))
     if (w.remaining <= Math.max(10, (b[floor] || 0) + 3)) {
-      const reserve = b[floor] ? t(' · 保留 ', ' · Reserve ') + b[floor] + '%' : ''
+      const reserve = b[floor] ? t(' 保留 ', ' Reserve ') + b[floor] + '%' : ''
       const reset = w.resets_at
-        ? ' · ' +
+        ? ' ' +
           new Date(w.resets_at * 1000).toLocaleString(t('zh-CN', 'en-GB'), {
             month: 'numeric',
             day: 'numeric',
@@ -372,7 +373,7 @@ function installWarnings({ ic, open }) {
       } catch {}
       return !hidden.has(item.id)
     })
-    const message = active.map((item) => item.text).join('　·　')
+    const message = active.map((item) => item.text).join('　')
     banner.hidden = !message
     const span = banner.querySelector('span')
     if (span.textContent !== message) span.textContent = message
@@ -417,8 +418,8 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
           <span>${metrics[k][0]}</span><em></em>${ic('next', 14)}</button>
         <div class="limitEditor" id="settings-${k}" hidden>
           <fieldset>
-          <div class="limitInput"><label for="budget-${k}">${metrics[k][0]}</label>
-          <input id="budget-${k}" inputmode="${k === fee ? 'decimal' : 'numeric'}" autocomplete="off" aria-label="${metrics[k][0]}" aria-describedby="preview-${k}" placeholder="${k === attempts ? t('必填', 'Required') : t('不限', 'No limit')}">
+          <div class="limitInput"><label for="${fieldID(k)}">${metrics[k][0]}</label>
+          <input id="${fieldID(k)}" type="text" inputmode="${k === fee ? 'decimal' : 'numeric'}" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" spellcheck="false" aria-label="${metrics[k][0]}" aria-describedby="preview-${k}" placeholder="${k === attempts ? t('必填', 'Required') : t('不限', 'No limit')}">
           <span>${metrics[k][1]}</span></div>
           <div class="budgetPresets">${metrics[k][2].map((n) => `<button data-add="${n}">${k === floor ? n + '%' : '+' + (k === fee ? amount(k, n) : n >= 10000 ? t(n / 10000 + ' 万', n / 1000 + 'k') : n)}</button>`).join('')}
           ${k === attempts ? '' : `<button data-off>${t('不限', 'No limit')}</button>`}</div>
@@ -471,7 +472,7 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
   el('#limitPane .budgetFoot').append(resumeButton)
   panel.hidden = false
   const row = (k) => el('[data-limit="' + k + '"]')
-  const input = (k) => el('#budget-' + k)
+  const input = (k) => el('#' + fieldID(k))
   // On short screens expose the controls, without scrolling for extra quota details.
   const revealEditor = () =>
     row(expanded)
@@ -629,7 +630,7 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
     if (Object.hasOwn(runModes, mode) && shortcut.className !== mode) {
       shortcut.className = mode
       shortcut.innerHTML = ic(mode, 18)
-      shortcut.title = runModes[mode].label + t('模式 · ', ' mode · ') + runModes[mode].goal
+      shortcut.title = runModes[mode].label + t('模式 ', ' mode ') + runModes[mode].goal
       shortcut.setAttribute(
         'aria-label',
         runModes[mode].label + t('模式，查看运行模式', ' mode, view run modes'),

@@ -91,10 +91,10 @@ function open(button, parent = null, restore = null) {
     row.option = option
     if (option.back) {
       row.setAttribute('data-back', '')
-      row.setAttribute('aria-label', tr('返回 · ', 'Back · ') + text)
+      row.setAttribute('aria-label', tr('返回 ', 'Back ') + text)
     } else if (!menu && source.submenu?.(option)) {
       row.setAttribute('data-next', '')
-      row.setAttribute('aria-label', text + ' · ' + source.submenuLabel)
+      row.setAttribute('aria-label', text + ' ' + source.submenuLabel)
     }
     if (option.disabled || option.parentElement?.disabled) row.setAttribute('aria-disabled', 'true')
     const chosen = editable ? button.value === option.value : option.selected

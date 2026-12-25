@@ -21,7 +21,9 @@ From the extracted directory, check the files and start the panel. The offline f
 uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 ```
 
-For a persistent installation, use the command below. The extra option exposes the core's `tenon` command alongside `tenon-panel` and `tenon-desktop`. Run `uv tool dir --bin` to find their directory.
+This command installs only the panel. It can open the setup page and browse the bundled read-only examples without Tenon Core. Add the `tenon-lean` core package explicitly when the full CLI is needed.
+
+For a persistent full installation, use the command below. The extra option adds the core package and exposes its `tenon` command alongside `tenon-panel` and `tenon-desktop`. Run `uv tool dir --bin` to find their directory.
 
 ```sh
 uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0

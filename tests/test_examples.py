@@ -80,6 +80,23 @@ class Examples(unittest.TestCase):
         self.assertFalse(run.get("example", False))
         self.assertTrue(run["interactive"])
 
+    def test_legacy_summary_is_view_only_and_bound_to_the_original_delivery(self):
+        self.start()
+        self.request("/api/examples", dict(action="import", key="add", lang="zh-CN"))
+        [row] = self.request("/api/runs")
+        run = row["id"]
+        view = self.request("/api/runs/" + run)
+        original = view["delivery"]["note"]
+        self.assertTrue(original)
+        view["delivery"]["note"] = ""
+        labels = examples.display_labels(self.home, run, view)
+        self.assertEqual(labels["delivery"]["example_summary"], original)
+        self.assertNotIn("example_summary", view["delivery"])
+        self.assertFalse(examples._example_summary(self.home, "different", view))
+        self.assertFalse(examples._example_summary(self.home, run, dict(view, integrity="stale")))
+        view["delivery"]["fingerprint"] = "other"
+        self.assertFalse(examples._example_summary(self.home, run, view))
+
     def test_failed_verification_is_invisible(self):
         self.start()
         from tenon_runtime.state import RunError

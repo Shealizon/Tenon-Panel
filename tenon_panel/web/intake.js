@@ -60,9 +60,9 @@ const sizeLabel = (size) =>
 const pathName = (path) => path.split('/').filter(Boolean).pop() || path
 const paths = {
   environment: ['env', t('Lean 环境', 'Lean environment'), t('基础 Lean', 'Basic Lean'), 'layers'],
-  location: ['storage', t('保存位置', 'Save to'), t('Tenon 默认目录', 'Tenon default folder'), 'goal'],
 }
 const fee = 'max_api_cents'
+const limitName = (key) => (key === 'max_tokens' ? 'unitLimit' : key)
 const limits = {
   max_tokens: t('Token 上限', 'Token limit'),
   max_responses: t('响应上限', 'Response limit'),
@@ -113,12 +113,12 @@ export function installIntake(
   const { maxAgentsLimit = 4 } = view()
   const ext = formats.join(t('、', ', '))
   const placement = (key, [id, label, , icon]) => `
-    <button type="button" class="intakeLine" id="${key === 'environment' ? 'addEnv' : 'addLocation'}"
+    <button type="button" class="intakeLine" id="addEnv"
       aria-expanded="false" aria-controls="${id}Field">${ic(icon, 17)}${label}<b id="${id}Summary"></b>${ic('next', 15)}</button>
     <div id="${id}Field" class="pathField" hidden>
-      ${key === 'environment' ? `<select hidden id="intakePreset" aria-label="${t('选择 Lean 预设', 'Select a Lean preset')}"></select>` : ''}
+      <select hidden id="intakePreset" aria-label="${t('选择 Lean 预设', 'Select a Lean preset')}"></select>
       <div><input id="${id}Path" type="text" name="${key}" aria-label="${label}${t('路径', ' path')}" autocomplete="off" spellcheck="false"
-        list="${id}Recent" placeholder="${key === 'environment' ? t('Lake 工程目录', 'Lake project folder') : t('上级目录', 'Parent folder')}" aria-describedby="${id}Hint">
+        list="${id}Recent" placeholder="${t('Lake 工程目录', 'Lake project folder')}" aria-describedby="${id}Hint">
         <button type="button" id="${id}Pick">${ic('goal', 16)}${t('选择', 'Choose')}</button>
         <button type="button" id="${id}Clear">${t('移除', 'Remove')}</button></div>
       <datalist id="${id}Recent"></datalist>
@@ -130,7 +130,6 @@ export function installIntake(
       <button type="button" id="closeCreate" class="icon" aria-label="${t('关闭窗口', 'Close window')}">${ic('close')}</button></div>
     <div class="intakeBody"><fieldset>
       <input type="text" name="title" id="projectTitle" autocomplete="off" maxlength="80" placeholder="${t('项目名称（选填）', 'Project name (optional)')}" aria-label="${t('项目名称', 'Project name')}" title="${t('留空自动命名', 'Leave blank for an automatic name')}">
-      <div id="clIntake" hidden></div>
       <div class="writeBox">
         <textarea id="commissionText" name="problem" rows="6" maxlength="50000" aria-label="${t('委托内容', 'Task description')}" placeholder="${t('输入目标或拖入文件…', 'Enter a goal or drop files here…')}"></textarea>
         <div class="chatBody requestPreview" id="draftPreview" tabindex="0" hidden></div>
@@ -149,6 +148,7 @@ export function installIntake(
       <div class="intakePaths">${Object.entries(paths)
         .map(([k, a]) => placement(k, a))
         .join('')}</div>
+      <div id="clIntake" hidden></div>
       <div id="proofMode" role="radiogroup" aria-label="${t('运行模式', 'Run mode')}">
         ${Object.entries(runModes)
           .map(
@@ -189,7 +189,7 @@ export function installIntake(
         <div class="intakeGrid">${Object.entries(limits)
           .map(
             ([k, v]) => `<label>${v}
-          <input name="${k}" type="number" ${k === fee ? 'min="0.01" step="0.01"' : 'min="1"'} ${k === 'min_remaining_percent' ? 'max="100"' : ''}
+          <input name="${limitName(k)}" autocomplete="off" type="number" ${k === fee ? 'min="0.01" step="0.01"' : 'min="1"'} ${k === 'min_remaining_percent' ? 'max="100"' : ''}
             inputmode="${k === fee ? 'decimal' : 'numeric'}" ${k === 'max_turns' ? 'value="60" required' : `placeholder="${t('不限', 'No limit')}"`}></label>`,
           )
           .join('')}</div>
@@ -273,10 +273,10 @@ export function installIntake(
       }
       presetSelect.replaceChildren(
         ...systems.map(
-          (s) => new Option(systemLabel(s.id) + (s.default ? t(' · 默认', ' · Default') : ''), s.id),
+          (s) => new Option(systemLabel(s.id) + (s.default ? t(' 默认', ' Default') : ''), s.id),
         ),
         new Option(t('本机目录', 'Local folder'), ''),
-        ...options.map((p) => new Option(p.name + ' · v' + p.version, p.id + '@' + p.version)),
+        ...options.map((p) => new Option(p.name + ' v' + p.version, p.id + '@' + p.version)),
       )
       presetSelect.hidden = !options.length && !systems.length
       presetSelect.value = preset ? preset.id + '@' + preset.version : system
@@ -306,13 +306,16 @@ export function installIntake(
     strategy: $('proofStrategy').value,
     evaluate_on_completion: $('evaluateOnCompletion').checked,
     environment: $('envPath').value.trim(),
-    location: $('storagePath').value.trim(),
+    // New projects always use Tenon's managed directory. Keep a legacy custom
+    // location only when editing an existing project, so saving it never moves
+    // the project just because the control is no longer shown.
+    ...(session?.location ? { location: session.location } : {}),
     useVerified: reuse.checked,
     budget: Object.fromEntries(
       Object.keys(limits)
         .filter((k) => k !== fee || catalog)
         .map((k) => {
-          const v = form.elements[k].value
+          const v = form.elements[limitName(k)].value
           return [k, v && k === fee ? Math.round(Number(v) * 100) : v || null]
         }),
     ),
@@ -354,27 +357,25 @@ export function installIntake(
       title.value = suggestTitle(problem.value, files[0]?.name, files[0]?.content?.slice(0, 4096))
     $('sourceInfo').textContent = [
       !problem.value.trim()
-        ? t('默认范围 · 主要结果与必要引理', 'Default scope · Main results and required lemmas')
+        ? t('默认范围 主要结果与必要引理', 'Default scope Main results and required lemmas')
         : '',
       files.some((f) => /\.lean$/i.test(f.name))
         ? t('Lean 附件仅作参考', 'Lean attachments are for reference only')
         : '',
     ]
       .filter(Boolean)
-      .join(' · ')
+      .join(' ')
     $('sourceInfo').hidden = !files.length || !$('sourceInfo').textContent
     submit.disabled =
       preparing ||
       (!system && !preset && $('envPick').disabled) ||
-      $('storagePick').disabled ||
       !hasContent ||
       files.some((f) => !f.content && !f.referenceOnly) ||
       (!reuse.checked &&
         !preset &&
         !system &&
         (systems.length || !$('envField').hidden) &&
-        !$('envPath').value.trim()) ||
-      (!$('storageField').hidden && !$('storagePath').value.trim())
+        !$('envPath').value.trim())
     submit.textContent = preparing
       ? t('处理中…', 'Working…')
       : session?.edit || session?.onDraft
@@ -385,9 +386,7 @@ export function installIntake(
     form.querySelector('fieldset').disabled = preparing
     $('closeCreate').disabled = $('clearCreate').disabled = $('undoClear').disabled = preparing
     $('clearCreate').hidden =
-      !!session?.edit ||
-      !$('undoClear').hidden ||
-      (!hasContent && !title.value && !$('envPath').value.trim() && !$('storagePath').value.trim())
+      !!session?.edit || !$('undoClear').hidden || (!hasContent && !title.value && !$('envPath').value.trim())
   }
   function change() {
     if (autoSystem && system !== preferred()) {
@@ -450,9 +449,9 @@ export function installIntake(
               ? empty
               : [info?.name || pathName(value), info?.version, info?.mathlib ? 'Mathlib' : '']
                   .filter(Boolean)
-                  .join(' · ')
+                  .join(' ')
       if (isEnv) {
-        if (!fixed && preset) summary.textContent = preset.name + ' · v' + preset.version
+        if (!fixed && preset) summary.textContent = preset.name + ' v' + preset.version
         if (!fixed && system) summary.textContent = systemLabel(system)
         if (!fixed && !system && !preset && systems.length && !value && !message)
           summary.textContent = t('本机目录', 'Local folder')
@@ -473,7 +472,7 @@ export function installIntake(
           ...(info?.warnings || []),
         ]
           .filter(Boolean)
-          .join(' · ') ||
+          .join(' ') ||
         note
       if (isEnv && preset) hint.textContent = ''
       if (isEnv && system) {
@@ -482,7 +481,7 @@ export function installIntake(
           ? [
               'Lean ' + row.version,
               ...(row.ready ? [] : [t('首次使用需下载依赖', 'First use requires downloading dependencies')]),
-            ].join(' · ')
+            ].join(' ')
           : ''
       }
       hint.toggleAttribute('data-error', !!message)
@@ -597,8 +596,7 @@ export function installIntake(
       },
     }
   }
-  const environment = directory('environment'),
-    location = directory('location')
+  const environment = directory('environment')
   reuse.onchange = () => {
     environment.status()
     change()
@@ -617,14 +615,14 @@ export function installIntake(
       <button type="button" data-preview="${i}" ${f.content ? '' : 'disabled'} title="${esc(f.path || f.name)}">
         ${ic('file', 15)}<b>${esc(f.original && !f.pdf ? f.original : f.name)}</b></button>
       ${f.pages && !f.pdf ? `<small>${f.pages} ${t('页', f.pages === 1 ? 'page' : 'pages')}</small>` : ''}${sourceChoice(f, i, esc)}
-      ${f.referenceOnly ? `<small>${t('无文字层 · 仅存原件', 'No text layer · Original only')}</small>` : !f.content ? `<small>${t('请重新添加', 'Add this file again')}</small>` : many && i === main ? `<small>${t('主文档', 'Main document')}</small>` : ''}
+      ${f.referenceOnly ? `<small>${t('无文字层 仅存原件', 'No text layer Original only')}</small>` : !f.content ? `<small>${t('请重新添加', 'Add this file again')}</small>` : many && i === main ? `<small>${t('主文档', 'Main document')}</small>` : ''}
       ${many && i > 0 && !f.referenceOnly ? action('main', i, t('设为主文档', 'Set as main'), 'target') + action('up', i, t('上移', 'Move up'), 'prev') : ''}
       ${i < files.length - 1 ? action('down', i, t('下移', 'Move down'), 'next') : ''}
       ${action('remove', i, t('移除 ', 'Remove ') + esc(f.name), 'close')}</div>`,
       )
       .join('')
     $('filesSize').textContent = files.length
-      ? files.length + ' / 8 · ' + sizeLabel(files.reduce((sum, f) => sum + (f.size || 0), 0))
+      ? files.length + ' / 8 ' + sizeLabel(files.reduce((sum, f) => sum + (f.size || 0), 0))
       : ''
   }
   $('attached').onclick = async (e) => {
@@ -701,11 +699,11 @@ export function installIntake(
         { name, size: file.size },
       ])
       if (existing < 0 && files.length >= 8) {
-        invalid.push(file.name + t(' · 最多添加 8 个文件。', ' · Add up to 8 files.'))
+        invalid.push(file.name + t(' 最多添加 8 个文件。', ' Add up to 8 files.'))
         continue
       }
       if (reason) {
-        invalid.push(file.name + ' · ' + reason)
+        invalid.push(file.name + ' ' + reason)
         continue
       }
       try {
@@ -737,7 +735,7 @@ export function installIntake(
           added = true
         }
       } catch (err) {
-        invalid.push(file.name + ' · ' + err.message)
+        invalid.push(file.name + ' ' + err.message)
       }
     }
     preparing = false
@@ -852,7 +850,7 @@ export function installIntake(
     $('evaluateOnCompletion').checked = draft.evaluate_on_completion === true
     for (const key of Object.keys(limits)) {
       const v = draft.budget?.[key] ?? (key === 'max_turns' ? prefs.max_turns || 60 : '')
-      form.elements[key].value = key === fee && v ? v / 100 : v
+      form.elements[limitName(key)].value = key === fee && v ? v / 100 : v
     }
     const api = catalog?.active ? catalog.active !== 'codex' : !!catalog?.connections?.length
     form.elements[fee].closest('label').hidden = !api && !draft.budget?.[fee]
@@ -943,7 +941,10 @@ export function installIntake(
       preset || system ? '' : draft.environment || '',
       !!draft.environment_missing && !preset && !system,
     )
-    location.reset(draft.location || '')
+    // Location is intentionally not user-editable. Existing projects retain
+    // their legacy location through the session when an edit is saved. New
+    // projects and copies always use Tenon's managed directory.
+    if (session) session.location = session.edit ? draft.location || session.location || '' : ''
     requestID = draft.requestID || ''
     listFiles()
     update()
@@ -985,10 +986,6 @@ export function installIntake(
     try {
       if (!(await environment.validate())) {
         focus = $('envPath')
-        return
-      }
-      if (!(await location.validate())) {
-        focus = $('storagePath')
         return
       }
       requestID ||= crypto.randomUUID().replaceAll('-', '')
@@ -1040,7 +1037,6 @@ export function installIntake(
       if (!id)
         throw new Error(t('未取得项目编号，请检查项目列表。', 'Missing project ID. Check the project list.'))
       environment.remember()
-      location.remember()
       store(session.key, null)
       create.close()
       cancelUndo()
@@ -1117,11 +1113,11 @@ export function installIntake(
         if (start) $('draftLabel').textContent = t('启动将使用模型额度', 'Starting uses your model allowance')
         else if (saved && !initial)
           $('draftLabel').textContent = files.some((f) => !f.content)
-            ? t('草稿已恢复 · 请补充附件', 'Draft restored · Reattach files')
+            ? t('草稿已恢复 请补充附件', 'Draft restored Reattach files')
             : t('草稿已恢复', 'Draft restored')
         else if (copy)
           $('draftLabel').textContent = template.useCurrentModels
-            ? t('原连接不可用 · 已载入系统模型', 'Original connection unavailable · System models loaded')
+            ? t('原连接不可用 已载入系统模型', 'Original connection unavailable System models loaded')
             : t('独立副本', 'Independent copy')
       } catch (err) {
         toast(err.message)

@@ -9,7 +9,7 @@ body[data-page='home'] header {
   grid-template-columns: auto minmax(0, 1fr);
 }
 body[data-page='home'] #nav:empty,
-body:not([data-page='home']) header .pilotActions :is([data-pilot='history'], [data-pilot='start'], span),
+body:not([data-page='home']) header .pilotActions :is([data-pilot='history'], [data-pilot='start']),
 .pilotActions:empty {
   display: none;
 }
@@ -23,16 +23,16 @@ header .pilotActions button {
   padding: 9px 12px;
   white-space: nowrap;
 }
-header .pilotActions [data-pilot]:not([data-pilot='search']) {
+header .pilotActions button:not(.panelLink) {
   width: 36px;
   height: 36px;
   padding: 0;
 }
-header .pilotActions [data-pilot='search'] {
+body[data-page='home'] header .pilotActions [data-pilot='preferences'] {
   position: relative;
   margin-left: 15px;
 }
-header .pilotActions [data-pilot='search']::before {
+body[data-page='home'] header .pilotActions [data-pilot='preferences']::before {
   content: '';
   width: 1px;
   height: 16px;
@@ -45,14 +45,43 @@ header .pilotActions button:hover {
   color: var(--blue);
   background: var(--soft);
 }
-body:not([data-page='home']) header .pilotActions [data-pilot='search'] {
-  margin: 0;
-  width: 36px;
-  height: 36px;
-  padding: 0;
+/* Home and Pilot actions share the project toolbar's disclosure state. */
+header #pilotToolbar button.panelLink,
+body[data-page='home'] header .panelLink {
+  --motion: 140ms cubic-bezier(0.2, 0.68, 0.32, 1);
+  display: inline-flex;
+  flex: none;
+  gap: 0;
+  height: 38px;
+  padding: 0 10px;
 }
-body:not([data-page='home']) header .pilotActions [data-pilot='search']::before {
-  display: none;
+header #pilotToolbar button.panelLink span,
+body[data-page='home'] header .panelLink span {
+  margin-left: calc(6px * var(--open));
+  overflow: hidden;
+  opacity: var(--open);
+  transition:
+    margin-left var(--motion),
+    opacity 100ms;
+}
+@media (min-width: 821px) {
+  /* All buttons release the same space that the incoming caption needs. */
+  header #pilotToolbar button.panelLink,
+  body[data-page='home'] header .panelLink {
+    width: calc(38px + var(--open) * var(--action-label, 64px));
+    transition:
+      width var(--motion),
+      background-color 120ms;
+  }
+  :lang(en) body[data-page='home'] .tools {
+    --action-label: 94px;
+  }
+  :lang(en) body:not([data-page='home']) #pilotToolbar button.panelLink {
+    font-size: 13px;
+  }
+}
+.tools:has(#pilotToolbar .panelLink:is(:hover, :focus-visible)) .panelLinks {
+  --caption: 0px;
 }
 body:has(#pilotToolbar [data-pilot='preferences']) #dock #settings {
   display: none;
@@ -62,6 +91,13 @@ body:has(#settings[data-draft]) #pilotToolbar [data-pilot='preferences'] {
   background: var(--soft);
 }
 @container project-tools (max-width: 490px) {
+  header #pilotToolbar button.panelLink span {
+    display: none;
+  }
+  header #pilotToolbar button.panelLink {
+    padding: 0;
+  }
+  header #pilotToolbar button.panelLink,
   header #pilotToolbar [data-pilot]:is(button) {
     width: clamp(26px, 7cqw, 34px);
     height: 34px;
@@ -106,7 +142,10 @@ body:has(#settings[data-draft]) #pilotToolbar [data-pilot='preferences'] {
     height: 39px;
     padding: 0;
   }
-  body[data-page='home'] :is(.panelLink, .pilotActions button) span {
+  body[data-page='home'] header :is(#pilotToolbar button.panelLink, .panelLink) {
+    padding: 0;
+  }
+  body[data-page='home'] header :is(#pilotToolbar button.panelLink, .panelLink) span {
     display: none;
   }
 }
@@ -124,10 +163,10 @@ body:has(#settings[data-draft]) #pilotToolbar [data-pilot='preferences'] {
   body[data-page='home'] :is(.panelLink, .pilotActions button) {
     width: clamp(32px, 10vw, 39px);
   }
-  header .pilotActions [data-pilot='search'] {
+  body[data-page='home'] header .pilotActions [data-pilot='preferences'] {
     margin-left: 12px;
   }
-  header .pilotActions [data-pilot='search']::before {
+  body[data-page='home'] header .pilotActions [data-pilot='preferences']::before {
     left: -6px;
   }
   body[data-page='home'] #pick {
@@ -177,9 +216,14 @@ body[data-page='home'] #stage {
 }
 #pilotHome.pilotLanding {
   align-self: flex-start;
-  margin-block: clamp(0px, 42dvh - 225px, 26dvh) auto;
+  margin-block: max(0px, calc(50dvh - 258px - var(--recent-count, 0) * 30px)) auto;
   height: auto;
   padding: clamp(20px, 5vh, 52px) 0 24px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pilotHome.pilotLanding {
+    transition: margin-block-start 0.22s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
 }
 #pilotHome.pilotLanding #ownerComposeBox {
   display: flex;
@@ -306,18 +350,20 @@ body[data-page='home'] #stage {
   color: #546fab;
 }
 #homePrompts {
-  order: 1;
-  width: min(648px, 98%);
-  margin: 14px auto 0;
+  width: min(560px, 96%);
+  margin: 0 auto 12px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px 10px;
 }
 #homePrompts[hidden] {
-  display: none;
+  /* Keep the composer anchored while input attachments hide suggestions. */
+  display: grid !important;
+  visibility: hidden;
+  pointer-events: none;
 }
 #homePrompts button {
-  justify-content: flex-start;
+  justify-content: center;
   padding: 9px 14px;
   border: 1px solid #e2e8f3;
   background: rgba(255, 255, 255, 0.66);
@@ -328,7 +374,7 @@ body[data-page='home'] #stage {
   line-height: 1.45;
   border-radius: 10px;
   overflow-wrap: anywhere;
-  text-align: left;
+  text-align: center;
   text-wrap: pretty;
 }
 #homePrompts button:is(:hover, :focus-visible) {
@@ -374,7 +420,7 @@ body[data-page='home'] #stage {
   #homePrompts {
     grid-template-columns: 1fr;
     gap: 4px;
-    margin-block-start: 9px;
+    margin: 0 auto 8px;
   }
   #homePrompts button {
     padding-block: 7px;
@@ -438,6 +484,22 @@ body[data-page='home'] #stage {
   margin: 18px auto 4px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+#homeRecentRows {
+  overflow: hidden;
+}
+#pilotRecent .psHead [data-pilot='toggleRecent'] {
+  min-width: 58px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pilotHome.pilotLanding.homeSubmitting :is(#homePrompts, #pilotRecent, .pilotGreeting) {
+    opacity: 0;
+    transform: translateY(-8px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.34s cubic-bezier(0.2, 0.76, 0.2, 1);
+    pointer-events: none;
+  }
 }
 #pilotRecent > .psHead {
   padding-left: 10px;
@@ -2200,6 +2262,14 @@ details.pilotFold {
 }
 /* In the two-row header reserve the end of the stage row for global actions. */
 @media (max-width: 820px) {
+  header #pilotToolbar button.panelLink {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  header #pilotToolbar button.panelLink span {
+    display: none;
+  }
   body:not([data-page='home']) header:has(#pilotToolbar [data-pilot='search']) #nav {
     margin-right: 76px;
   }

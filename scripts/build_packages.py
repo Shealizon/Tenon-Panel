@@ -45,6 +45,8 @@ def verify_package(folder, name):
                 "tenon_panel/desktop_session.py",
                 "tenon_panel/web/panel.js",
                 "tenon_panel/web/start.html",
+                "tenon_panel/assets.py",
+                "tenon_panel/examples_data/recordings.json.gz",
                 "tenon_panel/installers.json",
             ],
         }

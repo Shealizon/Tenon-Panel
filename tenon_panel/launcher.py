@@ -17,21 +17,9 @@ if __package__ in (None, ""):
 from tenon_panel import __version__
 from tenon_panel.desktop_session import endpoint, reserve, serve
 from tenon_panel.local_http import LoopbackServer, detached_info
-from tenon_panel.setup_service import HERE, Setup, core_ready, environment
+from tenon_panel.setup_service import Setup, core_ready, environment
 
-FILES = {
-    "start.html": "text/html",
-    "start.css": "text/css",
-    "controls.js": "text/javascript",
-    "controls.css": "text/css",
-    "start.js": "text/javascript",
-    "mathlib.js": "text/javascript",
-    "i18n.js": "text/javascript",
-    "lean.svg": "image/svg+xml",
-    "community.svg": "image/svg+xml",
-    "codex.png": "image/png",
-    "mark.svg": "image/svg+xml",
-}
+from tenon_panel.assets import ASSETS, asset
 
 
 class Bootstrap(BaseHTTPRequestHandler):
@@ -65,10 +53,12 @@ class Bootstrap(BaseHTTPRequestHandler):
         if not self.valid():
             return self.send({}, 403)
         path = urlsplit(self.path).path
-        filename = "start.html" if path == "/" else path[1:]
-        if filename not in FILES:
+        if path == "/":
+            path = "/start.html"
+        if path not in ASSETS:
             return self.send({}, 404)
-        self.send((HERE / "web" / filename).read_bytes(), mime=FILES[filename])
+        content, mime = asset(path)
+        self.send(content, mime=mime)
 
     def do_POST(self):
         if (

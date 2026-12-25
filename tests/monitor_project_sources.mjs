@@ -29,7 +29,7 @@ assert.match(ask([{ ...held, verdict: 'refuted' }])[0].label, /counterexample/)
 assert.match(ask([{ ...paused, budget_near_limit: true }])[0].label, /budget/)
 assert.match(ask([{ ...paused, state: 'running' }])[0].label, /progress/)
 assert.equal(ask([done, { ...paused, state: 'completed', favorite: true }])[0].runs[0], 'Hardy')
-assert.deepEqual(ask([done, paused], [], () => 'Analysis')[2].runs, ['Hardy', 'Fourier'])
+assert.deepEqual(ask([done, paused], [], () => 'Analysis')[1].runs, ['Hardy', 'Fourier'])
 assert.ok(ask([done, { ...paused, state: 'completed' }]).some((item) => item.label.includes('week')))
 const server = spawn(
   process.env.PYTHON || 'python3',
