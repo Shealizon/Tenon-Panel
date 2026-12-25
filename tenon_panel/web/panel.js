@@ -1105,8 +1105,10 @@ function result() {
           : `<button class="primary" data-action="journal">${tr('查看运行日志', 'Open run log')} ${ic('next', 15)}</button>`
       }</div>
   </article>`
-  const message = f.final
-    ? tr('证明已通过 Lean 核验', 'Verified by Lean')
+  const message = run.inherited_delivery && !f.final
+    ? tr('副本待重新验收', 'Copy awaiting re-acceptance')
+    : f.final
+      ? tr('证明已通过 Lean 核验', 'Verified by Lean')
     : f.refuted
       ? total > 1
         ? tr('存在已反驳的结论', 'Some claims were refuted')
@@ -1125,6 +1127,7 @@ function result() {
   return `<article class="paper outcome pmResult">
     ${mark(f.final ? 'result' : f.refuted ? 'refuted' : 'warn')}
     <h1>${esc(message)}</h1>${switcher()}
+    ${run.inherited_delivery && !f.final ? `<p class="exampleNote">${tr('沿用源项目交付快照，尚未重新验收', 'Inherited source delivery snapshot, not re-accepted')}</p>` : ''}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
       ${runElapsed(f) === '--:--:--' ? '' : `<time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time>`}</div>
     ${
@@ -4760,6 +4763,7 @@ async function loadStudio() {
           projectName,
           projectStatus,
           refreshChoices,
+          select,
           view: () => ({ run, index, collections }),
         })
         if (capabilities?.workspace) {
