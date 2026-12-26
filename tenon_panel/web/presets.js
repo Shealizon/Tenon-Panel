@@ -737,7 +737,7 @@ export function installPresets({
       return toast(tr('请返回整理来源项目', 'Return to the source project'))
     const id = run.id,
       t = ++revision
-    const goals = [...f.nodes.values()].filter((n) => !n.group && !n.archived && n.status === 'accepted')
+    const goals = f.tasks.filter((n) => n.status === 'accepted')
     const refs = new Map(goals.map((n) => [n.key, entities.claim(n.key)]))
     const picked = new Set(keys?.filter((k) => refs.has(k)) || [])
     const options = Object.entries({

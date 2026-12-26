@@ -241,6 +241,17 @@ export function catalog(run, runs = [], blocks = []) {
     order.delete(key)
     order.add(key)
   }
+  // Number prior proofs after the active plan. A name alone can refer to
+  // several workspaces, so match Lean records by their complete identity.
+  const prior = new Map()
+  const identity = (workspace, file, name) => JSON.stringify([workspace, file, name])
+  if (run.proof_dependencies && !run.integrity)
+    for (const [key, g] of Object.entries(run.proof_dependencies.nodes || {})) {
+      if (g.verified !== true || !g.decl || !g.file || all.has(key)) continue
+      all.set(key, g)
+      order.add(key)
+      prior.set(identity(g.workspace, g.file, g.decl), key)
+    }
   const titles = new Map()
   for (const key of order) {
     const g = all.get(key)
@@ -307,13 +318,18 @@ export function catalog(run, runs = [], blocks = []) {
   // Allocate once over the complete inventory, independent of search, grouping
   // or the replay cut. A bound theorem shares the Claim's display reference.
   const labels = new Map(),
+    reused = new Map(),
     seenDefinitions = new Set()
   for (const b of blocks) {
     const original = b.goals?.find((k) => references.has(k))
     const negative = b.goals?.find((k) => all.get(k)?.refutes)
+    const key = prior.size && prior.get(identity(b.workspace, b.file, b.name))
     let label
     if (original) label = claim(original)
-    else if (b.kind === 'definition') {
+    else if (key && !negative) {
+      reused.set(b.id, key)
+      label = claim(key)
+    } else if (b.kind === 'definition') {
       const title = display(b) || b.name.split('.').at(-1)
       label = definitions.get(b.name)
       if (!label || seenDefinitions.has(b.name))
@@ -368,5 +384,5 @@ export function catalog(run, runs = [], blocks = []) {
     if (short !== name) aliases.set(short, aliases.has(short) ? null : item)
   }
   const named = (token) => aliases.get(token)
-  return { claim, definition, actor, project, named, block }
+  return { claim, definition, actor, project, named, block, reused }
 }

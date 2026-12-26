@@ -820,7 +820,10 @@ export function installProjects({
           const refs = catalog(r)
           labels.set(r.id, {
             stamp: batch.find((x) => x.id === r.id)?.updated,
-            ids: new Set(Object.keys(r.goals).map((key) => refs.claim(key).id)),
+            ids: new Set([
+              ...Object.keys(r.goals).map((key) => refs.claim(key).id),
+              ...Object.values(r.proof_dependencies?.nodes || {}).map((node) => node.display_id),
+            ]),
           })
         }
         if (token === generation && $('choices')) refreshChoices()

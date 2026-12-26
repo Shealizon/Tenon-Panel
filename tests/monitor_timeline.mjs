@@ -194,6 +194,57 @@ assert.equal(dag.coords.size, 4)
 assert.equal(dag.links.length, 4)
 assert.equal(dag.coords.get('shared').shared, true)
 assert.equal(dag.coords.get('shared').level, 2)
+
+// Two current branches cite the same earlier proof. Preserve actual hops,
+// current task totals and the evidence boundary when the journal is replayed.
+const prior = (key) => ({
+  kind: 'lemma',
+  statement: key,
+  proof: 'main#' + key,
+  workspace: 'main',
+  decl: 'Main.' + key,
+  file: 'Main.lean',
+  header: 'theorem Main.' + key + ' : True',
+  version: 1,
+  verified: true,
+})
+const revised = {
+  ...run,
+  revision: 2,
+  proof_dependencies: {
+    nodes: { helper: prior('helper'), base: { ...prior('base'), goal: 'earlierBase' } },
+    edges: { root: ['a'], a: ['helper'], b: ['helper'], helper: ['base'] },
+  },
+}
+{
+  const frame = project(revised)
+  const index = proofIndex(frame)
+  assert.deepEqual(index.roots, ['root'])
+  assert.deepEqual(index.distribution, proofIndex(project(run)).distribution)
+  assert.equal(frame.done, 3)
+  assert.equal(frame.tasks.length, 3)
+  assert.equal(frame.nodes.get('helper').reused, true)
+  assert.equal(frame.nodes.get('helper').status, 'accepted')
+  assert.deepEqual(index.children.get('root'), ['a', 'b'])
+  assert.deepEqual(index.parents.get('helper'), ['a', 'b'])
+  assert.deepEqual(index.path('base'), ['root', 'a', 'helper', 'base'])
+  assert.deepEqual(index.upstream('base'), ['helper', 'a', 'b', 'root'])
+  assert.equal(layout(frame).links.length, 5)
+  assert.equal(relationScope(frame, index, 'root').view(2, 0).frame.nodes.has('base'), false)
+  assert.equal(relationScope(frame, index, 'base').view(0, Infinity).frame.nodes.size, 5)
+  assert.deepEqual(run.goals.root.children, ['a', 'b'])
+  assert.equal(run.goals.a.children, undefined)
+  assert.equal(project(revised, check).nodes.has('helper'), false)
+  assert.equal(project(revised, verified).nodes.has('helper'), false)
+  assert.equal(project(revised, end).nodes.has('helper'), true)
+  assert.equal(project({ ...revised, integrity: 'changed' }).nodes.has('helper'), false)
+  const { edges, nodes } = revised.proof_dependencies
+  const pending = { ...nodes, helper: { ...nodes.helper, verified: false } }
+  const incomplete = project({ ...revised, proof_dependencies: { edges, nodes: pending } })
+  assert.equal(incomplete.nodes.has('helper'), false)
+  assert.equal(incomplete.nodes.has('base'), false)
+}
+
 const mixed = {
   ...run,
   state: 'blocked',
@@ -209,7 +260,7 @@ for (const state of ['interrupted', 'paused', 'failed', 'stopped', 'waiting']) {
 }
 
 // Shared by the optional offline browser check.
-export { run, parallel }
+export { run, parallel, revised }
 
 // A refutation can have its own plan. Display its auxiliaries without
 // accepting the negative proof as a certificate for the positive claim.

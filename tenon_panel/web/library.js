@@ -23,6 +23,8 @@ export function libraryView(run, frame, records, entities) {
   const passed = (k) => node(k)?.status === (run.goals[k]?.refutes ? 'refuted' : 'accepted')
   for (const record of records) {
     const { id, name, goals = [], owners = [] } = record
+    const prior = entities.reused?.get(id)
+    if (prior && !node(prior)?.reused) continue
     const bound = goals.filter(declared)
     const controlled = goals.length || owners.length
     if (
@@ -55,6 +57,12 @@ export function libraryView(run, frame, records, entities) {
       delete b.stale
     }
     byId.set(id, b)
+    // Bind the reader in both directions without making an earlier proof
+    // part of the current project's deliverables.
+    if (prior && !record.stale && ['verified', 'accepted'].includes(record.status)) {
+      b.reused = prior
+      byGoal.set(prior, b)
+    }
     for (const goal of bound) byGoal.set(goal, b)
     mention(name, b)
     mention(name.split('.').at(-1), b)

@@ -780,7 +780,7 @@ export function installReferences(shared) {
     )
   }
   function cite(doc, file, line, limit) {
-    const nodes = [...view().f.nodes.values()].filter((n) => !n.group && !n.archived)
+    const nodes = view().f.tasks
     const perform = dialog(
       tr('关联命题', 'Link claim'),
       `<label>${tr('引用行号', 'Cited line')}<input name="line" type="number" min="1" max="${limit}" required value="${line}"></label>

@@ -1,4 +1,5 @@
 import { chinesePage } from './locale.mjs'
+import { revised } from './monitor_timeline.mjs'
 // Browser regression for the proof explorer. All assets and events are local fixtures.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -96,7 +97,7 @@ try {
     if (path === '/api/runs/demo/library') return json({ blocks: [] })
     if (path.includes('/definitions/')) return json({ roots: [], nodes: {} })
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^[a-z0-9]+\.(html|css|js|svg)$/.test(file)) return route.abort()
+    if (!/^[a-z0-9_]+\.(html|css|js|svg)$/.test(file)) return route.abort()
     const mime = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }
     return route.fulfill({
       body: readFileSync(new URL('../tenon_panel/web/' + file, import.meta.url)),
@@ -858,6 +859,72 @@ try {
     await page.waitForURL((u) => u.searchParams.get(dir) === 'all')
     assert.ok(await menu.isHidden())
   }
+  // Both projections must retain the verified historical edge, including
+  // when its declaration has no goal in today's library index.
+  const reusedDetail = (key) => $('#sheet.node .goalText .prose').filter({ hasText: key }).waitFor()
+  Object.assign(sample, revised, { manageable: true, interactive: true, event_count: revised.events.length })
+  const old = revised.proof_dependencies.nodes.base
+  const block = {
+    id: 'prior',
+    name: old.decl,
+    workspace: old.workspace,
+    file: old.file,
+    module: 'Main',
+    status: 'verified',
+    keyword: 'theorem',
+    kind: 'theorem',
+    goals: [],
+    owners: [],
+    refs: [],
+  }
+  await page.route('**/api/capabilities', (r) => r.fulfill({ json: { interactive: true, workspace: true } }))
+  await page.route('**/api/references', (r) => r.fulfill({ json: { items: [] } }))
+  await page.route('**/api/runs/demo/library', (r) => r.fulfill({ json: { blocks: [block] } }))
+  await page.route('**/api/runs/demo/library/prior', (r) =>
+    r.fulfill({ json: { code: old.header + ' := by trivial', status: 'verified' } }),
+  )
+  await page.goto(url + '&view=map&hideDefs=0')
+  await mapNode('base').waitFor()
+  assert.deepEqual(await nodes(), ['a', 'b', 'base', 'helper', 'root'])
+  assert.equal(await $('#mapRange .count').innerText(), '3 / 3 已证明')
+  assert.doesNotMatch(await $('#mapRange').innerText(), /复用/)
+  assert.doesNotMatch(await mapNode('base').getAttribute('aria-label'), /复用|v1/)
+  await page.goto(url + '&view=map&focus=a&down=all')
+  await mapNode('base').waitFor()
+  assert.deepEqual(await nodes(), ['a', 'base', 'helper'])
+  await click('mode', 'outline')
+  await row('a').locator('.otName').click()
+  await $('#sheet .refCites').waitFor()
+  await row('helper').locator('.otName').click()
+  await reusedDetail('helper')
+  assert.doesNotMatch(await $('#sheet').innerText(), /v1|复用|来源版本/)
+  assert.match(await $('#sheet').innerText(), /核验通过/)
+  assert.equal(await $('#sheet .refCites,#sheet .replanBranch,#sheet [data-quote-claim]').count(), 0)
+  assert.ok(await $('#attachClaim').isHidden())
+  await $('#sheet .relations [data-node=base]').click()
+  await reusedDetail('base')
+  await focus('a', 'all', null)
+  assert.equal(await $('#sheet [data-earlier]').count(), 0)
+  await $('#sheet .statement .readProof').click()
+  assert.match(await $('#sheet .blockCode').innerText(), /Main\.base.*trivial/s)
+  await $('#sheet .blockIntro [data-node=base]').click()
+  await reusedDetail('base')
+  await page.goto(url + '&view=outline&focus=base&up=all')
+  await row('base').waitFor()
+  assert.doesNotMatch(await row('base').innerText(), /复用|v1/)
+  assert.deepEqual((await keys('.otSection[data-direction=up] .otName')).sort(), [
+    'a',
+    'b',
+    'helper',
+    'root',
+    'root',
+  ])
+  await click('mode', 'map')
+  assert.deepEqual(await nodes(), ['a', 'b', 'base', 'helper', 'root'])
+  await $('#claims').click()
+  await input.fill('Main.base')
+  await $('#claimResults [data-node=base]').click()
+  await reusedDetail('base')
   assert.deepEqual(errors, [])
   console.log('Proof graph, tree, depth controls, conditional paths, live focus and replay passed')
 } finally {

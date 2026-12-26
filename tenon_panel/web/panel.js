@@ -2723,7 +2723,7 @@ function report() {
     ${sectionTitle('target', tr('委托的命题', 'Requested claim'))}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
 }
 function info(n, assigned, planner) {
-  const original = origin(n)
+  const original = n.reused ? n.source : origin(n)
   const lines = original?.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
   const fields = [
     [
@@ -2731,7 +2731,10 @@ function info(n, assigned, planner) {
       assigned.map((t) => actorRef(t)).join(' '),
     ],
     [tr('规划任务', 'Planning task'), planner && !n.manager ? actorRef(planner) : ''],
-    [tr('原文', 'Original'), manage() ? sourceLink(n) : esc(lines?.[1] || original)],
+    [
+      tr('原文', 'Original'),
+      n.reused ? esc(original) : manage() ? sourceLink(n) : esc(lines?.[1] || original),
+    ],
     [tr('行号', 'Line'), manage() ? '' : esc(lines?.[2])],
     [tr('Lean 文件', 'Lean file'), esc(n.file)],
     [tr('声明名', 'Declaration name'), esc(n.decl)],
@@ -2856,9 +2859,17 @@ function conditionDetails(n) {
 }
 function nodeView(n) {
   if (!n) return empty(tr('该时刻暂无此命题', 'Claim unavailable at this point'))
-  const usedBy = f.tasks.filter((t) => t.children.includes(n.key))
+  const index = explorer?.indexFor(f) ?? proofIndex(f)
+  const usedBy = [],
+    checkedBy = []
+  for (const key of index.parents.get(n.key) || []) {
+    const caller = f.nodes.get(key)
+    if (caller.group) continue
+    if (index.checks.get(key)?.includes(n.key)) checkedBy.push(caller)
+    else usedBy.push(caller)
+  }
   const summary = `<section class="goalText">${sectionTitle('target', tr('目标', 'Goal'))}
-    <div class="prose chatBody" data-quote-claim="${esc(n.key)}">${statementBody(n.statement)}</div></section>`
+    <div class="prose chatBody"${n.reused ? '' : ` data-quote-claim="${esc(n.key)}"`}>${statementBody(n.statement)}</div></section>`
   return `${summary}
     ${n.archived ? tr('<p class="warning">旧方案 已移出当前证明树</p>', '<p class="warning">Previous plan Removed from current proof</p>') : ''}
     ${n.reason ? `<p class="warning" data-reason tabindex="-1">${mathText(messageText(n.reason), esc)}</p>` : ''}
@@ -2878,10 +2889,10 @@ function nodeView(n) {
       'alert',
       tr('反例检验', 'Counterexample check'),
       (n.checks || []).map((c) => reference(f.nodes.get(c))),
-    )}${relation('alert', tr('检验对象', 'Tested claim'), f.tasks.filter((t) => t.checks?.includes(n.key)).map(reference))}
+    )}${relation('alert', tr('检验对象', 'Tested claim'), checkedBy.map(reference))}
       ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? tr('本层依赖', 'Direct') : tr('依赖命题', 'Depends'), n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? tr('使用此项', 'Used') : tr('用于证明', 'Used'), usedBy.map(reference))}</div>
-    ${references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
-    <div id="nodeInfo"></div>`
+    ${!n.reused && references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
+    ${n.reused ? info(n, []) : '<div id="nodeInfo"></div>'}`
 }
 // Actor links need the entire event prefix. Paint the statement and proof
 // first, then fill only the two link slots, even if the reader changed nodes.
@@ -3371,6 +3382,7 @@ function refreshSheet() {
       dialog === 'node' &&
       n &&
       !n.group &&
+      !n.reused &&
       studio?.canOpenOwner() &&
       (pilot || run.owner === 'llm')
     )
@@ -3852,7 +3864,14 @@ function currentBlock() {
   if (dialog === 'proof') return lib?.byGoal.get(keyInSheet)
 }
 function previewGoal() {
-  if (dialog !== 'proof' || through != null || f.historical || awaitingProject()) return ''
+  if (
+    dialog !== 'proof' ||
+    through != null ||
+    f.historical ||
+    f.nodes.get(keyInSheet)?.reused ||
+    awaitingProject()
+  )
+    return ''
   const key = keyInSheet
   if (goalPreview?.key !== key) {
     const preview = (goalPreview = { key })
@@ -3903,7 +3922,7 @@ function blockBody(b) {
     return empty(tr('该时刻暂无此声明', 'Declaration unavailable at this point'))
   }
   const neg = b.goals.some((k) => run.goals[k]?.refutes)
-  const bound = [...new Set(b.goals.map((k) => run.goals[k]?.refutes || k))]
+  const bound = b.reused ? [b.reused] : [...new Set(b.goals.map((k) => run.goals[k]?.refutes || k))]
   const related = bound.length ? bound : (b.owners || []).map((k) => run.goals[k]?.refutes || k)
   const reverse = related.map((k) => reference(f.nodes.get(k))).filter(Boolean)
   const body = b.restricted ? b : contents.get(b.id)

@@ -76,6 +76,26 @@ for (const query of ['定理一', 'T01', 'Demo.goal', 'goal Demo.lean']) {
 assert.deepEqual(ids(current, 'project'), ['a', 'b', 'n'])
 assert.deepEqual(ids(current, 'direct'), ['d'])
 assert.equal(results(current, newFilters()).counts.all, 3)
+// A reused claim can open its verified code but must not promote a library
+// dependency to a project result or bind a namesake from another workspace.
+{
+  const node = { verified: true, decl: 'Demo.prior', file: 'Demo.lean', workspace: 'ws' }
+  const revised = { ...run, proof_dependencies: { nodes: { prior: node }, edges: { main: ['prior'] } } }
+  const f = { ...frame, nodes: new Map(frame.nodes).set('prior', { reused: true, status: 'accepted' }) }
+  const source = block('old', node.decl, 'theorem', { status: 'verified' })
+  const inspect = (change) => {
+    const list = [
+      block('root', 'Demo.goal', 'theorem', { goals: ['main'], refs: [{ id: 'old' }] }),
+      { ...source, ...change },
+    ]
+    return libraryView(revised, f, list, catalog(revised, [], list))
+  }
+  assert.equal(inspect().byGoal.get('prior').id, 'old')
+  assert.deepEqual(ids(inspect(), 'project'), ['root'])
+  assert.deepEqual(ids(inspect(), 'dependencies'), ['old'])
+  for (const change of [{ workspace: 'other' }, { file: 'Other.lean' }, { status: 'draft' }, { stale: true }])
+    assert.equal(inspect(change).byGoal.has('prior'), false)
+}
 const outside = results(current, newFilters({ query: 'Other.X' }))
 assert.equal(outside.counts.all, 0)
 assert.ok(outside.outside)

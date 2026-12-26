@@ -376,6 +376,44 @@ class Claim {
   }
 }
 
+// Only follow direct calls attested by Core. Iterate the growing Map once so
+// a shared or deeply nested historical proof has a single, read-only node.
+function includeProofs(nodes, { nodes: prior = {}, edges = {} }) {
+  for (const [key, caller] of nodes) {
+    if (caller.archived || caller.group || !Object.hasOwn(edges, key)) continue
+    if (!['accepted', 'refuted'].includes(caller.verdict)) continue
+    const seen = new Set(caller.children)
+    for (const id of edges[key]) {
+      if (id === key || seen.has(id)) continue
+      let child = nodes.get(id)
+      if (!child) {
+        const g = prior[id]
+        if (g?.verified !== true || !g.decl || !g.file) continue
+        child = new Claim(
+          {
+            key: id,
+            statement: g.statement || g.short_name || g.decl,
+            source: g.source,
+            reused: true,
+            definition: g.kind === 'definition',
+            children: [],
+            modules: [],
+            issues: [],
+            events: [],
+            status: 'accepted',
+            verdict: 'accepted',
+          },
+          leanBlock(g.kind, g),
+        )
+        nodes.set(id, child)
+      }
+      if (child.archived || child.group || child.verdict !== 'accepted') continue
+      caller.children.push(id)
+      seen.add(id)
+    }
+  }
+}
+
 export function project(run, through = null) {
   const historical = through != null
   const events = historical
@@ -941,6 +979,11 @@ export function project(run, through = null) {
               : tr('等待调度', 'Awaiting scheduling')
     }
   }
+  // The call graph describes this checkpoint. Keep it out of earlier replay
+  // frames and never schedule or count a reused proof as a task.
+  if (run.proof_dependencies && !run.integrity && (!historical || (final && cut >= run.events.at(-1)?.id))) {
+    includeProofs(nodes, run.proof_dependencies)
+  }
   const inFlight = tasks.filter((t) => t.active)
   const route = !!(
     jobs.size ||
@@ -1028,7 +1071,7 @@ export function proofIndex(frame) {
   for (const [key, n] of nodes) {
     if (n.archived) continue
     parents.set(key, [])
-    if (n.group || n.definition) continue
+    if (n.group || n.definition || n.reused) continue
     distribution.total++
     distribution[claimBucket(n)]++
   }
