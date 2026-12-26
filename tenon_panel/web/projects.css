@@ -473,6 +473,22 @@
 .pmBody .actions {
   margin-top: 18px;
 }
+.pmHint {
+  margin: 0 0 12px;
+}
+.pmBody .actions .primary .spinner {
+  width: 14px;
+  height: 14px;
+  border-color: #ffffff52;
+  border-top-color: white;
+  border-right-color: white;
+  animation-play-state: running;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmBody .actions .primary .spinner {
+    animation: none;
+  }
+}
 .pmBody .pmHealth {
   display: flex;
   gap: 9px;
@@ -551,7 +567,7 @@
   font-weight: 500;
   line-height: 1.5;
 }
-.pmActions button:hover,
+.pmActions button:not(:disabled):hover,
 .pmList button:hover,
 .pmSource:hover,
 .pmLinks button:hover {
@@ -561,7 +577,7 @@
 .pmActions button svg {
   color: #5973ae;
 }
-.pmActions button:hover svg {
+.pmActions button:not(:disabled):hover svg {
   color: inherit;
 }
 .pmPair {

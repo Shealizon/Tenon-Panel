@@ -221,6 +221,24 @@ try {
   await page.click('.cnBack')
   for (const key of ['general', 'environment', 'pilot']) {
     await mobileTab(key)
+    if (key === 'environment') {
+      assert.equal(operations.includes('components'), false)
+      await page.click('[data-tab=components]')
+      const codexTool = page.locator('.cnTool').filter({ hasText: 'Codex' })
+      assert.equal(await codexTool.locator('bdi').innerText(), realpathSync(join(home, 'codex')))
+      await codexTool.locator('button').click()
+      assert.equal(await page.evaluate(() => window.testClipboard), realpathSync(join(home, 'codex')))
+      assert.equal(await page.locator('.cnTool').count(), 5)
+      assert.ok(await page.isDisabled('[data-cache=clear]'))
+      assert.ok(await page.locator('.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth))
+      if (process.env.SCREENSHOTS)
+        await page.locator('#pilotModal').screenshot({
+          animations: 'disabled',
+          path: join(process.env.SCREENSHOTS, 'settings-components.png'),
+        })
+      await page.click('.cnBack')
+      assert.equal(await page.locator('.cnLocation').count(), 0)
+    }
     await page.click('.cnBack')
   }
   await mobileTab('connections')

@@ -223,7 +223,7 @@ class _LocalEditor(Monitor):
             return self._send(403, {"error": "请通过本机证明空间操作"})
         match = re.fullmatch(r"/api/runs/([^/]+)/(budget|models|mode|action)", self.path)
         project = re.fullmatch(
-            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery)",
+            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery|duplicate)",
             self.path,
         )
         media = self.headers.get_content_type()
@@ -495,11 +495,15 @@ class _LocalEditor(Monitor):
         if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
             raise RunError("请选择有效的项目")
         extra = {"update": {"changes"}, "export": {"kind"}, "open": {"where"}}
-        if endpoint != "create" and set(data) != {"id"} | extra.get(endpoint, set()):
-            raise RunError("请检查项目参数")
-        if endpoint in ("create", "update", "doctor", "quota"):
+        optional = {"duplicate": {"title", "request_id"}}
+        if endpoint != "create":
+            required = {"id"} | extra.get(endpoint, set())
+            allowed = required | optional.get(endpoint, set())
+            if not required <= set(data) or set(data) - allowed:
+                raise RunError("请检查项目参数")
+        if endpoint in ("create", "update", "doctor", "quota", "duplicate"):
             verb = "edit" if endpoint == "create" else endpoint
-            params = data if verb == "edit" else data.get("changes", {})
+            params = data if verb in ("edit", "duplicate") else data.get("changes", {})
             try:
                 return self._send(200, project_operation(home, run_id, verb, params))
             except ActionConflict as exc:

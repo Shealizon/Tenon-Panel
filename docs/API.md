@@ -284,16 +284,17 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | 接口 | 操作 |
 | --- | --- |
 | `POST /api/setup` | `action=state` 查看环境。`check` 重检，`install` 的 `keys` 为 `core`、`elan`、`lean`、`codex`、`mathlib` 的子集。轮询 `state` 的 `busy`、`current`、`rows`、`verified`。支持 `pause`、`resume`、`stop`、`verify`。 |
-| `POST /api/setup` | `action=accounts` 返回可用模型。以当前连接的 `preferred` 作为推荐值，保留用户手选项。`action=save` 需要 `model`、`effort`、`prefs` 和当前的 `version`。首次配置传入 `lang` 确定示例语言。 |
+| `POST /api/setup` | `action=accounts` 返回可用模型。以当前连接的 `preferred` 作为推荐值，保留用户手选项。`action=save` 需要 `model`、`effort`、`prefs` 和当前的 `version`。保存配置不导入示例。 |
 | `POST /api/setup` | 配置完成后，`action=workspace_location` 返回本机路径 `path`。`action=save_preferences` 接收 `prefs`，包含 `preset`、`max_agents`、`lean_slots`、`max_turns`，仅改变新委托的运行偏好。 |
-| `POST /api/examples` | `list` 返回的 `progress` 在首次导入期间包含 `status`、`done`、`total` 和 `current`。若为 `failed`，使用 `action=retry` 继续。 |
+| `POST /api/setup` | 已配置的交互桌面在 `state.maintenance=true` 时支持 `{"action":"components"}`，按需返回各组件的 `source/version/path/bytes` 和可清理缓存的 `count/bytes/token`。用户确认后提交 `{"action":"cleanup","token":"…"}`，只接受服务端刚核对过的清单，不接收文件路径。遇到 `busy` 等待占用结束，遇到 `stale` 刷新后重新确认。 |
+| `POST /api/examples` | `list` 返回的 `progress` 在旧版后台导入尚未完成时包含 `status`、`done`、`total` 和 `current`。若为 `failed`，使用 `action=retry` 继续。 |
 | `POST /api/examples` | `{"action":"list","lang":"zh-CN"}` 列出可用示例。读取 `group` 和 `items[].key`、`title`、`installed`。 |
 | `POST /api/examples` | `{"action":"import","key":"add","lang":"zh-CN"}` 导入一项，返回更新后的列表。批量导入时按顺序逐项提交。 |
 | `POST /api/collections` | 支持读取、编辑、移动、撤销。见[项目集接口](Collections.zh-CN.md)。 |
 
 导入时明确传入 `lang`，省略时默认为 `en`。`add`、`prime`、`even`、`sqrt` 和 `route` 使用本机 Lean 构建。导入不请求模型。
 
-示例项目集有效时，重复导入同一示例保留原项目。项目集改名或解散后，在「设置 → 通用 → 导入示例项目」中重新导入会创建新副本。从 `GET /api/runs` 读取运行 ID，通过 `POST /api/collections` 的 `{"action":"list"}` 查询 `members` 和 `groups`。
+示例项目集有效时，重复导入同一示例保留原项目。项目集改名或解散后，在「设置 → 通用 → 示例项目」中重新导入会创建新副本。从 `GET /api/runs` 读取运行 ID，通过 `POST /api/collections` 的 `{"action":"list"}` 查询 `members` 和 `groups`。
 
 ### 首页 Pilot 的项目查询
 

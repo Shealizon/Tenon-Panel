@@ -71,6 +71,21 @@ try {
     await p.waitForSelector('#collectionDialog', { state: 'hidden' })
   }
   await open('en')
+  const original = p.url()
+  await p.click('header [data-pilot=preferences]')
+  await p.click('.cnTabs [data-tab=general]')
+  await p.click('.cnScroll [data-tg=manage]')
+  const readonly = p.context().waitForEvent('page', { timeout: 5000 })
+  await p.click('#tgModal .tgBrowse')
+  const demo = await readonly
+  await demo.waitForSelector('#nav button', { timeout: 5000 })
+  assert.match(new URL(demo.url()).pathname, /examples-readonly/)
+  const closed = demo.waitForEvent('close', { timeout: 5000 })
+  await demo.click('#recording')
+  await closed
+  await p.keyboard.press('Escape')
+  assert.equal(p.url(), original)
+  await p.waitForSelector('#sheet.pick [data-filter=groups]')
   const groups = () => p.click('[data-filter=groups]')
   const folder = p.locator('.clGroup').filter({ hasText: 'Number theory' }).first()
   const cards = p.locator('#choices .pmItem')

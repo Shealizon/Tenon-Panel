@@ -28,6 +28,8 @@ uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 
 This installs only the panel. It can open setup and browse bundled read-only examples without installing Tenon Core. The full CLI is an explicit option below.
 
+Install the matching Core in setup or see [offline installation and storage](docs/Desktop.md).
+
 <details>
 <summary>Keep Tenon installed, use Homebrew or build from source</summary>
 
@@ -85,9 +87,9 @@ Ask Pilot to explain a blocker, find a verified lemma or summarize this week’s
 
 ### Import examples
 
-When you finish setup in a new workspace, Lean builds five examples in the language you selected. Open **Examples** beside **Recent projects** to explore the collection. Trace the proof of commutativity, inspect a counterexample to “Is every prime odd?”, resume a proof about an even product, or study infinite descent and the replacement of a false lemma.
+Open **Examples** on the home screen to browse five recorded projects without installing Lean. Import selected projects to check them locally. After import, this shortcut opens the collection. Trace the proof of commutativity, inspect a counterexample to “Is every prime odd?”, resume a proof about an even product, or study infinite descent and the replacement of a false lemma.
 
-Importing uses no model requests. Resuming a paused proof uses your configured model. The [Examples collection](docs/Collections.md#import-examples) contains ordinary projects. You can rename, move, star, export or delete them. Use **Settings → General → Import example projects** to add them to an existing workspace.
+Importing uses no model requests. Resuming a paused proof uses your configured model. The [Examples collection](docs/Collections.md#import-examples) contains ordinary projects. You can rename, move, star, export or delete them. Use **Settings → General → Examples** to view recordings or import more projects.
 
 ## Organize projects
 

@@ -4,6 +4,14 @@
 
 Tenon Desktop 0.22.0 bundles the panel, Python, the Tenon core wheel and five Lean examples. Setup checks the wheel against `app/core.json` and keeps a local copy for later sessions.
 
+## Panel-only setup and storage
+
+The release Panel wheel opens setup and five read-only examples before Core is present. It can reuse a compatible Core in its Python environment. The desktop app includes its own wheel. For an offline Panel-only install, put the matching `tenon_lean-0.22.0-py3-none-any.whl` in `~/.local/share/tenon/desktop/downloads/` or `$TENON_TOOLS_HOME/downloads/`. Without that file the installer fetches the same version from the Tenon release. It checks the hash, package layout and version before activating the private Core. Install the Core wheel separately if you also need a standalone `tenon` command.
+
+Build both packages together using `scripts/build_packages.py --output <new-directory>`. The staged Panel includes the exact Core wheel size and SHA-256 and the shared Windows file primitives needed before Core installation. Publish that unmodified wheel under `Shealizon/Tenon` at tag `v<version>`. The build never uploads files.
+
+**Settings → Environment → Tool storage** shows locations and logical file sizes on demand. Clearing cache rechecks the confirmed list, keeps live builds and the two newest installations, and skips modified or untracked directories, partial downloads and manual offline packages. Projects, Lean toolchains and Mathlib remain in place. Normal workspaces share user feedback only. Use `TENON_FEEDBACK_HOME=local` for an isolated test workspace. Practice mode always uses local feedback.
+
 ## Open and quit
 
 Double-click **Tenon.app** on macOS. Your default browser opens the local panel and guides you through setup on first launch. Click the Tenon icon in the menu bar to see its status and local address.
@@ -63,7 +71,7 @@ Setup uses the [Lean logo](https://lean-lang.org/logos/), the [Lean community ma
 
 ## Local examples and Kakeya
 
-After first setup in a new workspace, Lean builds [five example projects](Collections.md#import-examples) in the background. An interrupted import can be retried. In an existing workspace, open **Settings → General → Import example projects**.
+Browse [five example projects](Collections.md#import-examples) during setup or under **Settings → General → Examples**. Import selected examples to verify them locally with Lean. To manage tools without leaving your project, open **Settings → Environment**.
 
 The [Kakeya replay](https://shealizon.github.io/Tenon-Panel/examples/kakeya/) is a separate read-only website. Previously imported Kakeya projects remain in their workspaces.
 

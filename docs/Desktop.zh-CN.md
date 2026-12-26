@@ -4,6 +4,22 @@
 
 Tenon 桌面版 0.22.0 内置面板、Python、Tenon 核心安装包和五个 Lean 示例模板。配置向导会通过 `app/core.json` 核对核心安装包，安装后可在本机复用。
 
+## 仅安装面板
+
+单独安装发行版的 `tenon-panel` wheel 后可启动向导和浏览五个只读示例。点击「安装」时，面板复用当前 Python 环境中的兼容 Core，或按安装清单取得与面板同版本的 Core。完整应用优先使用自带的安装包。两个源码仓库并列放置时，开发版也可直接加载相邻的 Tenon 源码。
+
+独立组件目录默认为 `~/.local/share/tenon/desktop`，可用 `TENON_TOOLS_HOME` 指定。离线安装时，把配套的 `tenon_lean-0.22.0-py3-none-any.whl` 原样放入该目录的 `downloads/` 中，再点击安装。散列不匹配时请移走或替换文件。没有离线包时，面板从 Tenon 的对应 GitHub Release 下载，检查大小、SHA-256、包内容和版本后才启用。独立 Core 供面板及其子进程使用，不写入全局 Python 环境。需要独立的 `tenon` 命令时请安装 Core wheel。
+
+发布时用 `scripts/build_packages.py --output <新目录>` 同时生成两份 wheel。脚本在临时目录把本次 Core 的长度、摘要和 Windows 启动所需的文件操作模块写入 Panel 包。发布者需将**同一次构建**的 Core wheel 原样上传到 `Shealizon/Tenon` 的 `v<版本>` Release，构建脚本只生成本地产物。
+
+## 组件与缓存
+
+在「设置 → 本机环境 → 安装位置与占用」查看组件来源、版本及路径。只在进入该页或刷新时统计文件大小，硬链接只计一次，无法统计时显示横线。结果为文件逻辑大小，可能与文件系统的实际可回收空间有差异。
+
+「清理缓存」仅移除校验完整的当前下载缓存、确认闲置的旧版托管 Core 及其摘要匹配的下载缓存。保留正在使用的版本、最近两份安装、缺少占用记录的旧安装、已修改的文件、未下载完成的文件和手动放入的离线包。不会移除本机组件、Lean 工具链、Mathlib、项目或对话。确认后会重新核对，清单变化时需刷新再确认。
+
+项目与账户仍按工作区隔离。正式工作区共用当前用户的反馈库，默认是 `~/.local/state/tenon/feedback/history.sqlite3`。测试工作区请设置 `TENON_FEEDBACK_HOME=local`，练习模式自动隔离。旧工作区可运行 `tenon --home <工作区> --json feedback import` 导入，原库保留。
+
 ## 打开与退出
 
 在 Mac 上双击 **Tenon.app**，默认浏览器会打开本机面板。首次使用请按页面提示完成配置。菜单栏的 Tenon 图标显示当前状态和本机地址。
@@ -63,7 +79,7 @@ tar -xf dist/Tenon.tar.gz -C dist/unpacked
 
 ## 本地示例与挂谷工程
 
-新工作区首次完成配置后，Lean 会在后台构建[五个示例项目](Collections.zh-CN.md#导入示例)，中断时可重试。已有工作区可在「设置 → 通用 → 导入示例项目」中选择需要的示例。
+首次配置时或从「设置 → 通用 → 示例项目」可浏览[五个示例项目](Collections.zh-CN.md#导入示例)。选择导入后，Lean 会在本机核验所选项目。在「设置 → 本机环境」可直接管理依赖，无需离开当前项目。
 
 [三维挂谷回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?lang=zh-CN)是独立的只读网页。此前导入的挂谷项目保留在原工作区。
 

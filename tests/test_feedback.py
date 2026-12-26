@@ -39,7 +39,7 @@ class FeedbackTests(unittest.TestCase):
             redirect_stdout(out),
             redirect_stderr(err),
             patch.object(sys, "argv", line),
-            patch.dict(os.environ, {}, clear=True),
+            patch.dict(os.environ, {"TENON_FEEDBACK_HOME": "local"}, clear=True),
         ):
             self.assertEqual(cli.main(), code, err.getvalue())
         result = (err if code else out).getvalue()

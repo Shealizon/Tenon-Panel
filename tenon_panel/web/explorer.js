@@ -3,7 +3,15 @@ import { installRanges } from './ranges.js'
 import { installOutline } from './outline.js'
 // A shared premise has several possible parents. Keep the itinerary the
 // reader actually took, independently of the open detail sheet.
-import { verdictIcon, proofIndex, relationScope, statusName, waitingStatus, branchEvents } from './model.js'
+import {
+  verdictIcon,
+  proofIndex,
+  relationScope,
+  statusName,
+  waitingStatus,
+  branchEvents,
+  issueOutcome,
+} from './model.js'
 import { claimMeter, installClaimMeter } from './flow.js'
 
 const modes = {
@@ -359,6 +367,7 @@ export function installExplorer({
       if (!valid(k)) continue
       const reason =
         branchEvents[e.kind] ||
+        issueOutcome(e)?.label ||
         {
           refuted: tr('已证伪', 'Refuted'),
           invalidated: tr('核验失效', 'Check invalidated'),

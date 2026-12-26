@@ -65,6 +65,13 @@ const project = {
 }
 const errors = [],
   actions = []
+const corePath = '/tmp/测试 & <core>/tools/' + 'e'.repeat(64) + '/tenon_runtime'
+let maintenance,
+  scans = 0,
+  cleans = 0,
+  cacheError = 'busy',
+  cacheSize = 1024 ** 2 * 24
+
 let onboarding = true,
   incompatible = false,
   logins = 0,
@@ -96,6 +103,39 @@ try {
     if (path === '/api/setup') {
       const { action, prefs } = req.postDataJSON()
       if (action === 'workspace_location') return json({ path: '/Users/research/.local/state/tenon' })
+      if (action === 'components') {
+        assert.deepEqual(req.postDataJSON(), { action })
+        scans++
+        if (cacheError) return json({ error: cacheError })
+        return json({
+          components: {
+            core: { path: corePath, source: 'managed', version: '0.22.0', bytes: 23456789 },
+            elan: { path: '/tmp/bin/elan', source: 'local', version: 'elan 4.5.0', bytes: null },
+            lean: {
+              path: '/tmp/Lean 4/toolchains/leanprover--lean4---v4.35.0/',
+              source: 'local',
+              version: '4.35.0',
+              bytes: 3456789012,
+            },
+            codex: {
+              path: '/Applications/Codex.app/Contents/Resources/codex',
+              source: 'local',
+              version: 'codex-cli 0.179.0',
+              bytes: 45678901,
+            },
+            mathlib: { path: '', source: '', version: '', bytes: null },
+          },
+          cache: { count: cacheSize ? 2 : 0, bytes: cacheSize, token: 'cache-' + scans },
+        })
+      }
+      if (action === 'cleanup') {
+        assert.deepEqual(req.postDataJSON(), { action, token: 'cache-' + scans })
+        cleans++
+        if (cleans === 1) return r.fulfill({ status: 409, json: { error: 'stale' } })
+        const bytes = cacheSize
+        cacheSize = 0
+        return json({ removed: 2, bytes })
+      }
       if (action === 'save_preferences') {
         Object.assign(profile, prefs)
         return json({ prefs })
@@ -112,7 +152,7 @@ try {
         incompatible = false
       }
       if (incompatible) rows.codex.status = 'incompatible'
-      return json({ rows, checked: true, busy: false })
+      return json({ rows, maintenance, checked: true, busy: false })
     }
     if (path === '/api/runs') return json(req.frame().url().includes('sample') ? [project] : [])
     if (path === '/api/runs/sample') return json(project)
@@ -268,9 +308,61 @@ try {
   assert.deepEqual(profile, { preset: 'performance', max_agents: 4, max_turns: 123, lean_slots: 3 })
   await shot(p, 'run')
   await tab('environment')
-  await p.waitForSelector('.cnToolState')
-  assert.equal(await p.locator('.cnToolState[data-status=ready]').count(), 5)
+  await p.waitForSelector('.cnTools .ops[data-status=ready]')
+  assert.equal(await p.locator('.cnTools .ops[data-status=ready]').count(), 5)
+  assert.equal(await p.locator('[data-tab=components]').count(), 0)
+  maintenance = true
+  await p.click('.cnCheck')
+  await p.waitForSelector('[data-tab=components]')
   await shot(p, 'environment')
+  assert.equal(scans, 0)
+  await tab('components')
+  const clean = p.locator('[data-cache=clear]')
+  const scan = p.locator('[data-cache=refresh]')
+  await p.waitForSelector('.spaceError:has-text("组件正在使用")')
+  assert.ok(await clean.isDisabled())
+  cacheError = ''
+  await scan.click()
+  await p.waitForSelector('[data-cache=clear]:enabled')
+  assert.equal(await p.locator('.cnTool bdi').first().innerText(), corePath)
+  assert.match(await p.innerText('.cnScroll'), /0.22.0.*独立安装/)
+  assert.match(await p.innerText('.cnScroll'), /4.35.0.*本机/)
+  await p.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    }),
+  )
+  await p.locator('.cnTool button').first().click()
+  assert.equal(await p.evaluate(() => window.copied), corePath)
+  await shot(p, 'locations')
+  await clean.click()
+  assert.match(await p.innerText('.setupDialog'), /24 MiB/)
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('.setupDialog', { state: 'detached' })
+  assert.equal(cleans, 0)
+  assert.equal(await p.getAttribute(':focus', 'data-cache'), 'clear')
+  await p.setViewportSize({ width: 320, height: 620 })
+  assert.ok(await p.locator('.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await shot(p, 'locations-narrow')
+  await clean.click()
+  await shot(p, 'cleanup-narrow')
+  await p.click('.setupDialog [value=confirm]')
+  await p.waitForSelector('.spaceError:has-text("缓存已变化")')
+  assert.ok(await clean.isDisabled())
+  await scan.click()
+  await clean.click()
+  await p.click('.setupDialog [value=confirm]')
+  await p.waitForSelector('.spaceFoot:has-text("已清理 2 项缓存") [data-cache=refresh]:enabled')
+  assert.ok(await clean.isDisabled())
+  assert.equal(cleans, 2)
+  await p.click('.cnBack')
+  assert.equal(await p.locator('.cnTool bdi').count(), 0)
+  assert.equal(await p.getAttribute(':focus', 'id'), 'cnTitle')
+  await p.setViewportSize({ width: 1120, height: 775 })
   await tab('pilot')
   await p.fill('#pilotFloor', '27')
   await p.press('#pilotFloor', 'Enter')
@@ -742,7 +834,7 @@ try {
   await p.keyboard.press('Escape')
   assert.equal(settings.session_model, 'astra')
 
-  // Both old and current checkpoints can reopen setup and return to the same
+  // Both old and current checkpoints use in-place repair and stay on the same
   // project without changing preferences, switching models or resuming by themselves.
   const failureRun = (detail) => {
     const events = run.events.slice(0, 6)
@@ -767,7 +859,10 @@ try {
   await shot(p, 'protocol-old')
   await p.getByRole('button', { name: /更新运行环境/ }).click()
   await p.locator('#package-codex [data-do=install-codex]').click()
-  await p.getByRole('button', { name: '返回项目' }).click()
+  await p.waitForSelector('#package-codex .ops[data-status=ready]')
+  assert.ok(!new URL(p.url()).searchParams.has('setup'))
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#sheet.journal')
   await p.locator('#dock [data-studio=resume]').filter({ hasText: '继续证明' }).waitFor()
   assert.equal(new URL(p.url()).searchParams.get('run'), 'sample')
   await p.setViewportSize({ width: 320, height: 620 })
@@ -783,7 +878,10 @@ try {
     await shot(p, 'protocol-small-' + ready)
     if (ready) {
       await alert.click()
-      await p.getByRole('button', { name: 'Back to project' }).click()
+      await p.waitForSelector('#package-codex .ops[data-status=ready]')
+      assert.ok(!new URL(p.url()).searchParams.has('setup'))
+      await fit()
+      await p.keyboard.press('Escape')
       await p.locator('#dock [data-studio=resume]').filter({ hasText: 'Resume proof' }).waitFor()
     }
   }

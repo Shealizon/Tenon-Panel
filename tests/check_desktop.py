@@ -113,6 +113,7 @@ def check(bundle, preview, extra_args, browse, home, *, lean=False):
             assert b"start.js" in request(port, "/")
             for resource in (
                 "start.js",
+                "packages.js",
                 "start.css",
                 "controls.js",
                 "controls.css",

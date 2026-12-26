@@ -328,7 +328,7 @@ export function installPilot({
       return `<button type="button" data-pilot="${draft ? 'fillPrompt' : 'prompt'}" data-answer="${esc(value)}" data-runs="${esc(runs.join(' '))}" aria-label="${esc(action + ' ' + label)}" title="${esc([action, ...titles].join(' '))}">${esc(label)}</button>`
     })
     set('homePrompts', buttons.join(''))
-    const shortcut = examples?.group
+    const shortcut = state.collections
       ? `<button type="button" class="subtle" data-tg="examples">${tr('示例项目', 'Examples')}</button>`
       : ''
     const folded = saved('recentFold') === true
@@ -344,9 +344,9 @@ export function installPilot({
         : ''
     set(
       'pilotRecent',
-      list.length || shortcut
-        ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${recentToggle}${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div>${list.length ? `<div id="homeRecentRows" class="recentRows" ${folded ? 'hidden' : ''}>${list.map((r) => state.projectRow(r)).join('')}</div>` : ''}`
-        : '',
+      list.length
+        ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${recentToggle}${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div><div id="homeRecentRows" class="recentRows" ${folded ? 'hidden' : ''}>${list.map((r) => state.projectRow(r)).join('')}</div>`
+        : shortcut,
     )
     $('pilotHome').style.setProperty('--recent-count', folded ? 0 : Math.min(3, list.length))
     state.projects?.syncMenu?.()
@@ -2627,7 +2627,7 @@ export function installPilot({
     body.addEventListener('change', markEdited)
     addLanguageSwitch?.(modal.querySelector('.spaceHead'), () => edited)
   }
-  async function preferences(editActive = false) {
+  async function preferences(initialPage) {
     const context = runKey()
     const thread = active() && current?.thread?.run === context ? current.thread.id : ''
     const scoped = (fields) => api('settings', context, { thread, ...fields })
@@ -2636,7 +2636,7 @@ export function installPilot({
     if (Object.hasOwn(s, 'model_override')) {
       const { connectionSettings } = await import('./connections.js')
       return connectionSettings({
-        editActive,
+        initialPage,
         onboarding: view().onboarding,
         ic,
         esc,
@@ -3062,8 +3062,8 @@ export function installPilot({
     if (op === 'create') return create()
     if (op === 'organize') return view().presets.save()
     if (op === 'preferences') return preferences()
-    if (op === 'credentials') return preferences(true)
-    if (op === 'setupCodex' && view().onboarding) return location.assign('/?setup=1')
+    if (op === 'credentials') return preferences('credentials')
+    if (op === 'setupCodex' && view().onboarding) return preferences('environment')
     if (op === 'settings') {
       modal.close()
       return settings()
@@ -3238,5 +3238,6 @@ export function installPilot({
     replyBadges,
     hasPendingAttachments,
     forgetDeleted,
+    preferences,
   }
 }

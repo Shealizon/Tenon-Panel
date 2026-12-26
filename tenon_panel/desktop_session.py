@@ -14,15 +14,24 @@ import time
 from . import __version__
 
 
+def portable():
+    # Official wheels stage the shared primitives alongside the launcher.
+    if Path(__file__).with_name("portable.py").is_file():
+        from . import portable as native
+    else:
+        from tenon import portable as native
+    return native
+
+
 def endpoint(home, preview=False):
     key = (b"preview:" if preview else b"live:") + os.fsencode(os.path.normcase(home.resolve()))
     name = hashlib.sha256(key).hexdigest()[:32]
     if os.name == "nt":
-        from tenon.portable import private, private_dir
+        native = portable()
 
         folder = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Tenon" / "desktop"
-        private_dir(folder, parents=True)
-        if not private(folder):
+        native.private_dir(folder, parents=True)
+        if not native.private(folder):
             raise PermissionError("Unsafe desktop control directory. 请检查启动器目录的权限。")
         return folder / name
     # macOS has a 104-byte path limit for Unix sockets, even for deeply nested homes.
@@ -61,13 +70,13 @@ def _file_session(path, status, stop):
     The marker lives in the account's private profile. Removing it requests a
     graceful shutdown. A stale marker on its own can never identify an owner.
     """
-    from tenon.portable import file_lock, open_local
+    native = portable()
 
     end = time.monotonic() + 12
-    with os.fdopen(open_local(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT), "r+b") as lock:
+    with os.fdopen(native.open_local(path.with_suffix(".lock"), os.O_RDWR | os.O_CREAT), "r+b") as lock:
         while True:
             try:
-                file_lock(lock, blocking=False)
+                native.file_lock(lock, blocking=False)
                 break
             except BlockingIOError:
                 pass
@@ -77,7 +86,7 @@ def _file_session(path, status, stop):
                 path.unlink(missing_ok=True)
             else:
                 try:
-                    with os.fdopen(open_local(path, os.O_RDONLY), "rb") as src:
+                    with os.fdopen(native.open_local(path, os.O_RDONLY), "rb") as src:
                         info = json.loads(src.read(1024))
                 except FileNotFoundError:
                     pass

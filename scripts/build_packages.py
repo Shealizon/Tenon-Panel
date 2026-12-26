@@ -3,6 +3,7 @@
 import argparse
 from email.parser import BytesParser
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -43,6 +44,9 @@ def verify_package(folder, name):
             "tenon_panel": [
                 "tenon_panel/launcher.py",
                 "tenon_panel/desktop_session.py",
+                "tenon_panel/maintenance.py",
+                "tenon_panel/portable.py",
+                "tenon_panel/_win32.py",
                 "tenon_panel/web/panel.js",
                 "tenon_panel/web/start.html",
                 "tenon_panel/assets.py",
@@ -83,6 +87,39 @@ def windows_bundle(target, core, version):
     print(f"{dest.name}  SHA256 {digest}")
 
 
+def stage_panel(dest, core):
+    """Pin this build's exact wheel, without writing to either checkout's package data."""
+    dest.mkdir()
+    for name in (
+        "LICENSE",
+        "MANIFEST.in",
+        "pyproject.toml",
+        "README.md",
+        "README.zh-CN.md",
+        ".prettierrc.json",
+        "package.json",
+        "package-lock.json",
+    ):
+        shutil.copyfile(PANEL / name, dest / name)
+    for name in ("tenon_panel", "docs", "examples/kakeya", "scripts", "tests"):
+        shutil.copytree(
+            PANEL / name,
+            dest / name,
+            ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "node_modules", ".git", "build"),
+        )
+    package = dest / "tenon_panel"
+    # Windows needs private files and locking before Core can be installed.
+    with ZipFile(core) as archive:
+        for name in ("portable.py", "_win32.py"):
+            (package / name).write_bytes(archive.read("tenon/" + name))
+    manifest = package / "installers.json"
+    records = json.loads(manifest.read_text(encoding="utf-8"))
+    records = {k: v for k, v in records.items() if not k.startswith("tenon_lean-")}
+    records[core.name] = dict(sha256=hashlib.sha256(core.read_bytes()).hexdigest(), bytes=core.stat().st_size)
+    manifest.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    return dest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -100,6 +137,8 @@ def main():
         work = Path(stage)
         packages = []
         for root, name in ((args.core.resolve(), "tenon_lean"), (PANEL, "tenon_panel")):
+            if name == "tenon_panel":
+                root = stage_panel(work / "panel", packages[0][1])
             subprocess.run(
                 [sys.executable, "-I", "-B", "-m", "build", "--no-isolation", "--outdir", str(work)],
                 cwd=root,

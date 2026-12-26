@@ -15,7 +15,7 @@ Open **Projects → Collections**. Click the folder with a plus sign to create a
 
 ## Import examples
 
-New workspaces import five projects once at the end of setup. Each project keeps its import language. **Examples** beside **Recent projects** opens that collection. Renaming or removing the collection hides the shortcut. Use **Settings → General → Import example projects** to add missing projects. If the original collection has been renamed or removed, reimporting creates copies in a new collection and preserves earlier work.
+Choose **Examples** on the home screen to browse five recorded examples or import selected projects. A read-only preview opens in a new tab without creating projects or running Lean. After import, **Examples** opens the collection. Each project keeps its import language. Use **Settings → General → Examples** to browse recordings or add missing projects. If the original collection has been renamed or removed, reimporting creates copies in a new collection and preserves earlier work.
 
 The five small projects use your local Lean toolchain. Trace a dependency in **Commutativity of addition**, inspect the counterexample in **Is every prime odd?**, or resume **An even product** after the parity lemma. The other two projects illustrate infinite descent and replacing a false lemma. Importing uses no model requests. Resuming a proof uses your configured model.
 

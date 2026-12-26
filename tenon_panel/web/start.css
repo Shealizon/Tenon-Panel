@@ -295,24 +295,6 @@ small {
 .mini:hover {
   filter: brightness(0.97);
 }
-.row .busy {
-  height: 4px;
-  background: #ecf0f8;
-  border-radius: 10px;
-  overflow: hidden;
-  margin: 8px 0 0;
-}
-.busy i {
-  display: block;
-  background: var(--blue);
-  height: 100%;
-  border-radius: 8px;
-  transition: width 0.25s;
-}
-.busy:not(.known) i {
-  width: 35%;
-  animation: load 1.25s ease-in-out infinite;
-}
 .paused * {
   animation-play-state: paused !important;
 }
@@ -327,53 +309,6 @@ small {
   background: #fff1f1;
   border: 1px solid #f6cece;
   border-radius: 10px;
-}
-.setupDialog {
-  width: min(460px, calc(100vw - 28px));
-  max-width: none;
-  padding: 20px 22px 18px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  color: var(--ink);
-  box-shadow:
-    0 18px 60px #11275024,
-    0 4px 14px #11275010;
-}
-.setupDialog::backdrop {
-  background: #17254142;
-  backdrop-filter: blur(4px);
-}
-.setupDialogHead,
-.setupDialogFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.setupDialogHead h2 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 620;
-}
-.setupDialogHead .icon {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: var(--dim);
-  font-size: 22px;
-}
-.setupDialog p {
-  margin: 12px 0 18px;
-  color: var(--dim);
-  line-height: 1.6;
-  font-size: 14px;
-}
-.setupDialogFoot {
-  justify-content: flex-end;
-}
-.setupDialogFoot .primary {
-  min-height: 38px;
-  padding: 8px 15px;
 }
 footer {
   margin-top: 22px;
@@ -624,14 +559,6 @@ a {
 @keyframes spin {
   to {
     transform: rotate(1turn);
-  }
-}
-@keyframes load {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
   }
 }
 @keyframes enter {

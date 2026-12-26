@@ -64,12 +64,14 @@ export function mathlibNotice(ic, setup = '') {
   const box = document.getElementById('tgMathlib') || progressNotice('tgMathlib')
   const close = `<button type="button" class="icon" aria-label="${t('收起 Mathlib 进度', 'Hide Mathlib progress')}">${ic('close', 15)}</button>`
   const link = (text) =>
-    `<a href="${setup}" title="${t('查看环境', 'View setup')}">${text}${ic('next', 14)}</a>`
+    setup === true
+      ? `<button type="button" data-pilot="setupCodex" title="${t('查看环境', 'View environment')}">${text}${ic('next', 14)}</button>`
+      : `<a href="${setup}" title="${t('查看环境', 'View setup')}">${text}${ic('next', 14)}</a>`
   const title = '<strong>Mathlib</strong>'
   box.innerHTML = `<div class="tgTop">${setup ? link(title) : title}${close}</div>${mathlibPanel}`
   box.hidden = false
   box.onclick = (e) => {
-    if (e.target.closest('button')) box.hidden = true
+    if (e.target.closest('button.icon')) box.hidden = true
   }
   return (row, paused) => {
     if (row.status === 'queued') return renderMathlib(box, { stage: 'queued' }, false)
@@ -93,10 +95,28 @@ export function mathlibNotice(ic, setup = '') {
 }
 
 // Observe the same installation across navigation. Never start or stop a job here.
-export function followMathlib(ic) {
+export function followMathlib(ic, workspace = false) {
   let show,
+    timer,
+    revision = 0,
     retries = 0
+  // Settings already polls while open. Use its snapshots and resume here when it closes.
+  function observe({ rows, paused }) {
+    ++revision
+    clearTimeout(timer)
+    retries = 0
+    const row = rows.mathlib
+    if (['installing', 'queued'].includes(row.status)) {
+      show ||= mathlibNotice(ic, workspace || `/?setup=1&lang=${language}`)
+      show(row, paused)
+      timer = setTimeout(read, document.hidden ? 3500 : 850)
+    } else {
+      show?.(row, paused)
+      show = null
+    }
+  }
   async function read() {
+    const at = revision
     try {
       const res = await apiFetch('/api/setup', {
         method: 'POST',
@@ -104,17 +124,17 @@ export function followMathlib(ic) {
         body: JSON.stringify({ action: 'state' }),
       })
       if (!res.ok) throw Error()
-      const { rows, paused } = await res.json()
-      const row = rows.mathlib
-      retries = 0
-      if (['installing', 'queued'].includes(row.status)) {
-        show ||= mathlibNotice(ic, `/?setup=1&lang=${language}`)
-        setTimeout(read, document.hidden ? 3500 : 850)
-      }
-      show?.(row, paused)
+      const snapshot = await res.json()
+      if (at === revision) observe(snapshot)
     } catch {
-      if (++retries <= 3) setTimeout(read, 3500)
+      if (at !== revision) return
+      if (++retries <= 3) timer = setTimeout(read, 3500)
+      else if (show) {
+        document.getElementById('tgMathlib').hidden = true
+        show = null
+      }
     }
   }
   read()
+  return observe
 }

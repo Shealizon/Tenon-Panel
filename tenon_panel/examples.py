@@ -319,23 +319,17 @@ def _build(home, group, lang, lock):
                 return
 
 
-def _start(home, *, language=None):
+def _retry(home):
+    """Continue an interrupted import from earlier versions on explicit request."""
     lock = _lock(home)
     if not lock:
         return
     try:
-        with collections._edit(home) as data:
-            if language:
-                if data["version"] or data["groups"] or data.get("imports") or run_ids(home):
-                    return
-                manifest = _new_group(data, language)
-                manifest["initializing"] = language
-                collections._bump(data)
-            else:
-                manifest = data.get("imports", {})
-                language = manifest.get("initializing")
-                if language not in ("en", "zh-CN") or not collections.example_links(data)["group"]:
-                    return
+        data = collections.read(home)
+        manifest = data.get("imports", {})
+        language = manifest.get("initializing")
+        if language not in ("en", "zh-CN") or not collections.example_links(data)["group"]:
+            return
         worker = threading.Thread(
             name="tenon-examples", target=_build, args=(home, manifest["group"], language, lock), daemon=True
         )
@@ -347,11 +341,6 @@ def _start(home, *, language=None):
             lock.close()
 
 
-def initialize(home, lang):
-    """Called once, after the first successful setup in an empty workspace."""
-    return _start(Path(home), language=lang)
-
-
 def dispatch(home, data):
     home = Path(home).resolve()
     lang = data.get("lang", "en")
@@ -361,7 +350,7 @@ def dispatch(home, data):
     if action == "list":
         return _catalog(home, lang)
     if action == "retry":
-        _start(home)
+        _retry(home)
         return _catalog(home, lang)
     key = data.get("key")
     if action != "import" or not isinstance(key, str) or key not in TITLES:

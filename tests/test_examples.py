@@ -28,6 +28,12 @@ class Examples(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def resume_old_import(self, lang):
+        with collections._edit(self.home) as state:
+            examples._new_group(state, lang)["initializing"] = lang
+            collections._bump(state)
+        return examples._retry(self.home)
+
     def start(self, interactive=True):
         server = listener(self.home, 0, interactive=interactive)
         self.addCleanup(server.server_close)
@@ -124,7 +130,7 @@ class Examples(unittest.TestCase):
 
         group("save", name="Examples")
         self.assertFalse(group("list")["examples"]["group"])
-        self.assertIsNone(examples.initialize(self.home, "zh-CN"))
+        self.assertIsNone(examples._retry(self.home))
         old = install()
         before = read(self.home)
         run = before["imports"]["even"]
@@ -148,7 +154,7 @@ class Examples(unittest.TestCase):
         self.assertEqual(set(current["examples"]["ids"]), set(runs))
         self.assertFalse(group("dissolve", id=new)["examples"]["group"])
         self.assertEqual(run_ids(self.home), runs)
-        self.assertIsNone(examples.initialize(self.home, "zh-CN"))
+        self.assertIsNone(examples._retry(self.home))
 
     def test_first_run_failure_retry_and_removal_are_idempotent(self):
         self.start()
@@ -163,10 +169,10 @@ class Examples(unittest.TestCase):
             return prepare(home, folder, key, lang)
 
         with patch.object(examples, "_prepare", interrupt):
-            worker = examples.initialize(self.home, "zh-CN")
+            worker = self.resume_old_import("zh-CN")
             try:
                 self.assertTrue(started.wait(60))
-                self.assertIsNone(examples.initialize(self.home, "en"))
+                self.assertIsNone(examples._retry(self.home))
                 self.assertEqual(
                     self.request("/api/examples", dict(action="list"))["progress"],
                     dict(status="running", done=1, total=5, current="prime"),
@@ -188,7 +194,7 @@ class Examples(unittest.TestCase):
             time.sleep(0.2)
         self.assertIsNone(catalog["progress"])
         self.assertFalse(catalog["items"][0]["installed"])
-        self.assertIsNone(examples.initialize(self.home, "en"))
+        self.assertIsNone(examples._retry(self.home))
         self.assertIsNone(self.request("/api/examples", dict(action="retry"))["progress"])
         rows = self.request("/api/runs")
         self.assertEqual({r["title"] for r in rows}, {t[1] for k, t in examples.TITLES.items() if k != "add"})
@@ -199,7 +205,7 @@ class Examples(unittest.TestCase):
     def test_existing_workspace_does_not_auto_import(self):
         examples.dispatch(self.home, dict(action="import", key="even"))
         (self.home / "collections.json").rename(self.home / "previous-collections.json")
-        self.assertIsNone(examples.initialize(self.home, "en"))
+        self.assertIsNone(examples._retry(self.home))
         self.assertEqual(len(run_ids(self.home)), 1)
         self.assertFalse(read(self.home)["groups"])
 
@@ -214,7 +220,7 @@ class Examples(unittest.TestCase):
             return staged
 
         with patch.object(examples, "_prepare", pause):
-            worker = examples.initialize(self.home, "en")
+            worker = self.resume_old_import("en")
             try:
                 self.assertTrue(started.wait(60))
                 data = read(self.home)

@@ -231,6 +231,8 @@ try {
     await p.click('#pick')
     if (width === 1190) {
       await item.locator('.choice').hover()
+      // The drawer may finish scrolling a frame after the pointer enters.
+      await p.locator('#sheetBody').dispatchEvent('scroll')
       await preview.waitFor()
       assert.match(await preview.innerText(), /经济/)
       assert.match(await preview.innerText(), /未收藏/)

@@ -15,7 +15,7 @@ import webbrowser
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tenon_panel import __version__
-from tenon_panel.desktop_session import endpoint, reserve, serve
+from tenon_panel.desktop_session import endpoint, portable, reserve, serve
 from tenon_panel.local_http import LoopbackServer, detached_info
 from tenon_panel.setup_service import Setup, core_ready, environment
 
@@ -74,7 +74,15 @@ class Bootstrap(BaseHTTPRequestHandler):
             if not 0 < n <= 4096:
                 raise ValueError
             data = json.loads(self.rfile.read(n))
-            if not isinstance(data, dict) or data.get("action") in ("accounts", "save"):
+            if not isinstance(data, dict) or data.get("action") not in (
+                "state",
+                "check",
+                "install",
+                "verify",
+                "stop",
+                "pause",
+                "resume",
+            ):
                 raise ValueError
             self.send(self.server.setup.dispatch(data))
         except (ImportError, RuntimeError, ValueError, KeyError, OSError, TypeError):
@@ -89,7 +97,11 @@ class DesktopServer(LoopbackServer):
 
             with self.setup.lock:
                 if not hasattr(self, "library"):
+                    from tenon_runtime import feedback
                     from tenon_runtime.purge import Purge
+
+                    if hasattr(feedback, "configure"):
+                        feedback.configure()
 
                     self.library = Library(self.home)
                     self.purge = Purge(self.home)
@@ -170,9 +182,7 @@ def _launch(opts):
             setup_service.ROOT = home / "tools"
         environment()
         if os.name == "nt":
-            from tenon.portable import private_dir
-
-            private_dir(home, parents=True)
+            portable().private_dir(home, parents=True)
         else:
             home.mkdir(mode=0o700, parents=True, exist_ok=True)
         with DesktopServer(("127.0.0.1", opts.port), Bootstrap) as server:

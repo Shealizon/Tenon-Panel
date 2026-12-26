@@ -198,7 +198,7 @@ def package(work, resources, builder, core, identity="-"):
             "tenon_runtime/credential_http.inc",
         ),
     )
-    require(version.split(".")[:2] == core_version.split(".")[:2], "Mismatched core and panel versions")
+    require(version == core_version, "Mismatched core and panel versions")
     app = resources / "app"
     with zipfile.ZipFile(panel) as archive:
         archive.extractall(app)
@@ -207,6 +207,7 @@ def package(work, resources, builder, core, identity="-"):
         "installers.json",
         "web/start.html",
         "web/start.js",
+        "web/packages.js",
         "web/mathlib.js",
         "web/start.css",
         "web/index.html",
