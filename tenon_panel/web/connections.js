@@ -1,4 +1,13 @@
 import { t, language, systemMessage } from './i18n.js'
+import {
+  installBusy,
+  packageAction,
+  packageControls,
+  packageInfo,
+  packageName,
+  renderPackages,
+  setupPrompt,
+} from './packages.js'
 import { roles, catalogOf, modelChoices, roleRow, effortNames, destinations, modelLabel } from './models.js'
 
 const presets = {
@@ -21,6 +30,16 @@ const pages = {
   run: ['gauge', t('证明运行', 'Proof runs')],
   environment: ['terminal', t('本机环境', 'Environment')],
 }
+const locationsTitle = t('安装位置与占用', 'Tool storage')
+function storageSize(bytes) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return '—'
+  const unit = bytes < 1024 ? 0 : bytes < 1024 ** 2 ? 1 : bytes < 1024 ** 3 ? 2 : 3
+  return (
+    (bytes / 1024 ** unit).toLocaleString(language, { maximumFractionDigits: 1 }) +
+    ' ' +
+    ['B', 'KiB', 'MiB', 'GiB'][unit]
+  )
+}
 const profiles = {
   economy: [t('节省', 'Economy'), 1, 20],
   balanced: [t('均衡', 'Balanced'), 2, 60],
@@ -40,7 +59,7 @@ export async function connectionSettings({
   view,
   toast,
   applyPilot,
-  editActive = false,
+  initialPage,
 }) {
   const call = (action, body) => post('/api/connections', { action, ...body })
   let data = catalogOf(await call('list')),
@@ -95,7 +114,7 @@ export async function connectionSettings({
     clearTimeout(pollTimer)
     clearTimeout(saveTimer)
     saved.textContent = ''
-    find('.cnLocation')?.remove()
+    scroll.querySelectorAll('.cnLocation').forEach((row) => row.remove())
     if (key()) key().value = ''
     scroll.querySelector('.cnLogin')?.replaceChildren()
     cancelLogin()
@@ -114,22 +133,23 @@ export async function connectionSettings({
     tab = next
     editing = item
     error.textContent = confirmation = ''
-    const nested = editing || tab === 'defaults'
-    const section = nested ? 'connections' : tab
+    const section = editing || tab === 'defaults' ? 'connections' : tab === 'components' ? 'environment' : tab
     for (const b of nav.querySelectorAll('button')) {
       b.setAttribute('aria-pressed', section === b.dataset.tab)
       b.disabled = !!editing
     }
-    back.classList.toggle('nested', !!nested)
+    back.classList.toggle('nested', section !== tab || !!editing)
     title.textContent = editing
       ? editing.provider === 'codex'
         ? 'Codex'
         : editing.id
           ? t('编辑连接', 'Edit connection')
           : t('添加连接', 'Add connection')
-      : nested
-        ? t('模型分配', 'Model defaults')
-        : pages[tab][1]
+      : tab === 'components'
+        ? locationsTitle
+        : tab === 'defaults'
+          ? t('模型分配', 'Model defaults')
+          : pages[tab][1]
     scroll.dataset.page = editing ? 'edit' : tab
     scroll.scrollTop = 0
     foot.innerHTML = '<small role="status"></small>'
@@ -141,6 +161,7 @@ export async function connectionSettings({
     if (tab === 'general') general()
     if (tab === 'run') runs()
     if (tab === 'environment') environment()
+    if (tab === 'components') components()
     if (tab === 'pilot') pilot()
     if (tab === 'defaults') defaults()
     if (tab === 'connections') {
@@ -157,13 +178,34 @@ export async function connectionSettings({
         { duration: 155, easing: 'ease-out' },
       )
   }
+  const copyLabel = t('复制路径', 'Copy path')
+  function bindLocation(row, path) {
+    const at = epoch
+    const label = row.querySelector('bdi')
+    const button = row.querySelector('button')
+    label.textContent = path
+    button.disabled = false
+    button.onclick = async () => {
+      let notice = t('已复制', 'Copied')
+      try {
+        await navigator.clipboard.writeText(path)
+      } catch {
+        if (!label.isConnected) return
+        window.getSelection()?.selectAllChildren(label)
+        notice = t('请手动复制', 'Copy manually')
+      }
+      if (at !== epoch || !alive()) return
+      clearTimeout(saveTimer)
+      saved.textContent = notice
+      saveTimer = setTimeout(() => (saved.textContent = ''), 2200)
+    }
+  }
   async function general() {
     scroll.innerHTML = `<div class="cnLine cnLanguage"><span>${t('语言', 'Language')}<small>${t('界面和新项目', 'Interface and new projects')}</small></span></div>
-      <button class="cnLine" data-tg="manage">${t('导入示例项目', 'Import example projects')}${ic('next', 16)}</button>`
+      <button class="cnLine" data-tg="manage">${t('示例项目', 'Examples')}${ic('next', 16)}</button>`
     if (lang) find('.cnLanguage').append(lang)
     if (!onboarding || view().preview || view().needsSetup) return
     const at = epoch
-    const copyLabel = t('复制路径', 'Copy path')
     scroll.insertAdjacentHTML(
       'beforeend',
       `<div class="cnLine cnLocation">
@@ -171,29 +213,15 @@ export async function connectionSettings({
       <button class="icon" disabled title="${copyLabel}" aria-label="${copyLabel}">${ic('copy', 16)}</button>
     </div>`,
     )
-    const label = find('.cnLocation bdi'),
-      button = find('.cnLocation button')
+    const row = find('.cnLocation')
     try {
       const { path } = await post('/api/setup', { action: 'workspace_location' })
       if (at !== epoch || !alive()) return
-      if (!path) return find('.cnLocation').remove()
-      label.textContent = path
-      button.disabled = false
-      button.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(path)
-          if (at !== epoch || !alive()) return
-          clearTimeout(saveTimer)
-          saved.textContent = t('已复制', 'Copied')
-          saveTimer = setTimeout(() => (saved.textContent = ''), 1800)
-        } catch {
-          if (at !== epoch || !alive()) return
-          window.getSelection()?.selectAllChildren(label)
-          feedback(t('请手动复制选中的路径。', 'Copy the selected path manually.'))
-        }
-      }
+      if (!path) return row.remove()
+      bindLocation(row, path)
     } catch {
-      if (at === epoch && alive()) label.textContent = t('无法读取路径', 'Location unavailable')
+      if (at === epoch && alive())
+        row.querySelector('bdi').textContent = t('无法读取路径', 'Location unavailable')
     }
   }
   // Serialize edits so that a later field always wins, including when two
@@ -287,60 +315,171 @@ export async function connectionSettings({
       return
     }
     const at = epoch
-    const names = {
-      core: 'Tenon Core',
-      elan: 'Elan',
-      lean: 'Lean 4 & Lake',
-      codex: 'Codex',
-      mathlib: 'Mathlib',
-    }
-    const labels = {
-      optional: t('可选', 'Optional'),
-      ready: t('就绪', 'Ready'),
-      missing: t('未安装', 'Missing'),
-      incompatible: t('需更新', 'Update required'),
-      error: t('异常', 'Error'),
-      verifying: t('核验中…', 'Verifying…'),
-      installing: t('安装中…', 'Installing…'),
-      unpacking: t('解压中…', 'Unpacking…'),
-      downloading: t('下载中…', 'Downloading…'),
-    }
-    scroll.innerHTML = `<div class="cnTools" aria-live="polite"></div>${setupLink(t('管理依赖', 'Manage dependencies'))}`
-    foot.insertAdjacentHTML(
-      'beforeend',
-      `<button class="subtle cnCheck">${t('重新检测', 'Check again')}</button>`,
-    )
-    const check = find('.cnCheck'),
-      tools = find('.cnTools')
-    const checking = t('检测中…', 'Checking…')
-    async function update(action) {
-      clearTimeout(pollTimer)
-      check.disabled = true
-      try {
-        const state = await post('/api/setup', { action: action === 'poll' ? 'state' : action })
-        if (at !== epoch || !alive()) return
-        if (!state.busy && !state.checked && action === 'state') return update('check')
-        tools.innerHTML = Object.entries(names)
-          .map(([key, name]) => {
-            const { status, version } = state.rows[key] || {}
-            return `<div class="cnLine"><span>${name}</span><small>${esc(version || '')}</small>
-            <span class="cnToolState" data-status="${esc(status)}">${labels[status] || checking}</span></div>`
-          })
-          .join('')
-        if (!state.busy) check.disabled = false
-        else pollTimer = setTimeout(() => update('poll'), 450)
-      } catch (err) {
-        if (at !== epoch || !alive()) return
-        check.disabled = false
-        error.textContent = err.message
+    const current = () => at === epoch && alive()
+    scroll.innerHTML = '<div id="packages" class="cnTools" aria-live="polite"></div>'
+    const list = find('#packages')
+    const actions = foot.querySelector('small')
+    const check = `<button class="subtle cnCheck" data-do="check">${t('重新检测', 'Check again')}</button>`
+    let env,
+      updating = false,
+      requestId = 0
+    function controls() {
+      let locations = find('[data-tab=components]')
+      if (env?.maintenance === true && !view().preview && !view().needsSetup) {
+        if (!locations) {
+          scroll.insertAdjacentHTML(
+            'beforeend',
+            `<button class="cnLine" data-tab="components">${locationsTitle}${ic('next', 16)}</button>`,
+          )
+          locations = find('[data-tab=components]')
+        }
+        locations.disabled = env.busy || !env.checked
+      } else locations?.remove()
+      const html = packageControls(env) || (env?.busy ? '' : check)
+      if (actions.dataset.render !== html) {
+        actions.innerHTML = html
+        actions.dataset.render = html
       }
     }
-    check.onclick = () => {
+    async function update(body) {
+      clearTimeout(pollTimer)
+      const request = ++requestId
+      updating = body.action !== 'state'
       error.textContent = ''
-      update('check')
+      try {
+        const state = await post('/api/setup', body)
+        if (request !== requestId) return
+        if (state.error === 'busy') throw new Error(installBusy)
+        if (current() || body.keys?.includes('mathlib')) view().watchMathlib(state)
+        if (!current()) return
+        if (!state.busy && !state.checked && !env && body.action === 'state') {
+          env = state
+          return await update({ action: 'check' })
+        }
+        env = state
+        renderPackages(list, env)
+        controls()
+        if (env.busy) pollTimer = setTimeout(() => update({ action: 'state' }), 450)
+      } catch (err) {
+        if (!current() || request !== requestId) return
+        error.textContent = err.message
+        env = null
+        list.replaceChildren()
+        controls()
+      } finally {
+        if (request === requestId) updating = false
+      }
     }
-    tools.textContent = checking
-    update('state')
+    list.onclick = actions.onclick = async (event) => {
+      const button = event.target.closest('[data-do]')
+      if (!button || button.disabled || !current()) return
+      // A polling request must never swallow a pause or cancellation.
+      if (updating) return
+      const body = await packageAction(button.dataset.do, env)
+      if (!body || !current()) return
+      button.disabled = true
+      try {
+        await update(body)
+      } finally {
+        if (button.isConnected) button.disabled = false
+      }
+    }
+    renderPackages(list)
+    update({ action: 'state' })
+  }
+  function components() {
+    const at = epoch
+    const current = () => at === epoch && alive()
+    const refreshLabel = t('刷新', 'Refresh')
+    const cleanupLabel = t('清理缓存', 'Clear cache')
+    scroll.replaceChildren()
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `
+      <button class="icon" data-cache="refresh" title="${refreshLabel}" aria-label="${refreshLabel}">${ic('regenerate', 16)}</button>
+      <button class="subtle" data-cache="clear" disabled>${cleanupLabel}</button>`,
+    )
+    const scan = find('[data-cache=refresh]')
+    const cleanup = find('[data-cache=clear]')
+    let cache
+    function renderLocations(items) {
+      scroll.replaceChildren()
+      for (const [key, item] of Object.entries(items)) {
+        const name = esc(packageName(key))
+        const copy = item.path
+          ? `<button class="icon" title="${copyLabel}" aria-label="${copyLabel} · ${name}">${ic('copy', 16)}</button>`
+          : ''
+        const info = packageInfo(item) || t('未安装', 'Not installed')
+        scroll.insertAdjacentHTML(
+          'beforeend',
+          `<div class="cnLine cnLocation cnTool">
+          <span>${name} <small>${info}</small></span>
+          <small title="${t('文件大小', 'File size')}">${storageSize(item.bytes)}</small>
+          ${copy ? '<bdi dir="ltr"></bdi>' + copy : ''}
+        </div>`,
+        )
+        if (item.path) bindLocation(scroll.lastElementChild, item.path)
+      }
+    }
+    async function update(clean = false) {
+      scan.disabled = cleanup.disabled = true
+      error.textContent = ''
+      let completed = ''
+      try {
+        if (clean) {
+          feedback(t('正在清理…', 'Clearing cache…'))
+          const result = await post('/api/setup', { action: 'cleanup', token: cache.token })
+          if (!current()) return
+          if (result.error || !Number.isSafeInteger(result.removed))
+            throw new Error(result.error || 'cleanup')
+          completed = t(
+            `已清理 ${result.removed} 项缓存`,
+            `Removed ${result.removed} cache ${result.removed === 1 ? 'item' : 'items'}`,
+          )
+        }
+        if (!scroll.childElementCount) scroll.innerHTML = '<div class="spinner" aria-hidden="true"></div>'
+        feedback(completed || t('正在统计占用…', 'Checking storage…'))
+        const result = await post('/api/setup', { action: 'components' })
+        if (!current()) return
+        if (result.error || !result.components || !result.cache) throw new Error(result.error)
+        renderLocations(result.components)
+        cache = result.cache
+        const bytes = storageSize(cache.bytes)
+        cleanup.disabled = !cache.token || !cache.count
+        feedback(
+          cache.count
+            ? t(`可清理 ${bytes}`, `${bytes} reclaimable`)
+            : completed || t('暂无可清理缓存', 'No cache to clear'),
+        )
+      } catch (e) {
+        if (!current()) return
+        scroll.querySelector('.spinner')?.remove()
+        feedback(completed)
+        error.textContent =
+          {
+            busy: t('组件正在使用，稍后请刷新。', 'Components in use. Refresh in a moment.'),
+            stale: t('缓存已变化，请刷新后重新确认。', 'Cache changed. Refresh and confirm again.'),
+            cleanup: t('清理未完成，请刷新后重试。', 'Cleanup incomplete. Refresh and try again.'),
+          }[e.message] ||
+          t('暂时无法读取存储信息，请刷新重试。', 'Storage unavailable. Refresh to try again.')
+      } finally {
+        if (current()) scan.disabled = false
+      }
+    }
+    scan.onclick = () => update()
+    cleanup.onclick = async () => {
+      const bytes = storageSize(cache.bytes)
+      const approved = await setupPrompt(
+        t(`清理 ${bytes} 缓存？`, `Clear ${bytes} of cache?`),
+        t(
+          '仅移除不再使用的旧版独立核心和可重新下载的缓存。保留当前组件、项目和对话。',
+          'Removes unused managed Core versions and replaceable downloads. Keeps current components, projects and chats.',
+        ),
+        cleanupLabel,
+      )
+      if (approved && current()) update(true)
+    }
+    update()
   }
   const sameCodex = (model) => data.active === 'codex' && model && !model.startsWith('api:')
   function pilot() {
@@ -838,8 +977,8 @@ export async function connectionSettings({
         if (writing) await writing
         if (!alive()) return
         if (button === back) {
-          if (editing || tab === 'defaults') {
-            render('connections')
+          if (editing || tab === 'defaults' || tab === 'components') {
+            render(tab === 'components' ? 'environment' : 'connections')
             return title.focus()
           }
           showList(true)
@@ -847,7 +986,7 @@ export async function connectionSettings({
         }
         showList(false)
         if (tab !== next) render(next)
-        if (compact.matches || next === 'defaults') title.focus()
+        if (compact.matches || next === 'defaults' || next === 'components') title.focus()
         return
       }
       if (edit != null) return render(tab, data.connections[edit])
@@ -1000,11 +1139,15 @@ export async function connectionSettings({
     },
     opts,
   )
-  if (editActive) {
+  if (initialPage === 'credentials') {
     showList(false)
     render(
       'connections',
       data.active === 'codex' ? { provider: 'codex' } : data.connections.find((c) => c.id === data.active),
     )
+  } else if (initialPage && initialPage !== 'components') {
+    showList(false)
+    render(initialPage)
+    title.focus()
   } else if (!compact.matches) render('general')
 }

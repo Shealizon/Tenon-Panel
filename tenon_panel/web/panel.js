@@ -26,6 +26,7 @@ import {
   runElapsed,
   stateName,
   verdictIcon,
+  issueOutcome,
   statusName,
   waitingStatus,
   live,
@@ -116,6 +117,7 @@ const icons = {
   tree: 'M9 3h6v5H9zM2 16h7v5H2zm13 0h7v5h-7zM12 8v4M5.5 16v-4h13v4',
   journal: 'M4 5h.5M4 12h.5M4 19h.5M9 5h11M9 12h11M9 19h8',
   copy: 'M9 9h11v12H9zM5 16H3V3h11v2',
+  duplicate: 'M8 8h12v13H8zM4 16V4h12M14 11.5v6M11 14.5h6',
   lean: 'm8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16',
   play: 'M6 4 20 12 6 20Z',
   pause: 'M6 5h4v14H6zm8 0h4v14h-4z',
@@ -201,7 +203,17 @@ let recordings
 if (offline) {
   const link = $('recording')
   link.hidden = false
-  link.href = '/?setup=1&lang=' + language
+  if (demoFlags.has('workspace')) {
+    // Normal workspace previews use a fresh tab. Keep unsent drafts and project state in the original.
+    link.href = '/?lang=' + language
+    link.title = tr('随附的历史核验结果，点击返回工作区', 'Recorded results. Return to workspace')
+    link.onclick = (event) => {
+      if (history.length === 1) {
+        event.preventDefault()
+        window.close()
+      }
+    }
+  } else link.href = '/?setup=1&lang=' + language
   if (params.has('install')) import('./mathlib.js').then(({ followMathlib }) => followMathlib(ic))
 }
 // Example imports publish standard projects into the local collection.
@@ -276,6 +288,7 @@ function spaceView() {
     lib,
     onboarding: capabilities?.onboarding,
     needsSetup: capabilities?.needsSetup,
+    watchMathlib: (state) => guide?.then((ui) => ui?.watchMathlib?.(state)),
     requireSetup() {
       if (!capabilities?.needsSetup) return false
       if (guide) guide.then((ui) => ui?.setupPrompt())
@@ -1876,6 +1889,8 @@ const jump = (e) =>
 const roleTaskKey = (t) => run.goals[t.goal]?.refutes || t.goal
 const isDone = (t) => ['completed', 'accepted'].includes(t.status)
 function eventIcon(e) {
+  const issue = issueOutcome(e)
+  if (issue) return issue.icon
   if (e.data?.handoff) return 'branch'
   if (e.kind === 'model_recovery')
     return { doctor: 'diagnose', split: 'branch', pause: 'pause' }[e.data.stage] || 'route'
@@ -1903,7 +1918,6 @@ function eventIcon(e) {
       route: 'route',
       manager_state: 'tree',
       issue_opened: 'alert',
-      issue_resolved: 'tick',
       proof_batch: 'layers',
       batch_checked: 'terminal',
       proof_handoff: 'branch',
@@ -2179,8 +2193,7 @@ function eventLinks(e) {
   if (e.kind === 'batch_checked') return links(tr('待修正', 'Needs changes'), e.data.failed)
   if (e.kind === 'proof_handoff')
     return links(tr('交接', 'Handoff'), e.data.goals) + links(tr('已送验', 'Submitted'), e.data.preserved)
-  if (e.kind === 'issue_opened' || e.kind === 'issue_resolved')
-    return links(tr('来自', 'From'), [e.data.source])
+  if (e.kind === 'issue_opened' || issueOutcome(e)) return links(tr('来自', 'From'), [e.data.source])
   if (e.kind === 'route')
     return (
       links(tr('依赖', 'Dependencies'), e.data.children) +
@@ -4202,6 +4215,7 @@ function renderAlert() {
 function updateURL() {
   const u = new URL(offline ? location.pathname : '/', location.href)
   if (offline && demoFlags.has('install')) u.searchParams.set('install', '1')
+  if (offline && demoFlags.has('workspace')) u.searchParams.set('workspace', '1')
   if (run && (selected || through != null || override || target || dialog)) u.searchParams.set('run', run.id)
   else if (!run && pilot) u.searchParams.set('scene', 'home')
   else if (pilot) u.searchParams.set('follow', '1')
@@ -4403,7 +4417,7 @@ const actions = {
   },
   close: () => closeSheet(),
   retry: () => poll(),
-  setupCodex: () => location.assign('/?' + new URLSearchParams({ setup: 1, lang: language, run: run.id })),
+  setupCodex: () => pilot?.preferences('environment').catch((err) => toast(err.message)),
   minus: () => scaleBy(1 / 1.16),
   plus: () => scaleBy(1.16),
   fit: () => {
@@ -4756,6 +4770,7 @@ async function loadStudio() {
           toast,
           post,
           poll,
+          select,
           studio,
           projectName,
           projectStatus,
@@ -5028,6 +5043,8 @@ async function poll() {
       const update = (rows) => {
         if (code !== sequence) return
         index = rows
+        if (offline && !selected && demoFlags.has('example'))
+          selected = rows[Number(demoFlags.get('example'))]?.id || ''
         if (dialog === 'pick') refreshChoices()
       }
       if (pinnedProject) runs.then(update)

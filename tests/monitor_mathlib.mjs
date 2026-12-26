@@ -31,7 +31,8 @@ try {
       errors.push('unexpected native dialog')
       return d.dismiss()
     })
-    let codex = { status: 'ready', source: 'app', has_local: true }
+    let core = { status: 'error', code: 'bundle' }
+    let codex = { status: 'missing' }
     const switches = []
     let mathlib = { status: 'optional' },
       paused = false
@@ -40,7 +41,15 @@ try {
     await p.route('**/api/setup', async (r) => {
       const { action, keys, source } = r.request().postDataJSON()
       calls.push(action)
-      if (action === 'install' && keys[0] === 'codex') {
+      if (action === 'workspace_location') return r.fulfill({ json: { path: '/tmp/demo' } })
+      if (action === 'pause' || action === 'resume') paused = action === 'pause'
+      if (action === 'install' && keys[0] === 'core') {
+        assert.deepEqual(keys, ['core'])
+        core =
+          core.code === 'bundle'
+            ? { status: 'error', code: 'busy' }
+            : { status: 'ready', source: 'managed', version: '0.22.0' }
+      } else if (action === 'install' && keys[0] === 'codex') {
         switches.push(source)
         codex =
           switches.length === 1
@@ -53,7 +62,7 @@ try {
       const ready = { status: 'ready' }
       await r.fulfill({
         json: {
-          rows: { core: ready, lean: ready, elan: ready, codex, mathlib },
+          rows: { core, lean: ready, elan: ready, codex, mathlib },
           prefs: settings,
           busy: mathlib.status === 'installing',
           current: 'mathlib',
@@ -86,6 +95,28 @@ try {
         })
     }
     await p.goto(base + '?setup=1&lang=' + lang)
+    // A missing bundle retries the online installer. Mathlib does not depend on Codex.
+    const retryCore = p.locator('#package-core [data-do=install-core]')
+    assert.match(await retryCore.innerText(), /重试|Retry/)
+    await p.click('[data-do=install-mathlib]')
+    assert.match(await p.innerText('.setupDialog p'), /Tenon Core/)
+    assert.doesNotMatch(await p.innerText('.setupDialog p'), /Codex/)
+    await p.click('.setupDialog .primary')
+    await retryCore.click()
+    await p
+      .locator('#package-core')
+      .getByText(/另一个安装任务|Another installation/)
+      .waitFor()
+    await retryCore.click()
+    await p.waitForSelector('#package-core [data-status=ready]')
+    assert.equal(await p.isChecked('#useApi'), false)
+    await p.click('[data-do=install-mathlib]')
+    await p.waitForSelector('.setupDialog [value=confirm]')
+    await p.keyboard.press('Escape')
+    assert.equal(calls.filter((x) => x === 'install').length, 2)
+    calls.length = 0
+    codex = { status: 'ready', source: 'app', has_local: true }
+    await p.reload()
     const managed = p.locator('[data-do=codex-managed]')
     assert.match(await managed.innerText(), /安装独立版|Install isolated CLI/)
     await managed.click()
@@ -100,8 +131,8 @@ try {
     assert.match(await managed.innerText(), /切换到独立版|Use managed CLI/)
     assert.deepEqual(switches, ['managed', 'managed', 'local'])
     await p.click('[data-do=install-mathlib]')
-    await p.waitForSelector('dialog.setupDialog [data-ml="confirm"]')
-    await p.click('dialog.setupDialog [data-ml="confirm"]')
+    await p.waitForSelector('dialog.setupDialog [value=confirm]')
+    await p.click('dialog.setupDialog [value=confirm]')
     const row = '#package-mathlib '
     await p.waitForSelector(row + '.mlMeter:not([aria-valuenow])')
     assert.equal(await p.innerText(row + '[data-ml-value]'), '02:05')
@@ -147,6 +178,37 @@ try {
     assert.match(await p.innerText('#package-mathlib'), width > 500 ? /Ready|就绪/ : /failed|安装组件失败/)
     assert.equal(calls.filter((x) => x === 'install').length, switches.length + 1)
     assert.ok(calls.every((x) => ['check', 'install', 'state'].includes(x)))
+    // A configured workspace manages dependencies in place, even while importing.
+    mathlib = { status: 'optional' }
+    await p.goto(base + '?lang=' + lang)
+    await p.fill('#ownerText', 'Draft')
+    await p.click('#pilotToolbar [data-pilot=preferences]')
+    await p.click('.cnTabs [data-tab=environment]')
+    assert.ok(!p.url().includes('setup='))
+    await p.click('[data-do=install-mathlib]')
+    await p.waitForSelector('dialog.setupDialog [value=confirm]')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('dialog.setupDialog', { state: 'detached' })
+    assert.equal(await p.getAttribute(':focus', 'data-do'), 'install-mathlib')
+    assert.equal(calls.filter((x) => x === 'install').length, switches.length + 1)
+    await p.click('[data-do=install-mathlib]')
+    await p.click('dialog.setupDialog [value=confirm]')
+    await p.waitForSelector(row + '.mlMeter')
+    mathlib = sample
+    await p.waitForSelector(row + '[aria-valuenow="25"]')
+    await p.click('.spaceFoot [data-do=pause]')
+    await p.waitForSelector(row + '.mlMeter.stopped')
+    await shot('workspace-mathlib')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#tgMathlib .mlMeter.stopped')
+    assert.equal(await p.inputValue('#ownerText'), 'Draft')
+    await p.click('#tgMathlib [data-pilot=setupCodex]')
+    await p.click('.spaceFoot [data-do=resume]')
+    await p.waitForSelector(row + '.mlMeter:not(.stopped)')
+    mathlib = { status: 'ready' }
+    await p.waitForSelector(row + '[data-status=ready]')
+    assert.ok(!p.url().includes('setup='))
+    assert.equal(calls.filter((x) => x === 'install').length, switches.length + 2)
     assert.deepEqual(errors, [])
     await p.close()
   }

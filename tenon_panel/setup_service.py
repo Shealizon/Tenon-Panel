@@ -1,8 +1,10 @@
 """First-run setup. Only named packages from the bundled manifest may be installed."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import platform
@@ -16,8 +18,11 @@ import tarfile
 import tempfile
 import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import zipfile
+
+from . import __version__
 
 WINDOWS = os.name == "nt"
 HERE = Path(__file__).resolve().parent
@@ -63,6 +68,10 @@ def environment():
 
 
 def activate(folder):
+    if folder.parent == ROOT / "core":
+        # Keep the sealed extraction unchanged in this process and all children.
+        sys.dont_write_bytecode = True
+        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
     os.environ["PYTHONPATH"] = os.pathsep.join(
@@ -72,45 +81,71 @@ def activate(folder):
     )
 
 
+CORE_SERIES = __version__.rsplit(".", 1)[0] + "."
+CORE_WHEEL = f"tenon_lean-{__version__}-py3-none-any.whl"
+
+
 def bundled():
     manifest = HERE.parent / "core.json"
-    if not manifest.exists():
+    if manifest.is_file():
+        item = json.loads(manifest.read_text())
+        if item["file"] != CORE_WHEEL or not re.fullmatch("[0-9a-f]{64}", item["sha256"]):
+            raise ValueError("version")
+        return HERE.parent / CORE_WHEEL, item["sha256"]
+
+
+def core_digest():
+    pack = bundled()
+    if pack:
+        return pack[1]
+    try:
+        return package_spec("core")[1]["sha256"]
+    except RuntimeError:
         return None
-    item = json.loads(manifest.read_text())
-    return HERE.parent / item["file"], item["sha256"]
 
 
 def core_path():
-    pack = bundled()
-    if pack:
-        return ROOT / "core" / pack[1][:20]
-    return None
+    digest = core_digest()
+    return ROOT / "core" / digest[:20] if digest else None
+
+
+def _core_version(package):
+    path = package / "version.py"
+    if path.is_file():
+        m = re.search(r"""^__version__\s*=\s*["']([0-9.]+)["']""", path.read_text(encoding="utf-8"), re.M)
+        if m:
+            return m[1]
+    return ""
 
 
 def core_ready():
-    path = core_path()
-    if path and (path / ".ready").exists():
-        activate(path)
+    # Never cache imports from an incompatible local package in the bootstrap process.
+    if "tenon_runtime" not in sys.modules:
+        path = core_path()
+        if path and (path / ".ready").is_file():
+            marker = path / ".ready"
+            if path.resolve() != path or marker.is_symlink() or marker.read_text() != core_digest():
+                return ""
+            if _core_version(path / "tenon_runtime") != __version__:
+                return ""
+            activate(path)
+        spec = importlib.util.find_spec("tenon_runtime")
+        if not spec or not spec.origin or not _core_version(Path(spec.origin).parent).startswith(CORE_SERIES):
+            return ""
     try:
-        from tenon_runtime.version import __version__
+        from tenon_runtime.version import __version__ as version
 
-        return __version__ if __version__.startswith("0.22.") else ""
+        return version if version.startswith(CORE_SERIES) else ""
     except ImportError:
         return ""
 
 
 def core_source():
-    """Return a safe source label for the detected core, never a private path."""
-    path = core_path()
-    if path and (path / ".ready").exists():
-        return "managed"
-    try:
-        spec = importlib.util.find_spec("tenon_runtime")
-    except (ImportError, AttributeError, RuntimeError, ValueError):
-        spec = None
-    if spec and spec.origin:
-        return "local"
-    return ""
+    """Only a safe label is returned by automatic discovery."""
+    spec = importlib.util.find_spec("tenon_runtime")
+    if not spec or not spec.origin:
+        return ""
+    return "managed" if Path(spec.origin).resolve().parents[1] == core_path() else "local"
 
 
 def _candidate(path):
@@ -251,6 +286,20 @@ def codex_status(tool, version):
 
 
 def package_spec(key):
+    if key == "core":
+        # The Panel release pins the matching wheel. The browser cannot choose the package or URL.
+        spec = json.loads((HERE / "installers.json").read_text(encoding="utf-8")).get(CORE_WHEEL)
+        if (
+            not isinstance(spec, dict)
+            or not isinstance(spec.get("sha256"), str)
+            or not re.fullmatch("[a-f0-9]{64}", spec["sha256"])
+            or type(spec.get("bytes")) is not int
+            or not 0 < spec["bytes"] <= 64 * 1024 * 1024
+        ):
+            raise RuntimeError("bundle")
+        return CORE_WHEEL, dict(
+            spec, url=f"https://github.com/Shealizon/Tenon/releases/download/v{__version__}/{CORE_WHEEL}"
+        )
     system = platform.system()
     arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
     target = {
@@ -293,24 +342,6 @@ class Setup:
     def __init__(self, home, preview=False):
         self.home = Path(home)
         self.preview = preview
-        # Check before setup writes account details. Never add examples to an
-        # existing workspace, including one where all projects were deleted.
-        self.fresh = not preview and not any(
-            (self.home / name).exists()
-            for name in (
-                "preferences.json",
-                "collections.json",
-                "connections.json",
-                "pilot/history.sqlite3",
-                "feedback/history.sqlite3",
-            )
-        )
-        runs = self.home / "runs"
-        if self.fresh:
-            try:
-                self.fresh = not runs.is_symlink() and (not runs.exists() or not any(runs.iterdir()))
-            except OSError:
-                self.fresh = False
         self.lock = threading.RLock()
         self.resume = threading.Event()
         self.resume.set()
@@ -459,12 +490,22 @@ class Setup:
         name, spec = package_spec(key)
         dest = ROOT / "downloads"
         dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if dest.resolve() != dest:
+            raise PermissionError("download")
         path = dest / (spec["sha256"] + ".part")
+        if path.is_symlink() or path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+            raise PermissionError("download")
         total = spec["bytes"]
         start = path.stat().st_size if path.exists() else 0
         if start < total:
             req = Request(spec["url"], headers={"Range": f"bytes={start}-"} if start else {})
-            with urlopen(req, timeout=45) as r:
+            try:
+                response = urlopen(req, timeout=45)
+            except HTTPError as exc:
+                if key == "core" and exc.code in (404, 410):
+                    raise RuntimeError("bundle") from exc
+                raise
+            with response as r:
                 if r.status != 206:
                     start = 0
                 done = start
@@ -477,14 +518,17 @@ class Setup:
                             break
                         done += len(chunk)
                         if done > total:
-                            raise ValueError("size")
+                            raise ValueError("checksum")
                         f.write(chunk)
                         self.progress(key, done, total, (done - start) / max(0.1, time.monotonic() - begin))
+        if key == "core" and path.stat().st_size < total:
+            # Preserve an interrupted transfer for a Range retry.
+            raise RuntimeError("download")
         digest = hashlib.sha256()
         with path.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
-        if digest.hexdigest() != spec["sha256"]:
+        if path.stat().st_size != total or digest.hexdigest() != spec["sha256"]:
             path.unlink(missing_ok=True)
             raise ValueError("checksum")
         return path, name.removesuffix(".tar.gz").removesuffix(".zip")
@@ -562,27 +606,71 @@ class Setup:
                 pass
 
     def install_core(self):
+        from . import maintenance
+
         pack = bundled()
+        sibling = HERE.parent.parent / "Tenon"
         if pack:
             archive, expected = pack
-            if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
-                raise ValueError("checksum")
-            target = core_path()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=target.parent) as t:
-                tmp = Path(t) / "payload"
-                with zipfile.ZipFile(archive) as z:
-                    z.extractall(tmp)
-                (tmp / ".ready").write_text(expected)
-                if not target.exists():
-                    tmp.rename(target)
-            activate(target)
-        else:
-            # Support a local checkout with a sibling Tenon tree as well.
-            sibling = HERE.parent.parent / "Tenon"
-            if not (sibling / "tenon_runtime/version.py").exists():
-                raise RuntimeError("bundle")
+        elif (HERE.parent / "pyproject.toml").is_file() and _core_version(
+            sibling / "tenon_runtime"
+        ).startswith(CORE_SERIES):
             activate(sibling)
+            if not core_ready():
+                raise RuntimeError("version")
+            return
+        else:
+            name, spec = package_spec("core")
+            expected = spec["sha256"]
+            archive = ROOT / "downloads" / name
+            if (
+                archive.is_symlink()
+                or archive.exists()
+                and (not archive.is_file() or archive.stat().st_size != spec["bytes"])
+            ):
+                raise ValueError("offline")
+            if not archive.is_file():
+                archive, _ = self.download("core")
+        # Verify the exact bytes we unpack, including offline and resumed downloads.
+        data = archive.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError("offline" if not pack and archive.name == CORE_WHEEL else "checksum")
+        target = core_path()
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if target.resolve() != target or target.exists():
+            raise RuntimeError("version")
+        self.update("core", "unpacking")
+        with tempfile.TemporaryDirectory(dir=target.parent) as t:
+            tmp = Path(t) / "payload"
+            if not zipfile.is_zipfile(io.BytesIO(data)):
+                raise ValueError("version")
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for name in z.namelist():
+                    if (
+                        name.split("/", 1)[0]
+                        not in ("tenon", "tenon_runtime", f"tenon_lean-{__version__}.dist-info")
+                        or ".." in name.split("/")
+                        or "\\" in name
+                        or ":" in name
+                    ):
+                        raise ValueError("version")
+                required = {
+                    "tenon_runtime/__init__.py",
+                    "tenon_runtime/cli.py",
+                    "tenon/portable.py",
+                    "tenon/Probe.lean",
+                    "tenon/ProofUse.lean.inc",
+                }
+                if not required.issubset(z.namelist()) or len(set(z.namelist())) != len(z.namelist()):
+                    raise ValueError("version")
+                z.extractall(tmp)
+            if _core_version(tmp / "tenon_runtime") != __version__:
+                raise ValueError("version")
+            self.checkpoint()
+            (tmp / ".ready").write_text(expected)
+            maintenance.seal_core(tmp)
+            tmp.rename(target)
+        activate(target)
         if not core_ready():
             raise RuntimeError("version")
 
@@ -695,42 +783,48 @@ class Setup:
         self.catalog_cli = self.account = self.observed_codex = None
 
     def worker(self, keys, verify, source=None):
+        from . import maintenance
+
         previous = None
         old_tool = None
         try:
             # A failed example does not imply a missing installation, even for older clients.
             if not self.checked or not keys or self.rows["lean"].get("code") == "lean_check":
                 self.check()
-            for key in keys:
-                self.checkpoint()
-                if key == "mathlib":
-                    continue
-                if key == "codex" and source:
-                    self.current = key
-                    old_tool = codex()
-                    if self.rows[key]["status"] == "ready":
-                        previous = self.rows[key]
-                    candidate = (
-                        (_candidate(self.local_cli) or local_codex())
-                        if source == "local"
-                        else _candidate(managed_codex())
-                    )
-                    if not candidate and source == "managed":
-                        self.install(key)
-                    else:
-                        self.update(key, "checking")
-                        self.probe_codex(candidate)
-                        self.checkpoint()
-                        self.select_codex(candidate)
-                    self.check()
-                    if self.rows[key]["status"] != "ready":
-                        raise RuntimeError("verify")
-                    previous = None
-                elif self.rows[key]["status"] != "ready":
-                    self.install(key)
-                    self.check()
-                    if self.rows[key]["status"] != "ready":
-                        raise RuntimeError("verify")
+            managed = [k for k in keys if k != "mathlib"]
+            if managed:
+                self.current = managed[0]
+            with maintenance.installing(ROOT) if managed else nullcontext():
+                for key in managed:
+                    self.checkpoint()
+                    if key == "codex" and source:
+                        self.current = key
+                        old_tool = codex()
+                        if self.rows[key]["status"] == "ready":
+                            previous = self.rows[key]
+                        candidate = (
+                            (_candidate(self.local_cli) or local_codex())
+                            if source == "local"
+                            else _candidate(managed_codex())
+                        )
+                        if not candidate and source == "managed":
+                            self.install(key)
+                        else:
+                            self.update(key, "checking")
+                            self.probe_codex(candidate)
+                            self.checkpoint()
+                            self.select_codex(candidate)
+                        self.check()
+                        if self.rows[key]["status"] != "ready":
+                            raise RuntimeError("verify")
+                        previous = None
+                    elif self.rows[key]["status"] != "ready":
+                        # A second workspace may have finished while this one was checking.
+                        if key != "core" or not core_ready():
+                            self.install(key)
+                        self.check()
+                        if self.rows[key]["status"] != "ready":
+                            raise RuntimeError("verify")
             optional = "mathlib" in keys and self.rows["mathlib"]["status"] != "ready"
             if optional and verify and not shutil.which("git"):
                 self.current = "mathlib"
@@ -753,9 +847,11 @@ class Setup:
         except Exception as e:
             code = (
                 str(e)
-                if str(e) in ("checksum", "version", "bundle", "git", "verify", "command")
+                if str(e) in ("checksum", "offline", "version", "bundle", "git", "verify", "command")
                 else "download"
             )
+            if isinstance(e, BlockingIOError):
+                code = "busy"
             details = {}
             if self.current == "mathlib":
                 stage = self.rows["mathlib"].get("stage")
@@ -802,6 +898,7 @@ class Setup:
                 rows["mathlib"] = dict(rows["mathlib"], elapsed=int(time.monotonic() - self.mathlib_started))
         return dict(
             rows=rows,
+            maintenance=True,
             busy=self.busy,
             current=self.current,
             verified=self.verified,
@@ -845,13 +942,8 @@ class Setup:
         connections.select_model(
             self.home, self.account, model, effort=data.get("effort"), observed_codex=self.observed_codex
         )
-        first = self.fresh and not (self.home / "preferences.json").exists()
+        # Browsing examples reads only packaged recordings. Only explicit imports run Lean.
         preferences.save(self.home, prefs)
-        if first:
-            from .examples import initialize
-
-            self.fresh = False
-            initialize(self.home, lang)
         return {"ok": True}
 
     def save_demo(self, data):
@@ -879,6 +971,25 @@ class Setup:
 
     def dispatch(self, data):
         action = data.get("action")
+        if action in ("components", "cleanup"):
+            from . import maintenance
+
+            if self.preview or not core_ready() or self.show(""):
+                raise ValueError()
+            if action == "components":
+                if set(data) != {"action"}:
+                    raise ValueError()
+                return maintenance.components(self)
+            if set(data) != {"action", "token"} or not isinstance(data["token"], str):
+                raise ValueError()
+            try:
+                return maintenance.cleanup(self, data["token"])
+            except BlockingIOError:
+                return {"error": "busy"}
+            except ValueError:
+                return {"error": "stale"}
+            except OSError:
+                return {"error": "cleanup"}
         if action == "demo" and self.preview:
             return self.save_demo(data)
         if action == "identity":
@@ -906,6 +1017,8 @@ class Setup:
                     raise ValueError("Invalid preferences") from e
                 preferences.save(self.home, prefs)
                 return {"prefs": prefs}
+            if action == "install" and data.keys() - {"action", "keys", "source"}:
+                raise ValueError()
             if action in ("check", "install", "verify") and not self.busy:
                 keys = data.get("keys", []) if action == "install" else []
                 if not isinstance(keys, list) or any(k not in PACKAGES for k in keys):

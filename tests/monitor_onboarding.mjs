@@ -46,6 +46,8 @@ try {
     await click('finish')
 
     await p.waitForSelector('#homePrompts')
+    assert.deepEqual(await (await p.request.get(base + 'api/runs')).json(), [])
+    assert.equal(await p.locator('#tgStatus:visible').count(), 0)
     assert.equal(await p.locator('header #language').count(), 0)
     assert.equal(await p.getAttribute('body', 'data-practice'), null)
 
@@ -60,6 +62,31 @@ try {
       0,
     )
     await shot('home')
+    // The offline view must not replace the original tab or touch this draft.
+    await p.fill('#ownerText', 'Keep during preview')
+    await p.click('#pilotRecent [data-tg=examples]')
+    await p.waitForSelector('#tgModal .tgBrowse')
+    assert.equal(await p.locator('#tgModal input:checked').count(), 5)
+    await shot('example-chooser')
+    await p.uncheck('#tgModal [value=add]')
+    assert.equal(await p.locator('#tgModal input:checked').count(), 4)
+    const next = p.context().waitForEvent('page')
+    await p.locator('#tgModal .tgBrowse').press('Enter')
+    const demo = await next
+    demo.setDefaultTimeout(6000)
+    await demo.waitForSelector('#nav button')
+    assert.equal(new URL(demo.url()).pathname, '/examples-readonly')
+    assert.match(await demo.innerText('#pick'), /prime|素数/)
+    assert.ok(await demo.evaluate(() => !opener))
+    const closed = demo.waitForEvent('close')
+    await demo.click('#recording')
+    await closed
+    assert.equal(await p.inputValue('#ownerText'), 'Keep during preview')
+    assert.equal(await p.locator('#tgModal input:checked').count(), 4)
+    assert.deepEqual(await (await p.request.get(base + 'api/runs')).json(), [])
+    assert.ok(!calls.some(([path, op]) => path === '/api/examples' && op !== 'list'))
+    await p.keyboard.press('Escape')
+    await p.fill('#ownerText', '')
     await p.click('#pilotToolbar [data-pilot=preferences]')
     await p.waitForSelector('.cnTabs')
     if (width <= 650) await p.click('.cnTabs [data-tab=general]')

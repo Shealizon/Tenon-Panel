@@ -206,6 +206,34 @@
 .cnLocation button.icon {
   flex: none;
 }
+.cnScroll[data-page='components'] > .spinner {
+  margin: 12vh auto;
+}
+.cnScroll .cnTool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  padding-bottom: 8px;
+}
+.cnTool > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  overflow-wrap: anywhere;
+  font-weight: 560;
+}
+.cnTool > small {
+  max-width: none;
+  white-space: nowrap;
+}
+.cnTool bdi {
+  line-height: 1.4;
+  margin: 0;
+}
+.cnTool button {
+  justify-self: end;
+}
 .cnScope {
   color: var(--sub);
   font-size: 13px;
@@ -238,24 +266,97 @@
   background: white;
   box-shadow: 0 1px 4px #17244918;
 }
-.cnTools .cnLine {
-  min-height: 55px;
+.cnTools .row,
+.cnTools .ops,
+.cnTools .state,
+.spaceFoot .inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.cnTools .cnLine small {
+.cnTools .row {
+  min-height: 70px;
+  padding: 10px 0;
+  gap: 14px;
+  border-bottom: 1px solid #e9edf4;
+}
+.cnTools .copy {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.cnToolState {
-  flex: none;
-  min-width: 64px;
-  font-size: 13px;
-  text-align: end;
+.cnTools .tile {
+  width: 36px;
+  display: grid;
+  place-items: center;
+  font: 600 14px/1 var(--mono);
+  letter-spacing: -0.06em;
+}
+.cnTools svg,
+.spaceFoot .inline svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cnTools .tile img {
+  width: 100%;
+}
+.cnTools .tile.core img {
+  width: 25px;
+}
+.cnTools strong {
+  font-size: 14px;
+  font-weight: 580;
+}
+.cnTools small {
+  display: block;
   color: var(--sub);
+  font-size: 12px;
+  line-height: 1.5;
 }
-.cnToolState[data-status='ready'] {
-  color: #087760;
+.cnTools .failure {
+  color: #b1323a;
 }
-.cnToolState:is([data-status='error'], [data-status='missing']) {
-  color: #ac5129;
+.cnTools .ops {
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 13px;
+  color: var(--green);
+}
+.cnTools .state.running,
+.cnTools .ops[data-status='queued'] {
+  color: var(--blue);
+}
+.cnTools .mini,
+.spaceFoot .inline .mini {
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 13px;
+  border-radius: 9px;
+  color: var(--blue);
+  background: var(--soft);
+}
+.cnTools .mini:hover,
+.spaceFoot .inline .mini:hover {
+  background: #e4ebff;
+}
+#pilotModal .spaceFoot:has(.cnCheck, .inline) small,
+.spaceFoot .inline {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 450px) {
+  .cnTools .tile {
+    display: none;
+  }
+  .cnTools .row {
+    gap: 10px;
+  }
+  .cnTools .mini {
+    max-width: 110px;
+  }
 }
 .cnScroll .tgSetupLink {
   color: var(--blue);
@@ -299,6 +400,7 @@
   padding-block: 4px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  [data-cache='refresh']:disabled svg,
   .cnSection [aria-busy='true'] svg {
     animation: spin 0.85s linear infinite;
   }
@@ -710,22 +812,6 @@ button.cnConnection:hover span {
   .cnScroll {
     padding-top: 11px;
   }
-  .cnLocation span {
-    min-width: 0;
-  }
-  .cnLocation bdi {
-    display: block;
-    margin-top: 5px;
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--sub);
-    overflow-wrap: anywhere;
-    user-select: text;
-    white-space: pre-wrap;
-  }
-  .cnLocation button.icon {
-    flex: none;
-  }
   .cnScope {
     margin-top: 5px;
   }
@@ -751,9 +837,6 @@ button.cnConnection:hover span {
   #pilotModal .cnScroll .spaceField {
     font-size: 13px;
     gap: 8px;
-  }
-  .cnToolState {
-    min-width: 42px;
   }
   #pilotModal .cnScroll .spaceField:has(#pilotModel, #threadModel) {
     display: grid;
@@ -782,7 +865,7 @@ button.cnConnection:hover span {
     flex-wrap: wrap;
     padding: 9px 12px;
   }
-  #pilotModal:has(.cnTabs) .spaceFoot small:not(:empty) {
+  #pilotModal:has(.cnTabs) .spaceFoot:not(:has([data-cache])) small:not(:empty) {
     flex-basis: 100%;
   }
   .roleLine .modelRoute .tnChoice {

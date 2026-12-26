@@ -1,7 +1,7 @@
 // Offline replay using the same projection and grouping as the browser. Equal
 // wall times force ordering and parallelism to use event ids.
 import assert from 'node:assert/strict'
-import { project, moments, layout } from '../tenon_panel/web/model.js'
+import { project, moments, layout, issueOutcome } from '../tenon_panel/web/model.js'
 import {
   flow,
   flowSteps,
@@ -276,6 +276,12 @@ const negated = add('refutation_reconnected', 'system:scheduler', {
   detail: '恢复否定检验',
 })
 assert.equal(all(negated).at(-1).title, '恢复反例检验')
+add('interface_repaired', 'system:verifier', { goal: 'main' })
+const repaired = add('interface_repaired', 'system:verifier', { goal: 'b' })
+assert.equal(all(repaired).at(-1).title, '修复 2 项声明环境')
+assert.deepEqual(taskOutcome(all(repaired).at(-1), project(run, repaired)).refs, ['main', 'b'])
+assert.equal(project(run, repaired).nodes.get('main').status, 'blocked')
+assert.equal(moments(run).filter((m) => m.label === '修复声明环境').length, 1)
 add('branch_reopened', 'system:scheduler', { goal: 'main', detail: '补齐资料' })
 const restored = add('branch_reopened', 'system:scheduler', { goal: 'b', detail: '下级已恢复' })
 assert.equal(all(restored).at(-1).title, '恢复 2 个分支')
@@ -963,7 +969,17 @@ scopeEvent('accepted', 'inc', implementation, 'prover')
 scopeEvent('manager_state', 'inc', { level: 2, version: 1, parent: 'limit', status: 'done' })
 const raised = scopeEvent('issue_opened', 'root', { source: 'strict', detail: '必须处理边界处的等号。' })
 const changed = scopeTurn('root', 0, 2, v2)
-const resolved = scopeEvent('issue_resolved', 'root', { source: 'strict', detail: '已替换严格上界。' })
+const handled = scopeEvent('issue_handled', 'root', {
+  source: 'strict',
+  action: 'route',
+  detail: '已替换严格上界。',
+})
+scopeEvent('issue_opened', 'root', { source: 'limit', detail: '需要验证新上界。' })
+const resolved = scopeEvent('issue_resolved', 'root', {
+  source: 'limit',
+  action: 'verified',
+  detail: '新上界已核验。',
+})
 const frame = (id) => project(managerRun, id)
 const rootAt = (id) => frame(id).nodes.get('root')
 assert.equal(rootAt(initialRoute - 1).via, null)
@@ -991,7 +1007,37 @@ assert.equal(rootAt(changed).routes[0].via, v1.via)
 assert.deepEqual(rootAt(changed).children, v2.children)
 assert.equal(frame(changed).nodes.get('strict').archived, true)
 assert.equal(frame(changed).nodes.get('limit').archived, false)
+assert.equal(rootAt(handled).issues.length, 0)
+assert.equal(rootAt(resolved - 1).issues[0].source, 'limit')
 assert.equal(rootAt(resolved).issues.length, 0)
+assert.equal(issueOutcome(managerRun.events.at(-1)).icon, 'tick')
+for (const kind of ['issue_handled', 'issue_resolved']) {
+  for (const [action, label] of [
+    ['dispatch', '已重新派工'],
+    ['route', '已调整路线'],
+    ['replan', '已退回规划'],
+    ['wait', '等待依赖'],
+    ['blocked', '仍受阻'],
+    ['stop', '仍受阻'],
+    ['task.block', '仍受阻'],
+    ['other', '已处理'],
+    [undefined, '已处理'],
+  ]) {
+    const replay = structuredClone(managerRun)
+    const last = replay.events.at(-1)
+    last.kind = kind
+    last.data.action = action
+    const snapshot = project(replay, last.id)
+    assert.equal(snapshot.nodes.get('root').issues.length, 0)
+    assert.equal(moments(replay).find((e) => e.id === last.id).label, label)
+    const event = flow(replay, snapshot)
+      .history.flatMap((task) => task.events)
+      .find((e) => e.id === last.id)
+    assert.equal(event.label, label)
+    assert.notEqual(issueOutcome(event).icon, 'tick')
+  }
+}
+assert.notEqual(issueOutcome({ kind: 'issue_handled', data: { action: 'verified' } }).icon, 'tick')
 assert.equal(rootAt(resolved).version, project(managerRun).nodes.get('root').version)
 assert.equal(flow(managerRun, frame(resolved)).running.length, 0)
 assert.ok(

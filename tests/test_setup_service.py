@@ -116,7 +116,7 @@ class SetupTests(unittest.TestCase):
         self.paid = stack.enter_context(
             patch.object(api_client, "probe", side_effect=AssertionError("no inference"))
         )
-        self.initialize_examples = stack.enter_context(patch("tenon_panel.examples.initialize"))
+        self.prepare_example = stack.enter_context(patch("tenon_panel.examples._prepare"))
         self.setup = setup.Setup(self.home)
         self.addCleanup(self.stop)
 
@@ -187,18 +187,34 @@ class SetupTests(unittest.TestCase):
                         self.assertRegex(spec["sha256"], "^[0-9a-f]{64}$")
                         self.assertGreater(spec["bytes"], 0)
         self.panel()
+        self.post("install", keys=["core"], url="https://example.invalid", expected=400)
         self.post("install", keys=["other"], expected=400)
         self.post("install", keys="lean", expected=400)
         self.post("check", origin="https://example.invalid", expected=403)
         self.assertFalse(self.tools.exists())
         self.open.assert_not_called()
 
+    @staticmethod
+    def core_wheel(dest, *, version=setup.__version__, bad=""):
+        with zipfile.ZipFile(dest, "w") as wheel:
+            if bad != "missing":
+                for name in (
+                    "tenon_runtime/__init__.py",
+                    "tenon_runtime/cli.py",
+                    "tenon/portable.py",
+                    "tenon/Probe.lean",
+                    "tenon/ProofUse.lean.inc",
+                ):
+                    wheel.writestr(name, "# fixture")
+            wheel.writestr("tenon_runtime/version.py", f'__version__ = "{version}"')
+            if "/" in bad:
+                wheel.writestr(bad, "no")
+
     def test_core_checksum_and_permanent_install(self):
         folder = self.root / "bundle/tenon_panel"
         folder.mkdir(parents=True)
-        archive = folder.parent / "tenon_lean-0.22.0-py3-none-any.whl"
-        with zipfile.ZipFile(archive, "w") as wheel:
-            wheel.writestr("tenon_runtime/version.py", '__version__ = "0.22.0"')
+        archive = folder.parent / setup.CORE_WHEEL
+        self.core_wheel(archive)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         (folder.parent / "core.json").write_text(json.dumps(dict(file=archive.name, sha256=digest)))
         with patch.object(setup, "HERE", folder), patch.object(setup, "activate") as activate:
@@ -213,6 +229,57 @@ class SetupTests(unittest.TestCase):
             self.assertEqual((setup.core_path() / ".ready").read_text(), digest)
             activate.assert_called_with(setup.core_path())
         self.open.assert_not_called()
+
+    def test_panel_only_release_resume_and_offline_pin(self):
+        panel = self.root / "site/tenon_panel"
+        panel.mkdir(parents=True)
+        data = io.BytesIO()
+        self.core_wheel(data)
+        payload = data.getvalue()
+        digest = hashlib.sha256(payload).hexdigest()
+        (panel / "installers.json").write_text(
+            json.dumps(
+                {setup.CORE_WHEEL: dict(sha256=digest, bytes=len(payload), url="https://example.invalid/")}
+            )
+        )
+        with patch.object(setup, "HERE", panel), patch.object(setup, "activate"):
+            self.open.side_effect = [response(payload[:31]), response(payload[31:], 206)]
+            with self.assertRaisesRegex(RuntimeError, "download"):
+                self.setup.install_core()
+            self.assertFalse(setup.core_path().exists())
+            offline = self.tools / "downloads" / setup.CORE_WHEEL
+            offline.write_bytes(b"x" * len(payload))
+            with self.assertRaisesRegex(ValueError, "offline"):
+                self.setup.install_core()
+            self.assertTrue(offline.exists())
+            offline.unlink()
+            self.setup.install_core()
+            req = self.open.call_args.args[0]
+            self.assertEqual(req.get_header("Range"), "bytes=31-")
+            self.assertEqual(
+                req.full_url,
+                f"https://github.com/Shealizon/Tenon/releases/download/v{setup.__version__}/{setup.CORE_WHEEL}",
+            )
+            self.assertEqual((setup.core_path() / ".ready").read_text(), digest)
+
+    def test_reject_incomplete_wrong_version_or_unsafe_core_before_publish(self):
+        panel = self.root / "app/tenon_panel"
+        panel.mkdir(parents=True)
+        archive = panel.parent / setup.CORE_WHEEL
+        with patch.object(setup, "HERE", panel), patch.object(setup, "activate") as activate:
+            for bad in ("missing", "version", "../outside", "tenon/../../escape"):
+                with self.subTest(bad=bad):
+                    version = "0.1.0" if bad == "version" else setup.__version__
+                    self.core_wheel(archive, version=version, bad=bad)
+                    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                    (panel.parent / "core.json").write_text(
+                        json.dumps(dict(file=archive.name, sha256=digest))
+                    )
+                    with self.assertRaisesRegex(ValueError, "version"):
+                        self.setup.install_core()
+                    self.assertFalse(setup.core_path().exists())
+            activate.assert_not_called()
+            self.open.assert_not_called()
 
     def manifest(self, payload):
         name, spec = setup.package_spec("codex")
@@ -494,7 +561,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(route["levels"]["gpt-5.4"], ["high"])
         self.setup.verified = True
         self.post("save", model="gpt-6.3-astra", version=account["version"], prefs=PREFS, expected=400)
-        self.initialize_examples.assert_not_called()
+        self.prepare_example.assert_not_called()
         self.post(
             "save",
             model=route["preferred"],
@@ -503,7 +570,8 @@ class SetupTests(unittest.TestCase):
             effort="high",
             lang="zh-CN",
         )
-        self.initialize_examples.assert_called_once_with(self.home, "zh-CN")
+        self.prepare_example.assert_not_called()
+        self.assertFalse((self.home / "collections.json").exists())
         self.assertEqual(connections.defaults(self.home)["model"], "gpt-5.4")
         for name in ("preferences.json", "connections.json"):
             self.assertNotIn("scientist+lab", (self.home / name).read_text())
@@ -515,22 +583,6 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(personal.read_text(), "personal-account")
         self.open.assert_not_called()
         self.vault.assert_not_called()
-
-    def test_existing_or_preview_workspaces_skip_initial_examples(self):
-        self.assertFalse(setup.Setup(self.home, preview=True).fresh)
-        runs = self.home / "runs"
-        runs.mkdir()
-        self.assertTrue(setup.Setup(self.home).fresh)
-        (runs / "existing").mkdir()
-        self.assertFalse(setup.Setup(self.home).fresh)
-        for i, name in enumerate(
-            ("collections.json", "preferences.json", "pilot/history.sqlite3", "connections.json")
-        ):
-            root = self.home / str(i)
-            marker = root / name
-            marker.parent.mkdir(parents=True)
-            marker.touch()
-            self.assertFalse(setup.Setup(root).fresh)
 
     def test_api_catalog_save_and_new_commission_defaults(self):
         self.panel()
@@ -587,7 +639,8 @@ class SetupTests(unittest.TestCase):
         new_account = self.post("accounts")
         new_fields = dict(fields, version=new_account["version"], effort="keep")
         self.post("save", **new_fields)
-        self.initialize_examples.assert_called_once_with(self.home, "en")
+        self.prepare_example.assert_not_called()
+        self.assertFalse((self.home / "collections.json").exists())
         self.assertEqual(connections.defaults(self.home)["efforts"], defaults["efforts"])
         self.assertEqual(len(catalog.requests), 1)
         self.open.assert_not_called()

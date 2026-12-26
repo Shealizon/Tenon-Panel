@@ -10,6 +10,7 @@ ASSETS = {
     "/recordings.json": ("recordings.json.gz", "application/json"),
     "/start.css": ("start.css", "text/css"),
     "/start.js": ("start.js", "text/javascript"),
+    "/packages.js": ("packages.js", "text/javascript"),
     "/mathlib.js": ("mathlib.js", "text/javascript"),
     "/guide.css": ("guide.css", "text/css"),
     "/guide.js": ("guide.js", "text/javascript"),

@@ -11,6 +11,7 @@ import {
   alternativeGoal,
   recoverySteps,
   branchEvents,
+  issueOutcome,
 } from './model.js'
 
 // Stable task IDs span model calls, tool invocations, verification and retries.
@@ -563,12 +564,16 @@ export function* flowSteps(run, f, batch = Infinity) {
             : dispatchReasons[d.conflict]
         add(current, e, label).detail = d.resource || d.detail || ''
       }
+    } else if (k === 'interface_repaired' && jobs.has(job)) {
+      add(jobs.get(job), e, branchEvents[k], d.detail)
     } else if (own(branchEvents, k)) {
       // A single checkpoint can release an entire chain of ancestor blocks.
       const previous = tasks.at(-1),
         label = branchEvents[k]
       const grouped =
-        k === 'branch_reopened' && previous?.events.at(-1)?.kind === k && previous.end === e.id - 1
+        (k === 'branch_reopened' || k === 'interface_repaired') &&
+        previous?.events.at(-1)?.kind === k &&
+        previous.end === e.id - 1
       const t = grouped ? previous : create(e, 'system', label, agent, key)
       add(
         t,
@@ -579,7 +584,10 @@ export function* flowSteps(run, f, batch = Infinity) {
       )
       if (grouped) {
         t.goal = null
-        t.title = tr(`恢复 ${t.events.length} 个分支`, `Branches resumed ${t.events.length}`)
+        t.title =
+          k === 'interface_repaired'
+            ? tr(`修复 ${t.events.length} 项声明环境`, `Repaired ${t.events.length} declaration environments`)
+            : tr(`恢复 ${t.events.length} 个分支`, `Branches resumed ${t.events.length}`)
       }
     } else if (k === 'reference_requested') {
       if (current && ongoing.has(current.status)) {
@@ -869,11 +877,11 @@ export function* flowSteps(run, f, batch = Infinity) {
           : tr('依次进行 Lean 试检查', 'Run Lean checks sequentially'),
         d.reason,
       )
-    } else if (['manager_state', 'issue_opened', 'issue_resolved'].includes(k)) {
+    } else if (k === 'manager_state' || k === 'issue_opened' || issueOutcome(e)) {
       changes.push(e)
-    } else if (k === 'interface_repaired') {
+    } else if (k === 'candidate_skipped') {
       const task = jobs.get(job) || current
-      if (task) add(task, e, tr('修复声明环境', 'Fix declaration environment'), d.detail)
+      if (task) add(task, e, tr('跳过重复草稿', 'Skipped duplicate draft'), d.detail)
     } else if (k === 'interfaces_refreshed') {
       const task = current || turns.get(agent)
       if (task) add(task, e, tr('检查其他分支新发布的定义', 'Check new definitions from other branches'))
@@ -1234,11 +1242,7 @@ export function* flowSteps(run, f, batch = Infinity) {
           ? tr('进入等待', 'Start waiting')
           : managerState[d.status]
     const label =
-      e.kind === 'issue_opened'
-        ? tr('收到问题反馈', 'Issue reported')
-        : e.kind === 'issue_resolved'
-          ? tr('问题已解决', 'Issue resolved')
-          : event
+      e.kind === 'issue_opened' ? tr('收到问题反馈', 'Issue reported') : issueOutcome(e)?.label || event
     if (!label) continue
     const starting = d.status === 'planning' || d.status === 'revising'
     const task =
@@ -1610,7 +1614,7 @@ export function taskOutcome(t, frame) {
   const answer = last('reply')?.data.text
   const result = (label, text = '', refs = []) => ({ label, text, refs })
   if (t.role === 'system' && own(branchEvents, events[0]?.kind)) {
-    if (events.length > 1 && events[0].kind === 'branch_reopened')
+    if (events.length > 1 && ['branch_reopened', 'interface_repaired'].includes(events[0].kind))
       return result(
         '',
         '',

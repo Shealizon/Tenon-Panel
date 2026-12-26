@@ -216,12 +216,12 @@ def exercise(bundle, home, lean_bin):
             version=account["version"],
             prefs=prefs,
         )
-        deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            catalog = request(port, "/api/examples", action="list")
-            if not catalog["progress"] or catalog["progress"]["status"] != "running":
-                break
-            time.sleep(0.35)
+        # Setup saves defaults only. Creating each project requires an explicit import.
+        catalog = request(port, "/api/examples", action="list")
+        assert not catalog["group"] and not any(r["installed"] for r in catalog["items"]), catalog
+        assert request(port, "/api/runs") == []
+        for item in catalog["items"]:
+            catalog = request(port, "/api/examples", action="import", key=item["key"], lang="en")
         assert catalog["group"] and not catalog["progress"], catalog
         assert len(catalog["items"]) == 5 and all(r["installed"] for r in catalog["items"]), catalog
         examples = request(port, "/api/runs")

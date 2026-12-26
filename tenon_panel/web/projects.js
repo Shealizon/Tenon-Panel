@@ -1,4 +1,4 @@
-import { apiFetch, t, systemMessage } from './i18n.js'
+import { apiFetch, isEnglish, t, systemMessage } from './i18n.js'
 // Project actions are always scoped to the specific row the user opened.
 import { catalog } from './entities.js'
 import { roles } from './models.js'
@@ -127,6 +127,20 @@ export function comparisonNote([a, b]) {
   if (a.partial || b?.partial) warning.push(t('计量记录不完整', 'Incomplete usage data'))
   return warning.join(t('，', ', '))
 }
+export function duplicateTitle(sourceTitle, rows = []) {
+  const clean = String(sourceTitle ?? '').replace(/\s+/g, ' ').trim() || t('项目', 'Project')
+  const base = clean.replace(/\s+(?:副本|Copy)(?:\s+\d+)?$/i, '').trim() || clean
+  const existing = new Set(
+    rows.map((r) => String(r ?? '').replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean),
+  )
+  const word = isEnglish() ? ' Copy' : ' 副本'
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? word : word + ' ' + n
+    const head = base.slice(0, 80 - suffix.length).trimEnd() || t('项目', 'Project')
+    const candidate = head + suffix
+    if (!existing.has(candidate.toLowerCase())) return candidate
+  }
+}
 export function installProjects({
   canPurge,
   onDeleted,
@@ -137,6 +151,7 @@ export function installProjects({
   post,
   view,
   poll,
+  select,
   studio,
   refreshChoices,
   projectName,
@@ -151,6 +166,7 @@ export function installProjects({
   let revision = 0,
     compareId = '',
     working = false,
+    busy = false,
     comparison = null
   function show(title, body, layout = '') {
     revision++
@@ -162,14 +178,18 @@ export function installProjects({
     else modal.querySelector('button').focus({ preventScroll: true })
     return revision
   }
+  modal.addEventListener('cancel', (e) => {
+    if (busy) e.preventDefault()
+  })
   modal.addEventListener('close', () => {
     if (!modal.open) {
       revision++
+      busy = false
       modal.replaceChildren()
     }
   })
   modal.addEventListener('click', (e) => {
-    if (e.target !== modal) return
+    if (busy || e.target !== modal) return
     const r = modal.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close()
   })
@@ -301,7 +321,11 @@ export function installProjects({
   window.addEventListener(
     'scroll',
     (e) => {
+      // A late scroll event can follow pointerover as the drawer settles.
+      // Wait for scrolling to stop if the pointer still rests on the same row.
+      const pending = anchor
       hidePreview()
+      if (pending?.matches(':hover') && e.target === $('sheetBody')) schedulePreview(pending)
       if (trigger && e.target !== menu) positionMenu()
     },
     true,
@@ -319,11 +343,23 @@ export function installProjects({
     menu.setAttribute('aria-label', button.getAttribute('aria-label'))
     const compact = !button.parentNode.querySelector('[data-project=favorite]').offsetWidth
     const folder = btn(id, 'folder', 'goal', t('打开文件夹', 'Open folder'))
+    const duplicateHint = live(row.state)
+      ? t('请先暂停项目再创建副本', 'Pause the project before duplicating')
+      : row.state === 'setup_failed'
+        ? t('工程准备未完成，暂不可创建副本', 'Project setup is incomplete')
+        : ''
     const content =
       (compact ? toggles(row, false) : '') +
       (row.state === 'preparing'
         ? ''
         : btn(id, 'rename', 'pencil', t('重命名', 'Rename')) +
+          btn(
+            id,
+            'duplicate',
+            'duplicate',
+            t('创建项目副本', 'Duplicate project'),
+            duplicateHint ? `disabled title="${esc(duplicateHint)}"` : '',
+          ) +
           btn(id, 'copy', 'copy', t('以此新建', 'New from this')) +
           btn(id, 'compare', 'compare', t('对比项目', 'Compare projects')) +
           btn(id, 'summary', 'gauge', t('运行报告', 'Run report')) +
@@ -434,6 +470,69 @@ export function installProjects({
         error(e)
       } finally {
         submit.disabled = false
+      }
+    }
+  }
+  function duplicate(id) {
+    const suggested = duplicateTitle(
+      name(id),
+      view().index.map((r) => projectName(r)),
+    )
+    show(
+      t('创建项目副本', 'Duplicate project'),
+      `<form><p class="pmHint">${t('完整复制项目记录、Lean 工程与交付结果，无需重新编译。', 'Clone all project records, Lean workspace, and delivery results without recompiling.')}</p>
+      <input aria-label="${t('副本名称', 'Copy name')}" name="title" required maxlength="80" autocomplete="off" value="${esc(suggested)}">
+      <div class="actions"><button class="secondary" type="button" data-project="cancel">${t('取消', 'Cancel')}</button>
+      <button class="primary" type="submit">${t('创建副本', 'Duplicate')}</button></div></form>`,
+    )
+    const form = modal.querySelector('form'),
+      input = form.elements.title,
+      submit = form.querySelector('[type=submit]'),
+      cancel = form.querySelector('[data-project=cancel]'),
+      close = modal.querySelector('.pmHead [data-project=cancel]')
+    let requestId = crypto.randomUUID().replaceAll('-', ''),
+      submitting = false
+    input.oninput = () => {
+      requestId = crypto.randomUUID().replaceAll('-', '')
+      modal.querySelector('.pmError').textContent = ''
+    }
+    input.select()
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      if (submitting) return
+      const title = input.value.trim()
+      if (!title) {
+        input.focus()
+        return error(new Error(t('请输入项目名称', 'Enter a project name')))
+      }
+      const current = view().index.find((r) => r.id === id)
+      if (current && live(current.state))
+        return error(new Error(t('请先暂停项目再创建副本', 'Pause the project before duplicating')))
+      submitting = busy = true
+      modal.querySelector('.pmError').textContent = ''
+      input.readOnly = true
+      cancel.disabled = close.disabled = submit.disabled = true
+      submit.style.minWidth = submit.offsetWidth + 'px'
+      submit.innerHTML = `<i class="spinner" aria-hidden="true"></i>${t('正在复制…', 'Duplicating…')}`
+      try {
+        const result = await api('duplicate', id, { title, request_id: requestId })
+        if (!result?.id) throw new Error(t('未取得副本编号，请检查项目列表', 'Missing duplicate project ID'))
+        busy = false
+        modal.close()
+        view().collections?.reload()
+        if (select) await select(result.id)
+        else await poll()
+        toast(t('已创建项目副本', 'Project duplicated'))
+      } catch (err) {
+        error(err)
+      } finally {
+        submitting = busy = false
+        if (modal.open && form.isConnected) {
+          input.readOnly = false
+          cancel.disabled = close.disabled = submit.disabled = false
+          submit.style.minWidth = ''
+          submit.textContent = t('创建副本', 'Duplicate')
+        }
       }
     }
   }
@@ -596,7 +695,7 @@ export function installProjects({
     const button = e.target.closest('button[data-project]')
     if (!button) return
     const { project: op, id = view().run?.id, file, line } = button.dataset
-    if (op === 'cancel') return modal.close()
+    if (op === 'cancel') return busy || modal.close()
     if (op === 'clipboard') {
       try {
         await navigator.clipboard.writeText(button.previousElementSibling.textContent)
@@ -624,7 +723,7 @@ export function installProjects({
       return
     }
     if (op === 'menu') e.preventDefault()
-    if (working || (!id && op !== 'clearArchive')) return
+    if (working || busy || (!id && op !== 'clearArchive')) return
     if (op === 'menu') {
       const closing = trigger === button
       if (trigger) menu.hidePopover()
@@ -652,6 +751,7 @@ export function installProjects({
         return
       }
       if (op === 'rename') rename(id)
+      if (op === 'duplicate') duplicate(id)
       if (op === 'archived' || op === 'favorite')
         await update(id, op, !view().index.find((r) => r.id === id)?.[op])
       if (op === 'summary' || op === 'info') await report([id], op === 'info')

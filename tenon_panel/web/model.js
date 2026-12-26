@@ -185,11 +185,32 @@ export const recoverySteps = {
   retry: tr('重新派工', 'Reassign'),
   pause: tr('等待恢复', 'Awaiting restart'),
 }
+// Old journals used issue_resolved even for a dispatch, pause or removed dependency.
+// Only an explicit verification can mark the underlying issue resolved.
+const handled = { label: tr('已处理', 'Handled'), icon: 'journal' }
+const verified = { label: tr('问题已解决', 'Issue resolved'), icon: 'tick' }
+const blocked = { label: tr('仍受阻', 'Still blocked'), icon: 'alert' }
+const issueActions = {
+  dispatch: { label: tr('已重新派工', 'Reassigned'), icon: 'branch' },
+  route: { label: tr('已调整路线', 'Route revised'), icon: 'route' },
+  replan: { label: tr('已退回规划', 'Returned to planning'), icon: 'route' },
+  wait: { label: tr('等待依赖', 'Waiting for dependencies'), icon: 'clock' },
+  blocked,
+  'task.block': blocked,
+  stop: blocked,
+}
+export function issueOutcome(e) {
+  if (e.kind !== 'issue_handled' && e.kind !== 'issue_resolved') return
+  const action = e.data.action
+  if (e.kind === 'issue_resolved' && action === 'verified') return verified
+  return Object.hasOwn(issueActions, action) ? issueActions[action] : handled
+}
 export const branchEvents = {
   route_wait: tr('等待旧路线交接', 'Awaiting handoff from previous route'),
   route_resumed: tr('已切换路线', 'Route changed'),
   route_discarded: tr('换线方案已撤回', 'Proposed route withdrawn'),
   refutation_reconnected: tr('恢复反例检验', 'Resume counterexample check'),
+  interface_repaired: tr('修复声明环境', 'Repair declaration environment'),
   branch_reopened: tr('恢复分支', 'Resume branch'),
   partial_unchanged: tr('无需重复核验', 'No recheck needed'),
 }
@@ -256,7 +277,8 @@ export function moments(run) {
       )
     if (k === 'model_recovery' && Object.hasOwn(recoverySteps, d.stage)) mark(e, recoverySteps[d.stage])
     if (Object.hasOwn(branchEvents, k)) {
-      if (k === 'branch_reopened' && marks.at(-1)?.label === branchEvents[k]) marks.pop()
+      if ((k === 'branch_reopened' || k === 'interface_repaired') && marks.at(-1)?.label === branchEvents[k])
+        marks.pop()
       mark(e, branchEvents[k])
     }
     if (k === 'doctor_requested' || k === 'doctor_decision')
@@ -281,8 +303,9 @@ export function moments(run) {
     if (['conditional_checking', 'conditional', 'invalidated', 'refuted'].includes(k)) mark(e, statusName[k])
     if (k === 'replanned') mark(e, tr('调整证明路线', 'Revise proof route'))
     if (k === 'route') mark(e, d.version > 1 ? tr('调整方案', 'Revise plan') : tr('确定方案', 'Choose plan'))
-    if (k === 'issue_opened' || k === 'issue_resolved')
-      mark(e, k === 'issue_opened' ? tr('反馈问题', 'Report issue') : tr('解决问题', 'Resolve issue'))
+    if (k === 'issue_opened') mark(e, tr('反馈问题', 'Report issue'))
+    const outcome = issueOutcome(e)
+    if (outcome) mark(e, outcome.label)
     if (k === 'manager_state' && ['waiting', 'revising', 'abandoned'].includes(d.status))
       mark(e, managerState[d.status])
     if (k === 'model_request' && d.task === 'conflict' && isManager(d.role))
@@ -511,7 +534,7 @@ export function project(run, through = null) {
     if (k === 'dispatch_wait' && d.job == null && !d.status) handoffs.set(key, d)
     if (k === 'assigned' || k === 'route') handoffs.delete(key)
     if (k === 'start') handoffs.clear()
-    if (k === 'issue_opened' || k === 'issue_resolved') {
+    if (k === 'issue_opened' || issueOutcome(e)) {
       if (!issues.has(key)) issues.set(key, new Map())
       if (k === 'issue_opened') issues.get(key).set(d.source, d)
       else issues.get(key).delete(d.source)

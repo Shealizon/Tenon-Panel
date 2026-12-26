@@ -1,7 +1,7 @@
 import { apiFetch, t, language, systemMessage } from './i18n.js'
 import { followMathlib, progressNotice } from './mathlib.js'
 
-// The catalog is only an importer. Once published, projects use the normal workspace.
+// Read-only examples stay in their own tab. Only explicit imports create projects.
 export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }) {
   const modal = document.createElement('dialog')
   modal.id = 'tgModal'
@@ -43,7 +43,7 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
     return data
   }
   const notice = progressNotice('tgStatus')
-  if (capabilities?.onboarding) followMathlib(ic)
+  const watchMathlib = capabilities?.onboarding ? followMathlib(ic, true) : null
   let lastProgress = '',
     timer,
     trackedGroup = '',
@@ -102,16 +102,14 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
     if (view().collections?.examples()?.group === group) await view().collections.openGroup(group)
   }
   async function open(manage = false) {
-    if (view().requireSetup()) return
-    if (!manage) {
+    if (!manage && view().collections?.examples()?.group) {
       try {
         await view().collections?.load()
         const group = view().collections?.examples()?.group
-        if (group) await view().collections.openGroup(group)
+        if (group) return await view().collections.openGroup(group)
       } catch (error) {
         toast(error.message)
       }
-      return
     }
     if (running) {
       if (!modal.open) modal.showModal()
@@ -119,11 +117,16 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
     }
     if (reading) return
     reading = true
+    const browse = `<a class="tgBrowse" href="/examples-readonly?workspace=1&lang=${language}" target="_blank" rel="noopener" title="${t('在新标签页查看随附的核验记录', 'View recorded results in a new tab')}">${t('只读浏览', 'View read-only')}${ic('external', 14)}</a>`
     try {
       const catalog = await request()
       if (catalog.progress?.status === 'running') {
         hidden = notice.hidden = false
-        return await follow(catalog)
+        await follow(catalog)
+        return show(
+          label,
+          `<p>${t('导入期间仍可浏览只读示例。', 'Browse recorded examples while importing.')}</p><div class="tgFoot">${browse}<button data-tg="close">${t('收起', 'Hide')}</button></div>`,
+        )
       }
       const description =
         !catalog.group && catalog.seen
@@ -131,18 +134,26 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
               '重新导入将在新的示例项目集中创建副本，已有项目保持原样。',
               'Reimport creates copies in a new Examples collection. Your existing projects stay unchanged.',
             )
-          : t('导入后可以查看、修改或继续证明。', 'Import projects to inspect, edit or resume them.')
+          : t(
+              '只读浏览展示随附的核验记录。导入后可在本机核验、编辑和续证。',
+              'Browse recorded results without installing Lean. Import to check locally, edit or resume.',
+            )
       show(
         label,
         `<p>${description}</p>
       <form><div class="tgChoices">${catalog.items.map((item) => `<label><input type="checkbox" name="key" value="${item.key}" ${item.installed ? 'disabled checked' : 'checked'}><span><strong>${esc(item.title)}</strong><small>${details[item.key]}</small></span><small>${item.installed ? t('已导入', 'Imported') : ''}</small></label>`).join('')}</div>
-      <div class="tgProgress" role="status" aria-live="polite"></div><div class="tgFoot"><button type="button" data-tg="close">${t('取消', 'Cancel')}</button><button type="submit" class="tgPrimary"></button></div></form>`,
+      <div class="tgProgress" role="status" aria-live="polite"></div><div class="tgFoot">${browse}<button type="submit" class="tgPrimary"></button></div></form>`,
       )
       const form = modal.querySelector('form'),
         submit = form.querySelector('[type=submit]')
+      const preview = form.querySelector('.tgBrowse')
       const selection = () => new FormData(form).getAll('key')
       const render = () => {
-        const n = selection().length
+        const keys = selection()
+        const n = keys.length
+        // The recording exporter and the import catalog share the ordered TITLES list.
+        const at = catalog.items.findIndex((item) => item.key === keys[0])
+        preview.search = new URLSearchParams({ workspace: 1, lang: language, example: Math.max(at, 0) })
         submit.disabled = !n && !catalog.group
         submit.textContent = n
           ? t(`导入 ${n} 个项目`, `Import ${n} project${n === 1 ? '' : 's'}`)
@@ -157,9 +168,9 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
         if (running) return
         const keys = selection()
         if (!keys.length) return reveal(catalog.group).catch((err) => toast(err.message))
+        if (view().requireSetup()) return
         running = true
         const line = form.querySelector('.tgProgress')
-        form.querySelector('[data-tg=close]').textContent = t('收起', 'Hide')
         submit.disabled = true
         submit.textContent = t('正在导入…', 'Importing…')
         for (const el of form.querySelectorAll('input')) el.disabled = true
@@ -203,7 +214,10 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
         }
       }
     } catch (err) {
-      toast(err.message)
+      show(
+        label,
+        `<p role="alert">${esc(err.message)}</p><div class="tgFoot">${browse}<button data-tg="manage">${t('重试', 'Retry')}</button></div>`,
+      )
     } finally {
       reading = false
     }
@@ -229,6 +243,7 @@ export function installGuide({ flags, capabilities, ic, esc, view, poll, toast }
   })
   return {
     setupPrompt,
+    watchMathlib,
     home() {
       if (!opened && flags.get('examples') === '1' && view().collections) {
         opened = true

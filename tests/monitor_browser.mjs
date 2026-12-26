@@ -931,7 +931,9 @@ try {
   await sheet.locator('.scopeState [data-prover]').click()
   assert.match(await sheet.locator('.locate .taskHeader').innerText(), /Manager M0/)
   assert.match(await sheet.locator('.locate .events').innerText(), /调整证明路线/)
-  assert.match(await sheet.locator('.locate .events').innerText(), /问题已解决/)
+  const updates = await sheet.locator('.locate .events').innerText()
+  assert.match(updates, /已调整路线/)
+  assert.equal(updates.match(/问题已解决/g)?.length, 1)
   for (const key of Object.keys(sample)) delete sample[key]
   Object.assign(sample, verifyReplay, { id: 'sample', statement: '联合核验' })
   const checkingBatch = sample.events.find((e) => e.kind === 'checkpoint_phase')
