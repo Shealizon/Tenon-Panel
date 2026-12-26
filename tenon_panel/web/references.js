@@ -1,5 +1,5 @@
 import { apiFetch, t as tr, systemMessage } from './i18n.js'
-import { amend } from './amend.js'
+import { amend, earlierProofs } from './amend.js'
 import { marker, matches, words } from './search.js'
 import { installImporter } from './reference_import.js'
 import { mathText } from './math.js'
@@ -1162,5 +1162,14 @@ export function installReferences(shared) {
     if (op === 'all') reload('')
     if (op === 'add') add()
   })
-  return { mount, citations, attach, add, amend: (text) => amend(shared, text) }
+  return {
+    mount,
+    citations,
+    attach,
+    add,
+    amend: (text, original) => amend(shared, text, original),
+    earlierProofs: () => earlierProofs(shared),
+    claim: (key) => earlierProofs(shared, key),
+    history: (version, goal) => amend(shared, '', '', { version, goal }),
+  }
 }

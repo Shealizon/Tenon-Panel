@@ -723,6 +723,11 @@ function interruption() {
   if (issue)
     return `<button class="attention" data-action="journal">${ic('gauge')}<strong>${tr('额度读取失败', 'Could not read quota')}</strong><span>${esc(issue)}</span>${ic('next', 15)}</button>`
   if (!f.historical && run.budget && budgetStop(f.state, f.detail)) {
+    if (!f.scope && run.owner === 'llm') {
+      const intake = collaboration().tasks.findLast((task) => task.key === 'owner:intake')
+      if (intake && taskOutcome(intake, f).warning)
+        return `<button class="attention" data-focus-task="${intake.id}">${ic('gauge')}<strong>${tr('预算暂停', 'Budget reached')}</strong><span>${tr('委托尚未交给 Manager', 'Not yet assigned to Manager')}</span>${ic('next', 15)}</button>`
+    }
     if (studio && run.interactive) return ''
     return `<button class="attention" data-action="budget">${ic('gauge')}<strong>${tr('预算暂停', 'Budget reached')}</strong>${ic('next', 15)}</button>`
   }
@@ -801,7 +806,11 @@ function material(file, line = 0, label = file) {
 }
 let rawRequest = '',
   rawGoal = ''
-const renderText = chatMarkdown(new Map(), {}, esc)
+const renderText = chatMarkdown(
+  new Map(),
+  { homeClaim: (project, key) => (!project && references?.claim(key)) || '' },
+  esc,
+)
 function revisionButton(cls = '') {
   if (
     !manage() ||
@@ -812,8 +821,10 @@ function revisionButton(cls = '') {
   )
     return ''
   const canRevise = ['paused', 'completed', 'stopped', 'failed', 'blocked'].includes(run.state)
-  if (!canRevise && !(run.revision > 1)) return ''
-  return `<button class="${cls}" data-action="revise" aria-label="${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}">${ic(canRevise ? 'pencil' : 'clock', 15)}${canRevise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')}${run.revision > 1 ? ' v' + run.revision : ''}</button>`
+  if (!canRevise && !(run.revision > 1) && !run.actions?.includes('drain')) return ''
+  const revise = canRevise || run.actions?.includes('drain')
+  const title = revise ? tr('修订委托', 'Revise task') : tr('历史版本', 'Previous versions')
+  return `<button class="${cls}" data-action="revise" aria-label="${title}">${ic(revise ? 'pencil' : 'clock', 15)}${title}${run.revision > 1 ? ' v' + run.revision : ''}</button>`
 }
 function requestBody(text) {
   return '<div class="chatBody requestPreview" tabindex="0">' + renderText(text) + '</div>'
@@ -823,7 +834,7 @@ function source() {
     file = source.file,
     isTex = file?.endsWith('.tex')
   const text = source.text || clean(run.statement) || run.goal
-  const renderable = hasMath(text),
+  const renderable = hasMath(text) || (run.revision > 1 && text.includes('[[claim:')),
     preview = renderable && rawRequest !== run.id
   const summary =
     source.kind === 'case'
@@ -836,6 +847,16 @@ function source() {
           : tr('用户委托', 'User request')
   const place = source.source?.replace(file, '').trim()
   const uploads = source.files?.length ? source.files : null
+  const earlier = references?.earlierProofs()
+  const start = run.revision_requests_start
+  const used = run.budget?.turns
+  const split =
+    !f.historical && Number.isFinite(start) && used >= start
+      ? tr(
+          `本版请求 ${used - start} · 历史 ${start}`,
+          `Requests this version ${used - start} · Earlier ${start}`,
+        )
+      : ''
   const settings = [
     runModes[run.mode]?.label,
     {
@@ -845,7 +866,8 @@ function source() {
       hierarchical: tr('分层协作', 'Layered'),
       direct: tr('逐项证明', 'One at a time'),
     }[run.strategy],
-    tr('模型并发 ', 'Model slots ') + run.max_agents,
+    run.max_agents && tr('模型并发 ', 'Model slots ') + run.max_agents,
+    split,
     run.max_agents_limit > 4 ? tr('Lean 并发 ', 'Lean slots ') + (run.lean_slots || tr('自动', 'Auto')) : '',
     run.budget?.min_remaining_percent && (!run.budget.api_only || run.budget.quota_provider)
       ? tr('订阅保留 ', 'Reserve quota ') + run.budget.min_remaining_percent + '%'
@@ -868,6 +890,7 @@ function source() {
           <div class="fieldValue"><b>${material(file)}</b>${place && place !== '用户问题' ? `<span>${esc(place)}</span>` : ''}</div></div>`
               : ''
         }
+        ${earlier ? `<div class="fieldLine"><span class="fieldName">${ic('clock', 17)}${tr('修订', 'Revision')}</span><div class="earlierProofs">${earlier}</div></div>` : ''}
         ${environments()}
         ${
           manage()
@@ -1156,6 +1179,7 @@ function result() {
       ${action('export', 'download', tr('导出', 'Export'), 'secondary')}</div>`
         : ''
     }
+    ${!f.historical && run.delivery?.reuse_error ? `<p class="warning">${esc(run.delivery.reuse_error)}</p>` : ''}
     ${can && deliveryTools ? deliveryTools.retry(run, f) : ''}
     ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}${tr('整理为 Lean 预设', 'Save as Lean Preset')}</button>` : ''}
     ${(offline || run.delivery?.example_summary) && f.note ? `<p class="exampleNote">${esc(f.note)}</p>` : ''}
@@ -2298,6 +2322,30 @@ function proofStats(work) {
     ${last ? `<span class="proofUpdate">${progress ? tr('最近进展', 'Last progress') : tr('最近操作', 'Last action')} ${esc(action)} <time>${time(last.time)}</time></span>` : ''}
   </div>`
 }
+function taskEvents(t) {
+  const rows = () => t.events.map((e, i) => stepRow(t, e, t.events[i - 1])).join('')
+  if (!(t.queries?.total >= 3)) return rows()
+  const key = -t.events.find((e) => e.kind === 'tool_call' && t.queries.counts.has(e.label)).id
+  const counts = [...t.queries.counts].map(([label, n]) => `<span>${esc(label)} ${n}</span>`).join('')
+  const expanded = details.has(key)
+  return `<div class="proofStats">${counts}
+    <button class="eventInfo" data-detail="${key}" aria-expanded="${expanded}">
+      <strong>${expanded ? tr('收起明细', 'Hide details') : tr('全部步骤', 'All steps')}</strong>${ic('next', 13)}
+    </button></div>${
+      expanded
+        ? rows()
+        : t.events
+            .filter(
+              (e) =>
+                !['model_request', 'model_result', 'task_queued', 'tool_call'].includes(e.kind) ||
+                e.detail ||
+                e.modelSuccess === false ||
+                (e.kind === 'tool_call' && !t.queries.counts.has(e.label)),
+            )
+            .map((e) => stepRow(t, e))
+            .join('')
+    }`
+}
 function taskRow(t) {
   const key = roleTaskKey(t),
     goal = f.nodes.get(key)
@@ -2421,7 +2469,7 @@ function taskRow(t) {
       }
     </div>
     <div id="events-${t.id}" class="events" ${open ? '' : 'hidden'}>
-      ${open ? t.events.map((e, i) => stepRow(t, e, t.events[i - 1])).join('') : ''}
+      ${open ? taskEvents(t) : ''}
     </div>
   </section>`
 }
@@ -2652,15 +2700,25 @@ function drawJournal() {
 }
 function report() {
   const note = f.note || ''
+  const earlier = references?.earlierProofs()
   const render = chatMarkdown(
     f.nodes,
-    { entities, lib, tasks: collaboration().tasks, reference, blockLink, actorRef },
+    {
+      entities,
+      lib,
+      tasks: collaboration().tasks,
+      reference,
+      blockLink,
+      actorRef,
+      earlier: references?.claim,
+    },
     esc,
   )
   const body = `<div class="chatBody">${render(note)}</div>`
   return `${deliveryTools && manage() ? deliveryTools.summary(run, f, stateName) : ''}
+    ${earlier ? sectionTitle('clock', tr('修订与复用', 'Revision and reuse')) + `<div class="earlierProofs">${earlier}</div>` : ''}
     ${note ? sectionTitle('journal', tr('交付说明', 'Delivery notes')) + body : ''}
-    ${f.scope?.assumptions ? sectionTitle('book', tr('允许的假设', 'Allowed assumptions')) + `<p>${prose(f.scope.assumptions)}</p>` : ''}
+    ${f.scope?.assumptions ? sectionTitle('book', tr('允许的假设', 'Allowed assumptions')) + `<div class="chatBody">${render(f.scope.assumptions)}</div>` : ''}
     ${sectionTitle('shield', tr('验收范围', 'Verification scope'))}<p>${run.validation === 'lean' ? tr('Lean 声明与实际引用 未复核原文语义', 'Lean declarations and references source meaning not reviewed') : tr('Lean 核验、实际引用及原文复核', 'Lean verification, proof references and source review')}</p>
     ${sectionTitle('target', tr('委托的命题', 'Requested claim'))}<div class="references">${f.targets.map((k) => reference(f.nodes.get(k))).join('')}</div>`
 }
@@ -2677,6 +2735,7 @@ function info(n, assigned, planner) {
     [tr('行号', 'Line'), manage() ? '' : esc(lines?.[2])],
     [tr('Lean 文件', 'Lean file'), esc(n.file)],
     [tr('声明名', 'Declaration name'), esc(n.decl)],
+    [tr('本版复用要求', 'Revision requirements'), f.targets.includes(n.key) && references?.earlierProofs()],
   ].filter(([, value]) => value)
   if (!fields.length) return ''
   return `<section class="sources">${sectionTitle('info', tr('信息', 'Details'))}<dl>
@@ -4468,6 +4527,7 @@ document.addEventListener('click', (e) => {
   const d = b.dataset,
     a = d.action
   if (d.locate) return locateClaim(d.locate)
+  if (d.earlier) return references?.history(Number(d.earlier), b.value)
   if (run && explorer && page === 'tree') {
     if (explorer.handle(b)) return
     if (d.node) explorer.stopFollowing()
@@ -4721,6 +4781,7 @@ async function loadStudio() {
           togglePanel,
           showBlocked,
           ownerRefs: () => ({
+            earlier: references?.claim,
             entities,
             lib,
             tasks: collaboration().tasks,

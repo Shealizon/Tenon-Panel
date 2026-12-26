@@ -26,7 +26,10 @@ export function chatMarkdown(nodes, refs, esc) {
       const n = nodes.get(key) || numbers.get(key)
       if (n) return reference(n)
       if (kind)
-        return `<span title="${tr('当前视图中暂无此命题', 'Claim unavailable in this view')}">${esc(key)}</span>`
+        return (
+          refs.earlier?.(key) ||
+          `<span title="${tr('当前视图中暂无此命题', 'Claim unavailable in this view')}">${esc(key)}</span>`
+        )
     }
     const block = lib?.byName.get(key) || lib?.byId.get(key)
     if (block && (kind !== 'def' || block.kind === 'definition')) return blockLink(block)

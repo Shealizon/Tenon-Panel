@@ -1,3 +1,4 @@
+import { revisionReview } from './revision_review.mjs'
 import { chinesePage } from './locale.mjs'
 // Hit the original coordinates with the mouse; locator.click would follow a moving control.
 // Uses the real front-end and local fixtures. No project or model connections.
@@ -242,6 +243,7 @@ try {
     await name.same()
     await uploadPreset.same()
     await exit()
+    await revisionReview(p, url, sample, pin, shot)
     assert.deepEqual(issues, [])
     console.log(width + '×' + height + ' — ' + checks + ' fixed-point checks, maximum movement ' + max + 'px')
     await p.close()

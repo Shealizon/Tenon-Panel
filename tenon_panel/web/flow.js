@@ -137,6 +137,12 @@ const tools = {
   'task.resume': tr('恢复任务', 'Resume task'),
   'task.refute': tr('登记否定命题', 'Register negated claim'),
 }
+const intakeQueries = {
+  'verify.status': tr('查看核验进度', 'Check verification progress'),
+  'plan.next': tr('查看下一步', 'Check next step'),
+  'delivery.show': tr('查看交付状态', 'Check delivery status'),
+  'log.query': tr('查看运行日志', 'Read journal'),
+}
 // Receipts nested in preparation or verification must not end that phase.
 const receipts = {
   'proof.read': tr('读取草稿', 'Read draft'),
@@ -144,7 +150,7 @@ const receipts = {
   'file.read': tr('读取文件', 'Read file'),
   'file.search': tr('检索文件', 'Search files'),
   'file.list': tr('查看文件目录', 'Browse directory'),
-  'verify.status': tr('查看核验进度', 'Check verification progress'),
+  ...intakeQueries,
 }
 // Show the most recent observed activity, never infer progress from a timer.
 const lookupNames = {
@@ -187,6 +193,7 @@ const actions = {
   declare: tr('登记 Lean 声明', 'Register Lean declaration'),
   declare_bundle: tr('登记 Lean 声明和辅助模块', 'Register Lean declaration and supporting modules'),
   commission: tr('确认委托范围', 'Confirm scope'),
+  intake_stalled: tr('委托尚未交接', 'Handoff pending'),
   brief: tr('补充执行要求', 'Add instructions'),
   delivery_note: tr('整理交付', 'Prepare delivery'),
   delivery_note_skipped: tr('未生成交付说明', 'No delivery note generated'),
@@ -329,6 +336,17 @@ export function* flowSteps(run, f, batch = Infinity) {
       clock = clocks.get(task)
     task.events.push(step)
     if (task.role === 'prover' && !task.alternativeJob) trackProof(task, step, cutoff)
+    // Older runs could poll indefinitely without ever registering a mandate.
+    // Keep every receipt in the replay, even when the journal folds the sequence.
+    if (task.key === 'owner:intake') {
+      if (step.kind === 'tool_call' && own(intakeQueries, step.data.tool) && !callFailed(step.data)) {
+        const reads = (task.queries ??= { total: 0, consecutive: 0, counts: new Map() })
+        reads.total++
+        reads.consecutive++
+        reads.counts.set(label, (reads.counts.get(label) || 0) + 1)
+      } else if (task.queries && ['tool_call', 'commission', 'decision', 'invalid_action'].includes(e.kind))
+        task.queries.consecutive = 0
+    }
     if ((e.kind === 'tool_call' || e.kind === 'batch_checked') && valid(e.data.duration_ms))
       step.ms = e.data.duration_ms
     if (e.kind === 'task_preparing' || e.kind === 'task_queued' || e.kind === 'dispatch_wait') {
@@ -1049,8 +1067,16 @@ export function* flowSteps(run, f, batch = Infinity) {
               finish(member, e)
             }
           }
-      } else if (d.repair === 'isolate') {
-        add(task, e, tr('已隔离异常会话，重新请求', 'Retrying in an isolated session'), '', 'processing')
+      } else if (d.repair === 'isolate' || d.category === 'unsubmitted_action') {
+        add(
+          task,
+          e,
+          d.category === 'unsubmitted_action'
+            ? tr('操作未提交，重新请求', 'Action not submitted, retrying')
+            : tr('已隔离异常会话，重新请求', 'Retrying in an isolated session'),
+          '',
+          'processing',
+        )
       } else if (invalid && own(repairs, d.repair)) {
         task.repair = d.repair
         add(task, e, repairs[d.repair], '', 'processing')
@@ -1623,6 +1649,17 @@ export function taskOutcome(t, frame) {
     return result('', t.summary, t.events[0].data.waiting_for || [])
   }
   if (t.role === 'system' && last('reference_result')) return result('', t.summary)
+  if (t.key === 'owner:intake' && !frame.scope && !last('commission') && !last('decision')) {
+    const stalled = last('intake_stalled')
+    const count = t.queries?.consecutive || 0
+    if ((count >= 3 || stalled) && (t.active || t.status === 'failed' || t.status === 'blocked')) {
+      const detail =
+        count >= 3
+          ? tr('连续查询 ', 'Status checks ') + count + tr(' 次，已登记 0 项', ', 0 goals registered')
+          : stalled.detail
+      return { ...result(tr('尚未交给 Manager', 'Not yet assigned to Manager'), detail), warning: true }
+    }
+  }
   const haltEvent = t.role === 'system' && last('state')?.data
   const stop = t.halt || haltEvent
   if (stop) {

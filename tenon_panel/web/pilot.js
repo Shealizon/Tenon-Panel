@@ -2872,7 +2872,9 @@ export function installPilot({
         throw new Error(
           tr('项目状态已变，请重新生成建议', 'Project state changed. Request another suggestion.'),
         )
-      return a === 'amend' ? view().references.amend(p.value) : view().presets.save()
+      if (a === 'preset') return view().presets.save()
+      const original = current.messages.findLast((v) => v.id < m.id && v.role === 'user')
+      return view().references.amend(p.value, original?.text)
     }
     return confirmAction(m)
   }

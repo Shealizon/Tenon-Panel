@@ -1937,7 +1937,7 @@ small.feedbackReceipt {
 
 #revisionSheet {
   width: min(610px, calc(100% - 28px));
-  height: min(645px, 76dvh);
+  height: min(660px, 84dvh);
 }
 #revisionSheet .primary {
   min-width: 103px;
@@ -1952,7 +1952,7 @@ small.feedbackReceipt {
   border: 1px solid var(--line);
   background: #f9fbff;
   resize: vertical;
-  height: clamp(140px, 32dvh, 320px);
+  height: clamp(140px, 24dvh, 220px);
 }
 #revisionSheet h3 {
   margin: 20px 0 4px;
@@ -1991,16 +1991,94 @@ small.feedbackReceipt {
   transition: transform 0.16s;
   color: var(--sub);
 }
-#revisionSheet details[open] summary svg {
+#revisionSheet details[open] > summary svg {
   transform: rotate(180deg);
 }
-#revisionSheet label {
-  align-items: baseline;
+#revisionSheet .revClaim {
+  border: 0;
+  padding: 0;
+}
+#revisionSheet .revClaim summary {
+  min-height: 24px;
+  padding: 0 4px;
+  margin-inline: -4px;
+}
+#revisionSheet .revClaim p {
+  font-size: 13px;
   line-height: 1.6;
+  margin-block: 5px;
+}
+#revisionSheet .revOptions label {
+  width: auto;
+  font-size: 13px;
   color: var(--sub);
 }
-#revisionSheet label b {
-  display: block;
+#revisionSheet .revOptions label[hidden] {
+  display: none;
+}
+#revisionSheet .revItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: center;
+  padding: 10px;
+}
+#revisionSheet .revItem + .revItem {
+  border-top: 1px solid var(--line);
+}
+#revisionSheet .revOptions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#revisionSheet .revItem .revOptions {
+  grid-area: 1 / 2 / 3;
+  gap: 4px 10px;
+}
+#revisionSheet textarea:focus-visible,
+#revisionSheet input[type='search']:focus-visible {
+  outline: 2px solid #6589ff;
+  outline-offset: -2px;
+}
+#revisionSheet input[type='checkbox'] {
+  accent-color: var(--blue);
+}
+#revisionSheet .tnChoice {
+  min-height: 34px;
+  min-width: 108px;
+  font-size: 13px;
+  padding-block: 6px;
+}
+#revisionSheet .revOriginal {
+  border-left: 2px solid var(--line);
+  padding-left: 12px;
+  color: var(--sub);
+}
+.earlierProofs,
+.earlierProofs button,
+.sources dd:has([data-earlier]) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.earlierProofs button,
+.sources button[data-earlier] {
+  color: var(--blue);
+  text-align: left;
+  padding: 0;
+  white-space: normal;
+}
+.earlierProofs button:hover,
+.sources button[data-earlier]:hover {
+  text-decoration: underline;
+}
+#revisionSheet input[type='search'] {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
   color: var(--ink);
 }
 #revisionSheet :is(pre, .revText) {
@@ -2019,8 +2097,25 @@ small.feedbackReceipt {
 }
 #revisionSheet .spaceFoot {
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 560px) {
+  #revisionSheet .revItem .revOptions {
+    grid-area: 3 / 1 / 4 / -1;
+    gap: 4px;
+  }
+  #revisionSheet .revItem .revOptions:not(:has(label)) {
+    justify-content: flex-end;
+  }
+  #revisionSheet .revItem > :is(b, .revClaim, small) {
+    grid-column: 1 / -1;
+  }
+  #revisionSheet .revItem label {
+    padding-inline: 0;
+  }
+  #revisionSheet .spaceBody {
+    padding: 12px;
+  }
   #revisionSheet .spaceFoot small {
     width: 100%;
   }

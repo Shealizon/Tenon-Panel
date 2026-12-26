@@ -1793,3 +1793,48 @@ export let alternativeReplay
   assert.equal(main(direct).events.at(-1).label, '已交回候选')
   assert(moments(sample).some((m) => m.id === admitted && m.label === '备选证明'))
 }
+
+// REV-27/28/36. Legacy journals could show a failed queue ticket and hide two
+// of the three reads. A status check is never an assignment receipt.
+{
+  const events = []
+  const emit = (kind, data = {}) =>
+    events.push({ id: events.length + 1, time: '2026-01-02T03:04:05Z', agent: 'owner', kind, data })
+  const input = { role: 'owner', task: 'intake', task_id: 'owner:intake' }
+  const sample = { ...run, state: 'running', goals: { main: {} }, jobs: [], events }
+  const read = () => {
+    const frame = project(sample)
+    const task = flow(sample, frame).tasks.findLast((t) => t.key === input.task_id)
+    return { task, ...taskOutcome(task, frame) }
+  }
+  emit('start')
+  emit('state', { state: 'running' })
+  const lookup = (tool) => {
+    emit('task_queued', input)
+    emit('model_request', input)
+    emit('model_result', { ...input, success: true })
+    emit('tool_call', { ...input, tool, outcome: 'success' })
+  }
+  for (const tool of ['plan.next', 'delivery.show', 'verify.status']) lookup(tool)
+  assert.equal(read().warning, true)
+  assert.equal(read().task.queries.total, 3)
+  assert.deepEqual([...read().task.queries.counts.values()], [1, 1, 1])
+  lookup('source.read')
+  assert.equal(read().warning, undefined)
+  lookup('log.query')
+  emit('intake_stalled', { ...input, count: 3, reason: '尚未交接，等待重新提交' })
+  assert.match(read().text, /重新提交/)
+  emit('commission', { ...input, instruction: '已确认' })
+  emit('task_finished', { ...input, status: 'completed' })
+  assert.equal(read().warning, undefined)
+  assert.equal(read().label, '已确认')
+  events.length = 2
+  for (let i = 0; i < 143; i++) lookup(i < 5 ? 'plan.next' : i < 77 ? 'verify.status' : 'delivery.show')
+  emit('task_queued', input)
+  emit('task_finished', { ...input, status: 'failed' })
+  emit('state', { state: 'blocked', detail: '本轮已用完 150 次模型调用。' })
+  sample.state = 'blocked'
+  assert.match(read().text, /143/)
+  assert.match(read().label, /尚未交给 Manager/)
+  assert.deepEqual([...read().task.queries.counts.values()], [5, 72, 66])
+}
