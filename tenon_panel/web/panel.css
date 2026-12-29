@@ -128,6 +128,8 @@ header {
   gap: 9px;
   justify-self: start;
 }
+.identity .tenonMark {color:#292a2d;flex:none}
+:root[data-theme='dark'] .identity .tenonMark {color:#e5e5e7}
 .identity > b {
   letter-spacing: -1.15px;
   font-size: 23px;
@@ -1747,7 +1749,7 @@ body[data-sleeping] *::after {
   :root {
     font-size: 14px;
   }
-  .identity img {
+  .identity .tenonMark {
     width: 27px;
     height: 27px;
   }
@@ -3629,7 +3631,7 @@ body[data-sleeping] *::after {
     font-size: 12px;
     gap: 4px;
   }
-  .identity img {
+  .identity .tenonMark {
     width: 23px;
   }
 }

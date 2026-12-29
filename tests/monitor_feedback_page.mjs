@@ -82,7 +82,7 @@ try {
       const header = document.querySelector('header')
       return [
         header.scrollWidth <= header.clientWidth + 1,
-        document.getElementById('myFeedback').getBoundingClientRect().width > 24,
+        !header.querySelector('#myFeedback'),
         document.getElementById('pick').getBoundingClientRect().right <= innerWidth + 1,
       ]
     })
@@ -94,8 +94,10 @@ try {
   await page.waitFor()
   await p.locator('.fbDetail h4:text-is("引用预览遮挡正文")').waitFor()
   assert.equal(new URL(p.url()).searchParams.get('feedback'), '39')
-  assert.equal(await p.locator('dialog[open]').count(), 0)
-  assert.ok(await p.locator('#workspace').evaluate((el) => el.inert))
+  assert.equal(await p.locator('dialog:modal').count(), 1)
+  assert.ok(await page.evaluate(el=>el.matches(':modal')))
+  await p.evaluate(()=>document.querySelector('#ownerText').focus())
+  assert.ok(await page.evaluate(el=>el.contains(document.activeElement)))
   assert.equal(await page.locator('.fbRow[aria-current=true]').getAttribute('data-issue'), '39')
   if (process.env.SCREENSHOTS) await p.screenshot({ path: process.env.SCREENSHOTS + '/list.png' })
   await p.click('.fbEditor [data-reply]')
@@ -109,6 +111,7 @@ try {
   assert.equal(await p.inputValue('.fbForm [name=message]'), '未发送的讨论内容')
   await p.keyboard.press('Escape')
   await page.waitFor({ state: 'hidden' })
+  await p.click('[data-pilot=preferences]')
   await p.click('#myFeedback')
   await page.waitFor()
   assert.equal(await p.inputValue('.fbForm [name=message]'), '未发送的讨论内容')
@@ -116,6 +119,8 @@ try {
   await p.click('.fbForm [data-cancel]')
   await p.click('[data-fb-back]')
   await page.waitFor({ state: 'hidden' })
+  assert.equal(await p.locator('#pilotModal').isVisible(),true)
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'myFeedback')
   await p.goto('http://tenon.test/?feedback=39')
   await p.locator('.fbDetail h4:text-is("引用预览遮挡正文")').waitFor()
   await p.click('[data-fb-back]')

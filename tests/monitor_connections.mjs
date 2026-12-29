@@ -374,14 +374,11 @@ try {
   }
   const issues = async () => {
     if (await p.isVisible('#feedbackPage')) await exitFeedback()
-    if (await p.isVisible('#pilotModal')) {
-      assert.equal(await p.locator('[data-tab=feedback]').count(),0)
-      await p.keyboard.press('Escape')
-      await p.waitForSelector('#pilotModal',{state:'hidden'})
-    }
+    if (!(await p.isVisible('#pilotModal'))) await home()
+    if (!await p.isVisible('#myFeedback')) await tab('general')
     await p.click('#myFeedback')
     await p.waitForSelector('#feedbackPage')
-    assert.equal(await p.isVisible('#pilotModal'),false)
+    assert.ok(await p.isVisible('#pilotModal'))
   }
   const picker = (sel) => p.locator('.tnChoice:has(+' + sel + ')')
   const row = (label) => p.locator('#tnList [role=option]').filter({ hasText: label })
@@ -433,7 +430,7 @@ try {
       const root = document.documentElement
       return [root.dataset.theme, root.dataset.palette, root.hasAttribute('data-home-motion')]
     })
-  await tab('appearance')
+  await p.waitForSelector('.cnLook .cnModes')
   await p.emulateMedia({ colorScheme: 'dark' })
   await p.waitForSelector('html[data-theme=dark]')
   assert.deepEqual(await appearance(), ['dark', 'ocean', true])
@@ -442,20 +439,18 @@ try {
   await p.uncheck('.cnMotion input')
   assert.deepEqual(await appearance(), ['light', 'pine', false])
   await fit()
-  await p.click('#pilotModal .spaceFoot .secondary')
+  await p.click('.cnLookActions .secondary')
   assert.deepEqual(await appearance(), ['dark', 'ocean', true])
   assert.equal(await p.evaluate(() => localStorage.getItem('tenon.appearance')), null)
   await p.emulateMedia({ colorScheme: 'light' })
   await p.waitForSelector('html[data-theme=light]')
-  await tab('appearance')
+  await p.waitForSelector('.cnLook .cnModes')
   await p.click('.cnPalettes [data-palette=iris]')
-  await p.click('#pilotModal .spaceFoot .primary')
-  await p.click('.cnBack')
-  await tab('appearance')
+  await p.click('.cnLookActions .primary')
+  await p.waitForSelector('.cnLook .cnModes')
   assert.deepEqual(await appearance(), ['light', 'iris', true])
   await p.click('.cnPalettes [data-palette=ocean]')
-  await p.click('#pilotModal .spaceFoot .primary')
-  await p.click('.cnBack')
+  await p.click('.cnLookActions .primary')
   await issues()
   await p.waitForSelector('.cnFeedback button:has-text("重试")')
   feedbackState = 'empty'
@@ -703,7 +698,7 @@ try {
   await p.setViewportSize({ width: 1120, height: 775 })
   assert.equal(feedbackWrites.length, 1)
   await exitFeedback()
-  await home()
+  assert.ok(await p.isVisible('#pilotModal'))
   await tab('run')
   await p.click('[data-profile=performance]')
   await p.waitForSelector('.cnSaved:has-text("已保存")')

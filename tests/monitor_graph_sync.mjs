@@ -396,7 +396,7 @@ try {
   active = snapshot(false)
   await page.locator('#pxSync').waitFor({ state: 'hidden' })
   assert.ok(rowVersion >= 3)
-  await page.locator('#myFeedback').dblclick()
+  await page.keyboard.press('Alt+Shift+f')
   await page.locator('.fbSavedOpen').click()
   await page.locator('.fbPicture canvas').waitFor()
   assert.equal(await page.locator('.fbPicture canvas').evaluate((c) => c.width), 1240)

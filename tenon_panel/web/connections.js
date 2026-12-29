@@ -38,8 +38,9 @@ const palettes = {
   pine: t('松青', 'Pine'),
   iris: t('紫藤', 'Iris'),
   clay: t('陶红', 'Clay'),
+  custom: t('自定义','Custom'),
 }
-const parentPage = { defaults: 'connections', components: 'environment', appearance: 'general' }
+const parentPage = { defaults: 'connections', components: 'environment' }
 const locationsTitle = t('安装位置与占用', 'Tool storage')
 function storageSize(bytes) {
   if (!Number.isSafeInteger(bytes) || bytes < 0) return '—'
@@ -70,6 +71,7 @@ export async function connectionSettings({
   toast,
   applyPilot,
   initialPage,
+  feedbackButton,
 }) {
   const call = (action, body) => post('/api/connections', { action, ...body })
   let data = catalogOf(await call('list')),
@@ -160,9 +162,7 @@ export async function connectionSettings({
         : editing.id
           ? t('编辑连接', 'Edit connection')
           : t('添加连接', 'Add connection')
-      : tab === 'appearance'
-        ? appearanceTitle
-        : tab === 'components'
+      : tab === 'components'
           ? locationsTitle
           : tab === 'defaults'
             ? t('模型分配', 'Model defaults')
@@ -176,7 +176,6 @@ export async function connectionSettings({
       saved.textContent = projectPane.querySelector('.budgetBar span').textContent
     }
     if (tab === 'general') general()
-    if (tab === 'appearance') appearance()
     if (tab === 'run') runs()
     if (tab === 'environment') environment()
     if (tab === 'components') components()
@@ -218,87 +217,118 @@ export async function connectionSettings({
       saveTimer = setTimeout(() => (saved.textContent = ''), 2200)
     }
   }
-  function appearance() {
-    const prefs = window.tenonAppearance
-    const draft = prefs.current()
-    const group = (name, label, choices) =>
-      `<div role="group" aria-labelledby="cn-${name}">
-        <h4 id="cn-${name}">${label}</h4>
-        <div class="${name === 'mode' ? 'cnModes' : 'cnPalettes'}">
-          ${Object.entries(choices)
-            .map(
-              ([id, text]) =>
-                `<button type="button" data-${name}="${id}">${name === 'palette' ? `<i>${ic('tick', 16)}</i>` : ''}${text}</button>`,
-            )
-            .join('')}
-        </div></div>`
-    scroll.innerHTML =
-      group('mode', t('明暗模式', 'Mode'), modes) +
-      group('palette', t('配色', 'Palette'), palettes) +
-      `<label class="cnLine cnMotion"><span>${t('首页动效', 'Home animation')}<small>${t('已按系统设置减少动态效果', 'Reduced motion is on')}</small></span><input type="checkbox"></label>`
-    foot.insertAdjacentHTML(
-      'beforeend',
-      `<button class="secondary" type="button">${t('取消', 'Cancel')}</button>
-       <button class="primary" type="button">${t('保存', 'Save')}</button>`,
-    )
-    foot.querySelector('.secondary').onclick = () => back.click()
-    const save = foot.querySelector('.primary')
-    const motion = find('.cnMotion input')
-    const choices = scroll.querySelectorAll('button')
-    const update = () => {
-      const original = prefs.current()
-      const changed = Object.keys(draft).some((key) => draft[key] !== original[key])
-      prefs.preview(changed ? draft : null)
-      for (const button of choices)
-        button.setAttribute(
-          'aria-pressed',
-          button.dataset.mode === draft.mode || button.dataset.palette === draft.palette,
-        )
-      motion.checked = draft.motion
-      save.disabled = !changed
-      feedback(changed ? t('预览中', 'Preview') : '')
-      saved.textContent = error.textContent = ''
-    }
-    for (const button of choices)
-      button.onclick = () => {
-        if (button.dataset.mode) draft.mode = button.dataset.mode
-        else draft.palette = button.dataset.palette
-        update()
+  function appearance(section) {
+    const prefs=window.tenonAppearance
+    let draft=prefs.current()
+    const custom=typeof prefs.color==='function'
+    const group=(name,label,choices)=>`<div class="cnLookRow" role="group" aria-labelledby="cn-${name}">
+      <span id="cn-${name}">${label}</span>
+      <div class="${name==='mode'?'cnModes':'cnPalettes'}">
+        ${Object.entries(choices).filter(([id])=>id!=='custom'||custom).map(([id,text])=>
+          `<button type="button" data-${name}="${id}" title="${text}">${name==='palette'?`<i>${ic('tick',14)}</i>`:''}${text}</button>`).join('')}
+      </div></div>`
+    section.innerHTML=`<h4 tabindex="-1" id="cnLookTitle">${appearanceTitle}</h4>
+      ${group('mode',t('明暗模式','Mode'),modes)}
+      ${group('palette',t('主题色','Color'),palettes)}
+      <div class="cnCustom" hidden>
+        <div class="cnTint">
+          <input type="color" aria-label="${t('选择主色','Choose accent color')}">
+          <input type="text" spellcheck="false" autocomplete="off" maxlength="36" placeholder="HEX / RGB" aria-label="${t('HEX 或 RGB 色值','HEX or RGB color')}" aria-describedby="cnTintError">
+          <button type="button" class="subtle" data-favorite></button>
+        </div>
+        <small id="cnTintError" role="alert" hidden>${t('请输入有效色值，如 #4169E1 或 rgb(65, 105, 225)。','Enter a color such as #4169E1 or rgb(65, 105, 225).')}</small>
+        <div class="cnFavoriteList" role="group" aria-label="${t('常用色','Favorite colors')}"></div>
+      </div>
+      <label class="cnLine cnMotion"><span>${t('首页动效','Home animation')}<small>${t('已按系统设置减少动态效果','Reduced motion is on')}</small></span><input type="checkbox"></label>`
+    const get=q=>section.querySelector(q)
+    const panel=get('.cnCustom'), picker=get('input[type=color]'), input=get('input[type=text]'), star=get('[data-favorite]'), favorites=get('.cnFavoriteList'),hint=get('#cnTintError')
+    const choices=section.querySelectorAll('[data-mode], [data-palette]')
+    const motion=get('.cnMotion input')
+    const actions=document.createElement('div')
+    actions.className='cnLookActions'
+    actions.innerHTML=`<button class="secondary" type="button">${t('取消','Cancel')}</button>
+       <button class="primary" type="button">${t('保存','Save')}</button>`
+    section.append(actions)
+    const [cancel,save]=actions.querySelectorAll('button')
+    let dirty=false
+    function update(typing=false){
+      const customized=draft.palette==='custom'
+      const invalid=typing&&!prefs.color(input.value)
+      panel.hidden=!customized
+      hint.hidden=!invalid
+      input.setAttribute('aria-invalid',String(invalid))
+      if(custom){
+        if(!typing)input.value=draft.custom.toUpperCase()
+        picker.value=draft.custom
+        star.disabled=invalid
+        const has=draft.favorites.includes(draft.custom)
+        star.textContent=has?t('移除常用','Remove'):t('加入常用','Add favorite')
+        star.setAttribute('aria-pressed',String(has))
+        get('[data-palette=custom]').style.setProperty('--tint',draft.custom)
+        if(favorites.dataset.values!==draft.favorites.join(',')){
+          favorites.dataset.values=draft.favorites.join(',')
+          favorites.replaceChildren(...draft.favorites.map(color=>{
+            const b=document.createElement('button')
+            b.type='button'
+            b.title=color.toUpperCase()
+            b.style.backgroundColor=color
+            b.setAttribute('aria-label',b.title)
+            b.onclick=()=>{draft.custom=color;update()}
+            return b
+          }))
+        }
+        for(const b of favorites.children)b.setAttribute('aria-pressed',String(b.title===draft.custom.toUpperCase()))
       }
-    motion.onchange = () => {
-      draft.motion = motion.checked
+      for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.mode===draft.mode || b.dataset.palette===draft.palette))
+      motion.checked=draft.motion
+      dirty=JSON.stringify(draft)!==JSON.stringify(prefs.current())
+      prefs.preview(dirty?draft:null)
+      actions.hidden=!dirty&&!invalid
+      save.disabled=invalid||!dirty
+      saved.textContent=dirty?t('预览中','Preview'):''
+      error.textContent=''
+    }
+    for(const b of choices)b.onclick=()=>{
+      if(b.dataset.mode)draft.mode=b.dataset.mode
+      else draft.palette=b.dataset.palette
       update()
     }
-    save.onclick = () => {
-      try {
-        prefs.save(draft)
-      } catch {
-        error.textContent = t(
-          '无法保存外观，请允许本地存储或取消预览。',
-          'Allow local storage to save, or cancel the preview.',
-        )
+    motion.onchange=()=>{draft.motion=motion.checked;update()}
+    picker.oninput=()=>{draft.custom=picker.value;update()}
+    input.oninput=()=>{
+      const value=prefs.color(input.value)
+      if(value) draft.custom=value
+      update(true)
+    }
+    star.onclick=()=>{
+      draft.favorites=draft.favorites.includes(draft.custom)?
+        draft.favorites.filter(v=>v!==draft.custom):[...draft.favorites,draft.custom]
+      update()
+    }
+    cancel.onclick=()=>{draft=prefs.current();update();get('h4').focus({preventScroll:true})}
+    save.onclick=()=>{
+      try{prefs.save(draft)}
+      catch{
+        error.textContent=t('无法保存外观，请允许本地存储或取消预览。','Allow local storage to save, or cancel the preview.')
         return
       }
       update()
-      saved.textContent = t('已保存', 'Saved')
-      title.focus({ preventScroll: true })
+      saved.textContent=t('已保存','Saved')
+      get('h4').focus({preventScroll:true})
     }
-    refreshAppearance = () => {
-      if (save.disabled) Object.assign(draft, prefs.current())
-      update()
+    refreshAppearance=()=>{
+      if(!dirty && hint.hidden)draft=prefs.current()
+      update(!hint.hidden)
     }
     update()
   }
   async function general() {
-    // An open pre-upgrade tab can fetch this lazy module before it reloads the new page shell.
-    const prefs = window.tenonAppearance?.current()
-    const theme = prefs
-      ? `<button class="cnLine" data-tab="appearance">${appearanceTitle}<small>${modes[prefs.mode]} · ${palettes[prefs.palette]}</small>${ic('next', 16)}</button>`
-      : ''
-    scroll.innerHTML = `<div class="cnLine cnLanguage"><span>${t('语言', 'Language')}<small>${t('界面和新项目', 'Interface and new projects')}</small></span></div>
-      ${theme}
-      <button class="cnLine" data-tg="manage">${t('示例项目', 'Examples')}${ic('next', 16)}</button>`
+    scroll.innerHTML=`<div class="cnLine cnLanguage"><span>${t('语言','Language')}<small>${t('界面和新项目','Interface and new projects')}</small></span></div>
+      ${window.tenonAppearance?'<section class="cnLook" aria-labelledby="cnLookTitle"></section>':''}
+      <button class="cnLine" data-tg="manage">${t('示例项目','Examples')}${ic('next',16)}</button>`
     if (lang) find('.cnLanguage').append(lang)
+    if (window.tenonAppearance) appearance(find('.cnLook'))
+    if (feedbackButton) scroll.append(feedbackButton)
     if (!onboarding || view().preview || view().needsSetup) return
     const at = epoch
     scroll.insertAdjacentHTML(
@@ -1046,11 +1076,6 @@ export async function connectionSettings({
     (event) => {
       if (!window.tenonAppearance || (event.key && event.key !== window.tenonAppearance.key)) return
       if (refreshAppearance) refreshAppearance()
-      else if (tab === 'general') {
-        const prefs = window.tenonAppearance.current()
-        const label = find('[data-tab=appearance] small')
-        if (label) label.textContent = modes[prefs.mode] + ' · ' + palettes[prefs.palette]
-      }
     },
     opts,
   )
@@ -1118,19 +1143,15 @@ export async function connectionSettings({
         if (!alive()) return
         if (button === back) {
           if (editing || parentPage[tab]) {
-            const from = tab
             render(editing ? 'connections' : parentPage[tab])
-            if (from === 'appearance') return find('[data-tab=appearance]').focus()
             return title.focus()
           }
           showList(true)
           return nav.querySelector('[aria-pressed=true]').focus()
         }
         showList(false)
-        const from = tab
         if (tab !== next) render(next)
-        if (from === 'appearance' && next === 'general') find('[data-tab=appearance]').focus()
-        else if (compact.matches || parentPage[next]) title.focus()
+        if (compact.matches || parentPage[next]) title.focus()
         return
       }
       if (edit != null) return render(tab, data.connections[edit])
@@ -1291,7 +1312,8 @@ export async function connectionSettings({
     )
   } else if (initialPage && initialPage !== 'components') {
     showList(false)
-    render(initialPage === 'appearance' && !window.tenonAppearance ? 'general' : initialPage)
-    title.focus()
+    render(initialPage === 'appearance' ? 'general' : initialPage)
+    if(initialPage==='appearance' && find('#cnLookTitle'))find('#cnLookTitle').focus()
+    else title.focus()
   } else if (!compact.matches) render('general')
 }

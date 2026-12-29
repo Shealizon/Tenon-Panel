@@ -119,6 +119,8 @@ const icons = {
   foldRows: 'm8 3 4 4 4-4M4 12h16m-12 9 4-4 4 4',
   widen: 'M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 4l5 5m11-5-5 5m-6 6-5 5m11-5 5 5',
   narrow: 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5M4 4l5 5m11-5-5 5m-6 6-5 5m11-5 5 5',
+  expandEditor: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  shrinkEditor: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',
   external: 'M13 4h7v7M20 4 10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4',
   route:
     'M6 5v12m0-7c0 6 12 1 12 8M15 5h6M18 2v6M8.5 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm0 14a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',

@@ -2,7 +2,8 @@ import { t } from './i18n.js'
 
 // Rasterize the *current* viewport synchronously, before showing the card.
 // Never serialize DOM, copy input values, read media or draw app canvases.
-// Only a small fixed vocabulary of UI controls can produce text pixels.
+// Capture both views synchronously. The private version draws only known labels.
+// Editable values, account/credential panels and media stay out of both canvases.
 const labels = new Set(
   (
     'Tenon 反馈 我的反馈 新建反馈 引用 返回 设置 新建项目 导入 文件 保存 提交 取消 关闭 项目 项目集 首页 ' +
@@ -21,7 +22,7 @@ const hasBox = (r) => r.width > 0 && r.height > 0 && onScreen(r)
 const round = (v) => Math.round(v * 100) / 100
 export const fit = (width, height) =>
   Math.min(1, 2048 / width, 2048 / height, Math.sqrt(2500000 / (width * height)))
-export function panelPicture() {
+export function panelPicture(details = false) {
   const canvas = document.createElement('canvas')
   const ratio = fit(innerWidth, innerHeight)
   canvas.width = Math.max(1, Math.floor(innerWidth * ratio))
@@ -47,8 +48,39 @@ export function panelPicture() {
     ctx.restore()
   }
   const range = new Range()
+  // Use the browser's actual line fragments, including soft wraps. Never
+  // paint text outside the fragment or the ancestor's clipping rectangle.
+  function lineText(node,style,start,end,depth=0) {
+    if(start>=end || depth>20) return
+    range.setStart(node,start)
+    range.setEnd(node,end)
+    const rects=Array.from(range.getClientRects())
+    if(!rects.some(hasBox)) return
+    if(rects.length>1 && end-start>1){
+      let mid=(start+end)>>1
+      if(mid>start && /[\uDC00-\uDFFF]/.test(node.data[mid])) mid--
+      if(mid>start){
+        lineText(node,style,start,mid,depth+1)
+        lineText(node,style,mid,end,depth+1)
+        return
+      }
+    }
+    const r=rects[0]
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(r.x,r.y,r.width,r.height)
+    ctx.clip()
+    ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily
+    ctx.fillStyle=style.color
+    ctx.textBaseline='middle'
+    ctx.fillText(node.data.slice(start,end),r.x,r.y+r.height/2,r.width)
+    ctx.restore()
+  }
   function text(node, style, control) {
     if (!node.nodeValue.trim()) return
+    if(details && node.length<16384 && !node.parentElement.closest(
+      '[data-private],.cnLogin,.cnAccount,.cnLocation,.cnScroll:is([data-page="edit"],[data-page="connections"]),.spaceError,[aria-hidden=true]'
+    )) return lineText(node,style,0,node.length)
     range.selectNodeContents(node)
     const rows = range.getClientRects()
     const label = control && rows.length === 1 && node.length <= 18 ? node.nodeValue.trim() : ''
@@ -320,10 +352,11 @@ export function capture(context, allowImage) {
       (el) => el.selectedIndex,
     )
   }
-  let image = null
+  let image = null, redacted = null
   if (allowImage)
     try {
-      image = panelPicture()
+      redacted = panelPicture()
+      if(redacted) image = panelPicture(true)
     } catch {
       /* Keep field-level evidence even without a drawing context. */
     }
@@ -345,6 +378,7 @@ export function capture(context, allowImage) {
     id: 'capture-' + crypto.getRandomValues(new Uint32Array(4)).join('-'),
     time: trigger,
     image,
+    redacted: image ? redacted : null,
     fields,
     marks: [],
     delay: image ? Date.now() - trigger.getTime() : null,

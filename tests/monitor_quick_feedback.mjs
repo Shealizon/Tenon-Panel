@@ -72,7 +72,7 @@ try {
   })
   p.on('pageerror', (e) => console.error(e.stack))
   await p.goto('http://tenon.test/')
-  const btn = p.locator('#myFeedback'),
+  const btn = p.locator('[data-pilot=preferences]'),
     page = p.locator('#feedbackPage'),
     card = p.locator('.fbSavedOpen').first(),
     picture = p.locator('.fbPicture canvas')
@@ -95,10 +95,10 @@ try {
     el.id = 'transient'
     el.style =
       'position:fixed;inset:210px auto auto 150px;width:84px;height:42px;background:rgb(57, 100, 194);z-index:99;color:white;overflow:hidden'
-    el.textContent = secret
+    el.textContent = 'Detail sample'
     document.body.append(el)
   }, marker)
-  await btn.dblclick()
+  await btn.click({button:'right'})
   await p.locator('#transient').evaluate((e) => e.remove())
   await card.waitFor()
   await p.waitForTimeout(360)
@@ -121,6 +121,13 @@ try {
   )
   await p.fill('.fbForm [name=title]', '图形短暂跳动')
   await p.fill('.fbForm [name=detail]', '每次刷新后左侧图形会闪动。')
+  const full = await picture.evaluate(c=>c.toDataURL())
+  assert.ok(await p.evaluate(()=>window.drawn.join('').replaceAll(' ','').includes('Detailsample')))
+  await p.click('[data-mark=auto]')
+  assert.notEqual(await picture.evaluate(c=>c.toDataURL()),full)
+  await p.click('[data-mark=undo]')
+  assert.equal(await picture.evaluate(c=>c.toDataURL()),full)
+  await picture.scrollIntoViewIfNeeded()
   const pos = await picture.boundingBox()
   const mark = async (x, y) => {
     await p.mouse.move(pos.x + pos.width * x, pos.y + pos.height * y)
@@ -129,6 +136,12 @@ try {
     await p.mouse.up()
   }
   const raw = await picture.evaluate((c) => c.toDataURL())
+  await p.click('[data-mark=pixelate]')
+  await mark(0.1,0.24)
+  assert.notEqual(await picture.evaluate(c=>c.toDataURL()),raw)
+  await p.click('[data-mark=undo]')
+  assert.equal(await picture.evaluate(c=>c.toDataURL()),raw)
+  await p.click('[data-mark=outline]')
   await mark(0.1, 0.24)
   assert.ok(await picture.evaluate((c, s) => c.toDataURL() !== s, raw))
   await p.click('[data-mark=undo]')

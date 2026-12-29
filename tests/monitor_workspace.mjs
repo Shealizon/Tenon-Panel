@@ -129,12 +129,11 @@ try {
   assert.deepEqual(await p.locator(toolbar + ' button').evaluateAll((el) => el.map((b) => b.title)), [
     '历史对话',
     '新对话',
-    '设置',
-    '反馈 · 双击快速反馈 · Alt+Shift+F',
+    '设置 · 右键快速反馈',
     '搜索结论',
   ])
   assert.equal(await p.locator('#pilotHome .pilotActions,#pilotEnvironment,#pilotMode').count(), 0)
-  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '设置', '反馈', '搜索结论'])
+  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '设置', '搜索结论'])
   await shot('landing')
   for (const which of ['[data-pilot=preferences]', '[data-pilot=search]', '#references', '#library']) {
     const control = p.locator('header ' + which)

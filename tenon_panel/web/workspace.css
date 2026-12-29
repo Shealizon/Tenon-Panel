@@ -2544,26 +2544,35 @@ details.pilotFold {
   }
 }
 
-/* Only the empty landing page has a moving layer. Nothing in the reader moves. */
-:root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding) {
-  isolation: isolate;
+/* A single background spans both siblings on the empty home screen. */
+body[data-page='home']:has(#pilotHome.pilotLanding) {
+  isolation:isolate;
+  position:relative;
+  background:radial-gradient(ellipse 65% 65% at 50% 44%,var(--surface) 20%,transparent);
 }
-:root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
+body[data-page='home']:has(#pilotHome.pilotLanding) > header {
+  background:transparent;
+  border-color:transparent;
+}
+body[data-page='home']:has(#pilotHome.pilotLanding) #stage {
+  background:transparent;
+}
+:root[data-home-motion] body[data-page='home']:has(#pilotHome.pilotLanding)::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
   background:
-    radial-gradient(ellipse 49% 53% at var(--origin), var(--glow), transparent),
-    radial-gradient(ellipse 46% 46% at var(--end), var(--echo), transparent);
-  opacity: 0.11;
+    radial-gradient(ellipse 57% 62% at var(--origin),var(--glow),transparent),
+    radial-gradient(ellipse 53% 58% at var(--end),var(--echo),transparent);
+  opacity:.11;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding)::before {
+  :root[data-home-motion] body[data-page='home']:has(#pilotHome.pilotLanding)::before {
     animation: homeGlow 10s ease-in-out infinite alternate;
   }
-  :root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding:focus-within)::before {
+  :root[data-home-motion] body[data-page='home']:has(#pilotHome.pilotLanding:focus-within)::before {
     animation-play-state: paused;
   }
 }
@@ -2574,4 +2583,46 @@ details.pilotFold {
   to {
     opacity: 0.16;
   }
+}
+
+#focusEditor {
+  color:var(--sub);
+  width:30px;
+  height:32px;
+  flex:none;
+  border-radius:8px;
+}
+#focusEditor:hover {color:var(--blue);background:var(--soft)}
+#ownerText:placeholder-shown:not(:focus) + #focusEditor:not(:focus):not([aria-expanded=true]) {display:none}
+
+/* Preserve the composer and its control row. Only the editable area grows. */
+:is(#pilotHome,#sheet.owner,#pilotPanel) #ownerComposeBox.writingTall #ownerText {
+  height:clamp(150px,48dvh,510px);
+  max-height:none;
+  overflow-y:auto;
+}
+#pilotHome.pilotLanding:has(.writingTall) {
+  margin-block-start:0;
+}
+#pilotHome.pilotLanding #homePrompts {max-height:230px;overflow:clip;}
+#pilotHome.pilotLanding:has(.writingTall) #homePrompts {max-height:0;margin-bottom:0;visibility:hidden;}
+#pilotHome.pilotLanding:has(.writingTall) .pilotGreeting {
+  margin-bottom:12px;
+}
+#ownerComposeBox.writingTall #focusEditor {color:var(--blue);background:var(--soft)}
+@media(max-height:560px){
+  :is(#pilotHome,#sheet.owner,#pilotPanel) #ownerComposeBox.writingTall #ownerText {height:42dvh}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #focusEditor svg {transition:transform .2s ease}
+  #focusEditor:active svg {transform:scale(.88)}
+  .pilotGreeting{transition:margin-bottom .23s ease}
+  #pilotHome.pilotLanding #homePrompts {transition:max-height .23s ease,margin-bottom .23s ease}
+
+}
+
+@container (max-width:490px) {
+  #ownerComposeBox.writingTall .ownerTools {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+  #ownerComposeBox.writingTall #ownerText {grid-column:1/-1;grid-row:1;width:100%}
+  #ownerComposeBox.writingTall #focusEditor {justify-self:end}
 }

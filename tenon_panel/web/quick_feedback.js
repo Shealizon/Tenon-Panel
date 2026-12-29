@@ -16,10 +16,8 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
   let key = defaultKey,
     chosen = null,
     showList = false,
-    pending,
     hold,
-    held = false,
-    savedFocus
+    held = false
   const busy = () => page.querySelector('[data-new]').disabled
   try {
     const pref = localStorage.getItem(keyName)
@@ -32,7 +30,7 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
   menu.setAttribute('data-fb-private', '')
   menu.innerHTML = `<button type="button" class="subtle" data-quick>${ic('feedback', 16)}${shotName}</button>
     <label>${prefName}</label><div><select aria-label="${t('组合键', 'Modifiers')}"></select><select aria-label="${t('按键', 'Key')}"></select></div>
-    <p>${t('双击或长按反馈入口也可暂存。仅保留在当前标签页，刷新后清除。', 'Double-click or hold Feedback. Drafts stay in this tab until reload.')}</p>`
+    <p>${t('右键设置可快速暂存。草稿仅在本页保留，刷新后清除。', 'Right-click Settings to capture. Drafts stay in this tab until reload.')}</p>`
   const gear = document.createElement('button')
   gear.type = 'button'
   gear.className = 'icon'
@@ -53,7 +51,7 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     if (mod.value) letter.value = valid(mod.value + '+' + prev) ? prev : 'F'
     key = mod.value ? mod.value + '+' + letter.value : ''
     button.title =
-      t('反馈 · 双击快速反馈', 'Feedback · Double-click to capture') +
+      t('我的反馈 · 快速暂存', 'My feedback · Quick capture') +
       (key ? ' · ' + key.replace('Control', 'Ctrl') : '')
     button.setAttribute('aria-keyshortcuts', ['Shift+Enter', key].filter(Boolean).join(' '))
   }
@@ -136,6 +134,8 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
   function forget(card) {
     if (!card || !cards.includes(card)) return
     if (chosen === card) chosen = null
+    card.image = card.redacted = null
+    card.marks.length = 0
     discard(card.id)
     cards.splice(cards.indexOf(card), 1)
     manage()
@@ -149,7 +149,6 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
   }
   function take() {
     if (view().preview || !view().connections) return
-    clearTimeout(pending)
     if (cards.length >= 4) {
       showList = true
       sync()
@@ -197,23 +196,10 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     menu.hidePopover()
     take()
   }
-  // Wait only for pointer single-click navigation. Keyboard activation
-  // remains immediate; a second click captures the original workspace.
-  button.onmousedown = (e) => {
-    if (e.button === 0) e.preventDefault()
-  }
-  button.onclick = (e) => {
-    clearTimeout(pending)
-    if (held) {
-      held = false
-      return
-    }
-    if (e.detail === 0) open()
-    else if (e.detail === 1) pending = setTimeout(() => open(), 300)
-  }
-  button.ondblclick = (e) => {
-    e.preventDefault()
-    take()
+  button.onclick = () => {
+    if (held) {held=false;return}
+    button.focus({preventScroll:true})
+    open()
   }
   button.onpointerdown = (e) => {
     held = false
@@ -262,29 +248,9 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     },
     true,
   )
-  function enter() {
-    const dialog = modal()
-    if (dialog) {
-      savedFocus = document.activeElement
-      dialog.append(page)
-      page.popover = 'manual'
-      page.showPopover()
-    }
-    sync()
-  }
-  function exit() {
-    if (page.popover) {
-      if (page.matches(':popover-open')) page.hidePopover()
-      page.removeAttribute('popover')
-      document.body.append(page)
-      savedFocus?.focus({ preventScroll: true })
-      savedFocus = null
-    }
-    sync()
-  }
   return {
-    enter,
-    exit,
+    sync,
+    take,
     forget,
     busy(sending) {
       picker.disabled = sending
@@ -352,19 +318,20 @@ export function editCapture(form, card, ic) {
       if (card.allowImage) pasteOption()
       return
     }
-    const label = card.pasted ? t('粘贴的图片', 'Pasted image') : t('脱敏快照', 'Redacted snapshot')
+    const label = card.pasted ? t('粘贴图片', 'Pasted image') : t('现场预览', 'Preview')
     picture.innerHTML = `<div class="fbCaption"><b>${label}</b>
-      ${tools(t('框选', 'Outline'), 'outline')}${tools(t('遮挡', 'Mask'), 'mask')}${tools(t('撤销', 'Undo'), 'undo')}
+      ${tools(card.pasted?t('全图马赛克','Pixelate all'):t('一键脱敏','Redact'),'auto')}
+      ${tools(t('马赛克','Pixelate'),'pixelate')}${tools(t('框选', 'Outline'), 'outline')}${tools(t('遮挡', 'Mask'), 'mask')}${tools(t('撤销', 'Undo'), 'undo')}
       <button type="button" class="icon" data-mark="remove" aria-label="${t('移除图片', 'Remove image')}" title="${t('移除图片', 'Remove image')}">${ic('trash', 16)}</button></div>`
     const by = (k) => picture.querySelector('[data-mark=' + k + ']')
     const choose = (key) => {
       mode = key
-      for (const k of ['outline', 'mask']) by(k).setAttribute('aria-pressed', String(mode === k))
+      for (const k of ['outline', 'mask','pixelate']) by(k).setAttribute('aria-pressed', String(mode === k))
     }
-    for (const k of ['outline', 'mask']) by(k).onclick = () => choose(k)
+    for (const k of ['outline', 'mask','pixelate']) by(k).onclick = () => choose(k)
     choose(mode)
     by('remove').onclick = () => {
-      card.image = null
+      card.image = card.redacted = null
       card.marks = []
       card.removed = true
       start = null
@@ -375,12 +342,40 @@ export function editCapture(form, card, ic) {
     preview.height = card.image.height
     preview.setAttribute('aria-label', t('拖动以标注截图', 'Drag to annotate the snapshot'))
     const ctx = preview.getContext('2d')
+    const tiles = document.createElement('canvas')
+    function pixelate(x,y,w,h) {
+      if(!w || !h) return
+      const size=Math.max(12,Math.round(preview.width/85))
+      tiles.width=Math.max(1,Math.floor(w/size))
+      tiles.height=Math.max(1,Math.floor(h/size))
+      const small=tiles.getContext('2d')
+      small.imageSmoothingQuality='high'
+      small.drawImage(preview,x,y,w,h,0,0,tiles.width,tiles.height)
+      ctx.save()
+      ctx.imageSmoothingEnabled=false
+      ctx.drawImage(tiles,x,y,w,h)
+      ctx.restore()
+    }
+    const automatic=()=>card.marks.filter(([k])=>k==='auto').length%2===1
+    by('auto').onclick=()=>{
+      if(card.marks.length<100)card.marks.push(['auto'])
+      redraw()
+    }
     function redraw(temp) {
-      ctx.drawImage(card.image, 0, 0)
+      const auto=automatic()
+      ctx.drawImage(auto && card.redacted ? card.redacted : card.image, 0, 0)
+      if(auto && card.pasted)pixelate(0,0,preview.width,preview.height)
+      by('auto').setAttribute('aria-pressed',String(auto))
+      by('auto').disabled=card.marks.length>=100
+      note.textContent=auto
+        ? t('请核对预览，敏感内容可用实色遮挡。','Review the preview. Use a solid mask for sensitive areas.')
+        :t('保留可见文字。确认后仅提交预览图和勾选的参数。','Visible text is included. Only the confirmed preview and checked fields are sent.')
       ctx.strokeStyle = '#ed4c36'
       ctx.lineWidth = Math.max(2, Math.round(preview.width / 360))
       for (const [kind, x, y, w, h] of temp ? [...card.marks, temp] : card.marks) {
-        if (kind === 'mask') {
+        if(kind==='auto')continue
+        if(kind==='pixelate')pixelate(x,y,w,h)
+        else if (kind === 'mask') {
           ctx.fillStyle = '#273143'
           ctx.fillRect(x, y, w, h)
         } else ctx.strokeRect(x, y, w, h)
@@ -390,8 +385,8 @@ export function editCapture(form, card, ic) {
     const point = (event) => {
       const r = preview.getBoundingClientRect()
       return [
-        Math.round(((event.clientX - r.x) * preview.width) / r.width),
-        Math.round(((event.clientY - r.y) * preview.height) / r.height),
+        Math.max(0,Math.min(preview.width,Math.round(((event.clientX - r.x) * preview.width) / r.width))),
+        Math.max(0,Math.min(preview.height,Math.round(((event.clientY - r.y) * preview.height) / r.height))),
       ]
     }
     function rect(e) {
@@ -432,14 +427,6 @@ export function editCapture(form, card, ic) {
     }
     redraw()
     picture.append(preview)
-    if (card.pasted) {
-      note.textContent = t(
-        '粘贴的图片未自动脱敏。请遮挡隐私并确认。',
-        'Pasted images are not auto-redacted. Mask private areas before submitting.',
-      )
-    } else if (card.delay > 500) {
-      note.textContent = t('绘制用时 ', 'Rendered in ') + card.delay + ' ms'
-    }
   }
 
   function pasteOption() {
