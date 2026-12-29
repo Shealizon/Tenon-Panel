@@ -1,10 +1,11 @@
-import { t as tr, codexProtocolIssue, systemMessage } from './i18n.js'
+import { t as tr } from './i18n.js'
 import {
   refutationEvent,
   registrationIssue,
   isManager,
   managerState,
   budgetStop,
+  failureText,
   budgetMessage,
   quotaIssue,
   stateName,
@@ -239,8 +240,11 @@ function staleDraft(task, data, job) {
 }
 // Old servers can supply free text or a check flag on an inconclusive
 // edit. Keep only receipt metadata for the timeline, search and summaries.
-function journalEvent(event) {
+function journalEvent(event, frame) {
   const d = event.data
+  const failure = frame.failures?.get(event.id) ||
+    (event.kind==='resume_failed' ? failureText('failed',d.detail) : null)
+  if (failure) return { ...event, data:{ ...d, detail:failure.text, failure } }
   if (event.kind !== 'tool_call' || d.tool !== 'proof.edit') return event
   const { role, task, goal, job, job_id, task_id, workspace, tool, outcome, duration_ms } = d
   const data = { role, task, goal, job, job_id, task_id, workspace, tool, outcome, duration_ms }
@@ -430,6 +434,7 @@ export function* flowSteps(run, f, batch = Infinity) {
   }
   function suspend(task, e, state, detail) {
     task.halt = { state, detail: detail || '', phase: task.status }
+    if (state === 'failed' || state === 'interrupted') task.halt.event = e.id
     task.status = state
     task.end = e.id
     finish(task, e)
@@ -678,7 +683,7 @@ export function* flowSteps(run, f, batch = Infinity) {
   }
   let remaining = batch
   for (const raw of f.events) {
-    const e = journalEvent(raw)
+    const e = journalEvent(raw, f)
     if (!remaining) {
       yield
       remaining = batch
@@ -1000,14 +1005,10 @@ export function* flowSteps(run, f, batch = Infinity) {
         !f.events.some((event) => event.id > e.id && event.kind === 'start')
       const skipped = tasks.at(-1)
       if (answered) notice(e, 'system', tr('交付含已证伪目标', 'Delivery includes refuted targets'), d.detail)
-      else if (d.state === 'failed' && codexProtocolIssue(d.detail))
-        notice(
-          e,
-          'system',
-          tr('Codex CLI 不兼容', 'Incompatible Codex CLI'),
-          systemMessage(d.detail),
-          d.state,
-        )
+      else if (d.failure)
+        notice(e, 'system', d.failure.recovered ? tr('运行已恢复','Run resumed') :
+          d.failure.kind==='protocol' ? tr('Codex CLI 不兼容', 'Incompatible Codex CLI') : halt[d.state],
+          d.failure.text,d.state)
       else if (
         d.state === 'blocked' &&
         skipped?.events.at(-1)?.kind === 'partial_unchanged' &&
@@ -1876,74 +1877,33 @@ export function overviewLayout(cards, width, height) {
 // always uses the actual count, even for a slice widened to a few pixels.
 export function claimMeter(counts, frame) {
   const labels = {
-    total: tr('全图命题总数', 'Total graph claims'),
-    accepted: frame ? claimCountLabel(frame) : tr('已证明', 'Proved'),
+    accepted: frame ? claimCountLabel(frame) : tr('已核验', 'Verified'),
     conditional: tr('条件证明', 'Conditional'),
-    refuted: frame?.historical ? tr('当时已证伪', 'Refuted at this point') : tr('已证伪', 'Refuted'),
+    refuted: tr('已证伪', 'Refuted'),
     pending: tr('未证明', 'Open'),
   }
+  const keys = Object.keys(labels)
   const count = (k) => (Number.isSafeInteger(counts[k]) && counts[k] > 0 ? counts[k] : 0)
-  const total = count('total')
-  function share(value) {
-    if (!total) return '—'
-    const pct = (value * 100) / total
-    if (value > 0 && pct < 0.1) return '&lt;0.1%'
-    if (value < total && pct > 99.9) return '&gt;99.9%'
-    return Number(pct.toFixed(1)) + '%'
-  }
-  const keys = Object.keys(labels),
-    format = (k) => count(k).toLocaleString(tr('zh-CN', 'en-US'))
+  const format = (k) => count(k).toLocaleString(tr('zh-CN', 'en-US'))
   const slices = keys
-    .slice(1)
     .filter(count)
     .map((k) => `<span class="claimMeterPart" data-meter="${k}" style="flex-grow:${count(k)}"></span>`)
   const rows = keys.map(
-    (k) => `<span class="claimMeterRow" data-count="${k}">
-    <span>${labels[k]}</span><b>${format(k)}</b>${k === 'total' ? '' : `<em>${share(count(k))}</em>`}</span>`,
+    (k) =>
+      `<span class="claimMeterRow" data-count="${k}"><span>${labels[k]}</span><b>${format(k)}</b></span>`,
   )
-  const summary = keys.map((k) => labels[k] + ' ' + format(k) + (k === 'total' ? '' : ' ' + share(count(k))))
-  const notes = []
-  if (frame?.receipt) notes.push(receiptSummary(frame.receipt))
-  if (frame?.evidence) notes.push(dependencySummary(frame.evidence, frame.receipt))
-  const reused = count('reused')
-  if (reused && reused <= count('accepted') && reused <= total) {
-    const current = count('accepted') - reused + ' / ' + (total - reused)
-    notes.push(
-      frame?.currentEvidence
-        ? tr(
-            `计划内已核验 ${current} · 计划外引用 ${reused}（已计入全图）`,
-            `Verified in plan ${current} · ${reused} outside plan (included in graph)`,
-          )
-        : tr(
-            `计划中标记已证 ${current} · 计划外引用 ${reused}（已计入全图）`,
-            `Marked proved in plan ${current} · ${reused} outside plan (included in graph)`,
-          ),
-    )
-  }
-  const { revision, eventId, routeEvent } = frame || {}
-  const validId = (n) => Number.isSafeInteger(n) && n > 0
-  if (validId(revision) && validId(eventId)) {
-    const stamp = [tr(`委托 v${revision}`, `Revision ${revision}`), `E${eventId}`]
-    if (validId(routeEvent) && routeEvent <= eventId)
-      stamp.push(tr(`最近改线 E${routeEvent}`, `Last route change E${routeEvent}`))
-    notes.push(stamp.join(' · '))
-  }
-  const details = notes.length
-    ? `<button type="button" data-meter-detail aria-expanded="false" aria-controls="claimMeterNotes" hidden>${tr('统计详情', 'Details')}</button>
-      <span id="claimMeterNotes" hidden>${notes.map((note) => `<span class="claimMeterNote">${note}</span>`).join('')}</span>`
-    : ''
+  const summary = keys.map((k) => labels[k] + ' ' + format(k))
   return `<span class="claimMeter">
-    <button type="button" class="claimMeterButton" data-meter="total" aria-label="${summary.join(tr('，', ', '))}" aria-expanded="false" aria-controls="claimMeterTip">
+    <button type="button" class="claimMeterButton" aria-label="${summary.join(tr('，', ', '))}" aria-expanded="false" aria-controls="claimMeterTip">
       <span class="claimMeterBar" aria-hidden="true">${slices.join('')}</span>
     </button>
-    <span class="claimMeterTip" id="claimMeterTip" hidden><span aria-hidden="true">${rows.join('')}</span>${details}</span>
+    <span class="claimMeterTip" id="claimMeterTip" aria-hidden="true" hidden>${rows.join('')}</span>
   </span>`
 }
 
 export function installClaimMeter(stage) {
   // The toolbar is replaced on new frames. Delegate once to its stable parent.
   const trigger = (e) => e.target.closest('.claimMeterButton')
-  const owner = (e) => e.target.closest('.claimMeter')?.querySelector('.claimMeterButton')
   const pinned = (b) => b.getAttribute('aria-expanded') === 'true'
   function show(b, key) {
     const tip = b.nextElementSibling
@@ -1958,16 +1918,8 @@ export function installClaimMeter(stage) {
     tip.style.left =
       Math.max(area.left + 6 - box.left, Math.min(x, area.right - tip.offsetWidth - 6) - box.left) + 'px'
   }
-  function details(b, open) {
-    const toggle = b.nextElementSibling.querySelector('[data-meter-detail]')
-    if (!toggle) return
-    toggle.hidden = !pinned(b)
-    toggle.setAttribute('aria-expanded', String(open))
-    toggle.nextElementSibling.hidden = !open
-  }
   function close(b) {
     b.setAttribute('aria-expanded', 'false')
-    details(b, false)
     show(b, '')
   }
   new ResizeObserver(() => {
@@ -1987,38 +1939,23 @@ export function installClaimMeter(stage) {
     if (b?.matches(':focus-visible') && !pinned(b)) show(b, 'total')
   })
   stage.addEventListener('focusout', (e) => {
-    const b = owner(e)
-    if (b && !b.parentElement.contains(e.relatedTarget)) close(b)
+    const b = trigger(e)
+    if (b) close(b)
   })
-  // Keep focus inside the meter until the click handler runs, including on Safari.
-  stage.addEventListener('mousedown', (e) => {
-    if (e.target.closest('[data-meter-detail], .claimMeterButton[aria-expanded="true"]')) e.preventDefault()
-  })
-  // One tap pins the summary. Only explicit disclosure reveals the other scopes.
-  function reveal(b, open = false, focusDetails = false) {
+  function reveal(b) {
     b.setAttribute('aria-expanded', 'true')
-    details(b, open)
     show(b, 'all')
-    const target = (focusDetails && b.nextElementSibling.querySelector('[data-meter-detail]')) || b
-    target.focus({ preventScroll: true })
+    b.focus({ preventScroll: true })
   }
   stage.addEventListener('click', (e) => {
-    const b = owner(e)
-    if (!b) return
-    const toggle = e.target.closest('[data-meter-detail]')
-    if (toggle) reveal(b, !pinned(toggle), true)
-    else if (trigger(e)) pinned(b) ? close(b) : reveal(b)
+    const b = trigger(e)
+    if (b) pinned(b) ? close(b) : reveal(b)
   })
   stage.addEventListener('keydown', (e) => {
-    const b = owner(e)
-    const tip = b?.nextElementSibling
-    if (!tip || tip.hidden) return
-    if (e.key === 'Escape') {
-      b.focus({ preventScroll: true })
-      close(b)
-    } else if (pinned(b) && tip.scrollHeight > tip.clientHeight && ['ArrowDown', 'ArrowUp'].includes(e.key))
-      tip.scrollTop += e.key === 'ArrowDown' ? 32 : -32
-    else return
+    if (e.key !== 'Escape') return
+    const b = stage.querySelector('.claimMeterTip:not([hidden])')?.previousElementSibling
+    if (!b) return
+    close(b)
     e.stopPropagation()
     e.preventDefault()
   })
@@ -2150,10 +2087,9 @@ export function taskOutcome(t, frame) {
   if (haltEvent?.state === 'blocked' && t.status === 'completed') return result('', t.summary)
   const stop = t.halt || haltEvent
   if (stop) {
-    if (stop.state === 'failed' && codexProtocolIssue(stop.detail))
-      return haltEvent
-        ? result('', t.summary)
-        : result(tr('已中断', 'Interrupted'), tr('Codex CLI 不兼容', 'Incompatible Codex CLI'))
+    if (['failed','interrupted'].includes(stop.state))
+      return haltEvent ? result('', haltEvent.failure?.text || failureText(stop.state,stop.detail).text)
+        : result(tr('已中断', 'Interrupted'))
     const reason = stop.detail || ''
     const budget = budgetStop(stop.state, reason)
     const issue = quotaIssue(stop.state, reason)
@@ -2592,7 +2528,7 @@ export function logMatches(frame, tasks, category, match, name) {
   // Only index visible steps when needed. Filtered counts include orphaned issues.
   let previous
   for (const raw of frame.events) {
-    const event = journalEvent(raw)
+    const event = journalEvent(raw, frame)
     const type = logCategory(event, previous)
     if (event.kind === 'state') previous = event.data.state
     if (category !== 'all' && category !== type) continue

@@ -103,6 +103,31 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+#pxSync {
+  position: absolute;
+  z-index: 2;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 6px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink2);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+#pxBody[inert] {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+#pxBody[inert] :is(.mapBar, .pxState, #mapHint, .worker, .marks),
+#pxRanges[inert] {
+  visibility: hidden;
+}
 .pxNav {
   gap: 0;
 }
@@ -1130,10 +1155,9 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   top: calc(100% + 4px);
   z-index: 12;
   pointer-events: none;
-  max-width: min(320px, calc(100cqw - 12px));
-  max-height: max(72px, calc(100cqh - 92px));
-  overflow-y: auto;
+  max-width: calc(100cqw - 12px);
   width: max-content;
+  min-width: min(140px, calc(100cqw - 12px));
   font-size: 12px;
   color: #e6eaf2;
   background: #1b1e23;
@@ -1148,7 +1172,8 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
 .claimMeterRow {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 16px;
+  padding-block: 2px;
   overflow-wrap: anywhere;
 }
 .claimMeterRow b {
@@ -1156,47 +1181,7 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   color: white;
   margin-left: auto;
 }
-.claimMeterRow em {
-  color: #c7cedb;
-  white-space: nowrap;
-}
-.claimMeterButton[aria-expanded='true'] + .claimMeterTip {
-  pointer-events: auto;
-}
-.claimMeterTip [data-meter-detail] {
-  display: flex;
-  width: 100%;
-  min-height: 30px;
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid #ffffff26;
-  border-radius: 0;
-  justify-content: space-between;
-  color: #dce7ff;
-}
-.claimMeterTip [data-meter-detail]:not(:disabled):hover {
-  color: white;
-}
-.claimMeterTip [data-meter-detail]::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-  margin: 0 3px 3px;
-}
-.claimMeterTip [data-meter-detail][aria-expanded='true']::after {
-  transform: rotate(225deg);
-  margin-block: 3px 0;
-}
-.claimMeterNote {
-  display: block;
-  margin-block: 4px;
-  overflow-wrap: anywhere;
-  color: #c7cedb;
-}
-.claimMeterRow:not(:first-child) > span:before {
+.claimMeterRow > span:before {
   content: '';
   display: inline-block;
   width: 7px;
@@ -1204,18 +1189,6 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   background: var(--slice);
   border-radius: 50%;
   margin: 0 7px 1px 0;
-}
-.claimMeterTip .claimMeterRow:first-child {
-  padding: 2px 0 6px;
-  border-bottom: 1px solid #ffffff26;
-  margin-bottom: 4px;
-}
-.claimMeterTip em {
-  text-align: right;
-  min-width: 46px;
-}
-.claimMeterTip .claimMeterRow {
-  padding-block: 3px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .claimMeterPart:before {

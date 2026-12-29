@@ -72,7 +72,9 @@ let maintenance,
   cacheError = 'busy',
   cacheSize = 1024 ** 2 * 24
 
-let feedbackState = 'offline'
+let feedbackState = 'offline',
+  slowDetail
+const issueBody = new Map()
 const feedbackWrites = []
 const extraIssues = []
 const feedbackItem = {
@@ -147,7 +149,24 @@ try {
             ],
       )
     }
-    if (path === '/api/me/feedback/2') return json(feedbackItem)
+    if (path === '/api/me/feedback/2') return json({ ...feedbackItem, id: 2 })
+    if (/^\/api\/me\/feedback\/\d+$/.test(path)) {
+      const id = Number(path.split('/').at(-1))
+      const item = extraIssues.find((r) => r.id === id) || {
+        id,
+        status: 'implemented',
+        title: '检查完成后仍然出现暂停',
+      }
+      if (id === 19 && slowDetail) await slowDetail
+      return json({
+        ...item,
+        detail: '原始说明 ' + id,
+        revision: 1,
+        images: 0,
+        updates: [],
+        ...issueBody.get(id),
+      })
+    }
     if (/^\/api\/me\/feedback\/2\/[0-3]\.png$/.test(path))
       return r.fulfill({
         contentType: 'image/png',
@@ -348,7 +367,22 @@ try {
   const home = () => p.click('[data-pilot=preferences]')
   const message = () => p.innerText('#pilotModal .spaceFoot')
   const fit = async () =>
-    assert.equal(await p.locator('.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(await p.locator(await p.isVisible('#feedbackPage') ? '#feedbackPage' : '.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  const exitFeedback = async () => {
+    await p.click('#feedbackPage [data-fb-back]')
+    await p.waitForSelector('#feedbackPage', {state:'hidden'})
+  }
+  const issues = async () => {
+    if (await p.isVisible('#feedbackPage')) await exitFeedback()
+    if (await p.isVisible('#pilotModal')) {
+      assert.equal(await p.locator('[data-tab=feedback]').count(),0)
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('#pilotModal',{state:'hidden'})
+    }
+    await p.click('#myFeedback')
+    await p.waitForSelector('#feedbackPage')
+    assert.equal(await p.isVisible('#pilotModal'),false)
+  }
   const picker = (sel) => p.locator('.tnChoice:has(+' + sel + ')')
   const row = (label) => p.locator('#tnList [role=option]').filter({ hasText: label })
   async function effort(sel, name, level) {
@@ -391,7 +425,8 @@ try {
   await theme.dispose()
   await home()
   await p.waitForSelector('.cnScroll [data-tg=manage]')
-  assert.equal(await p.locator('.cnTabs button').count(), 6)
+  assert.equal(await p.locator('.cnTabs button').count(), 5)
+  assert.equal(await p.locator('.cnTabs [data-tab=feedback]').count(),0)
   await shot(p, 'general')
   const appearance = () =>
     p.evaluate(() => {
@@ -421,20 +456,20 @@ try {
   await p.click('.cnPalettes [data-palette=ocean]')
   await p.click('#pilotModal .spaceFoot .primary')
   await p.click('.cnBack')
-  await tab('feedback')
+  await issues()
   await p.waitForSelector('.cnFeedback button:has-text("重试")')
   feedbackState = 'empty'
   await p.click('.cnFeedback button')
   await p.waitForSelector('.cnFeedback:has-text("此工作区的反馈库中暂无记录")')
-  await tab('run')
+  await exitFeedback()
   feedbackState = 'ready'
-  await tab('feedback')
-  await p.waitForSelector('.fbRows summary')
-  assert.equal(await p.locator('.fbRows summary').count(), 2)
+  await issues()
+  await p.waitForSelector('.fbRows .fbRow')
+  assert.equal(await p.locator('.fbRows .fbRow').count(), 2)
   await p.selectOption('.fbTools select:first-of-type', '3')
-  assert.equal(await p.locator('.fbRows summary').count(), 1)
+  assert.equal(await p.locator('.fbRows .fbRow').count(), 1)
   await p.selectOption('.fbTools select:last-of-type', 'user')
-  assert.equal(await p.locator('.fbRows summary').count(), 0)
+  assert.equal(await p.locator('.fbRows .fbRow').count(), 0)
   await p.selectOption('.fbTools select:first-of-type', '0')
   const newFeedback = (id, title) => ({
     id,
@@ -445,11 +480,11 @@ try {
     created: '2026-12-26T07:00:00Z',
   })
   extraIssues.push(newFeedback(4, '另见 #2 反馈'), newFeedback(3, '证明 状态'))
-  await tab('feedback')
-  await p.waitForSelector('.fbRows summary:has-text("另见")')
+  await issues()
+  await p.waitForSelector('.fbRows .fbRow:has-text("另见")')
   assert.equal(await p.inputValue('.fbTools select:last-of-type'), 'user')
   await p.fill('.fbTools input', '证明 状态')
-  const titles = () => p.locator('.fbRows summary b').allTextContents()
+  const titles = () => p.locator('.fbRows .fbRow b').allTextContents()
   assert.deepEqual(await titles(), ['证明 状态', feedbackItem.title])
   await p.fill('.fbTools input', '２')
   assert.deepEqual(await titles(), [feedbackItem.title, '另见 #2 反馈'])
@@ -457,9 +492,12 @@ try {
     await p.fill('.fbTools input', q)
     assert.deepEqual(await titles(), [feedbackItem.title])
   }
-  await p.click('.fbRows summary')
+  await p.click('.fbRows .fbRow')
   await p.waitForSelector('.fbShots img')
-  assert.match(await p.innerText('.fbRows'), /复现步骤 <code>/)
+  assert.match(await p.innerText('.fbDetail'), /复现步骤 <code>/)
+  assert.equal(await p.innerText('.fbNav .fbCount'), '')
+  assert.equal(await p.isVisible('.fbNav [data-previous]'), false)
+  assert.equal(await p.isVisible('.fbNav [data-next]'), false)
   await shot(p, 'feedback')
   await p.click('.fbShots button')
   await p.waitForSelector('.pictureZoom[open]')
@@ -467,8 +505,8 @@ try {
   await p.keyboard.press('Escape')
   feedbackItem.images = 4
   feedbackItem.updated = '2026-12-26T07:30:00Z'
-  await tab('feedback')
-  await p.waitForSelector('.fbRows details[open] .fbShots button:nth-child(4)')
+  await issues()
+  await p.waitForSelector('.fbDetail .fbShots button:nth-child(4)')
   assert.equal(await p.inputValue('.fbTools input'), '#2')
   await p.click('.fbShots button:nth-child(3)')
   await p.waitForSelector('.pictureZoom[open] img')
@@ -491,9 +529,9 @@ try {
   await p.click('.fbDetail [data-reply]')
   await p.fill('.fbForm [name=message]', '刷新时保留')
   extraIssues.unshift(newFeedback(5, '刚收到的新反馈'))
-  await tab('feedback')
-  await p.waitForSelector('.fbRows summary:has-text("刚收到的新反馈")')
-  assert.equal(await p.inputValue('.fbRows details[open] .fbForm [name=message]'), '刷新时保留')
+  await issues()
+  await p.waitForSelector('.fbRows .fbRow:has-text("刚收到的新反馈")')
+  assert.equal(await p.inputValue('.fbDetail .fbForm [name=message]'), '刷新时保留')
   await p.click('.fbForm [data-cancel]')
   await p.fill('.fbTools input', '#2')
   await p.setViewportSize({ width: 360, height: 680 })
@@ -514,9 +552,9 @@ try {
   )
   await p.setViewportSize({ width: 320, height: 680 })
   const field = (name) => p.locator('.fbForm [name=' + name + ']')
-  await p.click('.fbTools [data-add]')
+  await p.click('#feedbackPage [data-new]')
   await field('title').fill('新建草稿')
-  await p.click('.fbTools [data-add]')
+  await p.click('#feedbackPage [data-new]')
   assert.equal(await field('title').inputValue(), '新建草稿')
   await p.click('.fbForm [data-cancel]')
   assert.ok(await p.isEnabled('.fbTools input'))
@@ -538,8 +576,8 @@ try {
   await field('tags').fill('测试, 复核')
   await field('status').selectOption('in_progress')
   await field('priority').selectOption('P1')
-  await fit()
   await shot(p, 'feedback-edit-mobile')
+  await fit()
   await p.click('.fbForm [type=submit]')
   await p.waitForSelector('.fbEvent blockquote:has-text("已收到")')
   assert.deepEqual(feedbackWrites, [
@@ -557,12 +595,115 @@ try {
       tags: ['测试', '复核'],
     },
   ])
-  assert.match(
-    await p.innerText('.fbRows details[open]'),
-    /修正后的反馈.*处理中.*新的复现步骤.*请核对新证据/s,
-  )
+  assert.match(await p.innerText('.fbDetail'), /修正后的反馈.*处理中.*新的复现步骤.*请核对新证据/s)
   await fit()
   await p.setViewportSize({ width: 1120, height: 775 })
+  // Keep the article, its revision and the list cursor independent.
+  extraIssues.length = 0
+  for (let id = 10; id < 77; id++) extraIssues.push(newFeedback(id, '窗口布局与内容换行 ' + id))
+  issueBody.set(10, {
+    detail: '第一段，有一段很长的文字。'.repeat(230) + 'VeryLongWord'.repeat(220),
+    updates: Array.from({ length: 16 }, (_, i) => ({
+      id: 17 - i,
+      author: '测试者',
+      channel: 'cli',
+      time: '2026-12-26T06:20:02Z',
+      status: 'unread',
+      note: '讨论文本' + i,
+    })),
+  })
+  await p.fill('.fbTools input','')
+  await p.selectOption('.fbTools select:last-of-type','')
+  await issues()
+  const selectedTitle = (id) => p.waitForSelector('.fbDetail h4:text-is("窗口布局与内容换行 ' + id + '")')
+  const choose = (id) => p.click('.fbRow[data-issue="' + id + '"]')
+  const listTop = () => p.locator('.fbRows').evaluate((el) => el.scrollTop)
+  await p.waitForSelector('.fbRow[aria-current=true][data-issue="2"]')
+  await p.press('.fbRow[aria-current=true]', 'Home')
+  await p.waitForSelector('.fbRow[data-issue="10"]')
+  await choose(10)
+  await selectedTitle(10)
+  assert.equal(await p.locator('.fbRows .fbRow').count(), 30)
+  assert.equal(await p.innerText('.fbNav .fbCount'), '1 / 69')
+  assert.ok(await p.isVisible('.fbNav [data-previous]'))
+  assert.ok(await p.isDisabled('.fbNav [data-previous]'))
+  await p.click('.fbNav [data-latest]')
+  assert.equal(await p.evaluate(() => document.activeElement.className), 'fbEvent')
+  assert.ok(
+    await p.locator('.fbDetail').evaluate((el) => el.scrollTop > 100 && el.scrollWidth === el.clientWidth),
+  )
+  await shot(p, 'feedback-long')
+  await p.click('.fbNav [data-next]')
+  await selectedTitle(11)
+  await p.click('.fbDetail [data-reply]')
+  await field('message').fill('仅用于第十一条')
+  await choose(12)
+  await selectedTitle(12)
+  await p.click('.fbDetail [data-reply]')
+  assert.equal(await field('message').inputValue(), '')
+  await field('message').fill('仅用于第十二条')
+  await choose(11)
+  await selectedTitle(11)
+  assert.equal(await field('message').inputValue(), '仅用于第十一条')
+  extraIssues[1].updated = '2026-12-27T07:00:00Z'
+  issueBody.set(11, { revision: 2 })
+  await issues()
+  await p.waitForSelector('.fbForm [type=submit]:disabled')
+  await choose(12)
+  await selectedTitle(12)
+  assert.equal(await field('message').inputValue(), '仅用于第十二条')
+  await choose(11)
+  await selectedTitle(11)
+  assert.match(await p.innerText('.fbForm [role=alert]'), /原单已有更新/)
+  assert.ok(await p.isDisabled('.fbForm [type=submit]'))
+  await p.click('.fbForm [data-cancel]')
+  let unblock
+  slowDetail = new Promise((resolve) => {
+    unblock = resolve
+  })
+  const requested = p.waitForRequest('**/feedback/19')
+  await choose(19)
+  await requested
+  await choose(20)
+  await selectedTitle(20)
+  const received = p.waitForResponse('**/feedback/19')
+  unblock()
+  await received
+  await p.evaluate(() => new Promise(requestAnimationFrame))
+  await selectedTitle(20)
+  await p.click('.fbPager [data-newer-page]')
+  await selectedTitle(40)
+  assert.equal(await p.innerText('.fbPager output'), '2 / 3')
+  await p.press('.fbRow[aria-current=true]', 'ArrowUp')
+  await selectedTitle(39)
+  await p.press('.fbRow[aria-current=true]', 'End')
+  await p.waitForSelector('.fbDetail h4:text-is("检查完成后仍然出现暂停")')
+  assert.equal(await p.innerText('.fbNav b'), '#1')
+  assert.ok(await p.isDisabled('.fbNav [data-next]'))
+  await p.press('.fbRow[aria-current=true]', 'Home')
+  await selectedTitle(10)
+  assert.ok(await p.locator('.fbDetail').evaluate((el) => el.scrollTop > 100))
+  await p.setViewportSize({ width: 375, height: 740 })
+  await p.click('.fbNav [data-index]')
+  await p.click('.fbPager [data-newer-page]')
+  await p.locator('.fbRow[data-issue="62"]').scrollIntoViewIfNeeded()
+  const midway = await listTop()
+  assert.ok(midway > 0)
+  await choose(62)
+  await selectedTitle(62)
+  await p.click('.fbDetail [data-reply]')
+  await field('message').fill('窄屏切换')
+  await p.click('.fbNav [data-index]')
+  assert.ok(await p.isEnabled('.fbTools input'))
+  assert.equal(await listTop(), midway)
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.issue), '62')
+  await choose(62)
+  assert.equal(await field('message').inputValue(), '窄屏切换')
+  await p.click('.fbForm [data-cancel]')
+  await p.setViewportSize({ width: 1120, height: 775 })
+  assert.equal(feedbackWrites.length, 1)
+  await exitFeedback()
+  await home()
   await tab('run')
   await p.click('[data-profile=performance]')
   await p.waitForSelector('.cnSaved:has-text("已保存")')

@@ -2606,7 +2606,7 @@ body[data-sleeping] *::after {
   z-index: 1;
   background: var(--surface);
   display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  grid-template-columns: 52px auto 1fr auto;
   min-height: 47px;
   column-gap: 8px;
   border-bottom: 1px solid var(--line);
@@ -2670,10 +2670,10 @@ body[data-sleeping] *::after {
 }
 .slots {
   gap: 2px;
-  justify-content: flex-end;
 }
 .slots i {
-  width: 4px;
+  flex: 1;
+  min-width: 1px;
   height: 15px;
   border-radius: 2px;
   background: var(--line);
@@ -2682,15 +2682,14 @@ body[data-sleeping] *::after {
   background: var(--pool);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .slots .used:last-of-type,
-  .slots .used:has(+ i:not(.used)) {
-    animation: leasePulse 1.65s ease-in-out infinite;
+  .capacity .listToggle {
+    transition: color 140ms ease-out;
   }
-  @keyframes leasePulse {
-    50% {
-      opacity: 0.58;
-      transform: scaleY(0.8);
-    }
+}
+@media (prefers-reduced-motion: reduce) {
+  .resourceRow .usage::after,
+  .capacity .listToggle svg {
+    transition: none;
   }
 }
 @container (max-width:360px) {
@@ -2699,8 +2698,12 @@ body[data-sleeping] *::after {
     font-size: 12px;
     gap: 5px;
   }
-  .slots i {
-    width: 3px;
+  .capacity {
+    grid-template-columns: 36px auto 1fr auto;
+    column-gap: 5px;
+  }
+  .slots {
+    gap: 1px;
   }
   .resourceRow > span:last-child {
     padding-right: 19px;
@@ -3082,14 +3085,25 @@ body[data-sleeping] *::after {
   margin-left: auto;
 }
 .journalProgress {
-  margin: 10px 0;
+  margin: 0;
+  color: var(--sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-.journalProgress strong {
+.journalBrief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+}
+.journalBrief strong {
   color: var(--ink);
+  font-weight: 600;
 }
-.journalProgress .proofUpdate {
-  word-break: keep-all;
-  text-wrap: balance;
+.journalAlert {
+  color: var(--warn);
 }
 .goalProgress .proofUpdate,
 .proofStats .proofUpdate {

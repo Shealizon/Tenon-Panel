@@ -52,7 +52,7 @@ export function installSplitter({ handle, pane, scroller, dock, onFold, onManual
     const bottom = stacked.matches
     const available = bottom
       ? space.clientHeight - dock.offsetHeight - (notices?.offsetHeight || 0)
-      : space.clientWidth
+      : space.clientWidth - (document.getElementById('searchDock')?.offsetWidth || 0)
     axis = bottom ? 'height' : 'width'
     min = bottom ? Math.min(180, Math.round(available * 0.45)) : 320
     max = bottom ? available - Math.min(128, Math.round(available * 0.36)) : available - 336
@@ -152,6 +152,7 @@ export function installSplitter({ handle, pane, scroller, dock, onFold, onManual
   observer.observe(dock)
   if (notices) observer.observe(notices)
   return {
+    measure,
     show() {
       finish(true)
       const reopen = !handle.hidden && pane.hidden

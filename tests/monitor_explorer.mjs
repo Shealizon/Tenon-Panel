@@ -50,10 +50,13 @@ function record(kind, data = {}, agent = null) {
   sample.event_count = id
   return id
 }
+const assignments = new Map()
 function job(kind, key, extra = {}) {
+  // Give each active assignment a stable number. Unnumbered receipts are history only.
+  if (!assignments.has(key) || kind === 'assigned') assignments.set(key, sample.events.length + 1)
   return record(
     kind,
-    { role: 'prover', goal: key, task: key, task_id: 'prove:' + key, ...extra },
+    { role: 'prover', goal: key, task: key, job: assignments.get(key), task_id: 'prove:' + key, ...extra },
     'prover:' + key,
   )
 }
@@ -160,11 +163,14 @@ try {
   await $('#map[data-display=cards]').waitFor()
   const meter = $('.claimMeterButton')
   await $('.claimMeterPart[data-meter=conditional]').hover()
-  assert.equal(await $('.claimMeterRow:visible b').innerText(), '3')
+  assert.equal(await $('.claimMeterRow[data-count=conditional] b').innerText(), '3')
+  assert.ok(await $('.claimMeterPart[data-meter=conditional]').evaluate((el) => el.classList.contains('lit')))
   await meter.hover({ position: { x: 2, y: 8 } })
-  assert.equal(await $('.claimMeterRow:visible b').innerText(), '9')
+  assert.equal(await $('.claimMeterRow[data-count=total]').count(), 0)
   await meter.click()
-  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['9', '2', '3', '0', '4'])
+  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['2', '3', '0', '4'])
+  assert.equal(await $('.claimMeterTip :is(button,a,em)').count(), 0)
+  assert.equal(await $('.claimMeterTip:visible').evaluate((el) => el.scrollHeight === el.clientHeight), true)
   await page.keyboard.press('Escape')
   assert.equal(await $('.claimMeterTip').isVisible(), false)
   assert.deepEqual(await action('mode').allTextContents(), ['证明图', '证明树'])
@@ -548,7 +554,7 @@ try {
   assert.equal(await meter.getAttribute('aria-expanded'), 'true')
   job('accepted', 'other')
   await action('changes').waitFor()
-  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['9', '3', '3', '0', '3'])
+  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['3', '3', '0', '3'])
   await page.keyboard.press('Escape')
   assert.equal(await $('.nodeTrace[open] .traceLeaf').count(), 1)
   assert.equal(await $('.traceLeaf').getAttribute('data-leaf'), 'shared')
@@ -583,7 +589,8 @@ try {
   assert.match(await $('#mapHint .mapSelected').innerText(), /条件通过 正式核验中/)
   assert.match(await $('[data-locate=right]').getAttribute('aria-label'), /条件通过 正式核验中/)
   await $('.claimMeterPart[data-meter=conditional]').hover()
-  assert.equal(await $('.claimMeterRow:visible b').innerText(), '3')
+  assert.equal(await $('.claimMeterRow[data-count=conditional] b').innerText(), '3')
+  assert.ok(await $('.claimMeterPart[data-meter=conditional]').evaluate((el) => el.classList.contains('lit')))
   await dot('right').click()
   await detail('right')
   assert.match(await $('#sheet').innerText(), /正式核验中|正在核验完整证明/)
@@ -926,13 +933,10 @@ try {
   assert.deepEqual(await nodes(), ['a', 'b', 'base', 'helper', 'root'])
   assert.equal(await $('#mapRange .count').innerText(), '5 / 5 标记已证')
   await $('.claimMeterPart[data-meter=accepted]').hover()
-  assert.equal(await $('.claimMeterRow:visible b').innerText(), '5')
-  assert.deepEqual(await $('.claimMeterNote:visible').allTextContents(), [
-    '交付已验收 · 已证明 1/1',
-    '计划中标记已证 3 / 3 · 计划外引用 2',
-  ])
+  assert.equal(await $('.claimMeterRow[data-count=accepted] b').innerText(), '5')
   await meter.click()
-  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['5', '5', '0', '0', '0'])
+  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['5', '0', '0', '0'])
+  assert.equal(await $('.claimMeterTip *:is(button, a, em, [data-count=total])').count(), 0)
   await page.keyboard.press('Escape')
   assert.doesNotMatch(await $('#mapRange').innerText(), /复用/)
   assert.doesNotMatch(await mapNode('base').getAttribute('aria-label'), /复用|v1/)
@@ -941,7 +945,11 @@ try {
   assert.deepEqual(await nodes(), ['a', 'base', 'helper'])
   assert.equal(await $('#mapRange .count').innerText(), '5 / 5 标记已证')
   await click('mode', 'outline')
-  assert.match(await meter.getAttribute('aria-label'), /命题总数 5.*计划中标记已证 3 \/ 3 · 计划外引用 2/)
+  assert.equal(await meter.getAttribute('aria-label'), '标记已证 5，条件证明 0，已证伪 0，未证明 0')
+  await meter.focus()
+  await page.keyboard.press('Enter')
+  assert.deepEqual(await $('.claimMeterRow:visible b').allTextContents(), ['5', '0', '0', '0'])
+  await page.keyboard.press('Escape')
   await row('a').locator('.otName').click()
   await $('#sheet .refCites').waitFor()
   await row('helper').locator('.otName').click()

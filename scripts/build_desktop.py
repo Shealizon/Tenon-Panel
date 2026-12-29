@@ -12,6 +12,7 @@ from pathlib import Path
 import platform
 import plistlib
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -122,7 +123,7 @@ def copy(source, target):
     shutil.copyfile(source, target)
 
 
-def stage_wheel(work, builder, repo, name, patterns):
+def stage_wheel(work, builder, repo, name, patterns, *, core_wheel=None):
     """Build offline in a clean staging area. Never include a worktree wholesale."""
     root = work / name
     for pattern in ("pyproject.toml", "LICENSE", "README.md", *patterns):
@@ -132,7 +133,14 @@ def stage_wheel(work, builder, repo, name, patterns):
                 continue
             require(source.resolve() == source, f"Symlink in package source: {rel}")
             copy(source, root / rel)
-    run([builder, "-I", "-m", "build", "--wheel", "--no-isolation"], cwd=root)
+    # Share the package builder's pairing rules even when run with python -I.
+    # Do not rely on a pin copied from a previous build in the checkout.
+    kit = runpy.run_path(str(PANEL / "scripts/build_packages.py"))
+    if core_wheel is not None:
+        kit["pin_core"](root / "tenon_panel", core_wheel)
+    env = os.environ.copy()
+    env.setdefault("SOURCE_DATE_EPOCH", kit["DEFAULT_EPOCH"])
+    run([builder, "-I", "-m", "build", "--wheel", "--no-isolation"], cwd=root, env=env)
     (wheel,) = (root / "dist").glob(f"{name}-*-py3-none-any.whl")
     version = wheel.name.split("-")[1]
     require(re.fullmatch(r"\d+\.\d+\.\d+", version), "Expected a stable package version")
@@ -162,6 +170,20 @@ def stage_wheel(work, builder, repo, name, patterns):
 
 
 def package(work, resources, builder, core, identity="-"):
+    wheel, core_version = stage_wheel(
+        work,
+        builder,
+        core,
+        "tenon_lean",
+        (
+            "tenon/*.py",
+            "tenon/Probe.lean",
+            "tenon/ProofUse.lean.inc",
+            "tenon_runtime/*.py",
+            "tenon_runtime/credential_service.m",
+            "tenon_runtime/credential_http.inc",
+        ),
+    )
     panel, version = stage_wheel(
         work,
         builder,
@@ -185,20 +207,7 @@ def package(work, resources, builder, core, identity="-"):
             "tenon_panel/web/pdfjs/cmaps/LICENSE",
             "tenon_panel/web/pdfjs/cmaps/*.bcmap",
         ),
-    )
-    wheel, core_version = stage_wheel(
-        work,
-        builder,
-        core,
-        "tenon_lean",
-        (
-            "tenon/*.py",
-            "tenon/Probe.lean",
-            "tenon/ProofUse.lean.inc",
-            "tenon_runtime/*.py",
-            "tenon_runtime/credential_service.m",
-            "tenon_runtime/credential_http.inc",
-        ),
+        core_wheel=wheel,
     )
     require(version == core_version, "Mismatched core and panel versions")
     app = resources / "app"

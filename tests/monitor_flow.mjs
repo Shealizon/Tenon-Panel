@@ -218,8 +218,9 @@ for (const w of [296, 1240]) {
   }
 }
 const rare = claimMeter({ total: 10000, accepted: 9999, refuted: 1 })
-assert.match(rare, /已证伪 1 &lt;0.1%/)
-assert.match(rare, /已证明 9,999 &gt;99.9%/)
+assert.match(rare, /已核验 9,999，条件证明 0，已证伪 1，未证明 0/)
+assert.doesNotMatch(rare, /命题总数|%|<em|统计详情/)
+assert.equal(rare.match(/data-count=/g).length, 4)
 assert.doesNotMatch(rare, /data-meter="conditional"/)
 assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
 // A retained theorem, two pending deliverables and one blocked branch.
@@ -274,11 +275,9 @@ assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
   assert.equal(progressState(f, [{ dispatch: { label: '等待内存释放' } }]), '已暂停')
   const meter = claimMeter({ total: 9, accepted: 7, pending: 2, reused: 2 }, f)
   const label = meter.match(/aria-label="([^"]+)"/)[1]
-  assert.equal(label, '全图命题总数 9，标记已证 7 77.8%，条件证明 0 0%，已证伪 0 0%，未证明 2 22.2%')
-  assert.match(meter, /data-meter-detail aria-expanded="false" aria-controls="claimMeterNotes" hidden/)
-  assert.match(meter, /id="claimMeterNotes" hidden>/)
-  assert.match(meter, /交付记录 · 已证明 1\/4.*计划中标记已证 5 \/ 7 · 计划外引用 2/)
-  assert.match(meter, /未完成目标的依赖 · 计划中标记已证 2\/4 · 其中定义 1 · 条件证明 1/)
+  assert.equal(label, '标记已证 7，条件证明 0，已证伪 0，未证明 2')
+  assert.equal(meter.match(/<button/g).length, 1)
+  assert.doesNotMatch(meter, /计划外引用|统计详情|交付记录|依赖|data-graph-compare|data-meter-detail|%/)
   assert.doesNotMatch(meter, /本轮|恢复绑定|整体验收通过|已核验|交付已验收/)
   assert.equal(provedLabel(f, f.nodes.get('t0')), '计划中标记已证')
   assert.equal(provedLabel(f, f.nodes.get('lemma')), '计划中标记已证')

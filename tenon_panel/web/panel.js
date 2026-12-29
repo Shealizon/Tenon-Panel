@@ -1,4 +1,5 @@
 import { setupLabels } from './mathlib.js'
+import { graphTrace, staleGraph } from './graphlog.js'
 import {
   apiFetch,
   t as tr,
@@ -29,6 +30,7 @@ import {
   runElapsed,
   localDay,
   stateName,
+  failureText,
   verdictIcon,
   issueOutcome,
   blockerSummary,
@@ -53,7 +55,6 @@ import {
   taskClock,
   deliverySummary,
   dependencySummary,
-  receiptSummary,
   provedLabel,
   claimCountLabel,
   progressState,
@@ -83,6 +84,7 @@ const esc = (s) =>
     .replaceAll("'", '&#39;')
 const collectionTiles = 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z'
 const icons = {
+  feedback:'M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 8h8m-8 5h4',
   collection: collectionTiles + 'M14 14h7v7h-7z',
   addCollection: collectionTiles + 'M14 17.5h7m-3.5-3.5v7',
   folder: 'M2.5 6a2 2 0 0 1 2-2H9l2.5 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z',
@@ -331,6 +333,14 @@ function spaceView() {
     projectRow,
     choices: capabilities?.choices,
     connections: capabilities?.connections,
+    feedbackImages: capabilities?.feedbackImages,
+    captureContext: () => ({
+      scene:page, dialog, run, historical:!!f?.historical, at:through, connected,
+      object:keyInSheet||target, camera:page==='tree'?{zoom,panX,panY}:null,
+      graph:page==='tree'?explorer?.capture():null,
+      filters: dialog==='pick'?{archive:filter==='archive',search:!!$('search')?.value}:undefined,
+      trace:run&&!f?.historical?graphLog.read(run):null,
+    }),
     maxAgentsLimit: capabilities?.max_agents_limit || 4,
     pilot,
     presets,
@@ -775,7 +785,7 @@ function interruption() {
     const hint = setup
       ? tr('更新运行环境', 'Update environment')
       : tr('请更新本机 CLI 后继续', 'Update local CLI to resume')
-    return `<button class="attention protocol" data-action="${setup ? 'setupCodex' : 'journal'}" title="${esc(systemMessage(f.detail))}"><strong>${ic('alert')}${tr('上次使用的 Codex CLI 不兼容', 'Incompatible Codex CLI on last run')}</strong><span>${hint}${ic('next', 15)}</span></button>`
+    return `<button class="attention protocol" data-action="${setup ? 'setupCodex' : 'journal'}" title="${esc(f.failure?.text || '')}"><strong>${ic('alert')}${tr('上次使用的 Codex CLI 不兼容', 'Incompatible Codex CLI on last run')}</strong><span>${hint}${ic('next', 15)}</span></button>`
   }
   const issue = quotaIssue(f.state, f.detail)
   const access = credentialIssue(issue && !run.budget?.quota_fresh ? issue : f.state === 'paused' && f.detail)
@@ -812,9 +822,9 @@ function interruption() {
         ? tr('等待任务交接', 'Waiting for task handoff')
         : tr('保存进度中', 'Saving progress'),
     paused: f.detail,
-    failed: f.detail,
+    failed: f.failure?.text,
     blocked: f.detail || f.tasks.find((t) => t.reason)?.reason,
-    interrupted: tr('后台进程已退出', 'Background process exited'),
+    interrupted: f.failure?.text,
   }[f.state]
   if (
     f.ready ||
@@ -825,7 +835,7 @@ function interruption() {
     return ''
   if (!f.historical && run.manageable && projects) {
     const blocker = f.tasks.find((t) => t.status === 'blocked' || t.reason)
-    if ((f.state === 'blocked' || f.state === 'failed') && blocker)
+    if (f.state === 'blocked' && blocker)
       return `<button class="attention" data-node="${esc(blocker.key)}">${ic('alert')}<strong>${esc(entities.claim(blocker.key).id)} ${tr('受阻', 'Blocked')}</strong><span>${mathText(blocker.reason || msg, esc, true)}</span>${ic('next', 15)}</button>`
     if (f.state === 'interrupted')
       return `<button class="attention" data-project="doctor">${ic('diagnose')}<strong>${tr('运行中断', 'Run interrupted')}</strong>${tr('检查工程', 'Check project')} ${ic('next', 15)}</button>`
@@ -1023,7 +1033,7 @@ function setupProgress(compact = false) {
 function requestCue() {
   if (f.state === 'preparing') return setupProgress(true)
   if (f.state === 'setup_failed')
-    return `<div class="setupIssue">${ic('alert', 16)}<span>${esc(systemMessage(f.detail) || tr('工程准备失败', 'Project setup failed'))}</span>${manage() ? tr('<button class="pmSource" data-project="copy">修改并重试</button>', '<button class="pmSource" data-project="copy">Edit and retry</button>') : ''}</div>`
+    return `<div class="setupIssue">${ic('alert', 16)}<span>${esc(f.failure?.text || tr('工程准备失败', 'Project setup failed'))}</span>${manage() ? tr('<button class="pmSource" data-project="copy">修改并重试</button>', '<button class="pmSource" data-project="copy">Edit and retry</button>') : ''}</div>`
   if (f.pages.includes('goals'))
     return `<button class="primary" data-page="goals">${tr('查看形式化目标', 'View formal goals')} ${ic('arrow')}</button>`
   if (f.active)
@@ -1267,6 +1277,7 @@ function result() {
       <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} ${tr('受阻', 'Blocked')}</b>
       <span>${mathText(mathSummary(blockerSummary(messageText(blocked.reason)), 85), esc, true)}</span>${ic('next', 16)}</button>`
         : !done &&
+            !f.failure &&
             !f.refutationReview &&
             f.detail &&
             !((offline || run.delivery?.example_summary) && f.note && f.refuted)
@@ -1298,7 +1309,9 @@ function result() {
 
 // Older local monitors can serve only the original asset list.
 const explorerModule = await import('./explorer.js').catch(() => null)
+const graphLog = graphTrace()
 const explorer = explorerModule?.installExplorer({
+  graphLog,
   stage,
   ic,
   esc,
@@ -1463,6 +1476,7 @@ function locateClaim(key) {
   })
 }
 function graph() {
+  if (f.referenceScope === 'refresh' && hoverKey) highlight(null)
   diagram = null
   return explorer?.prepare(run, f, entities, target)
     ? explorer.shell
@@ -1496,7 +1510,7 @@ function arrangeMap(map, box, width, height, stamp, active, viewData, focus) {
   // A worker appearing or leaving must not flip the density at the 80% boundary.
   const keepDensity =
     previous?.stamp === stamp || (viewData.preview && previous && (previous.dots || cards.coords.size <= 32))
-  const dots = density ? density === 'dots' : keepDensity ? previous.dots : view.dense
+  const dots = density ? density === 'dots' : keepDensity ? !!previous.dots : view.dense
   const mesh = map.firstElementChild,
     trace = mesh.nextElementSibling
   if (!previous || dots !== !!previous.dots || run.id !== previous.run) {
@@ -1590,6 +1604,7 @@ function arrangeMap(map, box, width, height, stamp, active, viewData, focus) {
   map._diagram = diagram
 }
 function drawMap(key, relations, tip, viewData = mapView, camera) {
+  if ($('pxBody')?.inert) return
   const box = $('viewport'),
     map = $('map')
   const width = box.clientWidth,
@@ -1802,7 +1817,7 @@ function highlight(over) {
   tip.hidden = true
   if (over)
     hintTimer = setTimeout(() => {
-      if (over.isConnected && hoverKey === active && !drag && over !== diagram?.reading)
+      if (diagram && over.isConnected && hoverKey === active && !drag && over !== diagram.reading)
         placeHint(over, tip, callers, needs)
     }, 300)
 }
@@ -2189,6 +2204,9 @@ function markLogHit() {
 }
 function locateLog(id, task) {
   if (logCache?.query !== logQuery()) return // Previous results during input debounce.
+  // A history refresh may already have rendered the new query. A trailing
+  // filter must not undo the user's selection or reset the return position.
+  clearTimeout(logTimer)
   const row = collaboration().tasks.find((t) => t.id === task)
   if (!row) {
     if (details.has(id)) details.delete(id)
@@ -2576,6 +2594,7 @@ function eventLinks(e) {
 }
 function taskResult(t, phase, open) {
   if (open && t.batch && (isDone(t) || (t.active && t.lease !== 'lean_wait'))) return ''
+  if (open && t.role === 'system' && t.events.some(e=>e.data.failure)) return ''
   const { label, text, refs, compact, warning } = taskOutcome(t, f)
   const outcome = label || (t.active ? phase : '')
   const note = t.role === 'owner' && t.events.findLast((e) => e.kind === 'delivery_note' && e.detail)
@@ -2881,24 +2900,51 @@ function historyPager(start, end, total, attr) {
   </div>`
 }
 function journalProgress(ready) {
-  if (f.historical || f.integrity || f.final) return ''
-  const evidence = f.evidence
+  if (f.historical || f.integrity || (f.failure && !f.evidence && !f.receipt)) return ''
+  const { evidence, receipt } = f
   const state = progressState(f, ready)
-  if (!evidence && !f.receipt && !(state && f.pages.includes('tree'))) return ''
-  const latest = evidence?.latest
-  const blocked = f.receipt?.counts.blocked === 1 && run.delivery.items.find((i) => i.status === 'blocked')
-  return `<div class="proofStats journalProgress">
-    ${state ? `<strong>${esc(state)}</strong>` : ''}
-    ${f.receipt ? `<span>${esc(receiptSummary(f.receipt))}</span>` : ''}
-    ${blocked && f.nodes.get(blocked.goal)?.reason ? `<button class="originTask" data-node="${esc(blocked.goal)}" data-reason-link>${esc(entities.claim(blocked.goal).id)} ${tr('受阻原因', 'Blocker')}${ic('next', 12)}</button>` : ''}
-    ${evidence ? `<span class="proofUpdate">${esc(dependencySummary(evidence, f.receipt))}</span>` : ''}
-    ${latest ? `<button class="originTask" data-node="${esc(latest.data.goal)}">${tr('最近验收记录', 'Latest acceptance record')} ${esc(entities.claim(latest.data.goal).id)} <time title="${logStamp(latest.time)}">${time(latest.time, true)}</time>${ic('next', 12)}</button>` : ''}
-  </div>`
+  if (!evidence && !receipt && !f.active && !(state && f.pages.includes('tree'))) return ''
+  const { proved = 0, blocked = 0, pending = 0, refuted = 0 } = receipt?.counts || {}
+  const total = proved + blocked + pending + refuted
+  const blocker = blocked === 1 && run.delivery?.items?.find((item) => item.status === 'blocked')
+  const reason = blocker && f.nodes.get(blocker.goal)?.reason
+  const current =
+    receipt && total
+      ? tr(`已证明 ${proved}/${total}`, `Proved ${proved}/${total}`)
+      : evidence?.total
+        ? (evidence.current ? tr('已核验 ', 'Verified ') : tr('计划已证 ', 'Marked proved ')) +
+          evidence.proved +
+          '/' +
+          evidence.total
+        : ''
+  const running = f.state === 'running'
+  const label = receipt?.accepted
+    ? tr('交付已验收', 'Delivery accepted')
+    : running
+      ? state
+        ? tr('等待调度', 'Scheduling')
+        : tr('运行中', 'Running')
+      : state
+  return `<section class="journalProgress">
+    <div class="journalBrief">
+      ${label ? `<strong>${esc(label)}</strong>` : ''}
+      ${current ? `<span>${esc(current)}</span>` : ''}
+      ${refuted ? `<span class="journalAlert">${tr('已证伪 ', 'Refuted ')}${refuted}</span>` : ''}
+      ${
+        reason
+          ? `<button class="originTask" data-node="${esc(blocker.goal)}" data-reason-link>${tr('受阻原因', 'Blocker')}${ic('next', 12)}</button>`
+          : blocked && f.tasks.some((t) => t.status === 'blocked')
+            ? `<button class="originTask" data-blockers>${tr('受阻 ', 'Blocked ')}${blocked}${ic('next', 12)}</button>`
+            : blocked
+              ? `<span class="journalAlert">${tr('受阻 ', 'Blocked ')}${blocked}</span>`
+              : ''
+      }
+    </div>
+  </section>`
 }
 function journal() {
   const { queue, leanQueue, resources, ready, submitted, running, history, waiting, tasks } = collaboration()
   const filtered = logResults(tasks)
-  if (filtered) return filtered
   const batch = focusedTask && tasks.find((t) => t.id === focusedTask)?.verifier
   if (batch) {
     focusedTask = batch
@@ -2929,23 +2975,22 @@ function journal() {
     const lean = pool === 'lean',
       label = lean ? 'Lean ' : tr('模型', 'Model ')
     const live = resources?.[pool]
-    if (lean && !live) {
-      // The supervisor may still be writing its first snapshot.
-      if (f.historical || !(run.max_agents_limit > 4)) return ''
-      return `<div class="resourceRow" data-pool="lean">
-        <span class="usage" title="${tr('等待 Lean 调度数据', 'Waiting for Lean scheduler data')}"><span></span>${tr('Lean 占用', 'Lean slots in use')} <b>—</b></span>
-        <span>${ic('clock', 15)}${tr('等待', 'Waiting for')} Lean <b>—</b></span>
-      </div>`
-    }
-    const limit = live?.limit ?? (Number(run.max_agents) || 4),
-      used = live?.running ?? f.occupied
+    // Replay has only event-derived model occupancy. Never show a live
+    // resource snapshot there, or turn missing supervisor data into zero.
+    if (f.historical && lean) return ''
+    const recorded = f.historical || (!lean && !Object.hasOwn(run, 'resources') && run.max_agents > 0)
+    const limit = recorded ? Number(run.max_agents) || 4 : live?.limit
+    const used = recorded ? f.occupied : live?.running
+    const known = Number.isSafeInteger(limit) && limit >= 0 && Number.isSafeInteger(used) && used >= 0
+    const length = known ? Math.min(limit, 16) : 0
+    const filled = limit ? Math.ceil((used * length) / limit) : 0
     const slots = Array.from(
-      { length: Math.min(limit, 16) },
-      (_, i) => `<i${i < used ? ' class="used"' : ''}></i>`,
+      { length },
+      (_, i) => `<i${i < filled ? ' class="used"' : ''}></i>`,
     ).join('')
-    // A journal event can precede the next pool snapshot by one refresh.
-    const count = Math.max(live?.waiting || 0, items.length)
-    const preview = live || (!f.historical && run.max_agents_limit > 4) ? 0 : 2
+    const count = Number.isSafeInteger(live?.waiting) || items.length || recorded
+      ? Math.max(live?.waiting ?? 0, items.length) : '—'
+    const preview = f.historical ? 2 : 0
     if (focusedTask && items.findIndex((t) => t.id === focusedTask) >= preview) folds.set(name, true)
     const open = !!folds.get(name),
       visible = open ? items : items.slice(0, preview)
@@ -2953,8 +2998,9 @@ function journal() {
       queues.push(
         `<div id="${name}List" class="queueList" ${visible.length ? '' : 'hidden'}>${visible.map(taskRow).join('')}</div>`,
       )
-    const hint = live
-      ? [
+    const hint = !known
+      ? tr('等待资源数据', 'Waiting for resource data')
+      : live ? [
           `${label}${tr('并发', 'concurrency')} ${lean ? run.lean_slots || tr('自动', 'Auto') : run.max_agents}`,
           `${tr('生效', 'Active')} ${limit} ${tr('使用', 'Use')} ${used} ${tr('等待', 'Waiting')} ${count}`,
           live.reason || (used > limit ? tr('等待在途任务结束', 'Waiting for active tasks to finish') : ''),
@@ -2963,19 +3009,20 @@ function journal() {
           .join('\n')
       : tr('只有正在调用模型的任务占用并发名额', 'Only active model calls occupy slots')
     const title = lean ? tr('等待 Lean', 'Waiting for Lean') : tr('等待模型', 'Waiting for model')
-    return `<div class="resourceRow" data-pool="${pool}"${used > limit ? ' data-shrinking' : ''}>
+    return `<div class="resourceRow" data-pool="${pool}"${known && used > limit ? ' data-shrinking' : ''}>
       <span class="usage" role="group" tabindex="0" aria-label="${esc(hint)}" data-hint="${esc(hint)}">
-        <span class="slots" aria-hidden="true">${slots}</span>${label}${tr('占用', 'slots in use')} <b>${used} / ${limit}</b>
+        <span class="slots" aria-hidden="true">${slots}</span>${label}${tr('占用', 'slots in use')} <b>${known ? used + ' / ' + limit : '—'}</b>
       </span>
       ${items.length > preview ? heading(name, 'clock', title, count, open) : `<span>${ic('clock', 15)}${title} <b>${count}</b></span>`}
     </div>`
   }
   const meter =
-    f.active && f.state !== 'preparing'
+    f.active
       ? `<div class="capacity" role="status">
     ${capacity('model', 'queue', queue)}${capacity('lean', 'leanQueue', leanQueue)}
   </div>`
       : ''
+  if (filtered) return meter + queues.join('') + filtered
   const liveTasks = running.length
     ? `<section class="parallel ongoing">
     <div class="split">${ic('branch', 15)}${tr('正在推进', 'Working')}<b>${running.length}</b></div>
@@ -3019,7 +3066,7 @@ function journal() {
     <div id="historyList" ${past ? '' : 'hidden'}>${past ? historyRows(history) + older : ''}</div>
   </section>`
     : older
-  return `<div class="timeline">${meter}${journalProgress(ready)}${f.state === 'preparing' ? setup : ''}
+  return `<div class="timeline">${journalProgress(ready)}${meter}${f.state === 'preparing' ? setup : ''}
     ${queues.join('')}
     ${liveTasks}${backlog('submitted', submitted, 'delivered')}${backlog('ready', ready, 'ready')}
     ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup || older ? '' : empty(tr('暂无运行日志', 'No events yet'))}
@@ -3480,6 +3527,7 @@ function projectStatus(project, format = esc, compact = false) {
   const [icon, tone, label = project.budget_paused ? tr('预算暂停', 'Budget pause') : stateName[state]] =
     Object.hasOwn(projectStates, state) ? projectStates[state] : ['info', 'quiet', tr('未知', 'Unknown')]
   const mark = icon === 'activity' ? activityGlyph() : ic(icon, 16)
+  const description = failureText(state, project.detail, { code: project.failure_code })?.text || label
   const text =
     compact && state === 'prepared'
       ? tr('待启动', 'Ready')
@@ -3488,7 +3536,7 @@ function projectStatus(project, format = esc, compact = false) {
         : label
   return {
     label,
-    html: `<em class="projectState" data-tone="${tone}" title="${label}" aria-label="${label}">${mark}<span>${format(text)}</span></em>`,
+    html: `<em class="projectState" data-tone="${tone}" title="${esc(description)}" aria-label="${esc(description)}">${mark}<span>${format(text)}</span></em>`,
   }
 }
 const projectName = (r) => r.title || catalog(r).project.fullLabel
@@ -3911,7 +3959,7 @@ function updateSelection() {
   $('references')?.setAttribute('aria-expanded', String(open && dialog === 'references'))
   $('pilotToolbar')
     ?.querySelector('[data-pilot=search]')
-    ?.setAttribute('aria-expanded', String(open && dialog === 'search'))
+    ?.setAttribute('aria-expanded', String((open && dialog === 'search') || !!$('searchDock')?.offsetWidth))
   const inClaims = dialog === 'claims' || dialog === 'node'
   $('claims').setAttribute('aria-expanded', String(open && inClaims))
   logButton()
@@ -4048,9 +4096,61 @@ function refreshSheet() {
     restoreTop = null
   }
 }
-let searchOrigin
+let searchOrigin, searchDock
+const dockWidth = matchMedia('(min-width: 1000px)')
 function refreshProjectSearch() {
-  if (dialog === 'search' && $('pilotScope')?.value === 'project') $('pilotQ')?.oninput()
+  if ((dialog === 'search' || searchDock) && $('pilotScope')?.value === 'project') $('pilotQ')?.oninput()
+}
+function searchPosition() {
+  return {
+    type: 'search',
+    key: '',
+    searchOrigin: searchDock ? searchDock.origin : searchOrigin,
+    searchResult: history.state?.result,
+    search: {
+      q: $('pilotQ').value,
+      scope: $('pilotScope').value,
+      row: $('pilotResults').querySelector('.queryActive')?.dataset.row,
+      top: $('pilotResults').scrollTop,
+    },
+  }
+}
+function dropSearchDock() {
+  if (!searchDock) return
+  searchDock.el.remove()
+  searchDock = null
+}
+function foldSearchDock() {
+  const dock = searchDock.el
+  dock.hidden = !dock.hidden
+  splitter.measure()
+  updateSelection()
+  if (!dock.hidden) $('pilotQ').focus({ preventScroll: true })
+  else $('pilotToolbar')?.querySelector('[data-pilot=search]')?.focus({ preventScroll: true })
+}
+dockWidth.addEventListener('change', () => {
+  if (!searchDock) return
+  splitter.measure()
+  updateSelection()
+})
+function dockSearch() {
+  // Move the live inputs and list together. A selection must not reissue the
+  // query, lose loaded pages, or overwrite the scroll position on refresh.
+  const el = document.createElement('aside')
+  el.id = 'searchDock'
+  const name = tr('搜索结论', 'Search results')
+  const fold = tr('收起搜索', 'Collapse search')
+  el.setAttribute('aria-label', name)
+  el.innerHTML = `<div class="searchBar"><strong>${name}</strong><button class="icon" title="${fold}" aria-label="${fold}">${ic('close', 17)}</button></div>`
+  el.querySelector('button').onclick = foldSearchDock
+  const list = $('pilotResults')
+  const top = list.scrollTop
+  rail.after(el)
+  el.append(...box.childNodes)
+  box._html = null
+  searchDock = { el, origin: searchOrigin, trail: historyStack.slice(0, -1) }
+  list.scrollTop = top
+  list.querySelector('.queryActive')?.scrollIntoView({ block: 'nearest' })
 }
 function sheetPosition() {
   return {
@@ -4067,16 +4167,7 @@ function sheetPosition() {
           top: logTop,
         },
       }),
-    ...(dialog === 'search' && {
-      searchOrigin,
-      searchResult: history.state?.result,
-      search: {
-        q: $('pilotQ').value,
-        scope: $('pilotScope').value,
-        row: $('pilotResults').querySelector('.queryActive')?.dataset.row,
-        top: $('pilotResults').scrollTop,
-      },
-    }),
+    ...(dialog === 'search' && searchPosition()),
     key: keyInSheet,
     top: box.scrollTop,
     task: focusedTask,
@@ -4088,11 +4179,12 @@ function sheetPosition() {
     expanded: [...box.querySelectorAll('details')].map((el) => el.open),
   }
 }
-function rememberSheet() {
+function rememberSheet(fromSearch = false) {
   if (!dialog) return () => closeSheet()
-  const saved = sheetPosition(),
-    folded = rail.hidden,
-    trail = historyStack.slice(),
+  const docked = fromSearch && searchDock
+  const saved = docked ? searchPosition() : sheetPosition(),
+    folded = !docked && rail.hidden,
+    trail = docked ? docked.trail : historyStack.slice(),
     claims = dialog === 'claims' ? { ...shelf } : null,
     picker = dialog === 'pick' ? { query: $('search').value, top: $('projectList').scrollTop } : null
   return () => {
@@ -4119,15 +4211,20 @@ function openSheet(type, key = '', opts = {}) {
   }
   if (!dialog) focusBefore = document.activeElement
   if (dialog === 'library') filters.top = box.scrollTop
-  if (!opts.back && !opts.keepTrail) {
+  if (searchDock && !['node', 'block', 'proof'].includes(type)) dropSearchDock()
+  if (opts.searchHit && searchDock) {
+    historyStack.splice(0, historyStack.length, ...searchDock.trail, searchPosition())
+  } else if (!opts.back && !opts.keepTrail) {
     if (opts.link && dialog && (!same || opts.reference || (opts.task && opts.task !== focusedTask))) {
       historyStack.push(sheetPosition())
       if (historyStack.length > 24) historyStack.shift()
     } else if (!opts.link) historyStack.length = 0
   }
+  if (opts.searchHit && dialog === 'search' && dockWidth.matches) dockSearch()
   searchOrigin = type === 'search' ? (opts.back ? opts.searchOrigin : dialog ? rememberSheet() : null) : null
   if (!logTools.hidden && (type !== 'journal' || opts.task || opts.initial || opts.log)) resetLog()
   dialog = type
+  if (f?.failure) renderAlert()
   keyInSheet = key
   copyString = ''
   if (opts.filters) filters = opts.filters
@@ -4232,6 +4329,7 @@ function openSheet(type, key = '', opts = {}) {
 function closeSheet(reflow = true) {
   if (!dialog) return
   if (reflow && searchOrigin) return searchOrigin()
+  dropSearchDock()
   searchOrigin = null
   if (dialog === 'owner') pilot?.watch?.()
   if (dialog === 'library') filters.top = box.scrollTop
@@ -4239,6 +4337,7 @@ function closeSheet(reflow = true) {
   restoreTop = null
   if (!logTools.hidden) resetLog()
   dialog = keyInSheet = copyString = focusedTask = ''
+  if (f?.failure) renderAlert()
   historyStack.length = 0
   splitter.hide()
   rail.className = ''
@@ -4251,6 +4350,7 @@ function closeSheet(reflow = true) {
   }
 }
 function togglePanel(type) {
+  if (type === 'search' && searchDock && dockWidth.matches) return foldSearchDock()
   if (dialog === type && rail.hidden) {
     splitter.show()
     updateSelection()
@@ -4304,6 +4404,7 @@ box.addEventListener(
 )
 box.addEventListener('touchmove', stopFollowing, { passive: true })
 document.addEventListener('keydown', (e) => {
+  if (document.body.hasAttribute('data-feedback-page')) return
   if (
     (e.metaKey || e.ctrlKey) &&
     !e.altKey &&
@@ -4322,7 +4423,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && dialog && !document.querySelector('dialog[open],:popover-open')) {
     if (!e.defaultPrevented && !splitter.cancel()) {
-      if (dialog === 'claims' && historyStack.length) actions.back()
+      if (searchDock && e.target.closest('#searchDock')) foldSearchDock()
+      else if (dialog === 'claims' && historyStack.length) actions.back()
       else closeSheet()
     }
     e.preventDefault()
@@ -5060,6 +5162,7 @@ function render() {
   }
   if (page === 'source') set('requestCue', requestCue())
   if (page === 'tree') explorer?.draw()
+  else if (frameChanged && !f.historical && f.nodes.size) graphLog.paint(run, f, proofIndex(f))
   if (switched) {
     stage.scrollTop = 0
   }
@@ -5084,13 +5187,14 @@ function renderAlert() {
       ? waitingCore
         ? `<button data-action="retry" class="attention">${ic('clock')}${waitingMessage()}</button>`
         : `<button data-action="retry" class="attention bad">${ic('alert')}${tr('连接中断', 'Disconnected')}<span>${tr('重新连接', 'Reconnect')}</span></button>`
-      : f
+      : f && !(dialog==='journal' && f.failure?.event && f.failure.kind!=='protocol')
         ? interruption()
         : ''
   $('alert').hidden = !warning
   set('alert', warning)
 }
 function updateURL() {
+  if (document.body.hasAttribute('data-feedback-page')) return
   // Keep the explicit destination across a slow first load or a missing project.
   if (!run && selected) return
   const u = new URL(offline ? location.pathname : '/', location.href)
@@ -5215,7 +5319,11 @@ function prepareSelection(id, open = '', keepPicker = false) {
 }
 // Search uses same-document Back/Forward entries. Invalidate a superseded
 // click before the result callbacks run, even when Back needs no new request.
-function alignHistory() {
+function alignHistory(event) {
+  if (pilot?.feedback?.navigate()) {
+    event.stopImmediatePropagation()
+    return
+  }
   const cancel = pendingPick !== null
   if (cancel) {
     showPendingPick(null)
@@ -5424,6 +5532,7 @@ document.addEventListener('click', (e) => {
     box.querySelector('.historyPager button:enabled')?.focus({ preventScroll: true })
     return
   }
+  if (d.blockers !== undefined) return showBlocked()
   if (d.locate) return locateClaim(d.locate)
   if (d.earlier) return references?.history(Number(d.earlier), b.value)
   if (run && explorer && page === 'tree') {
@@ -5574,7 +5683,10 @@ document.addEventListener('click', (e) => {
       updateURL()
     }
     drawJournal()
-    if (d.list === 'queue' || d.list === 'leanQueue') box.scrollTop = 0
+    if (d.list === 'queue' || d.list === 'leanQueue') {
+      box.scrollTop = 0
+      box.querySelector('[data-list="' + d.list + '"]')?.focus({ preventScroll: true })
+    }
   }
   if (d.task) toggleTask(d.task)
   if (d.more) toggleTask(d.more, true)
@@ -5819,6 +5931,14 @@ async function loadStudio() {
           references = refModule?.installReferences({ ...shared, refreshSheet })
           pilot = installPilot({
             ...shared,
+            park:()=>{
+              const resume=playing && run, at=through
+              if(resume)pause()
+              return ()=>{ if(resume && resume.id===run?.id && resume.revision===run?.revision && through===at){
+                playing=true
+                auto()
+              } }
+            },
             nodeStatus,
             statementBody,
             proofDistribution: (frame) => (explorer?.indexFor(frame) ?? proofIndex(frame)).distribution,
@@ -5899,7 +6019,8 @@ function showHome(fresh = false) {
   }
   offerCreate()
 }
-async function navigate(where, key = '', id = '') {
+async function navigate(where, key = '', id = '', fromSearch = false) {
+  const searchHit = fromSearch && (!id || id === run?.id) && (where === 'node' || where === 'block')
   if (id && id !== run?.id) {
     if (!index.some((item) => item.id === id)) return toast(tr('项目已不可用', 'Project unavailable'))
     await select(id)
@@ -5915,7 +6036,7 @@ async function navigate(where, key = '', id = '') {
   if (where === 'node' || where === 'locate') {
     if (!f.nodes.has(key)) return toast(tr('当前项目中未找到该命题', 'Claim not found in this project'))
     if (where === 'node' || f.nodes.get(key).archived || !f.pages.includes('tree'))
-      return openSheet('node', key, { link: true })
+      return openSheet('node', key, { link: true, searchHit })
     releaseGoals()
     override = 'tree'
     render()
@@ -5925,7 +6046,7 @@ async function navigate(where, key = '', id = '') {
   }
   if (where === 'library')
     return openSheet('library', '', { filters: newFilters({ scope: 'all', query: key }), link: true })
-  if (['report', 'journal', 'block'].includes(where)) return openSheet(where, key, { link: true })
+  if (['report', 'journal', 'block'].includes(where)) return openSheet(where, key, { link: true, searchHit })
   if (where === 'replay') return togglePlay()
   if (!f.pages.includes(where)) return toast(tr('当前阶段暂不可用', 'Stage unavailable'))
   releaseGoals()
@@ -6212,7 +6333,10 @@ async function poll() {
       }
       throw err
     })
-    if (code !== sequence) return
+    if (code !== sequence) {
+      graphLog.receive(data, code, cursor, 'superseded')
+      return
+    }
     if (data === null && pick === null) {
       if (!run) return // Explicit not-found response has already cleared the frame.
       observeBuild(version.build)
@@ -6227,6 +6351,15 @@ async function poll() {
     }
     if (data?.id !== id || !data.goals || !Array.isArray(data.events))
       throw new Error('Unexpected project snapshot')
+    const ignored = pick === null && !offline && staleGraph(run, data)
+    if (ignored) {
+      // Do not promote the rejected ETag. Request a complete snapshot next.
+      graphLog.receive(data, code, cursor, ignored)
+      snapshotVersion=null
+      refreshing=true
+      refreshIndicators()
+      return
+    }
     // Only an intact detail response can become the prefix of a later poll.
     if (
       !data.events_truncated &&
@@ -6257,7 +6390,10 @@ async function poll() {
       })
     }
     if (data.interactive) await loadStudio()
-    if (code !== sequence) return
+    if (code !== sequence) {
+      graphLog.receive(data, code, cursor, 'superseded')
+      return
+    }
     if (pick !== null) {
       prepareSelection(pick, pendingOpen || '', pendingOpen === null && dialog === 'pick')
       showPendingPick(null)
@@ -6294,6 +6430,7 @@ async function poll() {
       fetchLibrary(true)
     snapshotVersion = data.events_truncated && !defer ? null : version
     run = preview ? { ...data, goals: { ...data.goals }, historyLoading: true } : data
+    graphLog.receive(run,code,cursor)
     marks = moments(run)
     if (!marks.length) {
       pause()
@@ -6366,6 +6503,7 @@ async function poll() {
       snapshotVersion = data.events_truncated ? null : version
       refreshing = !!data.historyChanged
       run = data
+      graphLog.receive(run,code,cursor)
       marks = moments(run)
       render()
       focusEarlierTask(journalTask)

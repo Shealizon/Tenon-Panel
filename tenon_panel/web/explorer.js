@@ -7,6 +7,7 @@ import {
   verdictIcon,
   proofIndex,
   relationScope,
+  sameGraphDuringRefresh,
   statusName,
   waitingStatus,
   branchEvents,
@@ -24,6 +25,7 @@ const titles = { activity: tr('进行中', 'Active'), changes: tr('进展更新'
 const trouble = new Set(['refuted', 'invalidated', 'blocked', 'failed', 'rejected', 'interrupted'])
 const shell = `<section id="explorer" aria-label="${tr('证明', 'Proof')}">
   <div id="pxToolbar"></div><div id="pxStrip"></div><div id="pxBody"></div><div id="pxRanges" hidden></div>
+  <div id="pxSync" role="status" hidden>${tr('核验同步中 · 暂示上次完整图', 'Syncing checks · showing the last complete graph')}</div>
   <section id="pxPopover" aria-labelledby="pxTitle" hidden>
     <div class="pxPopTitle"><strong id="pxTitle"></strong><button data-px="dismiss" class="icon" aria-label="${tr('关闭浮层', 'Close popup')}"></button></div>
     <div id="pxResults" data-scroll="results"></div>
@@ -39,6 +41,7 @@ const put = (id, html) => {
 const toggle = (set, k) => (set.has(k) ? set.delete(k) : set.add(k))
 
 export function installExplorer({
+  graphLog,
   stage,
   ic,
   esc,
@@ -55,6 +58,11 @@ export function installExplorer({
   initial,
 }) {
   const revealMeter = installClaimMeter(stage)
+  let picture = null
+  function releasePicture() {
+    clearTimeout(picture?.timer)
+    picture = null
+  }
   let run,
     f,
     index,
@@ -290,6 +298,7 @@ export function installExplorer({
       } catch {}
     }
     if (!f.targets.length) {
+      releasePicture()
       endPreview(false)
       cursor = null
       return false
@@ -334,6 +343,27 @@ export function installExplorer({
       select(target, [target])
     }
     priorTarget = target
+    // Keep only the mounted drawing and its selection. The index, task strip,
+    // details and journal already refer to this poll's canonical projection.
+    if (
+      picture &&
+      !changed &&
+      !preview &&
+      !f.historical &&
+      picture.body === $('pxBody') &&
+      picture.cursor === cursor &&
+      sameGraphDuringRefresh(picture.run, data)
+    ) {
+      // One deadline for the whole interruption, independent of further polls
+      // (including 304 responses or a lost connection).
+      picture.timer ??= setTimeout(() => {
+        const mounted = picture.body === $('pxBody')
+        releasePicture()
+        if (mounted) draw()
+      }, 3000)
+      return true
+    }
+    releasePicture()
     reconcile()
     if (following && !pinned() && f.inFlight.length && !f.inFlight.some((a) => a.key === current())) {
       select(f.inFlight[0].key, null, false)
@@ -400,6 +430,7 @@ export function installExplorer({
       refresh: tr('引用待刷新', 'References awaiting refresh'),
       limited: tr('引用范围受限', 'Limited reference coverage'),
     }[f.referenceScope]
+    const syncing = $('pxBody').inert
     const active =
       f.inFlight.find((t) => ['applying', 'checking', 'conditional_checking'].includes(t.status)) ||
       f.inFlight[0]
@@ -443,8 +474,8 @@ export function installExplorer({
         ${f.active && phase ? `<button class="pxNow" ${active ? 'data-node="' + esc(active.key) + '"' : 'data-action="journal"'}>${esc(phase)}</button>` : ''}
         ${changeList.length ? pop('changes', 'clock', tr('更新', 'Updates'), '<i></i>') : ''}
         ${f.inFlight.length || f.active || following ? pop('activity', 'gauge', following ? tr('跟随中', 'Following') : tr('进行中', 'Active'), '<b>' + f.inFlight.length + '</b>') : ''}
-        ${claimMeter(index.distribution, f)}<button class="pxTool" data-px="search" title="${tr('搜索命题 (/)', 'Search claims (/)')}" aria-label="${tr('搜索命题', 'Search claims')}">${ic('search', 16)}<kbd>/</kbd></button>
-      </div></div>${referenceHint ? `<div class="pxReferenceHint">${referenceHint}</div>` : ''}`
+        ${syncing ? '' : claimMeter(index.distribution, f)}<button class="pxTool" data-px="search" title="${tr('搜索命题 (/)', 'Search claims (/)')}" aria-label="${tr('搜索命题', 'Search claims')}">${ic('search', 16)}<kbd>/</kbd></button>
+      </div></div>${referenceHint && !syncing ? `<div class="pxReferenceHint">${referenceHint}</div>` : ''}`
   }
   function listRow(k, caption = '') {
     return `<button class="pxRow" data-anchor="${esc(k)}" data-px-go="${esc(k)}" title="${esc(n(k).statement)}"><span class="pxItem">${full(k)}
@@ -569,11 +600,26 @@ export function installExplorer({
   new ResizeObserver(revealRow).observe(stage)
   function draw() {
     if (!$('explorer') || !cursor) return
+    const syncing = !!picture?.timer && picture.cursor === cursor
+    $('pxSync').hidden = !syncing
+    $('pxBody').inert = $('pxRanges').inert = syncing
+    if (syncing) {
+      graphLog?.paint(run, f, index, {
+        visible: projection?.index.children.size ?? null,
+        held: true,
+        filtered: !!(cursor.up || cursor.down || cursor.hideDefs),
+        mode: cursor.mode,
+      })
+      put('pxToolbar', toolbar())
+      put('pxStrip', activeClaims())
+      drawPopup()
+      return
+    }
+    releasePicture()
     reconcile()
     if (preview && (cursor.cleared || preview.key !== current())) endPreview(false)
     const focused = document.activeElement,
-      meterOpen = focused?.closest('.claimMeter')?.querySelector('.claimMeterButton[aria-expanded=true]'),
-      detailsOpen = !!meterOpen?.nextElementSibling.querySelector('[data-meter-detail][aria-expanded=true]')
+      meterOpen = focused?.matches('.claimMeterButton[aria-expanded=true]')
     const prior = restore || scrolls(),
       reader = stage.querySelector('[data-scroll=reader]')
     const first = reader && reader.getBoundingClientRect().top
@@ -596,6 +642,7 @@ export function installExplorer({
     }
     projection = scope.view(down, up)
     const count = projection.index.children.size
+    if (!preview) graphLog?.paint(run,f,index,{visible: count,filtered,mode})
     if (!preview || switched) {
       $('explorer').dataset.mode = mode
       put('pxToolbar', toolbar())
@@ -654,6 +701,8 @@ export function installExplorer({
       for (const row of stage.querySelectorAll('.otRow'))
         row.classList.toggle('isReading', row.dataset.anchor === reading)
     }
+    if (!preview && !f.historical && run.reference_scope === 'snapshot' && !f.integrity && f.active)
+      picture = { body: $('pxBody'), cursor, run }
     if (!preview) drawPopup()
     for (const [name, y] of prior) {
       const el = stage.querySelector('[data-scroll="' + name + '"]')
@@ -681,7 +730,7 @@ export function installExplorer({
     if (focused?.tagName === 'BUTTON' && !focused.isConnected && document.activeElement === document.body) {
       if (meterOpen) {
         const meter = stage.querySelector('.claimMeterButton')
-        if (meter) revealMeter(meter, detailsOpen, focused !== meterOpen)
+        if (meter) revealMeter(meter)
         return
       }
       const selector = Object.entries(focused.dataset)
@@ -840,6 +889,9 @@ export function installExplorer({
     stopFollowing,
     indexFor: (frame) => (frame === f && index) || proofIndex(frame),
     clearMap: dismissSelection,
+    capture: () => cursor && previous === run?.id ? {
+      mode:cursor.mode, object:cursor.cleared?'':current(), up:cursor.up,down:cursor.down,hideDefs:cursor.hideDefs,highlight:!cursor.cleared,
+    } : null,
     bookmark: () =>
       cursor && {
         camera: cursor.mode === 'map' ? mapCamera() : cursor.savedMap,

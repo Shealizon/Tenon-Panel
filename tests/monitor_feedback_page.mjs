@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { chromium, webkit } from 'playwright'
+import { chinesePage } from './locale.mjs'
+import { homeFixture } from './home_fixture.mjs'
+const browser = process.env.TEST_WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
+  const p = await chinesePage(browser, { viewport: { width: 1170, height: 730 }, reducedMotion: 'reduce' })
+  const messages = [
+    {
+      id: 1,
+      role: 'pilot',
+      text: '',
+      files: [],
+      time: 1000,
+      card: {
+        action: 'feedback',
+        applied: true,
+        receipt: 39,
+        summary: { category: 'quality', title: '引用预览遮挡正文' },
+      },
+    },
+  ]
+  const rows = [
+    '浅色主题下的标题对比度',
+    '窄屏返回后保留选中行',
+    '导出进度显示',
+    '长文本换行',
+    '在搜索列表中显示命中位置',
+    '引用预览遮挡正文',
+    '键盘焦点在切换后丢失',
+    '资源使用情况未更新',
+    '收起侧栏时保留滚动位置',
+    '键盘导航到下一项',
+  ].map((title, i) => ({
+    id: 44 - i,
+    title,
+    source: i === 6 ? 'doctor' : 'manual',
+    run: 'global',
+    priority: 'P3',
+    status: ['unread', 'in_progress', 'resolved'][i % 3],
+    created: '2026-12-29T12:00:00Z',
+    revision: i + 3,
+    images: 0,
+    detail: '打开引用时，短内容会占用过大的阅读区域。',
+    suggestion: '让预览贴近引用，并随正文长度调整。',
+    updates: [
+      {
+        id: 2,
+        time: '2026-12-29T12:36:00Z',
+        status: 'resolved',
+        note: '已确认短文本可在原位置查看。长文本可以在预览内滚动。',
+        author: '核验者',
+        channel: 'panel',
+      },
+      {
+        id: 1,
+        time: '2026-12-29T12:08:00Z',
+        status: 'in_progress',
+        note: '已确认引用预览会挡住对话，正在调整。',
+        author: '维护者',
+        channel: 'panel',
+      },
+    ],
+  }))
+  const { requests, errors } = await homeFixture(p, {
+    messages,
+    api(path, data) {
+      if (path === '/api/me/feedback') return data ? [] : rows
+      if (path.startsWith('/api/me/feedback/'))
+        return rows.find((r) => r.id === Number(path.split('/').at(-1)))
+    },
+  })
+  await p.goto('http://tenon.test/')
+  const receipt = p.locator('[data-pilot=openIssue]')
+  await receipt.waitFor()
+  await p.fill('#ownerText', '保留此草稿')
+  for (const width of [1260, 1024, 850, 820, 768, 540, 375, 320]) {
+    await p.setViewportSize({ width, height: 710 })
+    const over = await p.evaluate(() => {
+      const header = document.querySelector('header')
+      return [
+        header.scrollWidth <= header.clientWidth + 1,
+        document.getElementById('myFeedback').getBoundingClientRect().width > 24,
+        document.getElementById('pick').getBoundingClientRect().right <= innerWidth + 1,
+      ]
+    })
+    assert.ok(over.every(Boolean), JSON.stringify([width, over]))
+  }
+  await p.setViewportSize({ width: 1170, height: 730 })
+  await receipt.click()
+  const page = p.locator('#feedbackPage')
+  await page.waitFor()
+  await p.locator('.fbDetail h4:text-is("引用预览遮挡正文")').waitFor()
+  assert.equal(new URL(p.url()).searchParams.get('feedback'), '39')
+  assert.equal(await p.locator('dialog[open]').count(), 0)
+  assert.ok(await p.locator('#workspace').evaluate((el) => el.inert))
+  assert.equal(await page.locator('.fbRow[aria-current=true]').getAttribute('data-issue'), '39')
+  if (process.env.SCREENSHOTS) await p.screenshot({ path: process.env.SCREENSHOTS + '/list.png' })
+  await p.click('.fbEditor [data-reply]')
+  await p.fill('.fbForm [name=message]', '未发送的讨论内容')
+  await p.goBack()
+  await page.waitFor({ state: 'hidden' })
+  assert.equal(await p.inputValue('#ownerText'), '保留此草稿')
+  assert.ok(!(await p.locator('#workspace').evaluate((el) => el.inert)))
+  await p.goForward()
+  await page.waitFor()
+  assert.equal(await p.inputValue('.fbForm [name=message]'), '未发送的讨论内容')
+  await p.keyboard.press('Escape')
+  await page.waitFor({ state: 'hidden' })
+  await p.click('#myFeedback')
+  await page.waitFor()
+  assert.equal(await p.inputValue('.fbForm [name=message]'), '未发送的讨论内容')
+  assert.doesNotMatch(p.url(), /未发送|%E6%9C%AA/)
+  await p.click('.fbForm [data-cancel]')
+  await p.click('[data-fb-back]')
+  await page.waitFor({ state: 'hidden' })
+  await p.goto('http://tenon.test/?feedback=39')
+  await p.locator('.fbDetail h4:text-is("引用预览遮挡正文")').waitFor()
+  await p.click('[data-fb-back]')
+  await page.waitFor({ state: 'hidden' })
+  assert.equal(new URL(p.url()).searchParams.has('feedback'), false)
+  assert.equal(requests.filter((x) => x.path === '/api/me/feedback' && x.data && !x.data.search).length, 0)
+  assert.deepEqual(errors, [])
+  console.log('Direct receipt, independent page, Back/Forward, editor state and restored workspace passed')
+} finally {
+  await browser.close()
+}

@@ -28,7 +28,8 @@ import {
   formulaMatch,
 } from './search.js'
 import { installArchive, showPassage } from './projects.js'
-import { enableQuoting, readerSelection } from './quotes.js'
+import { installFeedback } from './feedback.js'
+import { enableQuoting, readerSelection, showQuote, updateHistory } from './quotes.js'
 
 const pending = (r) => r && ['queued', 'thinking', 'searching', 'streaming', 'preparing'].includes(r.status)
 const modes = {
@@ -183,6 +184,7 @@ const shortDate = (value) => (value ? time(value, true).slice(0, -3) : '')
 
 export function installPilot({
   canPurge,
+  park,
   addLanguageSwitch,
   $,
   set,
@@ -224,6 +226,9 @@ export function installPilot({
         `<button type="button" ${['preferences', 'search'].includes(op) ? 'class="panelLink"' : ''} data-pilot="${op}" title="${label}" aria-label="${label}">${ic(glyph, 18)}${['preferences', 'search'].includes(op) ? '<span>' + (op === 'search' ? tr('搜索结论', 'Search') : label) + '</span>' : ''}</button>`,
     )
     .join('')
+  const feedback = view().connections && !view().preview ? installFeedback({
+    toolbar, ic, esc, post, previewImage, view, toast, park,
+  }) : null
   const historyButton = toolbar.querySelector('[data-pilot=history]')
   const newButton = toolbar.querySelector('[data-pilot=start]')
   const preferencesButton = toolbar.querySelector('[data-pilot=preferences]')
@@ -490,7 +495,7 @@ export function installPilot({
     saved('thread.' + run, key)
   }
   const apiThread = (action, fields = {}) => api(action, context, { thread: current?.thread.id, ...fields })
-  const archive = installArchive({ ic, esc, btn, apiThread, poll, sync, operation })
+  const archive = installArchive({ ic, esc, btn, apiThread, poll, sync, operation, projectStatus })
   const fail = (e) => {
     if (modal.open) modal.querySelector('.spaceError').textContent = e.message
     else if (active()) $('ownerError').textContent = e.message
@@ -862,7 +867,7 @@ export function installPilot({
       $('ownerText').focus({ preventScroll: true })
     })
   }
-  enableQuoting({
+  const refreshQuote=enableQuoting({
     ic,
     toast,
     messages: () => current?.messages,
@@ -897,20 +902,11 @@ export function installPilot({
     return `<button type="button" class="quoteChip" data-pilot="previewQuote" data-index="${i}" ${id ? 'data-at="' + id + '"' : ''}
       aria-label="${tr('查看引用', 'View quote')} ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
   }
-  function previewQuote(q) {
+  function previewQuote(q, anchor) {
+    if(!q)return toast(tr('未找到原消息', 'Original message not found'))
     const key = current.thread.id
     const html = q.kind === 'lean' ? `<pre><code>${esc(q.quote)}</code></pre>` : studio.renderNote(q.quote)
-    popup(
-      quoteLabel(q),
-      `<div class="chatBody quotePreview">${html}</div>`,
-      btn('dismiss', tr('关闭', 'Close')) +
-        (q.at || q.target
-          ? `<button type="button" class="primary" id="quoteBack">${tr('定位原文', 'Show original')}</button>`
-          : ''),
-    )
-    if ($('quoteBack'))
-      $('quoteBack').onclick = async () => {
-        modal.close()
+    showQuote(anchor, quoteLabel(q), html, q.at || q.target ? async () => {
         if (current?.thread.id !== key) return
         if (q.kind === 'paper') return openSheet('references', q.target, { link: true })
         if (q.kind !== 'message')
@@ -931,7 +927,7 @@ export function installPilot({
         } catch (e) {
           fail(e)
         }
-      }
+      } : null)
   }
   function previewClaim(index) {
     const d = draft()
@@ -1716,10 +1712,10 @@ export function installPilot({
     cls,
     title,
     body,
-    { glyph = 'settings', receipt = '', extra = '', attrs = '', state = '' } = {},
+    { glyph = 'settings', receipt = '', issue, extra = '', attrs = '', state = '' } = {},
   ) {
     return `<details class="pilotProposal pilotFold ${cls}" data-phase="${state || (receipt ? 'done' : 'ready')}" ${receipt ? '' : 'open'} ${attrs}>
-      <summary>${ic(state === 'past' ? 'history' : receipt && !state ? 'tick' : glyph, 16)}<strong>${title}</strong>${receipt ? `<span class="opReceipt" role="status"><button type="button" disabled>${esc(receipt)}</button></span>` : ''}
+      <summary>${ic(state === 'past' ? 'history' : receipt && !state ? 'tick' : glyph, 16)}<strong>${title}</strong>${receipt ? `<span class="opReceipt" role="status"><button type="button" ${feedback && Number.isSafeInteger(issue) ? 'data-pilot="openIssue" data-issue="'+issue+'"' : 'disabled'}>${esc(receipt)}</button></span>` : ''}
         ${extra}${ic('down', 15)}</summary>${body}</details>`
   }
   function commissionCard(card, id) {
@@ -2021,14 +2017,17 @@ export function installPilot({
     if (card.applied) {
       const receipt = tr('反馈已提交 #', 'Feedback submitted #') + card.receipt,
         p = card.summary
-      if (!p) return `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
+      const issue=Number(card.receipt)
+      if (!p) return feedback && Number.isSafeInteger(issue)
+        ? btn('openIssue',receipt,'tick','data-issue="'+issue+'"')
+        : `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
       const copy = p.copy ? `<section data-submission="${esc(card.proposal)}"></section>` : ''
       return operation(
         'feedbackReceipt',
         esc(p.title),
         `<p>${esc(feedbackTypes[p.category])}${p.images ? ` ${p.images} ${tr('张图片', p.images === 1 ? 'image' : 'images')}` : ''}</p>` +
           copy,
-        { receipt },
+        { receipt,issue },
       )
     }
     if (card.cancelled || card.superseded)
@@ -2505,7 +2504,7 @@ export function installPilot({
     const html =
       (data.more ? btn('older', tr('更早消息', 'Earlier messages'), 'history') : '') +
       data.messages.map(message).join('')
-    if (history._html !== html) {
+    if (changed || history._html !== html) {
       // Preserve all disclosures, including sources, mathlib hits and draft
       // settings. Older messages can be prepended, so use the message ID.
       const key = (el) =>
@@ -2521,7 +2520,8 @@ export function installPilot({
         changed ? [] : [...history.querySelectorAll('[data-process][open]')].map((el) => el.dataset.process),
       )
       if (!changed && $('pilotProgress')?.open) processes.add(String(data.messages.at(-1)?.id))
-      set('ownerHistory', html)
+      updateHistory(history, html, data.messages, changed)
+      refreshQuote()
       const animate = !changed && !matchMedia('(prefers-reduced-motion:reduce)').matches
       for (const el of history.querySelectorAll('details')) {
         if (el.dataset.process) el.open = processes.has(el.dataset.process)
@@ -3241,6 +3241,7 @@ export function installPilot({
     addLanguageSwitch?.(modal.querySelector('.spaceHead'), () => edited)
   }
   async function preferences(initialPage, retry = true) {
+    if (initialPage === 'feedback') return feedback?.open()
     const context = runKey()
     const thread = active() && current?.thread?.run === context ? current.thread.id : ''
     const scoped = (fields) => api('settings', context, { thread, ...fields })
@@ -3256,7 +3257,6 @@ export function installPilot({
         post,
         modal,
         popup: settingsPopup,
-        previewImage,
         context,
         s,
         view,
@@ -3578,6 +3578,7 @@ export function installPilot({
     const { pilot: op, at, thread, index, bool } = b.dataset
     const m = current?.messages.find((m) => m.id === Number(at))
     const input = $('ownerText')
+    if(op==='openIssue')return feedback?.open(Number(b.dataset.issue))
     if (op === 'recoverDraft') return recoverDraft()
     if (op === 'sourceClaim') return visitSource(m?.claim_refs?.[Number(index)])
     if (op === 'sourceProject') return visitSource(m?.card?.project_sources?.[Number(index)])
@@ -3755,18 +3756,26 @@ export function installPilot({
     if (op === 'retrySearch') return $('pilotQ').oninput()
     if (op === 'hit') {
       const { kind, run, key, version, decl } = b.dataset,
-        origin = runKey()
+        origin = runKey(),
+        fromSearch = !!b.closest('#pilotResults')
       const visit = async () => {
         modal.close()
         if (kind === 'project') return select(run)
         if (kind === 'preset') return view().presets.jump(key, Number(version), decl)
-        return navigate(kind === 'claim' ? 'node' : 'block', key, run)
+        return navigate(kind === 'claim' ? 'node' : 'block', key, run, fromSearch)
       }
-      if (!b.closest('#pilotResults')) return visit()
+      if (!fromSearch) return visit()
       // A global hit or a browser Forward action can refer to a different cut.
       const available = () => {
         const { f, lib } = view()
-        if (run !== runKey() || !f?.historical) return true
+        if (run !== runKey() || !f) return true
+        if (!f.historical) {
+          if (kind === 'claim' && !f.nodes.has(key)) {
+            toast(tr('该命题已不可用', 'This claim is no longer available'))
+            return false
+          }
+          return true
+        }
         if (kind === 'claim' && !f.nodes.has(key))
           toast(tr('该时刻暂无此命题', 'Claim unavailable at this moment'))
         else if (kind === 'block' && !lib?.byId.has(key))
@@ -3775,7 +3784,7 @@ export function installPilot({
         return false
       }
       focusRow($('pilotQ'), b)
-      const restoreSheet = rememberSheet()
+      const restoreSheet = rememberSheet(true)
       const restore = async () => {
         if (origin !== runKey()) {
           if (origin) await select(origin)
@@ -3869,7 +3878,7 @@ export function installPilot({
     }
     if (op === 'review' && m) return review(m)
     if (op === 'apply' && modal.open && proposal) return confirmAction(proposal.m, proposal.challenge)
-    if (op === 'previewQuote') return previewQuote((m || draft()).quotes[index])
+    if (op === 'previewQuote') return previewQuote((at ? m : draft())?.quotes?.[index], b)
     if (op === 'remove') {
       draft()[b.dataset.clip].splice(Number(index), 1)
       draft().nonce = ''
@@ -3930,6 +3939,7 @@ export function installPilot({
     return true
   }
   return {
+    feedback,
     home,
     mount,
     start,

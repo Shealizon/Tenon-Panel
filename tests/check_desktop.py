@@ -1,6 +1,7 @@
 """Offline, cold-start acceptance tests for an already built desktop app."""
 
 import argparse
+import hashlib
 from http.client import HTTPConnection
 import json
 import os
@@ -62,6 +63,13 @@ def state(port):
 def check(bundle, preview, extra_args, browse, home, *, lean=False):
     base = bundle / "Contents" if sys.platform == "darwin" else bundle
     exe = (base / "MacOS" if sys.platform == "darwin" else base) / "Tenon"
+    app = base / "Resources/app"
+    bundled = json.loads((app / "core.json").read_bytes())
+    wheel = app / bundled["file"]
+    pin = json.loads((app / "tenon_panel/installers.json").read_bytes())[wheel.name]
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    assert pin == dict(sha256=digest, bytes=wheel.stat().st_size)
+    assert bundled == dict(file=wheel.name, sha256=digest)
     tools = home / "tools"
     path = home / "empty-path"
     path.mkdir()

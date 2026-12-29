@@ -6,25 +6,25 @@
   overflow: hidden;
   padding: 17px 18px 12px;
 }
-#sheet.search .pilotFilter {
+:is(#sheet.search, #searchDock) .pilotFilter {
   gap: 10px;
   flex: none;
 }
-#sheet.search .pilotFilter input,
-#sheet.search .pilotFilter .tnChoice {
+:is(#sheet.search, #searchDock) .pilotFilter input,
+:is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
   height: 40px;
   line-height: 20px;
 }
-#sheet.search .pilotFilter input:focus {
+:is(#sheet.search, #searchDock) .pilotFilter input:focus {
   outline: none;
   background: var(--surface);
   box-shadow: 0 0 0 3px #4063ff12;
   border-color: var(--focus);
 }
-#sheet.search .pilotFilter .tnChoice {
+:is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
   width: 9.6em;
 }
-#sheet.search .queryInfo {
+:is(#sheet.search, #searchDock) .queryInfo {
   flex: none;
   display: flex;
   align-items: center;
@@ -298,10 +298,10 @@ mark {
   #sheet.search #sheetBody {
     padding: 13px 12px 8px;
   }
-  #sheet.search .pilotFilter {
+  :is(#sheet.search, #searchDock) .pilotFilter {
     gap: 7px;
   }
-  #sheet.search .pilotFilter .tnChoice {
+  :is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
     width: 8.7em;
     gap: 6px;
     padding-inline: 8px;
@@ -312,5 +312,69 @@ mark {
   }
   .queryInfo small {
     display: none;
+  }
+}
+
+/* The original page stays mounted to the left of both readers. */
+#searchDock {
+  display: none;
+}
+@media (min-width: 1000px) {
+  body:has(#searchDock:not([hidden])) #searchReturn {
+    display: none;
+  }
+  #workspace:has(#searchDock:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) auto clamp(292px, 24vw, 356px);
+  }
+  #searchDock:not([hidden]) {
+    grid-column: 3;
+    grid-row: 1/-1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    padding: 0 14px 12px;
+    border-inline-start: 1px solid var(--line);
+    container: reader / size;
+  }
+  .searchBar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 54px;
+    color: var(--ink);
+    padding-inline-start: 4px;
+  }
+  .searchBar strong {
+    font-size: 15px;
+    font-weight: 610;
+  }
+  #searchDock .pilotFilter {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  #searchDock .pilotFilter .tnChoice {
+    width: 100%;
+    height: 34px;
+  }
+  #searchDock .pilotFilter input {
+    width: 100%;
+    min-width: 0;
+  }
+  #searchDock #pilotResults button.queryActive {
+    color: var(--blue);
+    background: var(--soft);
+  }
+}
+@media (min-width: 1000px) and (prefers-reduced-motion: no-preference) {
+  #searchDock:not([hidden]) {
+    animation: dockIn 140ms ease-out;
+  }
+  @keyframes dockIn {
+    from {
+      opacity: 0.45;
+      transform: translateX(5px);
+    }
   }
 }

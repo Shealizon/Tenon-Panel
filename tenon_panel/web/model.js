@@ -709,10 +709,124 @@ function includeProofs(nodes, { nodes: prior = {}, edges = {} }) {
         nodes.set(id, child)
       }
       if (child.archived || child.group) continue
+      // Keep plan edges distinguishable even when a call points at a plan node.
+      if (!caller.reused) caller.planChildCount ??= caller.children.length
       caller.children.push(id)
       seen.add(id)
     }
   }
+}
+
+// This only permits keeping an inert drawing. Never merge previous references,
+// bindings or verdicts into the live projection, even for a single poll.
+export function sameGraphDuringRefresh(previous, next) {
+  // A specifically identified read gap is different from an intentional
+  // partial result or a verified source change. The existing single expiry
+  // still applies and every check below must pass.
+  const unavailable =
+    next.reference_scope === 'limited' &&
+    !next.reference_partial &&
+    next.reference_missing > 0 &&
+    ['operations', 'receipts', 'workspace'].includes(next.reference_reason)
+  if (
+    (next.reference_scope !== 'refresh' && !unavailable) ||
+    next.proof_dependencies ||
+    previous?.reference_scope !== 'snapshot' ||
+    previous.state !== 'running' ||
+    next.state !== 'running' ||
+    previous.integrity ||
+    next.integrity ||
+    next.historyChanged ||
+    previous.id !== next.id ||
+    previous.created !== next.created ||
+    previous.revision !== next.revision ||
+    previous.goal !== next.goal ||
+    JSON.stringify(previous.scope) !== JSON.stringify(next.scope)
+  )
+    return false
+
+  // Check the delta even for windowed journals. A gap, rewind or explicit
+  // invalidation overrides the refresh flag, including before goals catch up.
+  const end = previous.event_count ?? previous.events.at(-1)?.id ?? 0
+  let id = next.event_count ?? next.events.at(-1)?.id ?? 0
+  if (id < end) return false
+  const overlap = next.events.at(-1 - (id - end))
+  if (overlap && (overlap.id !== end || overlap.kind !== previous.events.at(-1)?.kind)) return false
+  for (let i = next.events.length - 1; id > end; i--, id--) {
+    const event = next.events[i]
+    if (
+      event?.id !== id ||
+      isSplit(event) ||
+      ['commission', 'route', 'replanned', 'invalidated', 'refuted', 'accepted'].includes(event.kind)
+    )
+      return false
+  }
+  const invalidated = (job) => job.state === 'invalidated'
+  if (next.jobs?.some(invalidated)) {
+    const known = new Set(previous.jobs?.filter(invalidated).map((job) => job.id))
+    if (next.jobs.some((job) => invalidated(job) && !known.has(job.id))) return false
+  }
+
+  // Missing references can renumber display aliases and temporarily turn
+  // *all* current bindings into pending ones. Keep every structural field.
+  const structure = ({ display_id, proof_current, proof_status, ...goal }) => JSON.stringify(goal)
+  const keys = Object.keys(next.goals)
+  if (keys.length !== Object.keys(previous.goals).length) return false
+  const unchecked = !keys.some((key) => next.goals[key].proof_current === true)
+  return keys.every((key) => {
+    const before = previous.goals[key],
+      after = next.goals[key]
+    if (!Object.hasOwn(previous.goals, key) || structure(before) !== structure(after)) return false
+    if (before.proof_current === after.proof_current && before.proof_status === after.proof_status)
+      return true
+    if (!unchecked || after.proof_status !== 'pending') return false
+    // A checked negation can itself remain pending: its verdict belongs to
+    // the subject, while proof_current belongs to the binding.
+    return (
+      ['proved', 'refuted'].includes(before.proof_status) ||
+      (before.proof_status === 'pending' && before.proof_current === true && after.proof_current === false)
+    )
+  })
+}
+
+// Never echo the raw error. For existing monitors without display codes,
+// recognize only known failure signatures, with an explicit unknown fallback.
+const oldFailures=[
+  ['protocol', /\(unsupported_protocol\)/i],
+  ['credentials', /登录(?:状态)?(?:已)?(?:过期|失效)|请.{0,8}登录|身份验证失败|鉴权失败|authentication failed|unauthorized|not logged in|invalid_api_key/i],
+  ['quota', /模型服务额度受限|usage_limit|insufficient_quota|额度已用完/i],
+  ['storage', /磁盘空间不足|no space left on device|ENOSPC/i],
+  ['io', /disk i\/o error|磁盘读写|读写磁盘失败|无法写入运行记录|磁盘读写错误/i],
+  ['check-timeout', /(?:Lean|核验|验证|编译).{0,10}(?:超时|timed out)/i],
+  ['timeout', /Codex turn timed out|(?:模型|model|codex)(?:响应|请求|连续两次请求| (?:request|response))?\s*(?:超时|timed out|timeout)/i],
+  ['response', /模型回复格式异常|invalid model response/i],
+  ['connection', /连接模型服务失败|无法连接.*模型|(?:模型|model service).{0,40}connection (?:refused|reset)|网络连接中断/i],
+  ['verification', /核验未通过|核验失败|验证未通过|verification failed/i],
+]
+const failureCopy={
+  'protocol':[tr('本机 Codex CLI 版本不兼容','The local Codex CLI is incompatible'),tr('请更新运行环境后继续','Update the environment before resuming')],
+  'credentials':[tr('模型连接验证失败','Model authentication failed'),tr('请检查连接或重新登录后继续','Check the connection or sign in again to resume')],
+  'quota':[tr('模型服务额度不足','The model quota is exhausted'),tr('请确认额度可用后继续','Check the quota before resuming')],
+  'storage':[tr('磁盘空间不足','Disk space is low'),tr('请清理空间后继续','Free up space before resuming')],
+  'io':[tr('无法读写运行记录','The run log could not be read or saved'),tr('请检查磁盘和目录权限后继续','Check disk access before resuming')],
+  'check-timeout':[tr('核验超时','Verification timed out'),tr('请检查核验时限后继续','Check the time limit before resuming')],
+  'timeout':[tr('模型请求超时','The model request timed out'),tr('请检查网络后继续运行','Check your connection and resume')],
+  'response':[tr('模型回复格式异常','The model response was invalid'),tr('请检查模型设置后继续','Check the model settings before resuming')],
+  'connection':[tr('无法连接模型服务','Could not connect to the model service'),tr('请检查连接设置后继续','Check the connection settings before resuming')],
+  'verification':[tr('核验未通过','Verification did not pass')],
+  'setup':[tr('项目准备未完成','Project setup was incomplete')],
+  'interrupted':[tr('后台运行已中断','Background processing stopped'),tr('可从上次进度继续','Resume from the previous checkpoint')],
+  'unknown':[tr('运行中断，暂时无法确定原因','The run stopped for an unknown reason')],
+}
+export function failureText(state, detail, { resume = false, recovered = false, code } = {}) {
+  if (!['failed', 'interrupted','setup_failed'].includes(state)) return null
+  const text=typeof detail==='string'?detail.slice(0,8192):''
+  const fallback=state==='setup_failed'?'setup':state==='interrupted'?'interrupted':'unknown'
+  const kind=typeof code==='string' && Object.hasOwn(failureCopy,code)? code :
+    oldFailures.find(([,re])=>re.test(text))?.[0] || fallback
+  const [reason,action] = failureCopy[kind]
+  return {kind, text: recovered ? reason + tr('，已恢复运行。', '. The run resumed.')
+      : reason + (action && resume ? tr('，','. ') + action : '') + tr('。','.')}
 }
 
 export function project(run, through = null) {
@@ -756,8 +870,10 @@ export function project(run, through = null) {
   let clock = replayClock ? (run.events_truncated ? null : { ms: 0, since: null }) : run.run_clock
   const models = new Map(),
     plans = new Map()
-  let latestAssignment = null,
-    routeEvent = null
+  const failures = new Map()
+  const unresolved = []
+  let lastFailure = null
+  let latestAssignment = null
   const dynamic = new Set(),
     initial = new Map(),
     revised = new Map(),
@@ -856,6 +972,19 @@ export function project(run, through = null) {
     if (k === 'state') {
       state = d.state
       detail = d.detail || ''
+      if (state === 'running') {
+        for (const incident of unresolved) {
+          const { state: previous, detail: raw } = incident.data
+          failures.set(incident.id, { ...failureText(previous, raw, { recovered: true,code:incident.data.failure_code }), recovered: true })
+        }
+        unresolved.length = 0
+      }
+      const problem = failureText(state,detail,{code:d.failure_code})
+      lastFailure = problem ? e : null
+      if (problem) {
+        failures.set(e.id,problem)
+        unresolved.push(e)
+      }
       if (!live(state)) {
         verify = false
         models.clear()
@@ -906,7 +1035,6 @@ export function project(run, through = null) {
       for (const child of d.removed || []) retired.add(child)
     }
     if (k === 'replanned' || k === 'route') {
-      if (k === 'replanned' || d.version > 1 || d.previous?.length) routeEvent = e.id
       plan = true
       for (const child of d.previous || []) retired.add(child)
       splits.set(key, new Set(d.children || []))
@@ -1125,6 +1253,14 @@ export function project(run, through = null) {
       )
         job.state = 'paused'
     }
+  }
+  const failure = failureText(state, detail, {
+    resume: !historical && !!run.interactive && run.actions?.includes('resume'),
+    code: historical ? lastFailure?.data.failure_code : run.failure_code,
+  })
+  if (failure && lastFailure?.data.state===state && !failures.get(lastFailure.id)?.recovered) {
+    failure.event = lastFailure.id
+    failures.set(lastFailure.id,failure)
   }
   const active = live(state),
     final = state === 'completed' && !integrity,
@@ -1374,7 +1510,9 @@ export function project(run, through = null) {
           (!run.reference_scope && !run.proof_dependencies && run.revision > 1)
         ? 'limited'
         : null
-  if (!referenceScope && run.proof_dependencies) includeProofs(nodes, run.proof_dependencies)
+  const partialOverlay = referenceScope === 'limited' && run.reference_scope === 'limited' &&
+    run.reference_partial === true && !run.integrity
+  if ((!referenceScope || partialOverlay) && run.proof_dependencies) includeProofs(nodes, run.proof_dependencies)
   const inFlight = tasks.filter((t) => t.active)
   const route = !!(
     jobs.size ||
@@ -1408,9 +1546,6 @@ export function project(run, through = null) {
       : models.size
   const frame = {
     referenceScope,
-    revision: run.revision,
-    eventId: events.at(-1)?.id,
-    routeEvent,
     receiptNotes,
     currentEvidence,
     receipt: !integrity && !historical && !active ? targetReceipt(run.delivery, targets, nodes, final) : null,
@@ -1426,6 +1561,8 @@ export function project(run, through = null) {
     cut,
     clock,
     state,
+    failure,
+    failures,
     detail,
     request,
     active,

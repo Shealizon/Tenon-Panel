@@ -1821,7 +1821,7 @@ export function installProjects({
 }
 
 // An inline project preview keeps the reviewed subset bound to this Pilot turn.
-export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation }) {
+export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation, projectStatus }) {
   const picks = new Map()
   const selected = (el) => [...el.querySelectorAll('input:checked:enabled')].map((input) => input.value)
   function update(el) {

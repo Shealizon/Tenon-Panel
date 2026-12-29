@@ -6,9 +6,10 @@ import { chromium } from 'playwright'
 import { run, parallel } from './monitor_timeline.mjs'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const identity = { id: 'sample', created: run.events[0].time, revision: 1 }
 const sample = {
   ...run,
-  id: 'sample',
+  ...identity,
   delivery: null,
   state: 'running',
   events_truncated: true,
@@ -42,7 +43,7 @@ try {
       const before = Number(path.split('/').at(-1))
       pages.push(before)
       return route.fulfill({
-        json: { events: missing ? [] : run.events.slice(0, before - 1), declarations: {} },
+        json: { ...identity, events: missing ? [] : run.events.slice(0, before - 1), declarations: {} },
       })
     }
     if (path.includes('/api/')) return route.fulfill({ json: { blocks: [] } })
@@ -267,7 +268,7 @@ try {
   await p.route('**/events/*', (route) => {
     older++
     return route.fulfill({
-      json: { events: bad ? logs.slice(0, -2).filter((e) => e.id !== 10) : logs.slice(0, -2) },
+      json: { ...identity, events: bad ? logs.slice(0, -2).filter((e) => e.id !== 10) : logs.slice(0, -2) },
     })
   })
   const source = { name: 'Aux', file: 'Aux.lean', code: 'theorem Aux : True := trivial' }

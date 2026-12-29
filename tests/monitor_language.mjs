@@ -96,7 +96,7 @@ try {
   const toggle = async (project = false) => (await openSettings(project)).click()
   await p.goto(url)
   await locale('zh-CN')
-  assert.match(await p.locator('h1').innerText(), /今天想研究什么/)
+  assert.match(await p.locator('h1:visible').innerText(), /今天想研究什么/)
   for (const [browserLocale, expected] of [
     ['zh-TW', 'zh-CN'],
     ['en-GB', 'en'],
@@ -109,7 +109,7 @@ try {
   }
   await toggle()
   await locale('en')
-  assert.match(await p.locator('h1').innerText(), /research today/)
+  assert.match(await p.locator('h1:visible').innerText(), /research today/)
   for (const width of [320, 360, 375, 390, 425, 480, 535, 800, 821, 900, 1150, 1360]) {
     await p.setViewportSize({ width, height: 760 })
     assert.ok(

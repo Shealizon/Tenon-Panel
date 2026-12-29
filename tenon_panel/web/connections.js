@@ -30,7 +30,6 @@ const pages = {
   project: ['folder', t('项目设置', 'Project settings')],
   run: ['gauge', t('证明运行', 'Proof runs')],
   environment: ['terminal', t('本机环境', 'Environment')],
-  feedback: ['file', t('我的反馈', 'My feedback')],
 }
 const appearanceTitle = t('外观', 'Appearance')
 const modes = { system: t('随系统', 'System'), light: t('浅色', 'Light'), dark: t('深色', 'Dark') }
@@ -64,7 +63,6 @@ export async function connectionSettings({
   modal,
   popup,
   projectPane,
-  previewImage,
   s,
   refresh,
   onboarding,
@@ -145,9 +143,7 @@ export async function connectionSettings({
   function feedback(message = '') {
     foot.querySelector('small').textContent = message
   }
-  let refreshFeedback
   function render(next, item = null) {
-    refreshFeedback = null
     clear()
     tab = next
     editing = item
@@ -183,7 +179,6 @@ export async function connectionSettings({
     if (tab === 'appearance') appearance()
     if (tab === 'run') runs()
     if (tab === 'environment') environment()
-    if (tab === 'feedback') showFeedback()
     if (tab === 'components') components()
     if (tab === 'pilot') pilot()
     if (tab === 'defaults') defaults()
@@ -409,357 +404,6 @@ export async function connectionSettings({
       }
     }
   }
-  async function showFeedback(openId) {
-    const list = document.createElement('div')
-    list.className = 'cnFeedback'
-    scroll.replaceChildren(list)
-    const base = '/api/me/feedback'
-    const get = async (path = '') => {
-      const response = await apiFetch(base + path, { cache: 'no-store' })
-      if (!response.ok) throw new Error()
-      return response.json()
-    }
-    const status = {
-      unread: t('未读', 'Unread'),
-      read: t('已读', 'Read'),
-      accepted: t('已采纳', 'Accepted'),
-      in_progress: t('处理中', 'In progress'),
-      implemented: t('已实现', 'Implemented'),
-      resolved: t('已解决', 'Resolved'),
-      closed: t('已关闭', 'Closed'),
-      dismissed: t('不处理', 'Dismissed'),
-    }
-    const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
-    const loading = '<div class="cnNotice" role="status">' + t('正在读取…', 'Loading…') + '</div>'
-    const retry = (box, fn) => {
-      box.innerHTML = `<div class="cnNotice">${t('暂时无法读取反馈', 'Unable to load feedback')} <button class="subtle">${t('重试', 'Retry')}</button></div>`
-      box.querySelector('button').onclick = fn
-    }
-    list.innerHTML = loading
-    let rows
-    try {
-      rows = await get()
-    } catch {
-      return retry(list, showFeedback)
-    }
-    if (!alive() || !list.isConnected) return
-    const projects = new Map((view().index || []).map((r) => [r.id, r.title]))
-    const filters = [
-      [t('全部', 'All'), null],
-      [t('待处理', 'Pending'), ['unread', 'read', 'accepted']],
-      [t('处理中', 'In progress'), ['in_progress']],
-      [t('已完成', 'Completed'), ['implemented', 'resolved', 'closed', 'dismissed']],
-    ]
-    list.innerHTML = `<div class="fbTools"><input type="search" aria-label="${t('搜索反馈', 'Search feedback')}" placeholder="${t('搜索反馈', 'Search feedback')}">
-      <select aria-label="${t('处理状态', 'Status')}">${filters.map(([label], i) => `<option value="${i}">${label}</option>`).join('')}</select>
-      <select aria-label="${t('来源', 'Source')}"><option value="">${t('所有来源', 'All sources')}</option><option value="user">${t('我的提交', 'My reports')}</option><option value="auto">${t('自动报告', 'Automatic')}</option></select><button class="subtle" data-add aria-label="${t('新建反馈', 'New issue')}" title="${t('新建反馈', 'New issue')}">${ic('plus', 18)}</button></div><div class="fbNew"></div><div class="fbRows"></div>`
-    const search = list.querySelector('input')
-    const [state, source] = list.querySelectorAll('select')
-    const results = list.querySelector('.fbRows')
-    const date = (x) => esc(dates.format(new Date(x)))
-    function edit(box, row = {}, item = {}, quote) {
-      const creating = !row.id
-      const current = list.querySelector('.fbForm')
-      if (current) {
-        const panel = current.closest('details')
-        if (panel) panel.open = true
-        if (box.contains(current) && quote) {
-          current.dataset.quote = quote
-          current.querySelector('label').firstChild.textContent = t('回复', 'Reply to') + ' #' + quote
-        }
-        current.querySelector('[name=message],[name=title]').focus()
-        return
-      }
-      version++
-      clearTimeout(timer)
-      const lock = (busy) => {
-        for (const control of [state, source, search]) control.disabled = busy
-      }
-      lock(true)
-      const nonce = creating ? crypto.getRandomValues(new Uint32Array(4)).join('-') : null
-      const form = document.createElement('form')
-      form.className = 'fbForm'
-      if (quote) form.dataset.quote = quote
-      const field = (name, label, value = '', big = false, limit = 256) =>
-        `<label>${label}${big ? `<textarea name="${name}" rows="3" maxlength="${limit}">${esc(value)}</textarea>` : `<input name="${name}" value="${esc(value)}" maxlength="${limit}">`}</label>`
-      const content =
-        field('title', t('标题', 'Title'), item.title || row.title) +
-        field('detail', t('问题描述', 'Description'), item.detail, true, 32768)
-      form.innerHTML =
-        (creating
-          ? content
-          : field(
-              'message',
-              quote ? t('回复', 'Reply to') + ' #' + quote : t('补充或回复', 'Reply'),
-              '',
-              true,
-              8192,
-            )) +
-        `<button class="subtle" type="button" aria-expanded="false" data-more>${t('更多选项', 'More options')}${ic('down', 14)}</button>
-      <div hidden class="fbMore">${creating ? '' : content}
-      ${field('evidence', t('补充依据', 'Evidence'), item.evidence === item.detail ? '' : item.evidence, true, 32768)}
-      ${field('tags', t('标签 · 逗号分隔', 'Tags · comma separated'), (item.tags || []).join(', '), false, 1680)}
-      ${field('links', t('关联 · 逗号分隔', 'Links · comma separated'), (item.links || []).join(', '), false, 9700)}
-      ${field('author', t('署名（自述）', 'Name (self-declared)'), '', false, 80)}
-      </div>
-      <div class="fbActions">${
-        creating
-          ? ''
-          : `<select name="status" aria-label="${t('更新状态', 'Update status')}">${Object.entries(status)
-              .map(
-                ([id, label]) =>
-                  `<option value="${id}" ${item.status === id ? 'selected' : ''}>${id === 'unread' && ['closed', 'dismissed', 'implemented', 'resolved'].includes(item.status) ? t('重新打开', 'Reopen') : label}</option>`,
-              )
-              .join('')}</select>`
-      }
-      <select name="priority" aria-label="${t('优先级', 'Priority')}">${[0, 1, 2, 3, 4, 5].map((i) => `<option ${(item.priority || 'P3') === 'P' + i ? 'selected' : ''}>P${i}</option>`).join('')}</select>
-      <button class="subtle" type="button" data-cancel>${t('取消', 'Cancel')}</button><button class="primary" type="submit">${t('提交', 'Submit')}</button></div><div role="alert"></div>`
-      const el = (k) => form.elements.namedItem(k)
-      el('links').placeholder = 'issue:1, event:12, entity:T01, commit:abc123'
-      form.querySelector('[data-more]').onclick = (e) => {
-        const more = form.querySelector('.fbMore')
-        more.hidden = !more.hidden
-        e.currentTarget.setAttribute('aria-expanded', String(!more.hidden))
-      }
-      const cancel = form.querySelector('[data-cancel]')
-      cancel.onclick = () => {
-        form.remove()
-        lock(false)
-        refresh(true)
-      }
-      form.onsubmit = async (e) => {
-        e.preventDefault()
-        const button = form.querySelector('[type=submit]')
-        if (button.disabled) return
-        const body = creating
-          ? { request_id: nonce }
-          : { id: row.id, revision: item.revision, quote: Number(form.dataset.quote) || undefined }
-        if (!creating && item.evidence && item.evidence !== item.detail && !el('evidence').value.trim())
-          body.evidence = ''
-        for (const name of ['title', 'detail', 'evidence', 'message', 'status', 'priority', 'author']) {
-          const val = el(name)?.value.trim()
-          if (
-            val !== undefined &&
-            (val || ['title', 'detail'].includes(name)) &&
-            (creating || val !== item[name])
-          )
-            body[name] = val
-        }
-        for (const key of ['links', 'tags']) {
-          const values = el(key)
-            .value.split(/[,，\n]/)
-            .map((x) => x.trim())
-            .filter(Boolean)
-          if (JSON.stringify(values) !== JSON.stringify(item[key] || [])) body[key] = values
-        }
-        button.disabled = cancel.disabled = true
-        try {
-          const reply = await post(base, body)
-          if (!list.isConnected) return
-          form.remove()
-          await showFeedback(reply.id)
-        } catch (error) {
-          const messages = {
-            '反馈已有更新，请重新打开后确认': t(
-              '反馈已有更新，请重新打开后确认',
-              'This issue changed. Reopen it to review the latest version.',
-            ),
-            未找到对应反馈: t('未找到对应反馈', 'Issue not found in this workspace.'),
-            请填写回复或修改内容: t('请填写回复或修改内容', 'Enter a reply or make a change.'),
-          }
-          form.querySelector('[role=alert]').textContent =
-            messages[error.message] || systemMessage(error.message)
-          button.disabled = cancel.disabled = false
-        }
-      }
-      box.append(form)
-      ;(creating ? el('title') : el('message')).focus()
-    }
-    list.querySelector('[data-add]').onclick = () => edit(list.querySelector('.fbNew'))
-    function timeline(updates, title) {
-      const names = {
-        panel: t('用户', 'User'),
-        cli: 'CLI',
-        workspace: 'API',
-        model: t('模型', 'Model'),
-        manual: t('手动', 'Manual'),
-        pilot: 'Pilot',
-        local: t('本机', 'Local'),
-        doctor: 'Doctor',
-        assessment: t('评估', 'Assessment'),
-      }
-      const fields = {
-        title: t('标题', 'Title'),
-        detail: t('描述', 'Description'),
-        evidence: t('依据', 'Evidence'),
-        tags: t('标签', 'Tags'),
-        links: t('关联', 'Links'),
-      }
-      return updates
-        .map((e) => {
-          const source = names[e.channel] || e.channel || ''
-          const label = e.author
-            ? e.author +
-              ' · ' +
-              (e.identity === 'verified' ? t('已验证', 'Verified') : t('自述', 'Self-declared')) +
-              ' · ' +
-              source
-            : source
-          const changes = Object.entries(e.changes || {})
-            .map(
-              ([k, [a, b]]) =>
-                `<p><b>${esc(fields[k] || k)}</b> ${esc(String(a) || '—')} → ${esc(String(b) || '—')}</p>`,
-            )
-            .join('')
-          const quoted = e.quote && updates.find((x) => x.id === e.quote)
-          return `<div class="fbEvent"><small>${esc(label)} · ${date(e.time)} · ${esc(e.previous_status && e.previous_status !== e.status ? (status[e.previous_status] || '') + ' → ' : '')}${esc(status[e.status] || '')} ${esc(e.previous_priority && e.previous_priority !== e.priority ? e.previous_priority + ' → ' : '')}${esc(e.priority || '')}</small>
-        ${quoted ? `<blockquote>#${quoted.id} ${esc(quoted.note || (!quoted.previous_status && title) || status[quoted.status] || '')}</blockquote>` : ''}
-        ${e.note ? '<p>' + esc(e.note) + '</p>' : ''}
-        ${changes ? `<button class="subtle" data-changes aria-expanded="false">${t('查看修改', 'View edits')}</button><div hidden>${changes}</div>` : ''}
-        ${e.id ? `<button class="subtle" data-quote="${e.id}">${t('引用', 'Quote')} #${e.id}</button>` : ''}</div>`
-        })
-        .join('')
-    }
-    async function showDetail(row, box) {
-      box.innerHTML = loading
-      let result
-      try {
-        result = await get('/' + row.id)
-      } catch {
-        return retry(box, () => showDetail(row, box))
-      }
-      if (!box.isConnected) return
-      box.parentNode.querySelector('.fbStatus').textContent = status[result.status] || ''
-      const pictures = Array.from(
-        { length: result.images },
-        (_, i) =>
-          `<button type="button"><img loading="lazy" alt="${t('截图', 'Screenshot')} ${i + 1}" src="${base}/${row.id}/${i}.png"></button>`,
-      ).join('')
-      box.innerHTML = `<p>${esc(result.detail)}</p>
-        ${result.evidence && result.evidence !== result.detail ? `<p><b>${t('依据', 'Evidence')}</b> ${esc(result.evidence)}</p>` : ''}
-        ${result.suggestion ? `<p><b>${t('建议', 'Suggestion')}</b> ${esc(result.suggestion)}</p>` : ''}
-        ${pictures ? '<div class="fbShots">' + pictures + '</div>' : ''}
-        <p>${esc([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])].join('  ·  '))}</p>
-        <div class="fbEditor"><button class="subtle" data-reply>${t('回复或编辑', 'Reply or edit')}</button></div>
-        ${timeline(result.updates, result.title || row.title)}`
-      const editor = box.querySelector('.fbEditor')
-      box.querySelector('[data-reply]').onclick = () => edit(editor, row, result)
-      for (const b of box.querySelectorAll('[data-quote]'))
-        b.onclick = () => edit(editor, row, result, Number(b.dataset.quote))
-      for (const b of box.querySelectorAll('[data-changes]'))
-        b.onclick = () => {
-          b.nextElementSibling.hidden = !b.nextElementSibling.hidden
-          b.setAttribute('aria-expanded', String(!b.nextElementSibling.hidden))
-        }
-      for (const image of box.querySelectorAll('img')) {
-        image.parentNode.onclick = () => previewImage(image, Array.from(box.querySelectorAll('img')))
-        image.onerror = () => {
-          image.parentNode.replaceWith(t('截图不可用', 'Screenshot unavailable'))
-        }
-      }
-    }
-    const filter = (hits = null) => {
-      const term = search.value.normalize('NFKC').trim().toLowerCase()
-      const exact = term.match(/^#\s*(\d+)$/)
-      const wanted = filters[state.value][1]
-      const found = rows.filter(
-        (r) =>
-          (!wanted || wanted.includes(r.status)) &&
-          (!source.value ||
-            source.value === (['doctor', 'assessment'].includes(r.source) ? 'auto' : 'user')) &&
-          (exact
-            ? String(r.id) === exact[1]
-            : hits?.has(r.id) ||
-              term
-                .split(/\s+/)
-                .every((word) =>
-                  ('#' + r.id + ' ' + r.title + ' ' + (projects.get(r.run) || r.run))
-                    .normalize('NFKC')
-                    .toLowerCase()
-                    .includes(word),
-                )),
-      )
-      if (term && !exact) {
-        const rank = (r) => {
-          if (term === String(r.id)) return -2
-          if (hits?.has(r.id)) return hits.get(r.id)
-          const title = (r.title + ' ' + (projects.get(r.run) || r.run)).normalize('NFKC').toLowerCase()
-          return title.includes(term) ? -1 : rows.length
-        }
-        found.sort((a, b) => rank(a) - rank(b))
-      }
-      // Keep expanded details and any editor mounted. The editor retains the
-      // revision the user actually read, even if a newer one arrives meanwhile.
-      const editing = results.querySelector('.fbForm')?.closest('details')
-      if (editing && !found.some((row) => String(row.id) === editing.dataset.issue)) return
-      if (!found.length) {
-        results.textContent =
-          !rows.length && !term
-            ? t('此工作区的反馈库中暂无记录', 'No feedback in this workspace yet')
-            : t('没有匹配的反馈', 'No matching feedback')
-        return
-      }
-      const existing = new Map([...results.children].map((el) => [el.dataset.issue, el]))
-      if (!existing.size) results.replaceChildren()
-      for (const [index, r] of found.entries()) {
-        const key = String(r.id)
-        const entry = existing.get(key) || document.createElement('details')
-        existing.delete(key)
-        if (results.children[index] !== entry) results.insertBefore(entry, results.children[index] || null)
-        if (entry === editing) continue
-        const stamp = r.updated || r.status + r.title
-        if (entry.dataset.updated !== stamp) {
-          entry.dataset.issue = key
-          entry.dataset.updated = stamp
-          entry.innerHTML = `<summary><span><b>${esc(r.title)}</b><small>#${r.id} · ${date(r.created)} · ${r.source === 'doctor' ? 'Doctor' : r.source === 'pilot' ? 'Pilot' : r.source === 'assessment' ? t('评估', 'Assessment') : t('手动', 'Manual')}${r.run === 'global' ? '' : ' · ' + esc(projects.get(r.run) || r.run)}</small></span><span class="fbStatus">${esc(status[r.status] || '')}</span>${ic('down', 14)}</summary><div class="fbDetail"></div>`
-          entry.ontoggle = () => {
-            if (entry.open && !entry.lastElementChild.hasChildNodes()) showDetail(r, entry.lastElementChild)
-          }
-          if (entry.open) showDetail(r, entry.lastElementChild)
-        }
-        if (r.id === openId) {
-          entry.open = true
-          openId = null
-          entry.scrollIntoView({ block: 'nearest' })
-        }
-      }
-      for (const el of existing.values()) el.remove()
-    }
-    let timer,
-      version = 0,
-      lastRead = Date.now()
-    search.maxLength = 256
-    const refresh = (immediate) => {
-      if (!list.isConnected) return
-      const id = ++version
-      clearTimeout(timer)
-      if (!immediate) filter()
-      const term = search.value.trim()
-      timer = setTimeout(
-        async () => {
-          try {
-            const updated = await get()
-            const hits =
-              term && !/^#\s*\d+$/.test(term.normalize('NFKC')) ? await post(base, { search: term }) : []
-            if (!list.isConnected || id !== version) return
-            lastRead = Date.now()
-            rows = updated
-            filter(new Map(hits.map((r, i) => [r.id, i])))
-          } catch {
-            /* retain the last successful view */
-          }
-        },
-        immediate ? 0 : 240,
-      )
-    }
-    refreshFeedback = (event) => {
-      if (event && Date.now() - lastRead < 5000) return
-      refresh(true)
-    }
-    search.oninput = state.onchange = source.onchange = () => refresh(false)
-    filter()
-  }
-
   function environment() {
     if (!onboarding) {
       scroll.innerHTML = `<p>${t('通过桌面启动器检查环境。', 'Open the desktop launcher to check local tools.')}</p>`
@@ -1397,7 +1041,6 @@ export async function connectionSettings({
   const controller = new AbortController(),
     opts = { signal: controller.signal }
   modal.addEventListener('close', () => controller.abort(), { once: true })
-  window.addEventListener('focus', (event) => refreshFeedback?.(event), opts)
   window.addEventListener(
     'storage',
     (event) => {
@@ -1486,7 +1129,6 @@ export async function connectionSettings({
         showList(false)
         const from = tab
         if (tab !== next) render(next)
-        else if (tab === 'feedback') refreshFeedback?.()
         if (from === 'appearance' && next === 'general') find('[data-tab=appearance]').focus()
         else if (compact.matches || parentPage[next]) title.focus()
         return

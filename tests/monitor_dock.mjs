@@ -43,9 +43,10 @@ const models = {
   version: 0,
   roles: { owner: null, manager: null, prover: null, doctor: null },
 }
+const identity = { id: 'sample', created: run.events[0].time, revision: 1 }
 const data = {
   ...run,
-  id: 'sample',
+  ...identity,
   interactive: true,
   events: run.events.slice(8, parallel),
   state: 'running',
@@ -79,6 +80,7 @@ try {
       const before = Number(path.split('/').at(-1))
       pages.push(before)
       return json({
+        ...identity,
         events: missing ? [] : run.events.slice(Math.max(0, before - 5), before - 1),
         declarations: {},
       })
@@ -223,12 +225,32 @@ try {
   await p.click('[data-action=loadHistory]')
   await p.waitForSelector('[data-log-event="7"]')
   assert.equal(await p.locator('.logHit').count(), 2)
-  await p.click('[data-log-event="7"]')
+  // A history refresh can draw the current results before the trailing
+  // input callback runs. Requeue the same query and open its hit in one task.
+  await p.evaluate(() => {
+    document.querySelector('#logTools input').dispatchEvent(new Event('input'))
+    document.querySelector('[data-log-event="7"]').click()
+  })
   await p.waitForSelector('.logChosen[data-entry="7"]')
+  await p.waitForTimeout(230)
+  assert.equal(await p.isVisible('[data-action=logBack]'), true)
+  assert.equal(await p.isVisible('.logChosen[data-entry="7"]'), true)
   assert.match(await p.locator('.logChosen .jump').getAttribute('title'), /\d{4}-\d{2}-\d{2}/)
   await p.click('[data-action=logBack]')
   assert.equal(await p.inputValue('#logTools input'), '拆分目标')
   assert.equal(await p.locator('.logHit').count(), 2)
+  await p.click('[data-log-event="7"]')
+  await p.waitForSelector('.logChosen[data-entry="7"]')
+  await p.click('[data-action=logBack]')
+  await p.evaluate(() => {
+    const input = document.querySelector('#logTools input')
+    input.value = 'no-such-journal-match'
+    input.dispatchEvent(new Event('input'))
+    document.querySelector('[data-log-event="7"]').click()
+  })
+  await p.waitForSelector('.logHit', { state: 'detached' })
+  assert.equal(await p.isVisible('[data-action=logBack]'), false)
+  assert.equal(await p.locator('.logChosen').count(), 0)
   assert.deepEqual(errors, [])
   console.log('Dock controls, role defaults, warning thresholds, event pagination, preview and focus passed')
 } finally {

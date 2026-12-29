@@ -2390,15 +2390,14 @@ details.pilotFold {
 #ownerHistory .quoteChip {
   max-width: min(100%, 30em);
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--accent-line);
-  border-radius: 6px 10px 10px 6px;
-  background: var(--paper);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--paper) 72%, var(--surface));
 }
 #ownerClips:has(.quoteClip) {
-  max-height: min(106px, 22cqh);
+  max-height: min(120px, 22cqh);
 }
 #ownerClips .quoteClip {
-  padding: 0 3px;
+  padding: 1px 4px 1px 7px;
 }
 #ownerHistory .quoteChip {
   padding: 6px 10px;
@@ -2414,7 +2413,11 @@ details.pilotFold {
   background: var(--soft);
 }
 .quoteChip svg {
-  color: var(--blue);
+  color: var(--sub);
+}
+:is(#ownerHistory, #ownerClips) .quoteChip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 .quoteChip small {
   font-size: 12px;
@@ -2428,12 +2431,58 @@ details.pilotFold {
   font-weight: 450;
   color: var(--ink);
 }
+#quotePeek {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: max-content;
+  max-width: min(440px, 100vw - 20px);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  box-shadow: 0 6px 24px #172a4821, 0 1px 4px #172a480b;
+  color: var(--ink);
+  background: var(--surface);
+  overflow: hidden;
+}
+#quotePeek:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+#quotePeek .quotePreview {
+  min-height: 0;
+  padding: 11px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#quotePeek .quotePreview > :first-child { margin-top: 0; }
+#quotePeek .quotePreview > :last-child { margin-bottom: 0; }
+#quotePeek pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.55 var(--mono);
+}
+#quotePeek #quoteBack {
+  flex: none;
+  align-self: flex-start;
+  margin: -2px 6px 5px;
+  padding: 5px 8px;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 550;
+}
+#quotePeek #quoteBack:is(:hover,:focus-visible) { background: var(--soft); }
+:is(#ownerHistory,#ownerClips) .quoteChip[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
 .quotePreview {
   font-size: 15px;
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
 @media (prefers-reduced-motion: no-preference) {
+  #quotePeek:popover-open,
   #quoteTool:not([hidden]) {
     animation: quoteReveal 0.13s ease-out;
   }
@@ -2461,7 +2510,7 @@ details.pilotFold {
     display: none;
   }
   body:not([data-page='home']) header:has(#pilotToolbar [data-pilot='search']) #nav {
-    margin-right: 76px;
+    margin-right: 116px;
   }
   body:not([data-page='home']) .tools:has(#pilotToolbar [data-pilot='search']) {
     position: relative;

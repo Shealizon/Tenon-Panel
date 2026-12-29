@@ -156,6 +156,8 @@ class Monitor(LoopbackHandler):
                     options["workspace"] = True
                     options["purge"] = True
                     options["deliveryTools"] = True
+                    if getattr(self.server, "feedback_uploads", None) and not getattr(setup, "preview", False):
+                        options["feedbackImages"] = True
                     if getattr(self.server, "transfers", None):
                         options["transfer"] = True
                     if setup:
@@ -304,6 +306,8 @@ class _LocalEditor(Monitor):
             endpoint, limit = "examples", 4096
         elif self.path == "/api/purge" and self.server.interactive:
             endpoint, limit = "purge", 1024 * 1024
+        elif self.path == "/api/me/feedback/attachments" and self.server.interactive:
+            endpoint, limit = "feedback_attachment", 6 * 1024 * 1024
         elif self.path == "/api/me/feedback" and self.server.interactive:
             endpoint, limit = "feedback", 512 * 1024
         elif self.path == "/api/collections" and self.server.interactive:
@@ -440,14 +444,26 @@ class _LocalEditor(Monitor):
                     )
                 ):
                     return self._send(403, {"error": "Preview only · 仅供预览"})
-            if endpoint == "feedback":
+            if endpoint in ("feedback", "feedback_attachment"):
                 if preview or self.headers.get("X-Tenon-Practice") == "1":
                     return self._send(403, {"error": "仅供预览"})
                 from tenon_runtime.feedback import collaborate, inbox
 
                 if set(data) == {"search"}:
                     return self._send(200, inbox(self.server.home, query=data["search"]))
-                row = collaborate(self.server.home, data, channel="panel")
+                try:
+                    if endpoint == "feedback_attachment" or "attachment" in data:
+                        uploads = getattr(self.server, "feedback_uploads", None)
+                        if not uploads or uploads.home != self.server.home:
+                            return self._send(409, {"error": "请更新面板与内核后再提交截图"})
+                        if endpoint == "feedback_attachment":
+                            return self._send(200, uploads.stage(data))
+                        row = uploads.submit(data)
+                    else:
+                        row = collaborate(self.server.home, data, channel="panel")
+                except (OSError, sqlite3.Error):
+                    return self._send(503, {"error": "未能保存反馈，请重试"})
+
                 return self._send(200, {"id": row["id"]})
             if endpoint == "connections":
                 from tenon_runtime.connections import dispatch
@@ -795,10 +811,14 @@ class _LocalEditor(Monitor):
 def attach_workspace(server):
     """Shared by explicit listeners and the first desktop request after Core installation."""
     if server.interactive:
+        from tenon_runtime import feedback
         from tenon_runtime.purge import Purge
 
+        from .feedback_uploads import FeedbackUploads
         from .transfers import Transfers, available_core
 
+        if hasattr(feedback, "PanelImage"):
+            server.feedback_uploads = FeedbackUploads(server.home)
         server.purge = Purge(server.home)
         if transfer := available_core(getattr(server, "setup", None)):
             server.transfers = Transfers(server.home, transfer)

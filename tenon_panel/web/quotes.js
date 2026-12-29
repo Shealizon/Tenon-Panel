@@ -150,39 +150,108 @@ export function enableQuoting({ ic, messages, attach, toast }) {
   tool.hidden = true
   tool.innerHTML = ic('quote', 16) + t('引用到对话', 'Quote in chat')
   document.body.append(tool)
-  let selected, frame
+  let selected,
+    frame,
+    watching = false
   function hide() {
+    cancelAnimationFrame(frame)
     tool.hidden = true
     selected = null
   }
   function position() {
+    if (!watching) return
     const selection = getSelection()
-    if (!selection.rangeCount || selection.isCollapsed || document.querySelector('dialog[open]'))
+    if (selection?.rangeCount !== 1 || selection.isCollapsed || document.querySelector('dialog[open]'))
       return hide()
     const range = selection.getRangeAt(0)
     const root = element(range.commonAncestorContainer)?.closest(sourceSelector)
-    if (!root || !root.isConnected) return hide()
+    if (
+      !root?.isConnected ||
+      root.closest('[inert],textarea,input,[contenteditable=true]') ||
+      !range.toString().trim() ||
+      element(range.startContainer)?.closest(sourceSelector) !== root ||
+      element(range.endContainer)?.closest(sourceSelector) !== root
+    )
+      return hide()
+    // The selection may be on screen but clipped inside a scrolling conversation.
     const rect = range.getBoundingClientRect()
-    if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return hide()
+    let { top, bottom, left, right } = rect
+    for (let parent = root; parent && parent !== document.body; parent = parent.parentElement) {
+      const style = getComputedStyle(parent)
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+      const clip = parent.getBoundingClientRect()
+      if (style.overflowY !== 'visible') {
+        top = Math.max(top, clip.top)
+        bottom = Math.min(bottom, clip.bottom)
+      }
+      if (style.overflowX !== 'visible') {
+        left = Math.max(left, clip.left)
+        right = Math.min(right, clip.right)
+      }
+    }
+    top = Math.max(top, 0)
+    bottom = Math.min(bottom, innerHeight)
+    left = Math.max(left, 0)
+    right = Math.min(right, innerWidth)
+    if (bottom <= top || right <= left) return hide()
     selected = { root, range: range.cloneRange() }
     tool.hidden = false
     const { width, height } = tool.getBoundingClientRect()
-    tool.style.left =
-      Math.max(8, Math.min(innerWidth - width - 8, rect.left + (rect.width - width) / 2)) + 'px'
+    tool.style.left = Math.max(8, Math.min(innerWidth - width - 8, (left + right - width) / 2)) + 'px'
     tool.style.top =
-      (rect.top > height + 10 ? rect.top - height - 6 : Math.min(rect.bottom + 6, innerHeight - height - 8)) +
-      'px'
+      (top > height + 10 ? top - height - 6 : Math.min(bottom + 6, innerHeight - height - 8)) + 'px'
   }
-  document.addEventListener('selectionchange', () => {
+  function schedule() {
+    if (!watching) return
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(position)
-  })
-  document.addEventListener('scroll', hide, true)
-  window.addEventListener('resize', hide)
+  }
+  function changed() {
+    watching = !getSelection()?.isCollapsed
+    if (watching) schedule()
+    else hide()
+  }
+  document.addEventListener('selectionchange', changed)
+  // A second click can finish selection after dblclick, or produce no
+  // selectionchange for the same word. Inspect the final native selection.
+  let settled
+  function settle(event) {
+    const root = element(event.target)?.closest(sourceSelector)
+    if (!root || element(event.target)?.closest('button,a,input,textarea,[contenteditable=true]')) return
+    cancelAnimationFrame(settled)
+    settled = requestAnimationFrame(() => {
+      const s = getSelection()
+      if (
+        !root.isConnected ||
+        s?.isCollapsed ||
+        !root.contains(s?.anchorNode) ||
+        !root.contains(s?.focusNode)
+      )
+        return
+      watching = true
+      position()
+    })
+  }
+  for (const type of ['dblclick', 'pointerup', 'keyup']) document.addEventListener(type, settle, true)
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      cancelAnimationFrame(settled)
+      if (!tool.contains(event.target) && !element(event.target)?.closest(sourceSelector)) {
+        watching = false
+        hide()
+      }
+    },
+    true,
+  )
+  document.addEventListener('scroll', schedule, true)
+  window.addEventListener('resize', schedule)
   document.addEventListener(
     'keydown',
     (e) => {
+      if (e.key === 'Escape') cancelAnimationFrame(settled)
       if (!tool.hidden && e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        watching = false
         hide()
         e.stopPropagation()
       }
@@ -191,11 +260,185 @@ export function enableQuoting({ ic, messages, attach, toast }) {
   )
   tool.onmousedown = (e) => e.preventDefault()
   tool.onclick = () => {
-    if (!selected?.root.isConnected) return hide()
+    // A click must not silently attach a new selection under an old button.
+    const before = selected
+    position()
+    if (
+      !selected?.root.isConnected ||
+      selected.root !== before?.root ||
+      selected.range.compareBoundaryPoints(Range.START_TO_START, before.range) !== 0 ||
+      selected.range.compareBoundaryPoints(Range.END_TO_END, before.range) !== 0
+    )
+      return hide()
     const item = excerpt(selected.root, selected.range, messages())
+    watching = false
     hide()
     if (!item?.quote) return toast(t('请在同一段正文中选择内容', 'Select a passage within one paragraph'))
     getSelection().removeAllRanges()
     attach(item)
   }
+  // Removing the selected text does not always dispatch selectionchange.
+  return () => {
+    if (selected && !selected.root.isConnected) {
+      watching = false
+      hide()
+    } else schedule()
+  }
+}
+
+// Patch by message identity. In particular, gaining a next message changes
+// the action footer, but must not detach the user's selected paragraph.
+export function updateHistory(history, html, messages, reset) {
+  const fragment = document.createElement('template')
+  fragment.innerHTML = html
+  const source = new Map(messages.map((m) => [String(m.id), m.text]))
+  const old = new Map()
+  for (const row of [...history.children]) {
+    if (reset || !source.has(row.dataset.message)) row.remove()
+    else old.set(row.dataset.message, row)
+  }
+  let next = history.firstElementChild
+  for (const row of [...fragment.content.children]) {
+    const id = row.dataset.message
+    const prev = old.get(id)
+    const mark = row.outerHTML
+    const raw = source.get(id)
+    let keep = row
+    if (prev && prev.className === row.className && prev._quoteSource === raw) {
+      if (prev._quoteHTML === mark) keep = prev
+      else {
+        const body = (el) => el.querySelector(':scope > .chatBody, :scope > div > .chatBody')
+        const prior = body(prev),
+          fresh = body(row)
+        if (prior && fresh && prior.isEqualNode(fresh)) {
+          // Keep the ancestor chain connected while updating its siblings.
+          for (const child of [...prior.parentNode.childNodes]) if (child !== prior) child.remove()
+          while (fresh.previousSibling) prior.before(fresh.parentNode.firstChild)
+          while (fresh.nextSibling) prior.after(fresh.parentNode.lastChild)
+          keep = prev
+        }
+      }
+    }
+    keep._quoteHTML = mark
+    keep._quoteSource = raw
+    if (prev && prev !== keep) {
+      if (next === prev) next = prev.nextElementSibling
+      prev.remove()
+    }
+    if (next !== keep) history.insertBefore(keep, next)
+    next = keep.nextElementSibling
+  }
+  history._html = html
+}
+
+// One transient, nonmodal reader. It is disposed when the source leaves
+// the viewport or is replaced, including a thread switch behind a popover.
+let opened
+export function showQuote(anchor, label, html, locate) {
+  const same = opened?.anchor === anchor
+  opened?.close()
+  if (same || !anchor.isConnected) return
+  const pop = document.createElement('div')
+  pop.id = 'quotePeek'
+  pop.popover = 'manual'
+  pop.setAttribute('role', 'region')
+  pop.setAttribute('aria-label', label)
+  pop.innerHTML = '<div class="chatBody quotePreview">' + html + '</div>'
+  const reader = pop.firstElementChild
+  if (locate) {
+    const back = document.createElement('button')
+    back.type = 'button'
+    back.id = 'quoteBack'
+    back.textContent = t('定位原文', 'Show original')
+    back.onclick = () => {
+      close()
+      locate()
+    }
+    pop.append(back)
+  }
+  const controller = new AbortController()
+  const opts = { signal: controller.signal, capture: true }
+  let frame
+  function close(focus = false) {
+    controller.abort()
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    if (pop.matches(':popover-open')) pop.hidePopover()
+    pop.remove()
+    anchor.setAttribute('aria-expanded', 'false')
+    anchor.removeAttribute('aria-controls')
+    if (focus && anchor.isConnected) anchor.focus({ preventScroll: true })
+    opened = null
+  }
+  function place() {
+    if (!anchor.isConnected || anchor.closest('[inert]') || !anchor.getClientRects().length) return close()
+    const r = anchor.getBoundingClientRect()
+    const container = anchor.closest('#ownerList,#ownerClips')?.getBoundingClientRect()
+    const height = window.visualViewport?.height || innerHeight
+    const width = window.visualViewport?.width || innerWidth
+    const y = window.visualViewport?.offsetTop || 0,
+      x = window.visualViewport?.offsetLeft || 0
+    if (
+      r.bottom <= Math.max(y, container?.top ?? y) ||
+      r.top >= Math.min(y + height, container?.bottom ?? y + height)
+    )
+      return close()
+    const above = r.top - y - 16,
+      below = y + height - r.bottom - 16
+    pop.style.maxWidth = Math.min(440, width - 20) + 'px'
+    pop.style.maxHeight = Math.max(72, Math.min(height * 0.53, Math.max(above, below))) + 'px'
+    const up = above >= pop.offsetHeight || above > below
+    pop.dataset.side = up ? 'above' : 'below'
+    const left = Math.max(x + 10, Math.min(x + width - pop.offsetWidth - 10, r.left))
+    const top = Math.max(
+      y + 8,
+      Math.min(y + height - pop.offsetHeight - 8, up ? r.top - pop.offsetHeight - 7 : r.bottom + 7),
+    )
+    pop.style.left = left + 'px'
+    pop.style.top = top + 'px'
+    reader.tabIndex = reader.scrollHeight > reader.clientHeight ? 0 : -1
+  }
+  function reposition(e) {
+    if (e?.target instanceof Node && pop.contains(e.target)) return
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(place)
+  }
+  const observer = new ResizeObserver(reposition)
+  observer.observe(anchor)
+  observer.observe(pop)
+  document.body.append(pop)
+  // WebKit does not focus a button on mouse activation.
+  anchor.focus({ preventScroll: true })
+  pop.showPopover({ source: anchor })
+  opened = { anchor, close }
+  anchor.setAttribute('aria-expanded', 'true')
+  anchor.setAttribute('aria-controls', pop.id)
+  place()
+  if (!pop.isConnected) return
+  const outside = (e) => {
+    if (!pop.contains(e.target) && !anchor.contains(e.target)) close()
+  }
+  document.addEventListener('pointerdown', outside, opts)
+  document.addEventListener('focusin', outside, opts)
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        close(true)
+      } else if (e.key === 'Tab' && !e.shiftKey && e.target === anchor) {
+        const target = pop.querySelector('[tabindex="0"],button')
+        if (target) {
+          e.preventDefault()
+          target.focus({ preventScroll: true })
+        }
+      }
+    },
+    opts,
+  )
+  window.addEventListener('scroll', reposition, opts)
+  window.addEventListener('resize', reposition, opts)
+  window.visualViewport?.addEventListener('resize', reposition, opts)
+  window.visualViewport?.addEventListener('scroll', reposition, opts)
 }

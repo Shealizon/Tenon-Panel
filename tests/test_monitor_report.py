@@ -673,6 +673,23 @@ class MonitorReportTests(unittest.TestCase):
         tex = export(self.home, self.run, "tex")[1].decode()
         self.assertIn("项目已暂停", tex)
         self.assertNotIn("已用完请求预算", tex)
+        self.db.execute("ALTER TABLE run ADD COLUMN detail")
+        for state, detail, expected in (
+            ("paused", "用户暂停", "项目已暂停"),
+            ("paused", "本轮已用完 5 次模型调用。", "已用完请求预算 5/5"),
+            ("paused", "Token 已用 30", "预算或订阅额度限制"),
+            ("blocked", "核验未通过", "核验未通过，保留已完成的步骤"),
+        ):
+            with self.subTest(state=state, reason=detail):
+                self.db.execute("UPDATE run SET state=?,detail=?", (state, detail))
+                self.db.commit()
+                self.receipt.write_text(json.dumps(dict(record, state=state)))
+                for document in (
+                    self.files("report")["delivery.md"].decode(),
+                    export(self.home, self.run, "tex")[1].decode(),
+                ):
+                    self.assertIn(expected, document)
+                    self.assertEqual("已用完请求预算" in document, "已用完请求预算" in expected)
 
     def test_interactive_http_only_and_partial_report(self):
         server = listener(self.home, 0, interactive=True)

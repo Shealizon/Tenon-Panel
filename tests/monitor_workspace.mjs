@@ -130,10 +130,11 @@ try {
     '历史对话',
     '新对话',
     '设置',
+    '反馈 · 双击快速反馈 · Alt+Shift+F',
     '搜索结论',
   ])
   assert.equal(await p.locator('#pilotHome .pilotActions,#pilotEnvironment,#pilotMode').count(), 0)
-  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '设置', '搜索结论'])
+  assert.deepEqual(await p.locator(toolbar + ' button').allTextContents(), ['', '', '设置', '反馈', '搜索结论'])
   await shot('landing')
   for (const which of ['[data-pilot=preferences]', '[data-pilot=search]', '#references', '#library']) {
     const control = p.locator('header ' + which)
@@ -646,7 +647,9 @@ try {
   await receipt.locator('summary').click()
   await receipt.getByText('编辑后描述', { exact: true }).waitFor()
   await receipt.locator('button.pilotImage img[src]').waitFor()
-  assert.equal(await receipt.locator('button:enabled:not(.pilotImage)').count(), 0)
+  const link = receipt.locator('button[data-pilot=openIssue]:enabled')
+  assert.match(await link.getAttribute('data-issue'), /^[1-9]\d*$/)
+  assert.equal(await receipt.locator('button:enabled:not(.pilotImage,[data-pilot=openIssue])').count(), 0)
   await receipt.locator('button.pilotImage').click()
   await wait('.pictureZoom[open]')
   await p.keyboard.press('Escape')

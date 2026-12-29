@@ -587,7 +587,10 @@ try {
     for (const q of [parent, parent.slice(-6)]) {
       await compare.fill(q)
       assert.equal(await p.locator('.pmList [data-project=pair]').count(), 2)
-      assert.match(await p.innerText('.pmList [data-id=project-paused]'), /已归档.*继承自 51c72e/)
+      assert.match(
+        await p.innerText('.pmList [data-id=project-paused]'),
+        new RegExp('已归档.*继承自 ' + parent.slice(-6)),
+      )
       assert.doesNotMatch(await p.innerText('.pmList [data-id=project-blocked]'), /已归档/)
     }
     await shot('origins-' + width)
@@ -666,7 +669,9 @@ try {
   await checkIdle()
   assert.deepEqual(await picker(), position)
   assert.equal(p.url(), original)
-  assert.ok(await p.locator('#pick .projectState[data-tone=done]').isVisible())
+  assert.ok(await p.locator('#pick .projectState[aria-label="回放"]').isVisible())
+  assert.ok(await p.locator('body[data-frozen]').count())
+  assert.equal(new URL(p.url()).searchParams.get('event'), String(parallel))
   const older = await slowPick('project-interrupted')
   const newer = await slowPick('project-waiting')
   assert.deepEqual(await picker(), position)
@@ -736,6 +741,7 @@ try {
         ...run,
         ...blocked,
         events,
+        goals: { ...run.goals, root: { ...run.goals.root, proof_status: 'pending', proof_current: false } },
         interactive: true,
         actions: ['resume', 'recheck', 'stop'],
         progress: { ready: [], blocked: [{ id: 'root' }] },
@@ -745,6 +751,17 @@ try {
   )
   await p.goto('http://localhost/?run=' + blocked.id + '&scene=result')
   assert.equal(await p.locator('.pmResult h1').innerText(), '交付目标受阻')
+  await p.click('#journal')
+  const brief = p.locator('.journalBrief')
+  await brief.locator('[data-reason-link]').waitFor()
+  assert.match(await brief.innerText(), /已证明 0\/1.*受阻原因/s)
+  assert.ok(await p.isHidden('#journalReviewList'))
+  await brief.locator('[data-reason-link]').press('Enter')
+  await p.waitForSelector('#sheet.node')
+  assert.match(await p.innerText('#sheet.node'), /依赖受阻/)
+  await p.click('#back')
+  assert.ok(await p.isHidden('#journalReviewList'))
+  await p.click('#close')
   const primary = p.locator('#dock [data-studio=resume]'),
     recheck = p.locator('#runMenu [data-studio=recheck]')
   assert.equal(await primary.innerText(), '继续证明')

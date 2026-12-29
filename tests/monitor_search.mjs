@@ -19,7 +19,8 @@ const project = {
 const errors = [],
   sent = []
 const time = project.created
-let messages = []
+let messages = [],
+  mixedQueries = 0
 const card = {
   type: 'web',
   results: [
@@ -83,6 +84,17 @@ try {
             total: 1,
             results: [{ kind: 'mathlib', label: name, decl: name, statement: 'old signature' }],
           })
+        }
+        if (query === '定位') {
+          mixedQueries++
+          const results = Array.from({ length: 24 }, (_, i) => ({
+            kind: i === 16 ? 'block' : 'claim',
+            run: project.id,
+            key: i === 16 ? 'sel' : i === 17 ? 'missing' : i % 2 ? 'b' : 'a',
+            label: '定位 ' + (i + 1),
+            statement: '样例文字 '.repeat(6),
+          }))
+          return json({ type: 'search', query, scope, total: results.length, results })
         }
         if (query === 'M01')
           return json({
@@ -293,7 +305,10 @@ try {
     }
     await input.fill('M01')
     await visible('#pilotResults [data-kind=block]')
-    assert.match(await p.innerText('#pilotResults'), /M01 否定 Main.refutation.*加法.*旧方案.*已证伪/s)
+    // A previous branch must not overwrite the live verdict of its namesake.
+    const prior = await p.innerText('#pilotResults')
+    assert.match(prior, /M01 否定 Main.refutation.*加法.*旧方案/s)
+    assert.doesNotMatch(prior, /已证伪/)
     await input.fill('Main.test')
     await p.click('#pilotResults [data-kind=claim]')
     await visible('#sheet.node')
@@ -337,6 +352,71 @@ try {
   await title.waitFor()
   assert.equal(await p.locator('#pilotResults details[open]').count(), 0)
 
+  // A same-project result reuses the active list. Never fall back to a
+  // detached reply, a different claim or another project's search text.
+  await p.setViewportSize({ width: 1366, height: 800 })
+  const blockData = {
+    id: 'sel',
+    name: 'Demo.example',
+    kind: 'theorem',
+    file: 'Demo.lean',
+    workspace: 'demo',
+    goals: [],
+    refs: [],
+  }
+  await p.route('**/api/runs/' + project.id + '/library', (r) => r.fulfill({ json: { blocks: [blockData] } }))
+  await p.route('**/api/runs/' + project.id + '/library/sel', (r) =>
+    r.fulfill({ json: { ...blockData, code: 'theorem Demo.example : True := by trivial' } }),
+  )
+  await p.goto('http://localhost/?run=' + project.id + '&scene=tree&view=map')
+  await search()
+  await p.selectOption('#pilotScope', 'project')
+  await input.fill('定位')
+  const mixedRow = (n) => p.locator('#pilotResults [data-row="' + n + '"]')
+  await mixedRow(15).waitFor()
+  await p.evaluate(() => {
+    window.list = document.querySelector('#pilotResults')
+  })
+  await mixedRow(15).click()
+  await visible('#sheet.node')
+  await visible('#searchDock .queryActive[data-row="15"]')
+  assert.equal(await p.isVisible('#searchReturn'), false)
+  assert.ok(await p.isVisible('#back'))
+  await shot('docked-claim')
+  await mixedRow(16).click()
+  await visible('#sheet.block .blockCode')
+  assert.match(await p.innerText('#sheet.block'), /Demo.example/)
+  assert.ok(await p.evaluate(() => window.list === document.getElementById('pilotResults')))
+  const top = () => p.locator('#pilotResults').evaluate((el) => el.scrollTop)
+  const at = await top()
+  assert.ok(at > 0)
+  await shot('docked-block')
+  await p.click('#searchDock .searchBar button')
+  assert.ok(await p.isHidden('#searchDock'))
+  assert.ok(await p.isVisible('#searchReturn'))
+  assert.ok(await p.isVisible('#sheet.block'))
+  await search()
+  assert.equal(await top(), at)
+  assert.equal(await input.inputValue(), '定位')
+  assert.equal(await p.inputValue('#pilotScope'), 'project')
+  assert.equal(mixedQueries, 1)
+  await mixedRow(17).click()
+  assert.ok(await p.isVisible('#sheet.block'))
+  await p.setViewportSize({ width: 1000, height: 720 })
+  await p.waitForFunction(() => document.getElementById('stage').clientWidth >= 336)
+  assert.ok(await p.locator('#workspace').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await p.setViewportSize({ width: 390, height: 760 })
+  assert.equal(await p.isVisible('#searchDock'), false)
+  await p.click('#searchReturn')
+  await visible('#sheet.search .queryActive[data-row="16"]')
+  assert.equal(await input.inputValue(), '定位')
+  await p.goForward()
+  await visible('#sheet.block')
+  await p.goBack()
+  await visible('#sheet.search .queryActive[data-row="16"]')
+  assert.equal(await p.locator('#pilotQ').count(), 1)
+  await close()
+  await p.unroute('**/api/runs/' + project.id + '/library')
   // Replay starts without a library visit. The query and count follow the
   // playhead even if a live-index response from an earlier search arrives late.
   await p.setViewportSize({ width: 1140, height: 740 })
@@ -392,7 +472,9 @@ try {
   await visible('#pilotResults [data-key="b"]')
   await p.click('#pilotResults [data-key="b"]')
   await visible('#sheet.node')
-  await p.click('#searchReturn')
+  assert.ok(await p.isVisible('#searchDock'))
+  assert.equal(await p.isVisible('#searchReturn'), false)
+  await p.click('#back')
   await visible('#pilotResults [data-key="b"]')
   await seek('Home')
   await visible('#pilotResults .queryEmpty')
