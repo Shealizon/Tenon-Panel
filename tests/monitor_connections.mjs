@@ -367,15 +367,20 @@ try {
   const home = () => p.click('[data-pilot=preferences]')
   const message = () => p.innerText('#pilotModal .spaceFoot')
   const fit = async () =>
-    assert.equal(await p.locator(await p.isVisible('#feedbackPage') ? '#feedbackPage' : '.cnScroll').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(
+      await p
+        .locator((await p.isVisible('#feedbackPage')) ? '#feedbackPage' : '.cnScroll')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+    )
   const exitFeedback = async () => {
     await p.click('#feedbackPage [data-fb-back]')
-    await p.waitForSelector('#feedbackPage', {state:'hidden'})
+    await p.waitForSelector('#feedbackPage', { state: 'hidden' })
   }
   const issues = async () => {
     if (await p.isVisible('#feedbackPage')) await exitFeedback()
     if (!(await p.isVisible('#pilotModal'))) await home()
-    if (!await p.isVisible('#myFeedback')) await tab('general')
+    if (!(await p.isVisible('#myFeedback'))) await tab('general')
     await p.click('#myFeedback')
     await p.waitForSelector('#feedbackPage')
     assert.ok(await p.isVisible('#pilotModal'))
@@ -423,7 +428,7 @@ try {
   await home()
   await p.waitForSelector('.cnScroll [data-tg=manage]')
   assert.equal(await p.locator('.cnTabs button').count(), 5)
-  assert.equal(await p.locator('.cnTabs [data-tab=feedback]').count(),0)
+  assert.equal(await p.locator('.cnTabs [data-tab=feedback]').count(), 0)
   await shot(p, 'general')
   const appearance = () =>
     p.evaluate(() => {
@@ -607,8 +612,8 @@ try {
       note: '讨论文本' + i,
     })),
   })
-  await p.fill('.fbTools input','')
-  await p.selectOption('.fbTools select:last-of-type','')
+  await p.fill('.fbTools input', '')
+  await p.selectOption('.fbTools select:last-of-type', '')
   await issues()
   const selectedTitle = (id) => p.waitForSelector('.fbDetail h4:text-is("窗口布局与内容换行 ' + id + '")')
   const choose = (id) => p.click('.fbRow[data-issue="' + id + '"]')

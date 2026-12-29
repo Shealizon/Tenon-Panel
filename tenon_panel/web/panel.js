@@ -84,7 +84,7 @@ const esc = (s) =>
     .replaceAll("'", '&#39;')
 const collectionTiles = 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z'
 const icons = {
-  feedback:'M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 8h8m-8 5h4',
+  feedback: 'M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 8h8m-8 5h4',
   collection: collectionTiles + 'M14 14h7v7h-7z',
   addCollection: collectionTiles + 'M14 17.5h7m-3.5-3.5v7',
   folder: 'M2.5 6a2 2 0 0 1 2-2H9l2.5 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z',
@@ -337,11 +337,18 @@ function spaceView() {
     connections: capabilities?.connections,
     feedbackImages: capabilities?.feedbackImages,
     captureContext: () => ({
-      scene:page, dialog, run, historical:!!f?.historical, at:through, connected,
-      object:keyInSheet||target, camera:page==='tree'?{zoom,panX,panY}:null,
-      graph:page==='tree'?explorer?.capture():null,
-      filters: dialog==='pick'?{archive:filter==='archive',search:!!$('search')?.value}:undefined,
-      trace:run&&!f?.historical?graphLog.read(run):null,
+      scene: page,
+      dialog,
+      run,
+      historical: !!f?.historical,
+      at: through,
+      connected,
+      object: keyInSheet || target,
+      camera: page === 'tree' ? { zoom, panX, panY } : null,
+      graph: page === 'tree' ? explorer?.capture() : null,
+      filters:
+        dialog === 'pick' ? { archive: filter === 'archive', search: !!$('search')?.value } : undefined,
+      trace: run && !f?.historical ? graphLog.read(run) : null,
     }),
     maxAgentsLimit: capabilities?.max_agents_limit || 4,
     pilot,
@@ -1272,10 +1279,14 @@ function result() {
   return `<article class="paper outcome pmResult">
     ${mark(f.receipt?.accepted ? 'result' : f.refutationDelivery ? 'refuted' : 'warn')}
     <h1>${esc(message)}</h1>
-    ${f.refutationDelivery ? `<p class="deliveryCounts">${tr(
-      `${total}/${total} 已判定 · ${proved} 项已证 · ${f.refuted} 项已证伪`,
-      `${total}/${total} resolved · ${proved} proved · ${f.refuted} refuted`,
-    )}</p>` : ''}${switcher()}
+    ${
+      f.refutationDelivery
+        ? `<p class="deliveryCounts">${tr(
+            `${total}/${total} 已判定 · ${proved} 项已证 · ${f.refuted} 项已证伪`,
+            `${total}/${total} resolved · ${proved} proved · ${f.refuted} refuted`,
+          )}</p>`
+        : ''
+    }${switcher()}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
       ${runElapsed(f) === '--:--:--' ? '' : `<time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time>`}</div>
     ${
@@ -2601,7 +2612,7 @@ function eventLinks(e) {
 }
 function taskResult(t, phase, open) {
   if (open && t.batch && (isDone(t) || (t.active && t.lease !== 'lean_wait'))) return ''
-  if (open && t.role === 'system' && t.events.some(e=>e.data.failure)) return ''
+  if (open && t.role === 'system' && t.events.some((e) => e.data.failure)) return ''
   const { label, text, refs, compact, warning } = taskOutcome(t, f)
   const outcome = label || (t.active ? phase : '')
   const note = t.role === 'owner' && t.events.findLast((e) => e.kind === 'delivery_note' && e.detail)
@@ -2991,12 +3002,11 @@ function journal() {
     const known = Number.isSafeInteger(limit) && limit >= 0 && Number.isSafeInteger(used) && used >= 0
     const length = known ? Math.min(limit, 16) : 0
     const filled = limit ? Math.ceil((used * length) / limit) : 0
-    const slots = Array.from(
-      { length },
-      (_, i) => `<i${i < filled ? ' class="used"' : ''}></i>`,
-    ).join('')
-    const count = Number.isSafeInteger(live?.waiting) || items.length || recorded
-      ? Math.max(live?.waiting ?? 0, items.length) : '—'
+    const slots = Array.from({ length }, (_, i) => `<i${i < filled ? ' class="used"' : ''}></i>`).join('')
+    const count =
+      Number.isSafeInteger(live?.waiting) || items.length || recorded
+        ? Math.max(live?.waiting ?? 0, items.length)
+        : '—'
     const preview = f.historical ? 2 : 0
     if (focusedTask && items.findIndex((t) => t.id === focusedTask) >= preview) folds.set(name, true)
     const open = !!folds.get(name),
@@ -3007,14 +3017,15 @@ function journal() {
       )
     const hint = !known
       ? tr('等待资源数据', 'Waiting for resource data')
-      : live ? [
-          `${label}${tr('并发', 'concurrency')} ${lean ? run.lean_slots || tr('自动', 'Auto') : run.max_agents}`,
-          `${tr('生效', 'Active')} ${limit} ${tr('使用', 'Use')} ${used} ${tr('等待', 'Waiting')} ${count}`,
-          live.reason || (used > limit ? tr('等待在途任务结束', 'Waiting for active tasks to finish') : ''),
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : tr('只有正在调用模型的任务占用并发名额', 'Only active model calls occupy slots')
+      : live
+        ? [
+            `${label}${tr('并发', 'concurrency')} ${lean ? run.lean_slots || tr('自动', 'Auto') : run.max_agents}`,
+            `${tr('生效', 'Active')} ${limit} ${tr('使用', 'Use')} ${used} ${tr('等待', 'Waiting')} ${count}`,
+            live.reason || (used > limit ? tr('等待在途任务结束', 'Waiting for active tasks to finish') : ''),
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : tr('只有正在调用模型的任务占用并发名额', 'Only active model calls occupy slots')
     const title = lean ? tr('等待 Lean', 'Waiting for Lean') : tr('等待模型', 'Waiting for model')
     return `<div class="resourceRow" data-pool="${pool}"${known && used > limit ? ' data-shrinking' : ''}>
       <span class="usage" role="group" tabindex="0" aria-label="${esc(hint)}" data-hint="${esc(hint)}">
@@ -3023,12 +3034,11 @@ function journal() {
       ${items.length > preview ? heading(name, 'clock', title, count, open) : `<span>${ic('clock', 15)}${title} <b>${count}</b></span>`}
     </div>`
   }
-  const meter =
-    f.active
-      ? `<div class="capacity" role="status">
+  const meter = f.active
+    ? `<div class="capacity" role="status">
     ${capacity('model', 'queue', queue)}${capacity('lean', 'leanQueue', leanQueue)}
   </div>`
-      : ''
+    : ''
   if (filtered) return meter + queues.join('') + filtered
   const liveTasks = running.length
     ? `<section class="parallel ongoing">
@@ -3516,10 +3526,18 @@ function projectDisplayState(project) {
   const listed = project === run ? index.find((r) => r.id === project.id) : project
   if (current && !f?.historical && f?.refutationDelivery) return 'refuted'
   if (current && !f?.historical && f?.refutationReview) return 'review'
-  if (['blocked', 'paused'].includes(project.state) && (!current || f?.historical) &&
-      (listed?.refutation_record === true || (project.state === 'blocked' && listed?.verdict === 'refuted' && listed.refutation_record == null)))
+  if (
+    ['blocked', 'paused'].includes(project.state) &&
+    (!current || f?.historical) &&
+    (listed?.refutation_record === true ||
+      (project.state === 'blocked' && listed?.verdict === 'refuted' && listed.refutation_record == null))
+  )
     return 'refutationRecord'
-  if (['blocked', 'paused'].includes(project.state) && (!current || f?.historical) && listed?.refutation_record === false)
+  if (
+    ['blocked', 'paused'].includes(project.state) &&
+    (!current || f?.historical) &&
+    listed?.refutation_record === false
+  )
     return 'review'
   if (project.budget_paused && project.state === 'blocked') return 'paused'
   const prepared = project === run && !f?.historical ? f?.state === 'prepared' : listed?.prepared
@@ -5192,7 +5210,7 @@ function renderAlert() {
       ? waitingCore
         ? `<button data-action="retry" class="attention">${ic('clock')}${waitingMessage()}</button>`
         : `<button data-action="retry" class="attention bad">${ic('alert')}${tr('连接中断', 'Disconnected')}<span>${tr('重新连接', 'Reconnect')}</span></button>`
-      : f && !(dialog==='journal' && f.failure?.event && f.failure.kind!=='protocol')
+      : f && !(dialog === 'journal' && f.failure?.event && f.failure.kind !== 'protocol')
         ? interruption()
         : ''
   $('alert').hidden = !warning
@@ -5936,13 +5954,16 @@ async function loadStudio() {
           references = refModule?.installReferences({ ...shared, refreshSheet })
           pilot = installPilot({
             ...shared,
-            park:()=>{
-              const resume=playing && run, at=through
-              if(resume)pause()
-              return ()=>{ if(resume && resume.id===run?.id && resume.revision===run?.revision && through===at){
-                playing=true
-                auto()
-              } }
+            park: () => {
+              const resume = playing && run,
+                at = through
+              if (resume) pause()
+              return () => {
+                if (resume && resume.id === run?.id && resume.revision === run?.revision && through === at) {
+                  playing = true
+                  auto()
+                }
+              }
             },
             nodeStatus,
             statementBody,
@@ -6360,8 +6381,8 @@ async function poll() {
     if (ignored) {
       // Do not promote the rejected ETag. Request a complete snapshot next.
       graphLog.receive(data, code, cursor, ignored)
-      snapshotVersion=null
-      refreshing=true
+      snapshotVersion = null
+      refreshing = true
       refreshIndicators()
       return
     }
@@ -6435,7 +6456,7 @@ async function poll() {
       fetchLibrary(true)
     snapshotVersion = data.events_truncated && !defer ? null : version
     run = preview ? { ...data, goals: { ...data.goals }, historyLoading: true } : data
-    graphLog.receive(run,code,cursor)
+    graphLog.receive(run, code, cursor)
     marks = moments(run)
     if (!marks.length) {
       pause()
@@ -6508,7 +6529,7 @@ async function poll() {
       snapshotVersion = data.events_truncated ? null : version
       refreshing = !!data.historyChanged
       run = data
-      graphLog.receive(run,code,cursor)
+      graphLog.receive(run, code, cursor)
       marks = moments(run)
       render()
       focusEarlierTask(journalTask)

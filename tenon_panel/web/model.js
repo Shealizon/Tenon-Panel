@@ -791,42 +791,84 @@ export function sameGraphDuringRefresh(previous, next) {
 
 // Never echo the raw error. For existing monitors without display codes,
 // recognize only known failure signatures, with an explicit unknown fallback.
-const oldFailures=[
+const oldFailures = [
   ['protocol', /\(unsupported_protocol\)/i],
-  ['credentials', /登录(?:状态)?(?:已)?(?:过期|失效)|请.{0,8}登录|身份验证失败|鉴权失败|authentication failed|unauthorized|not logged in|invalid_api_key/i],
+  [
+    'credentials',
+    /登录(?:状态)?(?:已)?(?:过期|失效)|请.{0,8}登录|身份验证失败|鉴权失败|authentication failed|unauthorized|not logged in|invalid_api_key/i,
+  ],
   ['quota', /模型服务额度受限|usage_limit|insufficient_quota|额度已用完/i],
   ['storage', /磁盘空间不足|no space left on device|ENOSPC/i],
   ['io', /disk i\/o error|磁盘读写|读写磁盘失败|无法写入运行记录|磁盘读写错误/i],
   ['check-timeout', /(?:Lean|核验|验证|编译).{0,10}(?:超时|timed out)/i],
-  ['timeout', /Codex turn timed out|(?:模型|model|codex)(?:响应|请求|连续两次请求| (?:request|response))?\s*(?:超时|timed out|timeout)/i],
+  [
+    'timeout',
+    /Codex turn timed out|(?:模型|model|codex)(?:响应|请求|连续两次请求| (?:request|response))?\s*(?:超时|timed out|timeout)/i,
+  ],
   ['response', /模型回复格式异常|invalid model response/i],
-  ['connection', /连接模型服务失败|无法连接.*模型|(?:模型|model service).{0,40}connection (?:refused|reset)|网络连接中断/i],
+  [
+    'connection',
+    /连接模型服务失败|无法连接.*模型|(?:模型|model service).{0,40}connection (?:refused|reset)|网络连接中断/i,
+  ],
   ['verification', /核验未通过|核验失败|验证未通过|verification failed/i],
 ]
-const failureCopy={
-  'protocol':[tr('本机 Codex CLI 版本不兼容','The local Codex CLI is incompatible'),tr('请更新运行环境后继续','Update the environment before resuming')],
-  'credentials':[tr('模型连接验证失败','Model authentication failed'),tr('请检查连接或重新登录后继续','Check the connection or sign in again to resume')],
-  'quota':[tr('模型服务额度不足','The model quota is exhausted'),tr('请确认额度可用后继续','Check the quota before resuming')],
-  'storage':[tr('磁盘空间不足','Disk space is low'),tr('请清理空间后继续','Free up space before resuming')],
-  'io':[tr('无法读写运行记录','The run log could not be read or saved'),tr('请检查磁盘和目录权限后继续','Check disk access before resuming')],
-  'check-timeout':[tr('核验超时','Verification timed out'),tr('请检查核验时限后继续','Check the time limit before resuming')],
-  'timeout':[tr('模型请求超时','The model request timed out'),tr('请检查网络后继续运行','Check your connection and resume')],
-  'response':[tr('模型回复格式异常','The model response was invalid'),tr('请检查模型设置后继续','Check the model settings before resuming')],
-  'connection':[tr('无法连接模型服务','Could not connect to the model service'),tr('请检查连接设置后继续','Check the connection settings before resuming')],
-  'verification':[tr('核验未通过','Verification did not pass')],
-  'setup':[tr('项目准备未完成','Project setup was incomplete')],
-  'interrupted':[tr('后台运行已中断','Background processing stopped'),tr('可从上次进度继续','Resume from the previous checkpoint')],
-  'unknown':[tr('运行中断，暂时无法确定原因','The run stopped for an unknown reason')],
+const failureCopy = {
+  protocol: [
+    tr('本机 Codex CLI 版本不兼容', 'The local Codex CLI is incompatible'),
+    tr('请更新运行环境后继续', 'Update the environment before resuming'),
+  ],
+  credentials: [
+    tr('模型连接验证失败', 'Model authentication failed'),
+    tr('请检查连接或重新登录后继续', 'Check the connection or sign in again to resume'),
+  ],
+  quota: [
+    tr('模型服务额度不足', 'The model quota is exhausted'),
+    tr('请确认额度可用后继续', 'Check the quota before resuming'),
+  ],
+  storage: [tr('磁盘空间不足', 'Disk space is low'), tr('请清理空间后继续', 'Free up space before resuming')],
+  io: [
+    tr('无法读写运行记录', 'The run log could not be read or saved'),
+    tr('请检查磁盘和目录权限后继续', 'Check disk access before resuming'),
+  ],
+  'check-timeout': [
+    tr('核验超时', 'Verification timed out'),
+    tr('请检查核验时限后继续', 'Check the time limit before resuming'),
+  ],
+  timeout: [
+    tr('模型请求超时', 'The model request timed out'),
+    tr('请检查网络后继续运行', 'Check your connection and resume'),
+  ],
+  response: [
+    tr('模型回复格式异常', 'The model response was invalid'),
+    tr('请检查模型设置后继续', 'Check the model settings before resuming'),
+  ],
+  connection: [
+    tr('无法连接模型服务', 'Could not connect to the model service'),
+    tr('请检查连接设置后继续', 'Check the connection settings before resuming'),
+  ],
+  verification: [tr('核验未通过', 'Verification did not pass')],
+  setup: [tr('项目准备未完成', 'Project setup was incomplete')],
+  interrupted: [
+    tr('后台运行已中断', 'Background processing stopped'),
+    tr('可从上次进度继续', 'Resume from the previous checkpoint'),
+  ],
+  unknown: [tr('运行中断，暂时无法确定原因', 'The run stopped for an unknown reason')],
 }
 export function failureText(state, detail, { resume = false, recovered = false, code } = {}) {
-  if (!['failed', 'interrupted','setup_failed'].includes(state)) return null
-  const text=typeof detail==='string'?detail.slice(0,8192):''
-  const fallback=state==='setup_failed'?'setup':state==='interrupted'?'interrupted':'unknown'
-  const kind=typeof code==='string' && Object.hasOwn(failureCopy,code)? code :
-    oldFailures.find(([,re])=>re.test(text))?.[0] || fallback
-  const [reason,action] = failureCopy[kind]
-  return {kind, text: recovered ? reason + tr('，已恢复运行。', '. The run resumed.')
-      : reason + (action && resume ? tr('，','. ') + action : '') + tr('。','.')}
+  if (!['failed', 'interrupted', 'setup_failed'].includes(state)) return null
+  const text = typeof detail === 'string' ? detail.slice(0, 8192) : ''
+  const fallback = state === 'setup_failed' ? 'setup' : state === 'interrupted' ? 'interrupted' : 'unknown'
+  const kind =
+    typeof code === 'string' && Object.hasOwn(failureCopy, code)
+      ? code
+      : oldFailures.find(([, re]) => re.test(text))?.[0] || fallback
+  const [reason, action] = failureCopy[kind]
+  return {
+    kind,
+    text: recovered
+      ? reason + tr('，已恢复运行。', '. The run resumed.')
+      : reason + (action && resume ? tr('，', '. ') + action : '') + tr('。', '.'),
+  }
 }
 
 export function project(run, through = null) {
@@ -975,14 +1017,17 @@ export function project(run, through = null) {
       if (state === 'running') {
         for (const incident of unresolved) {
           const { state: previous, detail: raw } = incident.data
-          failures.set(incident.id, { ...failureText(previous, raw, { recovered: true,code:incident.data.failure_code }), recovered: true })
+          failures.set(incident.id, {
+            ...failureText(previous, raw, { recovered: true, code: incident.data.failure_code }),
+            recovered: true,
+          })
         }
         unresolved.length = 0
       }
-      const problem = failureText(state,detail,{code:d.failure_code})
+      const problem = failureText(state, detail, { code: d.failure_code })
       lastFailure = problem ? e : null
       if (problem) {
-        failures.set(e.id,problem)
+        failures.set(e.id, problem)
         unresolved.push(e)
       }
       if (!live(state)) {
@@ -1183,7 +1228,8 @@ export function project(run, through = null) {
     detail = run.detail || ''
     request = run.request
     if (
-      state === 'paused' && !run.delivery?.refutation_record &&
+      state === 'paused' &&
+      !run.delivery?.refutation_record &&
       // Saving a revision resets its journal, not the project's launch history.
       !(run.revision > 1) &&
       !run.budget_paused &&
@@ -1258,9 +1304,9 @@ export function project(run, through = null) {
     resume: !historical && !!run.interactive && run.actions?.includes('resume'),
     code: historical ? lastFailure?.data.failure_code : run.failure_code,
   })
-  if (failure && lastFailure?.data.state===state && !failures.get(lastFailure.id)?.recovered) {
+  if (failure && lastFailure?.data.state === state && !failures.get(lastFailure.id)?.recovered) {
     failure.event = lastFailure.id
-    failures.set(lastFailure.id,failure)
+    failures.set(lastFailure.id, failure)
   }
   const active = live(state),
     final = state === 'completed' && !integrity
@@ -1507,9 +1553,13 @@ export function project(run, through = null) {
           (!run.reference_scope && !run.proof_dependencies && run.revision > 1)
         ? 'limited'
         : null
-  const partialOverlay = referenceScope === 'limited' && run.reference_scope === 'limited' &&
-    run.reference_partial === true && !run.integrity
-  if ((!referenceScope || partialOverlay) && run.proof_dependencies) includeProofs(nodes, run.proof_dependencies)
+  const partialOverlay =
+    referenceScope === 'limited' &&
+    run.reference_scope === 'limited' &&
+    run.reference_partial === true &&
+    !run.integrity
+  if ((!referenceScope || partialOverlay) && run.proof_dependencies)
+    includeProofs(nodes, run.proof_dependencies)
   const inFlight = tasks.filter((t) => t.active)
   const route = !!(
     jobs.size ||
@@ -1529,21 +1579,31 @@ export function project(run, through = null) {
   const negativeReport = report?.items?.some((i) => i.status === 'refuted') || report?.counts?.refuted
   const negativeStop = !historical && (state === 'paused' || state === 'blocked')
   const refutationDelivery = !!(
-    negativeStop && (run.delivery_status === undefined || run.delivery_status === 'refuted') &&
-    report?.refutation_record === true && report.all_answered === true && report.all_proved === false &&
-    report.fingerprint && !report.reuse_error && receipt && !receipt.accepted && !receipt.open.length &&
-    refutedCount && receipt.counts.refuted === refutedCount && !question && run.reference_scope !== 'refresh' &&
+    negativeStop &&
+    (run.delivery_status === undefined || run.delivery_status === 'refuted') &&
+    report?.refutation_record === true &&
+    report.all_answered === true &&
+    report.all_proved === false &&
+    report.fingerprint &&
+    !report.reuse_error &&
+    receipt &&
+    !receipt.accepted &&
+    !receipt.open.length &&
+    refutedCount &&
+    receipt.counts.refuted === refutedCount &&
+    !question &&
+    run.reference_scope !== 'refresh' &&
     targets.every((key) => nodes.get(key)?.planStatus !== 'proved' || goals[key]?.proof_current === true)
   )
   const refutationReview = !!(
-    !refutationDelivery && (
-      (negativeStop && run.delivery_status === 'review') ||
-      (negativeReport && (!receipt || !receipt.open.length || report.all_answered === true))
-    )
+    !refutationDelivery &&
+    ((negativeStop && run.delivery_status === 'review') ||
+      (negativeReport && (!receipt || !receipt.open.length || report.all_answered === true)))
   )
   const review = negativeStop && refutationReview && run.delivery_status === 'review' && !question
   const ready = state === 'completed' || refutationDelivery || (historical && state === 'blocked' && !!note)
-  const stage = ready || review ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
+  const stage =
+    ready || review ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
   // Keep partial reports accessible, without sending open work to delivery.
   const partialReceipt =
     !historical && state === 'blocked' && (!!note || (run.manageable && report?.items?.length))

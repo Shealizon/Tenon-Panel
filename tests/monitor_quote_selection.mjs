@@ -2,7 +2,9 @@
 import { chromium, webkit } from 'playwright'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-const browser = process.env.TEST_WEBKIT ? await webkit.launch({executablePath: process.env.WEBKIT_PATH}) : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const browser = process.env.TEST_WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
   const p = await browser.newPage({ viewport: { width: 816, height: 530 } })
   p.setDefaultTimeout(3500)

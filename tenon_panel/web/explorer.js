@@ -642,7 +642,7 @@ export function installExplorer({
     }
     projection = scope.view(down, up)
     const count = projection.index.children.size
-    if (!preview) graphLog?.paint(run,f,index,{visible: count,filtered,mode})
+    if (!preview) graphLog?.paint(run, f, index, { visible: count, filtered, mode })
     if (!preview || switched) {
       $('explorer').dataset.mode = mode
       put('pxToolbar', toolbar())
@@ -889,9 +889,17 @@ export function installExplorer({
     stopFollowing,
     indexFor: (frame) => (frame === f && index) || proofIndex(frame),
     clearMap: dismissSelection,
-    capture: () => cursor && previous === run?.id ? {
-      mode:cursor.mode, object:cursor.cleared?'':current(), up:cursor.up,down:cursor.down,hideDefs:cursor.hideDefs,highlight:!cursor.cleared,
-    } : null,
+    capture: () =>
+      cursor && previous === run?.id
+        ? {
+            mode: cursor.mode,
+            object: cursor.cleared ? '' : current(),
+            up: cursor.up,
+            down: cursor.down,
+            hideDefs: cursor.hideDefs,
+            highlight: !cursor.cleared,
+          }
+        : null,
     bookmark: () =>
       cursor && {
         camera: cursor.mode === 'map' ? mapCamera() : cursor.savedMap,

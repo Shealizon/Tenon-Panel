@@ -534,7 +534,7 @@ export function installPilot({
         <div class="ownerTools"><input id="ownerFiles" type="file" accept="${[...formats, ...imageFormats].join(',')}" multiple hidden>
           ${icon('attach', 'attach', tr('添加文件', 'Add files'), 'id="ownerAttach"')}
           <textarea id="ownerText" aria-label="${tr('发送给对话助手', 'Send to Pilot')}" rows="1" maxlength="20000" placeholder="${home ? tr('输入问题或拖入论文…', 'Ask Pilot or drop a paper…') : tr('询问助手…', 'Ask Pilot…')}"></textarea>
-          <button id="focusEditor" type="button" class="icon" aria-expanded="false" aria-label="${tr('展开编辑','Expand editor')}" title="${tr('展开编辑','Expand editor')}">${ic('expandEditor',17)}</button>
+          <button id="focusEditor" type="button" class="icon" aria-expanded="false" aria-label="${tr('展开编辑', 'Expand editor')}" title="${tr('展开编辑', 'Expand editor')}">${ic('expandEditor', 17)}</button>
           ${btn('send', '', 'send', `id="sendOwner" title="${tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${tr('发送', 'Send')}"`, '')}
         </div>
       </div><small id="ownerMode"></small></div>`
@@ -1029,7 +1029,7 @@ export function installPilot({
       $('ownerText').focus({ preventScroll: true })
     })
   }
-  const refreshQuote=enableQuoting({
+  const refreshQuote = enableQuoting({
     ic,
     toast,
     messages: () => current?.messages,
@@ -1065,31 +1065,41 @@ export function installPilot({
       aria-label="${tr('查看引用', 'View quote')} ${esc(label)}">${ic('quote', 15)}<small>${esc(label)}</small><b>${preview}</b></button>`
   }
   function previewQuote(q, anchor) {
-    if(!q)return toast(tr('未找到原消息', 'Original message not found'))
+    if (!q) return toast(tr('未找到原消息', 'Original message not found'))
     const key = current.thread.id
     const html = q.kind === 'lean' ? `<pre><code>${esc(q.quote)}</code></pre>` : studio.renderNote(q.quote)
-    showQuote(anchor, quoteLabel(q), html, q.at || q.target ? async () => {
-        if (current?.thread.id !== key) return
-        if (q.kind === 'paper') return openSheet('references', q.target, { link: true })
-        if (q.kind !== 'message')
-          return navigate(q.kind === 'lean' && !view().f?.nodes.has(q.target) ? 'block' : 'node', q.target)
-        try {
-          while (current.more && current.messages[0]?.id > q.at) {
-            const before = current.messages[0].id
-            await olderPage()
-            if (!active() || current?.thread.id !== key) return
-            if (current.messages[0]?.id === before) break
+    showQuote(
+      anchor,
+      quoteLabel(q),
+      html,
+      q.at || q.target
+        ? async () => {
+            if (current?.thread.id !== key) return
+            if (q.kind === 'paper') return openSheet('references', q.target, { link: true })
+            if (q.kind !== 'message')
+              return navigate(
+                q.kind === 'lean' && !view().f?.nodes.has(q.target) ? 'block' : 'node',
+                q.target,
+              )
+            try {
+              while (current.more && current.messages[0]?.id > q.at) {
+                const before = current.messages[0].id
+                await olderPage()
+                if (!active() || current?.thread.id !== key) return
+                if (current.messages[0]?.id === before) break
+              }
+              const line = $('ownerHistory').querySelector(`[data-message="${q.at}"]`)
+              if (!line) return toast(tr('未找到原消息', 'Original message not found'))
+              line.scrollIntoView({ block: 'center' })
+              line.focus({ preventScroll: true })
+              if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+                line.animate([{ backgroundColor: 'var(--soft)' }, { backgroundColor: 'transparent' }], 900)
+            } catch (e) {
+              fail(e)
+            }
           }
-          const line = $('ownerHistory').querySelector(`[data-message="${q.at}"]`)
-          if (!line) return toast(tr('未找到原消息', 'Original message not found'))
-          line.scrollIntoView({ block: 'center' })
-          line.focus({ preventScroll: true })
-          if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
-            line.animate([{ backgroundColor: 'var(--soft)' }, { backgroundColor: 'transparent' }], 900)
-        } catch (e) {
-          fail(e)
-        }
-      } : null)
+        : null,
+    )
   }
   function previewClaim(index) {
     const d = draft()
@@ -1884,7 +1894,7 @@ export function installPilot({
     { glyph = 'settings', receipt = '', issue, extra = '', attrs = '', state = '' } = {},
   ) {
     return `<details class="pilotProposal pilotFold ${cls}" data-phase="${state || (receipt ? 'done' : 'ready')}" ${receipt ? '' : 'open'} ${attrs}>
-      <summary>${ic(state === 'past' ? 'history' : receipt && !state ? 'tick' : glyph, 16)}<strong>${title}</strong>${receipt ? `<span class="opReceipt" role="status"><button type="button" ${feedback && Number.isSafeInteger(issue) ? 'data-pilot="openIssue" data-issue="'+issue+'"' : 'disabled'}>${esc(receipt)}</button></span>` : ''}
+      <summary>${ic(state === 'past' ? 'history' : receipt && !state ? 'tick' : glyph, 16)}<strong>${title}</strong>${receipt ? `<span class="opReceipt" role="status"><button type="button" ${feedback && Number.isSafeInteger(issue) ? 'data-pilot="openIssue" data-issue="' + issue + '"' : 'disabled'}>${esc(receipt)}</button></span>` : ''}
         ${extra}${ic('down', 15)}</summary>${body}</details>`
   }
   function commissionCard(card, id) {
@@ -2186,17 +2196,18 @@ export function installPilot({
     if (card.applied) {
       const receipt = tr('反馈已提交 #', 'Feedback submitted #') + card.receipt,
         p = card.summary
-      const issue=Number(card.receipt)
-      if (!p) return feedback && Number.isSafeInteger(issue)
-        ? btn('openIssue',receipt,'tick','data-issue="'+issue+'"')
-        : `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
+      const issue = Number(card.receipt)
+      if (!p)
+        return feedback && Number.isSafeInteger(issue)
+          ? btn('openIssue', receipt, 'tick', 'data-issue="' + issue + '"')
+          : `<small class="feedbackReceipt">${ic('tick', 15)}${esc(receipt)}</small>`
       const copy = p.copy ? `<section data-submission="${esc(card.proposal)}"></section>` : ''
       return operation(
         'feedbackReceipt',
         esc(p.title),
         `<p>${esc(feedbackTypes[p.category])}${p.images ? ` ${p.images} ${tr('张图片', p.images === 1 ? 'image' : 'images')}` : ''}</p>` +
           copy,
-        { receipt,issue },
+        { receipt, issue },
       )
     }
     if (card.cancelled || card.superseded)
@@ -3749,7 +3760,7 @@ export function installPilot({
     const { pilot: op, at, thread, index, bool } = b.dataset
     const m = current?.messages.find((m) => m.id === Number(at))
     const input = $('ownerText')
-    if(op==='openIssue')return feedback?.open(Number(b.dataset.issue))
+    if (op === 'openIssue') return feedback?.open(Number(b.dataset.issue))
     if (op === 'recoverDraft') return recoverDraft()
     if (op === 'sourceClaim') return visitSource(m?.claim_refs?.[Number(index)])
     if (op === 'sourceProject') return visitSource(m?.card?.project_sources?.[Number(index)])

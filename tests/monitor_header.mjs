@@ -50,11 +50,16 @@ try {
   assert.equal(await p.locator('header :is(#language, .settingsLanguage)').count(), 0)
   assert.equal(await nav.locator('button').count(), 4)
   assert.deepEqual(
-    await p.locator('header .panelLink:visible').evaluateAll((links) => links.map((el) => el.getAttribute('aria-label')).sort()),
+    await p
+      .locator('header .panelLink:visible')
+      .evaluateAll((links) => links.map((el) => el.getAttribute('aria-label')).sort()),
     ['Claims', 'Lean library', 'Logs', 'Papers', 'Pilot chat', 'Search results', 'Settings'],
   )
   assert.equal(await p.locator('header #myFeedback').count(), 0)
-  assert.match(await p.locator('header [data-pilot=preferences]').getAttribute('title'), /Right-click to capture feedback/)
+  assert.match(
+    await p.locator('header [data-pilot=preferences]').getAttribute('title'),
+    /Right-click to capture feedback/,
+  )
 
   async function checkHeader(width) {
     if (width) await p.setViewportSize({ width, height: 760 })

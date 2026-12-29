@@ -205,7 +205,7 @@ try {
     await brief.waitFor()
     assert.match(await brief.innerText(), /交付已验收.*已证明 1\/1/s)
     assert.doesNotMatch(await brief.innerText(), /依赖|最近验收|计划外引用|详情/)
-    assert.equal(await p.locator('#journalReviewList,[data-list=journalReview]').count(),0)
+    assert.equal(await p.locator('#journalReviewList,[data-list=journalReview]').count(), 0)
     await p.click('#logFind')
     await p.fill('#logTools input', 'Remarks')
     const hit = p.locator('.logHit [data-log-event]')
@@ -759,7 +759,7 @@ try {
   assert.deepEqual(await stats.locator('.usage b').allTextContents(), ['3 / 8', '2 / 2'])
   assert.equal(await stats.locator('[data-list=leanQueue] b').textContent(), '1')
   assert.equal(await stats.locator('[data-list=queue] b').textContent(), '3')
-  assert.equal(await sheet.locator('[data-list=journalReview],#journalReviewList').count(),0)
+  assert.equal(await sheet.locator('[data-list=journalReview],#journalReviewList').count(), 0)
   const lean = stats.locator('[data-pool=lean] .usage')
   assert.match(await lean.getAttribute('aria-label'), /Lean 并发 自动.*内存压力较高/s)
   await lean.hover()
@@ -814,30 +814,36 @@ try {
   assert.equal(await sheet.locator('#queueList .task').count(), 3)
   await p.setViewportSize({ width: 1280, height: 800 })
   // No waiters, active use, zero use and absent readings are distinct.
-  const saved={...sample}
-  Object.assign(sample, alternativeReplay, {id:'sample',event_count:alternativeReplay.events.length,
-    events:alternativeReplay.events.map((e,i,arr)=>({...e,time:new Date(Date.now()-5000*(arr.length-i)).toISOString()})),
-    resources:{model:{running:1,limit:8,waiting:0},lean:{running:0,limit:2,waiting:0}}})
+  const saved = { ...sample }
+  Object.assign(sample, alternativeReplay, {
+    id: 'sample',
+    event_count: alternativeReplay.events.length,
+    events: alternativeReplay.events.map((e, i, arr) => ({
+      ...e,
+      time: new Date(Date.now() - 5000 * (arr.length - i)).toISOString(),
+    })),
+    resources: { model: { running: 1, limit: 8, waiting: 0 }, lean: { running: 0, limit: 2, waiting: 0 } },
+  })
   await p.goto('http://tenon.test/?run=sample&panel=journal')
   await stats.waitFor()
-  assert.deepEqual(await stats.locator('.usage b').allTextContents(),['1 / 8','0 / 2'])
-  assert.deepEqual(await stats.locator('.resourceRow > span:last-child b').allTextContents(), ['0','0'])
-  assert.equal(await stats.locator('.used').count(),1)
-  assert.equal(await stats.locator('i').count(),10)
-  assert.equal(await sheet.locator('[data-list=journalReview]').count(),0)
-  if(process.env.SCREENSHOTS) await sheet.screenshot({path:process.env.SCREENSHOTS+'/usage.png'})
+  assert.deepEqual(await stats.locator('.usage b').allTextContents(), ['1 / 8', '0 / 2'])
+  assert.deepEqual(await stats.locator('.resourceRow > span:last-child b').allTextContents(), ['0', '0'])
+  assert.equal(await stats.locator('.used').count(), 1)
+  assert.equal(await stats.locator('i').count(), 10)
+  assert.equal(await sheet.locator('[data-list=journalReview]').count(), 0)
+  if (process.env.SCREENSHOTS) await sheet.screenshot({ path: process.env.SCREENSHOTS + '/usage.png' })
   const meterHeight = (await stats.boundingBox()).height
   await p.click('#logFind')
-  await p.fill('#logTools input','zz-missing')
-  await p.waitForFunction(()=> !document.querySelector('.ongoing'))
-  assert.equal(await stats.count(),1)
-  assert.equal(await stats.locator('.resourceRow:visible').count(),2)
-  sample.resources=null
-  await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await p.fill('#logTools input', 'zz-missing')
+  await p.waitForFunction(() => !document.querySelector('.ongoing'))
+  assert.equal(await stats.count(), 1)
+  assert.equal(await stats.locator('.resourceRow:visible').count(), 2)
+  sample.resources = null
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await stats.locator('[data-pool=lean] .usage b:has-text("—")').waitFor()
-  assert.deepEqual(await stats.locator('.usage b').allTextContents(),['—','—'])
-  assert.equal((await stats.boundingBox()).height,meterHeight)
-  Object.assign(sample,saved)
+  assert.deepEqual(await stats.locator('.usage b').allTextContents(), ['—', '—'])
+  assert.equal((await stats.boundingBox()).height, meterHeight)
+  Object.assign(sample, saved)
   // A memory hold precedes Lean admission. Its age is live, sampled by the
   // scheduler, and must not import current readings into historical frames.
   const hold = structuredClone(dispatchRun.events.at(-1))

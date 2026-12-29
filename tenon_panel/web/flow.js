@@ -242,9 +242,9 @@ function staleDraft(task, data, job) {
 // edit. Keep only receipt metadata for the timeline, search and summaries.
 function journalEvent(event, frame) {
   const d = event.data
-  const failure = frame.failures?.get(event.id) ||
-    (event.kind==='resume_failed' ? failureText('failed',d.detail) : null)
-  if (failure) return { ...event, data:{ ...d, detail:failure.text, failure } }
+  const failure =
+    frame.failures?.get(event.id) || (event.kind === 'resume_failed' ? failureText('failed', d.detail) : null)
+  if (failure) return { ...event, data: { ...d, detail: failure.text, failure } }
   if (event.kind !== 'tool_call' || d.tool !== 'proof.edit') return event
   const { role, task, goal, job, job_id, task_id, workspace, tool, outcome, duration_ms } = d
   const data = { role, task, goal, job, job_id, task_id, workspace, tool, outcome, duration_ms }
@@ -1000,14 +1000,23 @@ export function* flowSteps(run, f, batch = Infinity) {
     } else if (k === 'state' && own(halt, d.state)) {
       const issue = quotaIssue(d.state, d.detail)
       const answered =
-        f.refutationDelivery && d.state === f.state &&
+        f.refutationDelivery &&
+        d.state === f.state &&
         !f.events.some((event) => event.id > e.id && (event.kind === 'start' || event.kind === 'state'))
       const skipped = tasks.at(-1)
       if (answered) notice(e, 'system', tr('交付含已证伪目标', 'Delivery includes refuted targets'), d.detail)
       else if (d.failure)
-        notice(e, 'system', d.failure.recovered ? tr('运行已恢复','Run resumed') :
-          d.failure.kind==='protocol' ? tr('Codex CLI 不兼容', 'Incompatible Codex CLI') : halt[d.state],
-          d.failure.text,d.state)
+        notice(
+          e,
+          'system',
+          d.failure.recovered
+            ? tr('运行已恢复', 'Run resumed')
+            : d.failure.kind === 'protocol'
+              ? tr('Codex CLI 不兼容', 'Incompatible Codex CLI')
+              : halt[d.state],
+          d.failure.text,
+          d.state,
+        )
       else if (
         d.state === 'blocked' &&
         skipped?.events.at(-1)?.kind === 'partial_unchanged' &&
@@ -2083,11 +2092,13 @@ export function taskOutcome(t, frame) {
     }
   }
   const haltEvent = t.role === 'system' && last('state')?.data
-  if (['blocked', 'paused'].includes(haltEvent?.state) && t.status === 'completed') return result('', t.summary)
+  if (['blocked', 'paused'].includes(haltEvent?.state) && t.status === 'completed')
+    return result('', t.summary)
   const stop = t.halt || haltEvent
   if (stop) {
-    if (['failed','interrupted'].includes(stop.state))
-      return haltEvent ? result('', haltEvent.failure?.text || failureText(stop.state,stop.detail).text)
+    if (['failed', 'interrupted'].includes(stop.state))
+      return haltEvent
+        ? result('', haltEvent.failure?.text || failureText(stop.state, stop.detail).text)
         : result(tr('已中断', 'Interrupted'))
     const reason = stop.detail || ''
     const budget = budgetStop(stop.state, reason)

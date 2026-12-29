@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { chromium, webkit } from 'playwright'
 import { chinesePage } from './locale.mjs'
 import { homeFixture } from './home_fixture.mjs'
-const browser = process.env.TEST_WEBKIT ? await webkit.launch({executablePath: process.env.WEBKIT_PATH}) : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const browser = process.env.TEST_WEBKIT
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_PATH })
+  : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
   const p = await chinesePage(browser, { viewport: { width: 990, height: 680 }, reducedMotion: 'reduce' })
   const row = (id, role, text, quotes = []) => ({

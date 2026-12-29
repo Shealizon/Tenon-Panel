@@ -209,13 +209,11 @@ try {
   await p.click('#feedbackPage [data-new]')
   await p.fill('.fbForm [name=title]', '原图复核')
   await p.fill('.fbForm [name=detail]', '保留边界，只遮挡选区。')
-  await p
-    .locator('.fbPicture input[type=file]')
-    .setInputFiles({
-      name: 'sample.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(full.split(',')[1], 'base64'),
-    })
+  await p.locator('.fbPicture input[type=file]').setInputFiles({
+    name: 'sample.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(full.split(',')[1], 'base64'),
+  })
   await picture.waitFor()
   const restored = await picture.evaluate((c) => c.toDataURL())
   await p.click('[data-mark=auto]')

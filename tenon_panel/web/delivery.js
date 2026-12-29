@@ -91,14 +91,13 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
               : run.owner === 'llm' && run.scope
                 ? t('未生成', 'Unavailable')
                 : t('无', 'None')
-    const state =
-      f.refutationDelivery
-        ? t('已交付 · 含已证伪目标', 'Delivered · Includes refuted targets')
-        : f.refutationReview
-          ? t('证伪交付待复核', 'Refutation delivery needs review')
-          : budgetStop(run.state, run.detail)
-            ? t('预算暂停', 'Budget pause')
-            : names[run.state] || run.state
+    const state = f.refutationDelivery
+      ? t('已交付 · 含已证伪目标', 'Delivered · Includes refuted targets')
+      : f.refutationReview
+        ? t('证伪交付待复核', 'Refutation delivery needs review')
+        : budgetStop(run.state, run.detail)
+          ? t('预算暂停', 'Budget pause')
+          : names[run.state] || run.state
     return `<dl class="dtSummary">
       <dt>${t('运行状态', 'Run')}</dt><dd>${esc(state)}</dd>
       ${f.receipt ? `<dt>${t('交付记录', 'Delivery record')}</dt><dd>${f.receipt.accepted ? t('已验收', 'Accepted') : esc(deliverySummary({ data: f.receipt }))}</dd>` : ''}
