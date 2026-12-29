@@ -84,6 +84,40 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(all("file_code" not in b for b in data["blocks"]))
         return {b["name"]: b for b in data["blocks"]}
 
+    def test_only_the_owner_can_read_the_matching_rejected_submission(self):
+        from tenon_runtime.state import encode
+
+        self.db.executescript("""
+            ALTER TABLE jobs ADD COLUMN result;
+            CREATE TABLE events(id INTEGER PRIMARY KEY, kind, data);
+        """)
+        candidate = dict(
+            proof="  exact saved", parts=[], base="basis", author="worker", revision=1, modules=[], reuse=[]
+        )
+        receipt = dict(
+            task="result",
+            job_id=7,
+            tool="proof.submit",
+            run_id=self.rid,
+            base="basis",
+            author="worker",
+            revision=1,
+            candidate=digest(encode(candidate).encode()),
+        )
+        self.db.execute("INSERT INTO jobs VALUES(7,'result','rejected','main',?)", (encode(candidate),))
+        self.db.execute("INSERT INTO events VALUES(11,'integration_failed',?)", (encode(receipt),))
+        self.db.execute("INSERT INTO events VALUES(12,'rejected',?)", (encode(dict(goal="result", job=7)),))
+        self.db.commit()
+        self.get("/rejected/12", 404)
+        self.server.interactive = True
+        self.assertEqual(self.get("/rejected/11"), {})
+        self.assertEqual(self.get("/rejected/12"), dict(event=12, goal="result", proof=candidate["proof"]))
+        self.db.execute("UPDATE jobs SET result=?", (encode(dict(candidate, proof="  exact final")),))
+        self.db.commit()
+        self.assertEqual(self.get("/rejected/12"), {})
+        with patch("tenon_runtime.monitor_library._local_owner", return_value=False):
+            self.assertNotIn("proof", self.get("/rejected/12", 404))
+
     def test_signatures_reuse_negation_and_full_file_context(self):
         (self.src / "Base.lean").write_text("def Main.inc (n : Nat) := n+1\n")
         self.target["modules"] = [
@@ -434,9 +468,14 @@ class LibraryTests(unittest.TestCase):
         def status():
             return self.catalog()[decl]["status"]
 
+        log.write_text(
+            json.dumps(dict(audit, mathlib_refs=["Real.sq_sqrt", "/tmp/private", "bad name", "saved_body"]))
+        )
         self.assertEqual(status(), "draft")
+        self.assertNotIn("mathlib_refs", self.catalog()[decl])
         ops.write_text(json.dumps(op))
         self.assertEqual(status(), "verified")
+        self.assertEqual(self.catalog()[decl]["mathlib_refs"], ["saved_body", "Real.sq_sqrt"])
         self.db.execute("UPDATE run SET state='completed'")
         self.db.commit()
         (self.run / "delivery.json").write_text(

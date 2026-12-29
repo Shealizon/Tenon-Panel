@@ -2,38 +2,139 @@
 
 import argparse
 import hashlib
+import json
 import os
 import platform
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import venv
+from zipfile import BadZipFile, ZipFile
 
 HERE = Path(__file__).resolve().parent
 WHEELS = HERE / "wheels"
 
 
-def install():
-    manifest = (WHEELS / "SHA256SUMS").read_bytes()
+MANIFEST_SHA256 = None  # Set in the Windows release, never inferred from an installed copy.
+CONFLICT = "Tenon package mismatch. 配套版本或安装文件不一致，请使用原完整发行包。"
+
+
+def _regular(path):
+    info = path.lstat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or getattr(info, "st_file_attributes", 0) & 0x400
+        or path.resolve() != path
+    ):
+        raise ValueError(CONFLICT)
+    return info
+
+
+def _release():
+    sums = WHEELS / "SHA256SUMS"
+    if _regular(sums).st_size > 1024:
+        raise ValueError(CONFLICT)
+    manifest = sums.read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != MANIFEST_SHA256:
+        raise ValueError(CONFLICT)
     wheels = sorted(WHEELS.glob("*.whl"))
-    hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in wheels}
-    expected = {name: digest for digest, name in (s.split() for s in manifest.decode("ascii").splitlines())}
-    if hashes != expected or len(hashes) != 2:
-        raise ValueError("Wheel checksum failed. Please download the complete release again.")
+    if len(wheels) != 2:
+        raise ValueError(CONFLICT)
+    core, panel = wheels
+    hashes = {}
+    for wheel in wheels:
+        if _regular(wheel).st_size > 64 * 1024 * 1024:
+            raise ValueError(CONFLICT)
+        hashes[wheel.name] = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    if manifest.decode("ascii").splitlines() != [f"{d}  {n}" for n, d in hashes.items()]:
+        raise ValueError(CONFLICT)
+    with ZipFile(panel) as archive:
+        spec = json.loads(archive.read("tenon_panel/installers.json")).get(core.name)
+    if (
+        not core.name.startswith("tenon_lean-")
+        or panel.name != core.name.replace("tenon_lean-", "tenon_panel-", 1)
+        or spec != dict(sha256=hashes[core.name], bytes=core.stat().st_size)
+    ):
+        raise ValueError(CONFLICT)
+    return wheels, manifest
+
+
+def _installed(site, wheels):
+    # Check the actual files before Python imports even the launcher. The
+    # interpreter ignores existing bytecode under these package directories.
+    if os.path.lexists(site / "core.json"):
+        raise ValueError(CONFLICT)
+    remaining = set()
+    budget = 8192
+    for package in ("tenon", "tenon_runtime", "tenon_panel"):
+        pending = [site / package]
+        while pending:
+            folder = pending.pop()
+            info = folder.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & 0x400
+                or folder.resolve() != folder
+            ):
+                raise ValueError(CONFLICT)
+            for path in folder.iterdir():
+                budget -= 1
+                if budget < 0:
+                    raise ValueError(CONFLICT)
+                info = path.lstat()
+                if getattr(info, "st_file_attributes", 0) & 0x400 or stat.S_ISLNK(info.st_mode):
+                    raise ValueError(CONFLICT)
+                if stat.S_ISDIR(info.st_mode):
+                    if path.name != "__pycache__":
+                        pending.append(path)
+                else:
+                    remaining.add(path.relative_to(site).as_posix())
+    for wheel, prefixes in zip(wheels, (("tenon/", "tenon_runtime/"), ("tenon_panel/",))):
+        with ZipFile(wheel) as archive:
+            for item in archive.infolist():
+                if item.is_dir() or not item.filename.startswith(prefixes):
+                    continue
+                name = item.filename
+                if (
+                    name not in remaining
+                    or _regular(site / name).st_size != item.file_size
+                    or (site / name).read_bytes() != archive.read(item)
+                ):
+                    raise ValueError(CONFLICT)
+                remaining.remove(name)
+    if remaining:
+        raise ValueError(CONFLICT)
+
+
+def install():
+    wheels, manifest = _release()
 
     # Keep upgrades away from the interpreter in use and from proof workspaces.
     build = f"py{sys.version_info.major}{sys.version_info.minor}-" + hashlib.sha256(manifest).hexdigest()[:16]
     base = Path(os.environ["LOCALAPPDATA"]) / "Tenon" / "app" / build
     python = base / "Scripts" / "python.exe"
     marker = base / ".ready"
+    if base.resolve() != base:
+        raise ValueError(CONFLICT)
     if not python.is_file() or not marker.is_file():
         import msvcrt
 
         base.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with (base / ".install").open("a+b") as lock:
+        lockfile = base / ".install"
+        if os.path.lexists(lockfile):
+            _regular(lockfile)
+        with lockfile.open("a+b") as lock:
+            if not os.path.samestat(os.fstat(lock.fileno()), _regular(lockfile)):
+                raise ValueError(CONFLICT)
             msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
             if not python.is_file() or not marker.is_file():
+                if any(p.name != ".install" for p in base.iterdir()):
+                    raise ValueError(
+                        "Incomplete installation. 此版本安装不完整，已保留原目录，请联系维护人员。"
+                    )
                 print("Installing Tenon from local wheels…", flush=True)
                 venv.EnvBuilder(with_pip=True).create(base)
                 subprocess.run(
@@ -53,8 +154,18 @@ def install():
                     ],
                     check=True,
                 )
-                marker.touch()
-    return [str(python), "-I", "-X", "utf8", "-B"]
+                _installed(base / "Lib/site-packages", wheels)
+                marker.touch(exist_ok=False)
+                return _command(python, marker)
+    _installed(base / "Lib/site-packages", wheels)
+    return _command(python, marker)
+
+
+def _command(python, marker):
+    _regular(python)
+    _regular(marker)
+    # -B suppresses writes only. A regular file cannot contain a stale .pyc.
+    return [str(python), "-I", "-X", "utf8", "-B", "-X", f"pycache_prefix={marker}"]
 
 
 def check(python, lean):
@@ -69,7 +180,7 @@ def check(python, lean):
         env = dict(
             os.environ,
             TENON_HOME=str(Path(tmp) / "home"),
-            LOCALAPPDATA=str(Path(tmp) / "local"),
+            TENON_FEEDBACK_HOME="local",
             CODEX_HOME=str(Path(tmp) / "codex"),
             TENON_CODEX="missing-tenon-smoke",
             PYTHONUTF8="1",
@@ -88,17 +199,22 @@ def check(python, lean):
         needs_desktop = False
         for suite in suites:
             print(f"\n{suite[0]}", flush=True)
+            suite_env = env.copy()
             prefix = []
             if lean and suite[0] == "test_native_port.py":
-                # Pick up Elan installed by the desktop even on an unchanged PATH.
+                # Discover Elan in the same tools and LOCALAPPDATA paths as Start.cmd.
                 prefix = [
                     "-c",
                     "from tenon_panel.setup_service import environment; import runpy,sys; "
                     "environment(); sys.argv.pop(0); runpy.run_path(sys.argv[0],run_name='__main__')",
                 ]
             else:
-                env["TENON_TOOLS_HOME"] = str(Path(tmp) / "tools")
-            result = subprocess.run([*python, *prefix, HERE / suite[0], *suite[1:], "-v"], cwd=tmp, env=env)
+                suite_env.update(
+                    LOCALAPPDATA=str(Path(tmp) / "local"), TENON_TOOLS_HOME=str(Path(tmp) / "tools")
+                )
+            result = subprocess.run(
+                [*python, *prefix, HERE / suite[0], *suite[1:], "-v"], cwd=tmp, env=suite_env
+            )
             if result.returncode == 3 and "SystemVault" in suite:
                 report.append(f"{suite[0]} DESKTOP_REQUIRED")
                 needs_desktop = True
@@ -135,6 +251,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, RuntimeError, ValueError, BadZipFile, subprocess.CalledProcessError) as exc:
         print(exc, file=sys.stderr)
         sys.exit(1)

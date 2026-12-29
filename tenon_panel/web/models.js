@@ -1,7 +1,8 @@
 import { apiFetch, t, systemMessage } from './i18n.js'
+import { accountLabel } from './model.js'
 // The same model picker serves global, project and Pilot settings.
 export const roles = {
-  owner: ['person', 'Owner'],
+  owner: ['tree', 'Manager M0'],
   manager: ['tree', 'Manager'],
   prover: ['agent', 'Prover'],
   doctor: ['diagnose', 'Doctor'],
@@ -132,9 +133,19 @@ export function destinations(catalog, routes) {
     : ''
 }
 export const projectRoles = { default: ['layers', t('项目默认', 'Project')], ...roles }
-export const packButtons = `<div class="modelPack"><b>${t('模型套装', 'Model presets')}</b>
-  <button type="button" data-pack="system">${t('系统配置', 'System roles')}</button>
-  <button type="button" data-pack="uniform" title="${t('所有角色跟随项目默认模型', 'All roles inherit the project model')}">${t('统一模型', 'One model')}</button></div>`
+export function packButtons(models, link = false) {
+  const label = accountLabel(models?.next_account)
+  const text = label && t('下次 ', 'Next ') + label
+  const hint =
+    text && link
+      ? `<button type="button" data-pilot="credentials" title="${t('核对账号与模型', 'Check accounts and models')}">${text}</button>`
+      : text
+        ? `<small>${text}</small>`
+        : ''
+  return `<div class="modelPack"><b>${t('模型套装', 'Model presets')}${hint}</b>
+  <span><button type="button" data-pack="system">${t('系统配置', 'System roles')}</button>
+  <button type="button" data-pack="uniform" title="${t('所有角色跟随项目默认模型', 'All roles inherit the project model')}">${t('统一模型', 'One model')}</button></span></div>`
+}
 // Packs populate editable fields once. They never become a routing policy.
 export function modelPack(kind, defaults, model, effort) {
   return kind === 'system' ? defaults : { model, roles: {}, efforts: { default: effort || null } }
@@ -262,11 +273,16 @@ export function roleEditor(panel, { ic, poll, refresh }) {
       base.capabilities,
       base.labels,
       base.codex_efforts,
+      latest.next_account,
     ])
     // Do not replace a focused picker on live refreshes.
     if (layout !== signature) {
       layout = signature
-      list.innerHTML = packButtons + keys.map((k) => roleRow(ic, k)).join('')
+      list.innerHTML =
+        packButtons(
+          latest,
+          !!panel.closest('.cnScroll') || !!document.querySelector('[data-pilot=preferences]'),
+        ) + keys.map((k) => roleRow(ic, k)).join('')
       for (const input of list.querySelectorAll('[data-role]')) {
         const k = input.dataset.role
         modelChoices(
@@ -311,6 +327,14 @@ export function roleEditor(panel, { ic, poll, refresh }) {
     return pending ? t('未保存', 'Unsaved') : notice
   }
   list.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pilot=credentials]')) {
+      const tab = panel.parentElement.closest('dialog[open]')?.querySelector('[data-tab=connections]')
+      if (tab) {
+        e.stopPropagation()
+        tab.click()
+      } else panel.close()
+      return
+    }
     if (e.target.closest('[data-project=copy]')) {
       const modal = panel.parentElement.closest('dialog[open]') || panel
       modal.close()

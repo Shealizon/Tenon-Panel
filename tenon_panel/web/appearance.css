@@ -1,0 +1,119 @@
+/* Shared by setup, read-only examples and the interactive workspace. */
+:root {
+  color-scheme: light;
+  --ink: #182238;
+  --secondary: #384b6b;
+  --sub: #52627d;
+  --line: #dce3ef;
+  --edge: #bbc9de;
+  --wire-color: #b4c5df;
+  --paper: #f8faff;
+  --surface: #fff;
+  --inset-bg: #f1f4fa;
+  --green: #00735e;
+  --refuted: #b12a42;
+  --warn: #944e08;
+  --violet: #6942ae;
+  --rose: #973676;
+  --sky: #1362a4;
+  --indigo: #414aba;
+  --mark: #ffe9a1;
+  --selected: #c9dbff;
+  --selected-text: #111c33;
+  --blue: var(--day);
+  --blue-dark: var(--deep);
+  --solid: var(--day);
+  --solid-hover: var(--deep);
+  --soft: color-mix(in srgb, var(--blue) 8%, var(--surface));
+  --highlight: color-mix(in srgb, var(--blue) 14%, var(--surface));
+  --accent-line: color-mix(in srgb, var(--blue) 50%, var(--surface));
+  --focus: var(--blue);
+  --positive-bg: color-mix(in srgb, var(--green) 10%, var(--surface));
+  --negative-bg: color-mix(in srgb, var(--refuted) 8%, var(--surface));
+  --warning-bg: color-mix(in srgb, var(--warn) 9%, var(--surface));
+  --violet-bg: color-mix(in srgb, var(--violet) 10%, var(--surface));
+  --glass: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #e8eef9;
+  --secondary: #c6d2e6;
+  --sub: #aebed6;
+  --line: #34425b;
+  --edge: #536782;
+  --wire-color: #506787;
+  --paper: #101620;
+  --surface: #182131;
+  --inset-bg: #212c40;
+  --green: #61dbb9;
+  --refuted: #ff98a7;
+  --warn: #ffc070;
+  --violet: #c6a8ff;
+  --rose: #f5a9d9;
+  --sky: #85cfff;
+  --indigo: #afbaff;
+  --mark: #6c4c10;
+  --selected: #445c95;
+  --selected-text: #fff;
+  --blue: var(--night);
+  --blue-dark: color-mix(in srgb, var(--night) 78%, white);
+}
+:root,
+[data-palette='ocean'] {
+  --day: #2d50e5;
+  --deep: #193bc8;
+  --night: #9ebaff;
+  --glow: #4c88ff;
+  --echo: #8f77ff;
+  --origin: 12% 17%;
+  --end: 89% 72%;
+}
+[data-palette='pine'] {
+  --day: #006f70;
+  --deep: #005558;
+  --night: #71ddda;
+  --glow: #19b9a3;
+  --echo: #78b968;
+  --origin: 87% 18%;
+  --end: 11% 65%;
+}
+[data-palette='iris'] {
+  --day: #7840b1;
+  --deep: #5c278f;
+  --night: #d3afff;
+  --glow: #9b68ee;
+  --echo: #ee81b9;
+  --origin: 32% 0%;
+  --end: 89% 43%;
+}
+[data-palette='clay'] {
+  --day: #ab492c;
+  --deep: #87361d;
+  --night: #ffb796;
+  --glow: #f28650;
+  --echo: #eda426;
+  --origin: 82% 76%;
+  --end: 13% 26%;
+}
+::selection {
+  background: var(--selected);
+  color: var(--selected-text);
+}
+/* Existing hover transitions must not fade old text across a new background. */
+:root[data-recolor] :is(button, input, textarea, .entity, .mapNode, .cnLine) {
+  transition: none !important;
+}
+:focus-visible {
+  outline-color: var(--focus);
+}
+::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+mark {
+  color: var(--ink);
+  background: var(--mark);
+}
+:root[data-theme='dark'] :is(img[src$='/lean.svg'], img[src$='/community.svg']) {
+  filter: invert(1);
+}

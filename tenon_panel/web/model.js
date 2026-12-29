@@ -1,4 +1,16 @@
 import { t as tr, isEnglish } from './i18n.js'
+export const pathName = (path = '') => path.split(/[\\/]/).filter(Boolean).pop() || path
+
+// Local labels are hashes of connection IDs. Never interpolate arbitrary account data.
+export function accountLabel(ref) {
+  if (ref === 'codex:local') return tr('Codex · 跟随本机登录', 'Codex · Local sign-in')
+  if (ref === 'codex:out') return tr('Codex · 未登录', 'Codex · Signed out')
+  if (ref === 'api:out') return tr('API · 不可用', 'API · Unavailable')
+  const match = /^(codex|deepseek|api|opencode-go):([0-9a-f]{20})$/.exec(ref)
+  if (!match) return ''
+  const names = { codex: 'Codex', deepseek: 'DeepSeek', api: 'API', 'opencode-go': 'OpenCode Go' }
+  return names[match[1]] + ' · ' + match[2].slice(0, 6).toUpperCase()
+}
 export const verdictIcon = { accepted: 'tick', proved: 'tick', refuted: 'cross' }
 export const runModes = {
   economy: {
@@ -18,11 +30,83 @@ export function concurrencyOptions(limit, lean = false) {
     Array.from({ length: limit }, (_, i) => `<option>${i + 1}</option>`).join('')
   )
 }
+export const candidateRecheck = (run) =>
+  !!(run?.budget?.hit?.length && run.actions?.includes('recheck') && run.progress?.ready?.length)
 export const budgetStop = (state, detail) =>
-  state === 'blocked' &&
-  /^(本轮已用完 .+ 次模型调用|已收到 .+ 轮响应|Token 用量记录不完整|Token 已用 |订阅剩余 |无法读取有效的订阅剩余额度)/.test(
+  (state === 'blocked' || state === 'paused') &&
+  /^(本轮已用完 .+ 次模型调用|已收到 .+ 轮响应|Token 用量记录不完整|Token 已用 |API (?:费用|预估费用)|订阅剩余 |无法读取有效的订阅剩余额度)/.test(
     detail,
   )
+export function budgetMessage(detail, historical) {
+  const reason = (detail || '').replace(/。(?:可用 resume --extra-turns N 追加.*)?$/, '')
+  const turns = !historical && reason.match(/^本轮已用完 (\d+) 次模型调用$/)
+  if (turns)
+    return tr(`已用完 ${turns[1]} 次，调整后手动继续`, `${turns[1]} requests used. Adjust, then resume.`)
+  return (
+    reason +
+    (historical
+      ? tr('，当时已暂停', '. Paused at this point')
+      : tr('，调整预算后需手动继续', '. Adjust the budget, then resume manually'))
+  )
+}
+
+// Replay only automatic debits. Never expose a future quota sample or re-use
+// cumulative thread totals. Older event streams must reconcile with the meter.
+export function replayBudget(run, cut) {
+  const b = run.budget
+  if (!b || run.events_truncated) return null
+  const active = new Set()
+  const previous = run.events.find((e) => e.kind === 'prepared')?.data.previous_usage
+  let total = previous?.tokens || 0,
+    calls = previous?.requests || 0,
+    responses = previous?.responses || 0,
+    cost = previous?.api_cents || 0
+  const view = {
+    ...b,
+    hit: [],
+    windows: [],
+    quota_fresh: false,
+    observed_at: null,
+    in_flight: 0,
+    tokens: total,
+    turns: calls,
+    responses,
+    api_cents: cost,
+  }
+  for (const { id, kind, agent, data: d } of run.events) {
+    if (kind === 'start') active.clear()
+    else if (kind === 'model_request') {
+      active.add(agent)
+      calls++
+    } else if (kind === 'request_rejected' && d.local_denial && active.delete(agent)) calls--
+    else if (kind === 'model_result' && active.delete(agent)) {
+      if (d.success) responses++
+    } else if (kind === 'token_usage' && active.has(agent)) {
+      total += d.charged_tokens ?? d.last ?? 0
+      cost += d.api_cents || 0
+    } else continue
+    if (id <= cut)
+      Object.assign(view, { tokens: total, turns: calls, responses, api_cents: cost, in_flight: active.size })
+  }
+  if (calls !== b.turns || responses !== b.responses) return null
+  if (total !== b.tokens || !b.token_complete) {
+    view.tokens = null
+    view.token_complete = false
+  }
+  if (Math.abs(cost - (b.api_cents || 0)) > 1e-6) view.api_incomplete = true
+  for (let i = run.events.length - 1; i >= 0 && run.events[i].id > cut; i--) {
+    const { kind, data: d } = run.events[i]
+    if (kind === 'budget_changed') {
+      if (!d.previous || !d.changes) return null
+      for (const key of Object.keys(d.changes)) {
+        if (!Object.hasOwn(d.previous, key)) return null
+        view[key] = d.previous[key]
+      }
+    } else if (kind === 'start' && d.extra_turns) view.max_turns -= d.extra_turns
+  }
+  return view
+}
+
 export function quotaIssue(state, detail) {
   if (state !== 'blocked' || !detail?.startsWith('无法读取有效的订阅剩余额度')) return ''
   // Older records contain no diagnosis, only a generic login suggestion.
@@ -95,7 +179,35 @@ export const statusName = {
   waiting: tr('待决定', 'Decision pending'),
   stopped: tr('已停止', 'Stopped'),
 }
-const outcomes = { proved: 'accepted', refuted: 'refuted', blocked: 'blocked' }
+// A request, a negative job, a verifier event and a delivery have different scopes.
+export function refutationEvent(d) {
+  return (
+    typeof d.goal === 'string' &&
+    d.goal &&
+    ((d.actor === 'system:verifier' && d.actor_type === 'system' && d.role === 'verifier') ||
+      (d.actor == null && d.actor_type == null && [undefined, 'director', 'verifier'].includes(d.role)))
+  )
+}
+
+export function registrationIssue(d) {
+  if (d.outcome === 'success' && d.ok !== false) return ''
+  if (d.outcome === 'waiting') return tr('否定检验等待登记', 'Negation check awaiting registration')
+  if (!['denied', 'failed'].includes(d.outcome))
+    return tr('否定检验登记待确认', 'Negation registration unconfirmed')
+  const action =
+    d.outcome === 'denied'
+      ? tr('否定检验未获准登记', 'Negation registration denied')
+      : tr('否定检验登记失败', 'Negation registration failed')
+  // These calls normally persist only a class, never the exception text.
+  const type = ['ProofError', 'RunError', 'RouteBusy', 'ValueError', 'PermissionError'].includes(d.error_type)
+    ? d.error_type
+    : ''
+  const recorded = [d.detail, d.reason].find((s) => typeof s === 'string' && s.trim())
+  const missing = tr('未记录具体原因', 'No specific reason recorded')
+  return action + ' · ' + (recorded || (type ? type + ' · ' + missing : missing))
+}
+
+const outcomes = { proved: 'accepted', blocked: 'blocked' }
 const jobKinds = new Set([
   'assigned',
   'delivered',
@@ -109,6 +221,106 @@ const jobKinds = new Set([
   'released',
   'superseded',
 ])
+// Job IDs belong to one goal. A task ID may survive several attempts.
+// Consume only the displayed prefix, in journal order. Never infer succession
+// from the worker, text, wall clock or the magnitude of a job number.
+function assignmentHistory() {
+  const current = new Map(),
+    owner = new Map()
+  const valid = (id) => Number.isSafeInteger(id) && id > 0
+  function stale(key, id) {
+    return owner.has(id) && (owner.get(id) !== key || current.get(key)?.id !== id)
+  }
+  function observe(e) {
+    const { kind, data: d } = e
+    if (!jobKinds.has(kind) && kind !== 'condition_closed') {
+      if ((kind === 'building' || kind === 'proving') && stale(targetOf(e), d.job ?? d.job_id))
+        return 'previous'
+      return
+    }
+    const key = targetOf(e),
+      prior = current.get(key),
+      id = d.job ?? d.job_id,
+      from = d.previous_job,
+      to = d.replacement
+    if (!key) return 'unknown'
+    // Older projections can lose a recovered delivery's predecessor. Keep
+    // the rejection visible, but do not let a stray acceptance revive it.
+    // A linked successor gets its own record below.
+    if (prior?.rejected && kind === 'delivered' && d.recovered === true && id !== prior.id)
+      prior.recoveryGap = true
+    if (kind === 'assigned' && (!valid(id) || (d.job_id != null && id !== d.job_id))) {
+      if (prior) prior.unclear = true
+      else current.set(key, { unclear: true })
+      if (id == null && !prior?.id && from == null && to == null) return
+      return 'unknown'
+    }
+    if (d.job != null && d.job_id != null && d.job !== d.job_id) return 'unknown'
+    if (id == null) {
+      // Legacy journals with no numbers can document an old receipt. It
+      // cannot close a numbered assignment or create a new proof verdict.
+      if (prior?.id || from != null || to != null) return 'unknown'
+      if (kind === 'accepted' && !recoveredAcceptance(e)) return 'legacy'
+      return
+    }
+    if (!valid(id) || (owner.has(id) && owner.get(id) !== key)) return 'unknown'
+    if (stale(key, id)) return 'previous'
+    if (kind === 'accepted' && (to != null || (d.task && d.goal && d.task !== d.goal))) return 'unknown'
+    if (typeof d.task_id === 'string' && d.task_id.startsWith('prove:') && d.task_id !== 'prove:' + key)
+      return 'unknown'
+    if (from != null && (!valid(from) || id === from || (owner.has(from) && owner.get(from) !== key)))
+      return 'unknown'
+    if (to != null && (!valid(to) || id === to || owner.has(to) || (prior?.next && prior.next !== to)))
+      return 'unknown'
+    const changed = prior && prior.id !== id
+    if (changed) {
+      if (from != null && from !== prior.id) {
+        if (prior.next === id) prior.conflict = true
+        return 'unknown'
+      }
+      if (kind !== 'assigned') {
+        if (!promoting(kind) && kind !== 'conditional_checking') return 'unknown'
+        if (prior.conflict && from == null) return 'unknown'
+        if (prior.next ? prior.next !== id : from !== prior.id) return 'unknown'
+      }
+    } else if (prior) {
+      if (prior.next || (prior.retired && kind !== 'assigned')) return 'previous'
+      if (prior.unclear && kind === 'accepted') return 'unknown'
+      if (
+        prior.recoveryGap &&
+        (kind === 'applying' || kind === 'accepted' || (kind === 'delivered' && d.recovered !== true))
+      )
+        return 'unknown'
+      if (from != null && from !== prior.from) return 'unknown'
+      if (prior.task && d.task_id && d.task_id !== prior.task && kind !== 'assigned') return 'unknown'
+      if (kind === 'accepted' && prior.accepted) return 'duplicate'
+    } else if (from != null) {
+      if (!promoting(kind) && kind !== 'assigned' && kind !== 'conditional_checking') return 'unknown'
+      owner.set(from, key)
+    }
+    const active = !prior || changed ? { id, from: prior?.id ?? from } : prior
+    active.task = d.task_id || active.task
+    if (kind === 'assigned') active.unclear = false
+    if (kind === 'assigned' || kind === 'delivered') active.recoveryGap = false
+    active.rejected = kind === 'rejected'
+    active.next = to
+    active.retired = kind === 'superseded' || kind === 'released'
+    active.accepted = kind === 'accepted'
+    current.set(key, active)
+    owner.set(id, key)
+  }
+  function staleSnapshot(job) {
+    const prior = current.get(job.goal)
+    if (job.state === 'accepted' && !valid(job.id)) return true
+    if (stale(job.goal, job.id)) return true
+    return (
+      job.state === 'accepted' &&
+      prior &&
+      (prior.unclear || prior.recoveryGap || prior.retired || prior.next || prior.id !== job.id)
+    )
+  }
+  return { observe, stale, staleSnapshot }
+}
 const promoting = (state) => state === 'applying' || state === 'delivered'
 const matchingJob = (job, id) => (job?.id != null && id != null && job.id !== id ? undefined : job)
 const working = new Set([
@@ -139,6 +351,13 @@ export const time = (date, long = false) => {
     (long ? pad(d.getMonth() + 1) + tr(' 月 ', '/') + pad(d.getDate()) + tr(' 日  ', ' ') : '') +
     [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':')
   )
+}
+// Local calendar dates, including the year across New Year and DST boundaries.
+export function localDay(date) {
+  const d = new Date(date)
+  return date && Number.isFinite(+d)
+    ? [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+    : ''
 }
 // Replays stop at the selected event. A live snapshot supplies the closed
 // intervals and current start independently of the visible event window.
@@ -171,6 +390,21 @@ const isPlan = (e) =>
   e.data.task === 'plan' &&
   !alternativeGoal(e.data)
 const isDeclare = (e) => ['declare', 'declare_bundle'].includes(e.kind)
+export const restoredReceipt = tr('补记验收记录', 'Acceptance record restored')
+export const recoveredAcceptance = (e) => e.kind === 'accepted' && !!e.data.recovered
+export const recoveredDeclaration = (e) => isDeclare(e) && e.data.recovered === true
+export const recoveryLabel = (n) =>
+  tr(`恢复 ${n} 项 Lean 声明`, `Restore ${n} Lean declaration${n === 1 ? '' : 's'}`)
+export const sameRecovery = (prior, next) =>
+  prior?.kind === next.kind &&
+  prior.data.recovered === true &&
+  next.data.recovered === true &&
+  prior.agent === next.agent &&
+  prior.data.batch === next.data.batch &&
+  prior.data.task_id === next.data.task_id &&
+  prior.data.workspace === next.data.workspace &&
+  prior.id + 1 === next.id &&
+  Math.floor(Date.parse(prior.time) / 1000) === Math.floor(Date.parse(next.time) / 1000)
 const isVerify = (e) =>
   e.kind === 'acceptance_started' ||
   e.kind === 'partial_started' ||
@@ -199,6 +433,18 @@ const issueActions = {
   'task.block': blocked,
   stop: blocked,
 }
+// Keep the original reason in the journal and node details. The compact
+// delivery card should show a recorded gap before scheduling commentary.
+export function blockerSummary(reason) {
+  const missing = /(?:缺少|尚缺|仍缺|还缺|尚未证明|未能证明|\b(?:missing|lacks?|remains? unproved)\b)/i
+  const statements = reason.split(/[。；\n]|(?<=\.)\s+/).map((s) => s.trim())
+  const gap = statements.find((s) => missing.test(s))
+  if (!gap) return reason
+  const at = gap.search(missing)
+  const cause = at > 30 && /[，,:：]\s*$/.test(gap.slice(0, at)) ? gap.slice(at) : gap
+  return cause.replace(/`([\w.']+)`/g, '$1')
+}
+
 export function issueOutcome(e) {
   if (e.kind !== 'issue_handled' && e.kind !== 'issue_resolved') return
   const action = e.data.action
@@ -220,18 +466,36 @@ export const branchEvents = {
 export function moments(run) {
   if (run.events_truncated || !run.events.length) return []
   const all = run.events,
+    assignments = assignmentHistory(),
     marks = []
   const mark = (e, label) => {
-    if (marks.at(-1)?.id !== e.id) marks.push({ id: e.id, label, time: e.time })
+    if (marks.at(-1)?.id === e.id) return
+    const item = { id: e.id, label, time: e.time }
+    // A task may invalidate several other claims. Use the recorded subject only.
+    if (e.data.goal && !recoveredDeclaration(e) && !(e.data.goals?.length > 1)) {
+      item.goal = e.data.goal
+      item.kind = e.kind
+    }
+    marks.push(item)
   }
   mark(all[0], stages.source)
   let plan = false,
     scope = false
-  for (const e of all) {
+  for (let i = 0; i < all.length; i++) {
+    const e = all[i]
     const k = e.kind,
       d = e.data
     if (alternativeGoal(d)) {
       if (k === 'model_request') mark(e, tr('备选证明', 'Alternative proof'))
+      continue
+    }
+    if (assignments.observe(e)) continue
+    // A repair backfills declarations already visible from the beginning of the
+    // journal. Compress just its milestones, keeping all event IDs addressable.
+    if (recoveredDeclaration(e)) {
+      const first = i
+      while (i + 1 < all.length && sameRecovery(all[i], all[i + 1])) i++
+      mark(all[i], recoveryLabel(i - first + 1))
       continue
     }
     if (k === 'setup' && ['environment', 'project'].includes(d.task))
@@ -300,7 +564,14 @@ export function moments(run) {
           ? tr('联合核验通过', 'Batch verification passed')
           : tr('联合核验未通过', 'Batch verification failed'),
       )
-    if (['conditional_checking', 'conditional', 'invalidated', 'refuted'].includes(k)) mark(e, statusName[k])
+    if (['conditional_checking', 'conditional', 'invalidated'].includes(k))
+      mark(
+        e,
+        k === 'invalidated' && run.goals?.[d.goal]?.refutes
+          ? tr('反例核验已失效', 'Counterexample check invalidated')
+          : statusName[k],
+      )
+    if (k === 'refuted' && refutationEvent(d)) mark(e, tr('证伪记录', 'Refutation recorded'))
     if (k === 'replanned') mark(e, tr('调整证明路线', 'Revise proof route'))
     if (k === 'route') mark(e, d.version > 1 ? tr('调整方案', 'Revise plan') : tr('确定方案', 'Choose plan'))
     if (k === 'issue_opened') mark(e, tr('反馈问题', 'Report issue'))
@@ -313,7 +584,7 @@ export function moments(run) {
     if (k === 'conflict_resolved') mark(e, tr('裁决结果', 'Decision'))
     if (k === 'model_request' && (d.role === 'prover' || e.agent?.startsWith('worker-')))
       mark(e, tr('执行证明', 'Prove goal'))
-    if (k === 'accepted') mark(e, tr('节点通过', 'Node verified'))
+    if (k === 'accepted' && !recoveredAcceptance(e)) mark(e, tr('节点通过', 'Node verified'))
     if (k === 'rejected' && !d.handoff) mark(e, tr('需要重试', 'Retry needed'))
     if (k === 'acceptance_started') mark(e, tr('整体验收', 'Final review'))
     if (k === 'partial_started') mark(e, tr('重验已有成果', 'Recheck existing results'))
@@ -341,8 +612,33 @@ export function moments(run) {
     if (k === 'start' && marks.length > 1)
       mark(e, d.recheck ? tr('请求重验', 'Request recheck') : tr('恢复运行', 'Resume run'))
   }
-  if (live(run.state)) mark(all.at(-1), tr('最新进度', 'Latest progress'))
+  if (live(run.state)) {
+    const last = all.at(-1)
+    mark(last, recoveredAcceptance(last) ? restoredReceipt : tr('最新进度', 'Latest progress'))
+  }
   return marks
+}
+
+export function momentTitle(marks, index, id) {
+  const mark = marks[index]
+  if (!id || !mark.goal) return mark.label
+  // Only examine neighbours in the same displayed second. Never merge or renumber steps.
+  const second = Math.floor(Date.parse(mark.time) / 1000)
+  let position = 1,
+    count = 1
+  for (const direction of [-1, 1]) {
+    for (
+      let i = index + direction;
+      marks[i] && Math.floor(Date.parse(marks[i].time) / 1000) === second;
+      i += direction
+    ) {
+      if (marks[i].goal !== mark.goal || marks[i].kind !== mark.kind || marks[i].label !== mark.label)
+        continue
+      if (direction < 0) position++
+      count++
+    }
+  }
+  return id + (count > 1 ? ` · ${position}/${count}` : '') + ' ' + mark.label
 }
 
 // Only materialize code visible at the current frame. A LeanBlock can stand on
@@ -352,6 +648,7 @@ export function leanBlock(kind, source) {
     type: 'LeanBlock',
     kind,
     name: source.name || source.decl,
+    workspace: source.workspace,
     file: source.file,
     code: source.code || source.header,
     line: source.line,
@@ -381,14 +678,17 @@ class Claim {
 function includeProofs(nodes, { nodes: prior = {}, edges = {} }) {
   for (const [key, caller] of nodes) {
     if (caller.archived || caller.group || !Object.hasOwn(edges, key)) continue
-    if (!['accepted', 'refuted'].includes(caller.verdict)) continue
+    // A retained declaration can be in recheck. Core already restricts this
+    // overlay to committed calls and the live view, never a speculative edge.
     const seen = new Set(caller.children)
     for (const id of edges[key]) {
       if (id === key || seen.has(id)) continue
       let child = nodes.get(id)
       if (!child) {
         const g = prior[id]
-        if (g?.verified !== true || !g.decl || !g.file) continue
+        if (g?.verified !== true || !g.decl || !g.file || g.archived || g.kind === 'group') continue
+        if (Object.hasOwn(g, 'proof_current') && g.proof_current !== true) continue
+        if (g.proof_status && g.proof_status !== 'proved') continue
         child = new Claim(
           {
             key: id,
@@ -397,6 +697,7 @@ function includeProofs(nodes, { nodes: prior = {}, edges = {} }) {
             reused: true,
             definition: g.kind === 'definition',
             children: [],
+            routes: [],
             modules: [],
             issues: [],
             events: [],
@@ -407,7 +708,7 @@ function includeProofs(nodes, { nodes: prior = {}, edges = {} }) {
         )
         nodes.set(id, child)
       }
-      if (child.archived || child.group || child.verdict !== 'accepted') continue
+      if (child.archived || child.group) continue
       caller.children.push(id)
       seen.add(id)
     }
@@ -423,7 +724,13 @@ export function project(run, through = null) {
       : run.events
   const cut = historical ? through : Infinity,
     goals = { ...run.goals }
+  // Core supplies proof_current only for bindings. In a mixed snapshot a
+  // missing flag cannot certify another goal. Replay uses the journal alone.
+  const currentEvidence =
+    !historical && !run.integrity && Object.values(goals).some((g) => Object.hasOwn(g, 'proof_current'))
   const scope = run.scope?.event_id <= cut ? run.scope : null
+  const assignments = assignmentHistory(),
+    receiptNotes = new Map()
   const jobs = new Map(),
     joint = new Map(),
     splits = new Map(),
@@ -449,13 +756,14 @@ export function project(run, through = null) {
   let clock = replayClock ? (run.events_truncated ? null : { ms: 0, since: null }) : run.run_clock
   const models = new Map(),
     plans = new Map()
-  let latestAssignment = null
+  let latestAssignment = null,
+    routeEvent = null
   const dynamic = new Set(),
     initial = new Map(),
     revised = new Map(),
     retired = new Set(),
-    refuted = new Map(),
-    later = new Set()
+    refuted = new Set(),
+    later = new Map()
   const managers = new Map(),
     issues = new Map(),
     versions = new Map(),
@@ -472,7 +780,9 @@ export function project(run, through = null) {
         initial.set(key, e.data.previous || prior?.children || [])
         if (historical && prior) versions.set(key, goals[key].routes.slice(0, v - 1))
       }
-      if (e.id > cut) later.add(key)
+      if (e.id > cut && !later.has(key)) {
+        later.set(key, Array.isArray(e.data.previous) ? e.data.previous : [])
+      }
     }
     dynamic.add(key)
   }
@@ -563,6 +873,12 @@ export function project(run, through = null) {
       planned = true
     if (isPlan(e) || isSplit(e) || k === 'assigned' || k === 'manager_state') plan = true
     if (isSplit(e)) {
+      // A legacy inferred split mirrors the current plan. A later route's
+      // recorded predecessor is the only defensible fallback across a replan.
+      if (historical && later.has(key) && (d.children_inferred || !Array.isArray(d.children))) {
+        if (!splits.has(key)) splits.set(key, new Set(later.get(key)))
+        continue
+      }
       if (!splits.has(key)) splits.set(key, new Set())
       for (const child of d.children || []) splits.get(key).add(child)
     }
@@ -590,15 +906,32 @@ export function project(run, through = null) {
       for (const child of d.removed || []) retired.add(child)
     }
     if (k === 'replanned' || k === 'route') {
+      if (k === 'replanned' || d.version > 1 || d.previous?.length) routeEvent = e.id
       plan = true
       for (const child of d.previous || []) retired.add(child)
       splits.set(key, new Set(d.children || []))
       revised.set(key, e)
       blocks.delete(key)
     }
-    if (k === 'refuted') refuted.set(key, d.detail || '')
+    if (
+      k === 'refuted' &&
+      refutationEvent(d) &&
+      (d.actor || jobs.get(key + '-refutation')?.state === 'accepted')
+    )
+      refuted.add(key)
     if (k === 'branch_reopened' || k === 'refutation_reconnected') blocks.delete(key)
-    const job = jobs.get(key)
+    const job = jobs.get(key),
+      jobId = d.job ?? d.job_id,
+      receiptKind = assignments.observe(e)
+    if (receiptKind) {
+      receiptNotes.set(e, receiptKind)
+      if (receiptKind === 'legacy') {
+        if (!activity.has(key)) activity.set(key, [])
+        activity.get(key).push(e)
+      }
+      continue
+    }
+    if (draftCheck(d.tool) && assignments.stale(key, jobId)) continue
     if (k === 'task_preparing' && job && d.role === 'prover') {
       if (d.group) joint.set(key, d.group)
       else joint.delete(key)
@@ -646,13 +979,15 @@ export function project(run, through = null) {
       if (k === 'tool_call' && job.state === 'checking') job.state = 'processing'
     }
     if (k === 'tool_call' && d.outcome === 'success') {
-      if (['task.refute', 'task.block'].includes(d.tool)) blocks.add(key)
+      if (d.tool === 'task.refute' && d.ok !== false && key) plan = planned = true
+      if (d.tool === 'task.block' || (d.tool === 'task.refute' && d.ok !== false)) blocks.add(key)
       if (d.tool === 'task.resume') blocks.delete(key)
       if (d.tool === 'proof.declare') announced = true
     }
+    if (k === 'invalidated') refuted.delete(goals[key]?.refutes || key)
     if ((jobKinds.has(k) || (k === 'condition_closed' && !job)) && key) {
       joint.delete(key)
-      const prev = matchingJob(job, d.job)
+      const prev = matchingJob(job, jobId)
       // Formal verification changes the phase, but the same candidate still
       // has a conditional proof. A new attempt must earn its own verdict.
       const phase = k === 'condition_closed' ? 'conditional' : k
@@ -666,10 +1001,11 @@ export function project(run, through = null) {
       jobs.set(key, {
         ...(k !== 'assigned' && prev),
         goal: key,
-        id: d.job ?? prev?.id,
+        id: jobId ?? prev?.id,
         agent: e.agent || prev?.agent,
         task_id: d.task_id || prev?.task_id,
         state: k === 'assigned' && d.task_id ? 'ready' : phase,
+        recovered: recoveredAcceptance(e),
         detail: d.detail || '',
         time: e.time,
         instruction: d.instruction || prev?.instruction || '',
@@ -720,6 +1056,10 @@ export function project(run, through = null) {
     request = run.request
     if (
       state === 'paused' &&
+      // Saving a revision resets its journal, not the project's launch history.
+      !(run.revision > 1) &&
+      !run.budget_paused &&
+      run.can_edit !== false &&
       (!run.started_at || events[0]?.kind === 'setup') &&
       !started &&
       !run.jobs.length &&
@@ -730,6 +1070,7 @@ export function project(run, through = null) {
     // The snapshot contains earlier attempts too. Only the latest job for a
     // goal may refine its live event state.
     for (const j of new Map(run.jobs.map((j) => [j.goal, j])).values()) {
+      if (assignments.staleSnapshot(j)) continue
       const past = matchingJob(jobs.get(j.goal), j.id),
         merged = { ...past, ...j }
       if (
@@ -767,6 +1108,24 @@ export function project(run, through = null) {
       member.state = phase
   }
   const integrity = historical ? null : run.integrity
+  if (budgetStop(state, detail)) {
+    plans.clear()
+    for (const job of jobs.values()) {
+      if (
+        [
+          'queued',
+          'assigned',
+          'ready',
+          'preparing',
+          'proving',
+          'processing',
+          'checking',
+          'building',
+        ].includes(job.state)
+      )
+        job.state = 'paused'
+    }
+  }
   const active = live(state),
     final = state === 'completed' && !integrity,
     ready =
@@ -786,7 +1145,7 @@ export function project(run, through = null) {
   const cleanChildren = (kids) => (kids || []).filter((c) => Object.hasOwn(goals, c))
   const visibleChildren = (key) => {
     if (!plan && !final) return []
-    if (!historical || final || !dynamic.has(key)) return cleanChildren(goals[key]?.children)
+    if (!historical || !dynamic.has(key)) return cleanChildren(goals[key]?.children)
     const current = splits.get(key)
     if (!current) return cleanChildren(initial.get(key))
     if (!later.has(key) && !revised.has(key))
@@ -833,8 +1192,7 @@ export function project(run, through = null) {
     }
     const via =
       current?.via || revised.get(key)?.data.detail || (!later.has(key) && children.length && g.via) || null
-    const displayed =
-      !historical || final || (g.declared_event != null && g.declared_event <= cut) || jobs.has(key)
+    const displayed = !historical || (g.declared_event != null ? g.declared_event <= cut : jobs.has(key))
     const alt = goals[key + '-refutation']
     const negative =
       alt?.refutes === key &&
@@ -855,9 +1213,12 @@ export function project(run, through = null) {
     const blocked = blocks.has(taskKey) || (!historical && (negative ? alt : g).blocked)
     if (blocked || (negative && !active && status === 'rejected')) status = 'blocked'
     const result = outcomesByKey.get(key)
-    const recorded = !historical && g.proof_status
+    const liveGoal = !historical && run.goals?.[key]
+    let recorded = liveGoal?.proof_status
+    if (currentEvidence && recorded === 'proved' && liveGoal.proof_current !== true) recorded = 'pending'
+    if (recorded === 'refuted' && (!negative || alt.proof_current !== true)) recorded = 'pending'
     let held = false
-    if (recorded) {
+    if (recorded || currentEvidence) {
       // Worker activity is independent of Tenon's current proof verdict.
       if (recorded === 'proved') status = 'accepted'
       else if (recorded === 'refuted') status = 'refuted'
@@ -867,11 +1228,11 @@ export function project(run, through = null) {
       } else if (result?.status === 'blocked') status = 'blocked'
       else if (['accepted', 'refuted', 'conditional'].includes(status)) status = 'awaiting_review'
     } else {
-      // Offline exports and historical cuts predate live projections.
-      if (final && g.proof && !negative) status = 'accepted'
+      // A binding or a backfill alone is not a proof, even in a completed run.
+      if (status === 'accepted' && job?.recovered) status = 'awaiting_review'
       if (negative && ['accepted', 'conditional'].includes(status)) status = 'awaiting_review'
-      if (refuted.has(key)) status = 'refuted'
-      status = outcomes[result?.status] || status
+      if (negative && refuted.has(key) && (historical || archived)) status = 'refuted'
+      if (result?.status !== 'refuted') status = outcomes[result?.status] || status
 
       held =
         !integrity &&
@@ -879,6 +1240,24 @@ export function project(run, through = null) {
         ((promoting(status) && (job?.premises?.length ?? job?.conditional)) ||
           (status === 'blocked' && job?.state === 'conditional'))
     }
+    const priorNegative = result?.status === 'refuted' || refuted.has(key)
+    if (
+      !historical &&
+      !archived &&
+      priorNegative &&
+      recorded !== 'refuted' &&
+      recorded !== 'proved' &&
+      recorded !== 'conditional' &&
+      !working.has(status)
+    )
+      status = 'awaiting_review'
+    const registration = activity
+      .get(key)
+      ?.findLast((e) => e.kind === 'tool_call' && e.data.tool === 'task.refute')
+    const checkIssue =
+      !negative && registration && !['accepted', 'refuted'].includes(status)
+        ? registrationIssue(registration.data)
+        : ''
     if (integrity && ['accepted', 'refuted', 'conditional'].includes(status)) {
       held = false
       status = 'awaiting_review'
@@ -908,12 +1287,17 @@ export function project(run, through = null) {
         countercheck,
         job,
         status,
+        planStatus: recorded || null,
         verdict: held ? 'conditional' : status,
         active: active && working.has(status) && !archived,
         archived,
         reason:
-          result?.reason ||
-          refuted.get(key) ||
+          (priorNegative &&
+            status === 'awaiting_review' &&
+            tr('有证伪记录，当前证据待核对', 'Refutation recorded, current evidence needs review')) ||
+          (negative && job?.state === 'rejected' && status !== 'refuted' && job.detail) ||
+          (result?.status !== 'refuted' && result?.reason) ||
+          checkIssue ||
           (status === 'invalidated' && job?.detail) ||
           (negative
             ? (!historical && alt.blocked) || (status === 'blocked' && job?.detail)
@@ -979,11 +1363,18 @@ export function project(run, through = null) {
               : tr('等待调度', 'Awaiting scheduling')
     }
   }
-  // The call graph describes this checkpoint. Keep it out of earlier replay
-  // frames and never schedule or count a reused proof as a task.
-  if (run.proof_dependencies && !run.integrity && (!historical || (final && cut >= run.events.at(-1)?.id))) {
-    includeProofs(nodes, run.proof_dependencies)
-  }
+  // A live read is not an event-time record, even at the last completed event.
+  // Never reuse a previous overlay when the binding changed during this read.
+  const referenceScope = historical
+    ? 'history'
+    : run.reference_scope === 'refresh'
+      ? 'refresh'
+      : run.integrity ||
+          run.reference_scope === 'limited' ||
+          (!run.reference_scope && !run.proof_dependencies && run.revision > 1)
+        ? 'limited'
+        : null
+  if (!referenceScope && run.proof_dependencies) includeProofs(nodes, run.proof_dependencies)
   const inFlight = tasks.filter((t) => t.active)
   const route = !!(
     jobs.size ||
@@ -1015,7 +1406,14 @@ export function project(run, through = null) {
     : !historical && run.events_truncated && !run.task_prefix
       ? run.agents.filter((a) => a.status === 'busy').length
       : models.size
-  return {
+  const frame = {
+    referenceScope,
+    revision: run.revision,
+    eventId: events.at(-1)?.id,
+    routeEvent,
+    receiptNotes,
+    currentEvidence,
+    receipt: !integrity && !historical && !active ? targetReceipt(run.delivery, targets, nodes, final) : null,
     stage,
     pages,
     targets: targets.filter((k) => nodes.has(k)),
@@ -1050,6 +1448,89 @@ export function project(run, through = null) {
     done: tasks.filter((t) => t.status === 'accepted').length,
     refuted: targets.filter((k) => nodes.get(k)?.status === 'refuted').length,
   }
+  const report = !historical && run.delivery
+  const negativeReport = report?.items?.some((i) => i.status === 'refuted') || report?.counts?.refuted
+  frame.refutationDelivery = !!(
+    state === 'blocked' &&
+    report?.refutation_record === true &&
+    report.all_answered === true &&
+    !report.reuse_error &&
+    frame.receipt &&
+    !frame.receipt.accepted &&
+    !frame.receipt.open.length &&
+    frame.refuted &&
+    frame.receipt.counts.refuted === frame.refuted
+  )
+  frame.refutationReview = !!(
+    negativeReport &&
+    !frame.refutationDelivery &&
+    (!frame.receipt || !frame.receipt.open.length || report.all_answered === true)
+  )
+  frame.evidence =
+    final || (run.delivery && !frame.receipt)
+      ? null
+      : planEvidence(run, frame, frame.receipt?.open ?? frame.targets)
+  return frame
+}
+
+// Offline node verdicts can fall back to the report itself. Require the
+// separate plan projection before summarizing a report for this scope.
+const planStatuses = new Set(['proved', 'conditional', 'refuted', 'pending'])
+function targetReceipt(report, targets, nodes, final) {
+  const items = report?.items
+  if (!items?.length || items.length !== targets.length || typeof report.accepted !== 'boolean') return null
+  const missing = new Set(targets)
+  const counts = { proved: 0, refuted: 0, blocked: 0, pending: 0 }
+  const open = []
+  for (const { goal, status } of items) {
+    const recorded = nodes.get(goal)?.planStatus
+    if (!missing.delete(goal) || !planStatuses.has(recorded) || !Object.hasOwn(counts, status)) return null
+    if (status === 'pending' || status === 'blocked') {
+      if (recorded === 'proved' || recorded === 'refuted') return null
+      open.push(goal)
+    } else if (recorded !== status) return null
+    counts[status]++
+  }
+  if (report.counts && Object.keys(counts).some((k) => (report.counts[k] ?? 0) !== counts[k])) return null
+  if (
+    report.accepted &&
+    (!final || counts.proved !== items.length || report.all_proved === false || report.reuse_error)
+  )
+    return null
+  return { counts, open, accepted: report.accepted }
+}
+
+// Follow plan edges only. The display graph also contains historical calls
+// and counterexample checks. Walk shared subgoals once across all roots.
+export function planEvidence(run, frame, roots) {
+  if (frame.historical || frame.integrity || !roots.length) return null
+  const seen = new Set(roots)
+  const result = { total: 0, proved: 0, definitions: 0, conditional: 0, latest: null }
+  if (frame.currentEvidence) result.current = true
+  for (const key of seen) {
+    for (const id of run.goals[key]?.children || []) {
+      if (seen.has(id)) continue
+      const goal = run.goals[id]
+      if (goal?.refutes) continue
+      const node = frame.nodes.get(id)
+      if (!node) return null
+      if (node.archived || node.reused || node.countercheck) continue
+      seen.add(id)
+      if (node.group) continue
+      // Older snapshots can carry jobs and declarations without a verdict.
+      if (!planStatuses.has(node.planStatus)) return null
+      result.total++
+      if (node.planStatus === 'conditional') result.conditional++
+      if (node.planStatus !== 'proved') continue
+      result.proved++
+      if (node.definition) result.definitions++
+      const event = node.events.findLast(
+        (e) => e.kind === 'accepted' && e.data.goal === id && !recoveredAcceptance(e),
+      )
+      if (event?.id > (result.latest?.id ?? 0) && event.time && time(event.time)) result.latest = event
+    }
+  }
+  return result.total ? result : null
 }
 
 export function claimBucket(n) {
@@ -1062,16 +1543,26 @@ const graphChildren = (n) => (n.checks?.length ? [...n.children, ...n.checks] : 
 
 // Index only the visible frame. Archived branches stay readable in the
 // inspector but never contribute callers, premises or paths to a new route.
-export function proofIndex(frame) {
+export function proofIndex(frame, fullDistribution) {
   const { nodes } = frame,
     children = new Map(),
     parents = new Map(),
     checks = new Map()
-  const distribution = { total: 0, accepted: 0, conditional: 0, refuted: 0, pending: 0 }
+  const distribution = fullDistribution || { total: 0, accepted: 0, conditional: 0, refuted: 0, pending: 0 }
+  const declarations = new Set()
   for (const [key, n] of nodes) {
     if (n.archived) continue
     parents.set(key, [])
-    if (n.group || n.definition || n.reused) continue
+    if (fullDistribution || n.group || n.definition) continue
+    // The current plan is inserted before its verified dependencies. A prior
+    // alias must not double-count or promote a current declaration in recheck.
+    const workspace = n.leanBlock?.workspace
+    if (workspace && n.decl) {
+      const identity = workspace + '\0' + n.decl
+      if (declarations.has(identity)) continue
+      declarations.add(identity)
+    }
+    if (n.reused) distribution.reused = (distribution.reused || 0) + 1
     distribution.total++
     distribution[claimBucket(n)]++
   }
@@ -1265,7 +1756,7 @@ function subset(base, visible, collapse = false) {
     )
   }
   const frame = { ...base.frame, nodes },
-    index = proofIndex(frame)
+    index = proofIndex(frame, base.index.distribution)
   // Verification evidence always comes from the complete, unfiltered frame.
   index.pending = base.index.pending
   index.trace = base.index.trace

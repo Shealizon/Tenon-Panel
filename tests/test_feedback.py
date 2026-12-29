@@ -333,6 +333,100 @@ class FeedbackTests(unittest.TestCase):
         self.assertTrue(output.rstrip().endswith("采样间隔 3 秒"))
         self.assertEqual(len(self.cli("log")), 1)
 
+    @patch.dict(os.environ, TENON_FEEDBACK_HOME="local")
+    def test_public_thread_across_channels_and_reopen(self):
+        from tenon_runtime import Workspace
+
+        server = self.enterContext(listener(self.home, 0, interactive=True))
+        host, port = server.server_address
+        thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def panel(payload=None, *, suffix="", code=200, origin=None):
+            conn = HTTPConnection(host, port, timeout=5)
+            try:
+                conn.request(
+                    "GET" if payload is None else "POST",
+                    "/api/me/feedback" + suffix,
+                    None if payload is None else json.dumps(payload).encode(),
+                    {"Content-Type": "application/json", "Origin": origin or f"http://{host}:{port}"},
+                )
+                response = conn.getresponse()
+                raw = response.read()
+                self.assertEqual(response.status, code, raw)
+                if code == 200:
+                    self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                    return json.loads(raw)
+            finally:
+                conn.close()
+
+        n = panel(dict(title="核验", detail="提交"))["id"]
+        created = self.cli("issue", str(n))
+        revision = created["revision"]
+        self.assertEqual(created["updates"][0]["channel"], "panel")
+        reply = dict(id=n, revision=revision, message="用户回复", quote=revision)
+        panel(reply, origin="http://localhost:8888", code=403)
+        panel(dict(reply, channel="model", verified_actor="false"), code=400)
+        panel(reply)
+        panel(reply, code=400)
+        self.cli("set", str(n), "--note", "仅内部可见")
+        current = panel(suffix=f"/{n}")
+        self.assertNotIn("仅内部可见", str(current))
+        Workspace.open(self.home).call(
+            "feedback.write",
+            id=n,
+            revision=current["revision"],
+            message="公开补充",
+            links=["commit:abc", "entity:T01"],
+            status="in_progress",
+        )
+        feedback.collaborate(
+            self.home,
+            dict(id=n, revision=self.cli("issue", str(n))["revision"], status="closed", message="完成"),
+            channel="model",
+            verified_actor="host-agent",
+        )
+        closed = panel(suffix=f"/{n}")
+        self.assertEqual(closed["status"], "closed")
+        self.assertEqual(closed["updates"][0]["identity"], "verified")
+        self.assertEqual(closed["updates"][1]["channel"], "workspace")
+        self.assertIn("公开补充", str(closed))
+        self.assertNotIn("仅内部可见", str(closed))
+        panel(dict(id=n, revision=closed["revision"], status="unread", message="复现"))
+        reopened = self.cli("issue", str(n))
+        self.assertEqual(reopened["status"], "unread")
+        self.assertEqual(reopened["updates"][0]["channel"], "panel")
+        self.assertEqual(reopened["links"], ["commit:abc", "entity:T01"])
+
+    def test_settings_access_is_read_only_and_interactive(self):
+        number = self.report()["id"]
+        route = "/api/me/feedback"
+        for interactive in (True, False):
+            with listener(self.home, 0, interactive=interactive) as server:
+                host, port = server.server_address
+                thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+                thread.start()
+                try:
+                    for suffix in ("", f"/{number}", "?workspace=other", f"/{number}/0.png"):
+                        conn = HTTPConnection(host, port, timeout=5)
+                        conn.request("GET", route + suffix, headers={"Origin": f"http://{host}:{port}"})
+                        response = conn.getresponse()
+                        if interactive and suffix in ("", f"/{number}"):
+                            self.assertEqual(response.status, 200)
+                            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                            payload = json.loads(response.read())
+                            self.assertNotIn("fingerprint", str(payload))
+                            self.assertEqual((payload if suffix else payload[0])["status"], "unread")
+                        else:
+                            self.assertEqual(response.status, 404)
+                        conn.close()
+                finally:
+                    server.shutdown()
+                    thread.join()
+        self.assertEqual(self.cli("show", str(number))["status"], "unread")
+
     def test_no_panel_endpoint(self):
         self.report()
         with listener(self.home, 0, interactive=True) as server:

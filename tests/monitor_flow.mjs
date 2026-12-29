@@ -1,8 +1,24 @@
 // Offline replay using the same projection and grouping as the browser. Equal
 // wall times force ordering and parallelism to use event ids.
 import assert from 'node:assert/strict'
-import { project, moments, layout, issueOutcome } from '../tenon_panel/web/model.js'
 import {
+  localDay,
+  project,
+  planEvidence,
+  moments,
+  momentTitle,
+  layout,
+  issueOutcome,
+  blockerSummary,
+} from '../tenon_panel/web/model.js'
+import {
+  logMatches,
+  deliverySummary,
+  dependencySummary,
+  receiptSummary,
+  provedLabel,
+  claimCountLabel,
+  progressState,
   flow,
   flowSteps,
   cardView,
@@ -13,6 +29,134 @@ import {
   taskDuration,
   taskClock,
 } from '../tenon_panel/web/flow.js'
+
+// Historical counts use state transitions; task grouping must not hide
+// incidents or count the same event twice in a shared batch.
+{
+  const state = (id, value, stop) => ({ id, kind: 'state', data: { state: value, stop } })
+  const goal = (id, kind) => ({ id, kind, data: { goal: 'p54' } })
+  const events = [
+    state(1, 'running'),
+    goal(2, 'issue_opened'),
+    state(3, 'blocked'),
+    state(4, 'blocked'),
+    state(5, 'running'),
+    goal(6, 'issue_opened'),
+    goal(7, 'issue_handled'),
+    goal(8, 'invalidated'),
+    state(9, 'blocked', 'budget_stops'),
+    state(10, 'running'),
+    state(11, 'blocked', 'quota_stops'),
+    state(12, 'failed'),
+  ]
+  const tasks = [{ events: [events[1], events[7]] }, { events: [events[1]] }]
+  const scan = (kind, match) =>
+    logMatches({ events, nodes: new Set(['p54']) }, tasks, kind, match, () => 'T04 Main.p54')
+  const ids = (kind) => scan(kind).map((row) => row.event.id)
+  assert.deepEqual(ids('issues'), [6, 2])
+  assert.equal(scan('issues')[0].task, undefined)
+  assert.deepEqual(ids('project_blocks'), [3])
+  assert.deepEqual(ids('budget_stops'), [9])
+  assert.deepEqual(ids('quota_stops'), [11])
+  assert.deepEqual(ids('restored'), [10, 5])
+  assert.deepEqual(ids('failed'), [12])
+  assert.deepEqual(ids('handled'), [7])
+  assert.deepEqual(
+    scan('invalidated', (...text) => text.join(' ').includes('T04')).map((hit) => hit.event.id),
+    [8],
+  )
+  assert.equal(scan('all', (...text) => text.join(' ').includes('Main.p54')).length, 4)
+  events.push(
+    goal(13, 'branch_reopened'),
+    { id: 14, kind: 'tool_call', data: { task: 'p54', tool: 'task.resume', outcome: 'denied' } },
+    { id: 15, kind: 'tool_call', data: { task: 'p54', tool: 'task.resume', ok: true } },
+    { id: 16, kind: 'manager_state', data: { goal: 'p54', status: 'revising' } },
+    { id: 17, kind: 'model_result', data: { success: false } },
+  )
+  assert.deepEqual(ids('failed'), [17, 14, 12])
+  assert.deepEqual(
+    scan('restored', (...text) => text.join(' ').includes('T04')).map((x) => x.event.id),
+    [16, 15, 13],
+  )
+  assert.equal(localDay('2026-12-25T23:45:39'), '2026-12-25')
+  assert.equal(localDay('2026-12-26T19:17:20'), '2026-12-26')
+  assert.equal(localDay(''), '')
+  const detail =
+    '# 交付\n本轮已完成三项。\n| 命题 | 结果 |\n|---|---|\n| Proposition 5.3：圆盘 | 受阻 |\n| Proposition 5.4：椭球 | 受阻 |'
+  const summary = (counts, text = detail) => deliverySummary({ data: { counts }, detail: text })
+  assert.equal(summary({ proved: 3, blocked: 2 }), '已证明 3/5 · 受阻 5.3、5.4')
+  assert.equal(summary({ proved: 3, blocked: 1 }), '已证明 3/4 · 受阻 1')
+  assert.equal(summary({ proved: 3, blocked: 2 }, detail.replace('5.4', '5.3')), '已证明 3/5 · 受阻 2')
+  assert.equal(summary({ refuted: 1, pending: 1 }), '已证明 0/2 · 已证伪 1 · 待处理 1')
+  assert.equal(summary(null), '本轮已完成三项。')
+  assert.equal(summary({ blocked: -1 }), '本轮已完成三项。')
+}
+
+assert.equal(
+  blockerSummary('本轮无法再次 dispatch。其依赖仍未核验，缺少 Fourier 支撑与范数缩放；不可伪造。'),
+  '其依赖仍未核验，缺少 Fourier 支撑与范数缩放',
+)
+assert.equal(blockerSummary('待进一步核验。'), '待进一步核验。')
+
+// Batch phases can inherit the group from the checkpoint. An internal trigger
+// should not match a Lean search term, unlike a genuine compiler diagnostic.
+{
+  const events = [
+    { id: 1, kind: 'checkpoint_started', data: { task: 'a', goals: ['a', 'b'], reason: 'scope' } },
+    { id: 2, kind: 'checkpoint_phase', data: { task: 'a', reason: 'scope' } },
+    {
+      id: 3,
+      kind: 'checkpoint_verified',
+      data: { task: 'a', reason: 'scope', detail: 'Lean scope is unavailable' },
+    },
+    { id: 4, kind: 'applying', data: { goal: 'a', checkpoint: 'id', reason: 'scope' } },
+    { id: 5, kind: 'rejected', data: { goal: 'a', reason: 'scope' } },
+  ]
+  const tasks = [{ batch: ['a', 'b'], events: events.slice(0, 3) }, { events: events.slice(3) }]
+  const hits = (text) =>
+    logMatches(
+      { events, nodes: new Set(['a', 'b']) },
+      tasks,
+      'all',
+      (...parts) => parts.join(' ').includes(text),
+      (key) => (key === 'b' ? 'T04 Main.P54.ellipsoidBernstein' : 'L27'),
+    )
+  assert.deepEqual(
+    hits('Main.P54.ellipsoidBernstein').map((h) => h.event.id),
+    [3, 2, 1],
+  )
+  assert.deepEqual(
+    hits('T04').map((h) => h.body),
+    ['Lean scope is unavailable', '', ''],
+  )
+  assert.deepEqual(
+    hits('scope').map((h) => h.event.id),
+    [5, 3],
+  )
+}
+
+{
+  const events = ['a', 'b', 'c', 'b', 'b'].map((goal, i) => ({
+    id: i + 2,
+    kind: 'invalidated',
+    time: new Date(1000 + (i === 4 ? 1000 : i)).toISOString(),
+    data: { task: 'a', goal },
+  }))
+  events.unshift({ id: 1, kind: 'start', data: {}, time: new Date(0).toISOString() })
+  const marks = moments({ events, state: 'completed' })
+  const ids = { a: 'L22', b: 'L47', c: 'L50' }
+  assert.deepEqual(
+    marks.slice(1).map((m, i) => momentTitle(marks, i + 1, ids[m.goal])),
+    [
+      'L22 条件核验失效',
+      'L47 · 1/2 条件核验失效',
+      'L50 条件核验失效',
+      'L47 · 2/2 条件核验失效',
+      'L47 条件核验失效',
+    ],
+  )
+  assert.equal(momentTitle(marks, 1, null), '条件核验失效')
+}
 
 for (const [preflight, expected] of [
   ['open', '待证明'],
@@ -78,6 +222,187 @@ assert.match(rare, /已证伪 1 &lt;0.1%/)
 assert.match(rare, /已证明 9,999 &gt;99.9%/)
 assert.doesNotMatch(rare, /data-meter="conditional"/)
 assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
+// A retained theorem, two pending deliverables and one blocked branch.
+// Their live plan and the last delivery receipt answer different questions.
+{
+  const items = ['proved', 'pending', 'pending', 'blocked'].map((status, i) => ({ goal: 't' + i, status }))
+  const proved = { proof_status: 'proved' }
+  const accepted = { id: 2, time: '2026-12-27T09:00:00Z', kind: 'accepted', data: { goal: 'lemma' } }
+  const sample = {
+    state: 'paused',
+    revision: 2,
+    agents: [],
+    decisions: [],
+    jobs: [],
+    scope: { event_id: 1, items },
+    delivery: { accepted: false, items },
+    events: [
+      { id: 1, kind: 'assigned', data: { goal: 'lemma' } },
+      accepted,
+      { ...accepted, id: 3, kind: 'declare', data: { goal: 'def', recovered: true } },
+      { ...accepted, id: 4, data: { goal: 'retired' } },
+    ],
+    goals: {
+      t0: { ...proved, children: ['old'] },
+      t1: { proof_status: 'pending', children: ['folder', 'held'], routes: [{ children: ['retired'] }] },
+      t2: { proof_status: 'pending', children: ['def', 'held'] },
+      t3: { proof_status: 'pending', children: ['open', 'counter'] },
+      folder: { kind: 'group', children: ['lemma', 'def'] },
+      held: { proof_status: 'conditional', children: ['lemma'] },
+      def: { ...proved, kind: 'definition' },
+      lemma: proved,
+      old: proved,
+      retired: proved,
+      open: { proof_status: 'pending' },
+      counter: { refutes: 't3', children: ['check'] },
+      check: proved,
+    },
+    proof_dependencies: {
+      edges: { lemma: ['alias'] },
+      nodes: { alias: { verified: true, decl: 'Main.old', file: 'Main.lean' } },
+    },
+  }
+  const f = project(sample)
+  const evidence = f.evidence
+  assert.equal(receiptSummary(f.receipt), '交付记录 · 已证明 1/4 · 受阻 1 · 待处理 2')
+  assert.equal(dependencySummary(evidence), '依赖 · 计划中标记已证 2/4 · 其中定义 1 · 条件证明 1')
+  assert.equal(evidence.latest, accepted)
+  const restored = { ...accepted, id: 5, data: { goal: 'def', recovered: true } }
+  assert.equal(project({ ...sample, events: [...sample.events, restored] }).evidence.latest, accepted)
+  assert.equal(project({ ...sample, events: [sample.events[0], restored] }).evidence.latest, null)
+  assert.equal(planEvidence(sample, f, ['t2']).total, 3)
+  assert.equal(progressState(f, [{ dispatch: { label: '等待内存释放' } }]), '已暂停')
+  const meter = claimMeter({ total: 9, accepted: 7, pending: 2, reused: 2 }, f)
+  const label = meter.match(/aria-label="([^"]+)"/)[1]
+  assert.equal(label, '全图命题总数 9，标记已证 7 77.8%，条件证明 0 0%，已证伪 0 0%，未证明 2 22.2%')
+  assert.match(meter, /data-meter-detail aria-expanded="false" aria-controls="claimMeterNotes" hidden/)
+  assert.match(meter, /id="claimMeterNotes" hidden>/)
+  assert.match(meter, /交付记录 · 已证明 1\/4.*计划中标记已证 5 \/ 7 · 计划外引用 2/)
+  assert.match(meter, /未完成目标的依赖 · 计划中标记已证 2\/4 · 其中定义 1 · 条件证明 1/)
+  assert.doesNotMatch(meter, /本轮|恢复绑定|整体验收通过|已核验|交付已验收/)
+  assert.equal(provedLabel(f, f.nodes.get('t0')), '计划中标记已证')
+  assert.equal(provedLabel(f, f.nodes.get('lemma')), '计划中标记已证')
+  assert.equal(provedLabel(f, f.nodes.get('alias')), '核验通过')
+  const restoredRun = { ...sample, events: [...sample.events, restored] }
+  assert.ok(!moments(restoredRun).some((mark) => mark.id === restored.id && mark.label === '节点通过'))
+  assert.equal(moments({ ...restoredRun, state: 'running' }).at(-1).label, '补记验收记录')
+  const backfill = flow(restoredRun, project(restoredRun)).history.find((task) =>
+    task.events.some((e) => e.id === restored.id),
+  )
+  assert.equal(backfill.events.at(-1).label, '补记验收记录')
+  assert.equal(taskOutcome(backfill, f).label, '补记验收记录')
+  const next = { ...accepted, id: 6 }
+  assert.equal(project({ ...sample, events: [...restoredRun.events, next] }).evidence.latest, next)
+  for (const delivery of [
+    null,
+    { items },
+    { accepted: false, items: items.slice(1) },
+    { accepted: false, items: [items[0], ...items.slice(0, 3)] },
+    { accepted: false, items, counts: { proved: 4 } },
+    { accepted: true, items },
+  ])
+    assert.equal(project({ ...sample, delivery }).receipt, null)
+  const stale = { ...sample.goals, t0: { proof_status: 'conditional' } }
+  assert.equal(project({ ...sample, goals: stale }).receipt, null)
+  assert.equal(progressState({ ...f, detail: '本轮已用完 20 次模型调用' }, []), '预算暂停')
+  for (const unavailable of [project(sample, 2), project({ ...sample, integrity: 'changed' })]) {
+    assert.equal(unavailable.receipt, null)
+    assert.equal(planEvidence(sample, unavailable, ['t1']), null)
+  }
+  const clipped = { ...sample, events: [], events_truncated: true }
+  const snapshot = project(clipped)
+  assert.deepEqual(snapshot.evidence, { ...evidence, latest: null })
+  const legacy = { ...sample, goals: { ...sample.goals, lemma: { proof: 'main#lemma' } } }
+  assert.equal(project(legacy).evidence, null)
+
+  // The report must not confirm itself via the legacy node fallback.
+  for (const goal of ['t0', 't1', 't3']) {
+    const goals = structuredClone(sample.goals)
+    delete goals[goal].proof_status
+    const old = project({ ...sample, goals })
+    assert.equal(old.receipt, null)
+    assert.equal(old.evidence, null)
+  }
+  const complete = {
+    ...sample,
+    state: 'completed',
+    scope: { event_id: 1, items: [items[0]] },
+    delivery: { accepted: true, all_proved: true, items: [items[0]], counts: { proved: 1 } },
+  }
+  const done = project(complete)
+  assert.equal(receiptSummary(done.receipt), '交付已验收 · 已证明 1/1')
+  // A past delivery does not by itself certify a binding in an old snapshot.
+  assert.equal(provedLabel(done, done.nodes.get('t0')), '计划中标记已证')
+  const current = { ...proved, proof_current: true, proof: 'main#lemma' }
+  const live = project({ ...complete, goals: { t0: current } })
+  assert.equal(provedLabel(live, live.nodes.get('t0')), '核验通过')
+  assert.equal(receiptSummary(live.receipt), receiptSummary(done.receipt))
+  const invalid = project({
+    ...complete,
+    goals: { t0: { ...current, proof_status: 'pending', proof_current: false } },
+    events: [...complete.events, { ...restored, data: { goal: 't0', recovered: true } }],
+  })
+  assert.equal(invalid.done, 0)
+  assert.equal(invalid.receipt, null)
+  assert.equal(deliverySummary({ data: complete.delivery }), '已证明 1/1')
+  assert.equal(provedLabel(done, done.nodes.get('old')), '计划中标记已证')
+  const boundOnly = { ...complete, delivery: null, goals: { t0: { proof: 'main#t0' } } }
+  assert.equal(project(boundOnly).done, 0)
+  const backfilled = { ...restored, data: { goal: 't0', job: 1, recovered: true } }
+  assert.equal(project({ ...boundOnly, events: [backfilled] }).done, 0)
+
+  const modern = {
+    ...restoredRun,
+    goals: {
+      ...sample.goals,
+      t0: { ...sample.goals.t0, proof_current: true },
+      lemma: current,
+      def: { ...sample.goals.def, proof_current: true },
+    },
+  }
+  const valid = project(modern)
+  assert.equal(claimCountLabel(valid), '已核验')
+  assert.equal(claimCountLabel(f), '标记已证')
+  assert.deepEqual(valid.evidence, { ...evidence, current: true })
+  assert.equal(dependencySummary(valid.evidence), '依赖 · 当前已核验 2/4 · 其中定义 1 · 条件证明 1')
+  assert.equal(provedLabel(valid, valid.nodes.get('lemma')), '核验通过')
+  assert.equal(claimCountLabel(project(modern, 2)), '标记已证')
+  for (const lemma of [
+    { ...current, proof_status: 'pending', proof_current: false },
+    { ...current, proof_current: false },
+    { ...current, proof_current: 'true' },
+    { ...current, proof_status: 'pending' },
+    proved, // mixed response, no flag on this dependency
+  ]) {
+    const changed = project({ ...modern, goals: { ...modern.goals, lemma } })
+    assert.notEqual(changed.nodes.get('lemma').status, 'accepted')
+    assert.equal(changed.evidence.proved, 1)
+    assert.equal(changed.evidence.latest, null)
+    assert.equal(changed.evidence.conditional, 1)
+    assert.deepEqual(changed.receipt, valid.receipt)
+  }
+  const staleReference = project({
+    ...modern,
+    proof_dependencies: {
+      edges: modern.proof_dependencies.edges,
+      nodes: { alias: { ...modern.proof_dependencies.nodes.alias, proof_current: false } },
+    },
+  })
+  assert.ok(!staleReference.nodes.has('alias'))
+  const noVerdict = project({ ...modern, goals: { ...modern.goals, lemma: { proof_current: true } } })
+  assert.notEqual(noVerdict.nodes.get('lemma').status, 'accepted')
+  assert.equal(noVerdict.evidence, null)
+  const old = project({ ...complete, goals: { t0: { proof: 'main#t0' } } })
+  assert.equal(old.nodes.get('t0').status, 'accepted')
+  assert.equal(provedLabel(old, old.nodes.get('t0')), '历史记录已证')
+  assert.equal(old.receipt, null)
+  assert.doesNotMatch(claimMeter({ total: 1, accepted: 1 }, old), /交付已验收|已核验|交付记录/)
+  for (const change of [{ all_proved: false }, { reuse_error: 'unmet' }, { accepted: undefined }])
+    assert.equal(project({ ...complete, delivery: { ...complete.delivery, ...change } }).receipt, null)
+  for (const state of ['running', 'paused']) assert.equal(project({ ...complete, state }).receipt, null)
+  for (const proof_status of ['pending', 'conditional', 'refuted', 'unknown'])
+    assert.equal(project({ ...complete, goals: { t0: { proof_status } } }).receipt, null)
+}
 const events = []
 const add = (kind, agent, data = {}) =>
   events.push({ id: events.length + 1, kind, agent, data, time: '2026-01-01T01:02:03Z' })
@@ -202,6 +527,7 @@ const progress = (phase, done, attempt = 1, detail = '') =>
     total: 1710,
     isolated: 344,
     batches: 43,
+    ...(done === 180 ? { fallback: 32, fallback_reason: 'changed' } : {}),
     partial: true,
     attempt,
     detail,
@@ -220,6 +546,7 @@ const outcomeAt = (id) => taskOutcome(auditAt(id), project(run, id))
 assert.equal(auditAt(scan).title, '重验已有成果')
 assert.equal(auditAt(scan).events.length, auditAt(lastScan).events.length)
 assert.equal(outcomeAt(scan).text, '180 / 1710')
+assert.match(auditAt(scan).events.at(-1).detail, /合批输出有变化 · 逐项复核 32 项/)
 assert.equal(outcomeAt(lastScan).text, '30 / 1710')
 assert.match(outcomeAt(nextScan).label, /续验/)
 assert.match(auditAt(nextScan).events.find((e) => e.phase === 'retry').detail, /时限/)
@@ -297,6 +624,7 @@ assert.equal(all(stillBlocked).length, all(unchanged).length)
 assert.equal(all(stillBlocked).at(-1).status, 'blocked')
 const requestedAudit = add('start', null, { recheck: true })
 assert.equal(all(requestedAudit).at(-1).title, '请求重验已有成果')
+assert.equal(all(requestedAudit).at(-1).summary, '本地重验 · 新增 0 次请求')
 
 // Standalone decisions and retrying the negation stay distinct from the claim.
 events.length = 0
@@ -577,8 +905,10 @@ export const dispatchRun = { ...resourceRun, events: [...resourceRun.events, dis
     dispatchEvent(3, { status: 'released', pending_job: 4 }),
   )
   assert.equal(held().dispatch.label, '等待依赖发布')
+  assert.equal(progressState(project(sample), board().ready), '任务调度 · 等待依赖发布')
   sample.events.push(dispatchEvent(4, { status: 'released', duration_ms: 2742 }))
   assert.equal(held().dispatch, undefined)
+  assert.equal(progressState(project(sample), board().ready), '')
   assert.equal(held().events.at(-1).ms, 2742)
   assert.equal(held().queueMs, undefined)
   assert.equal(held().summary, '')
@@ -1527,7 +1857,13 @@ export let verifyReplay
     return id
   }
   const batch = { call_id: 'abcd', goals: ['a', 'b', 'c', 'main'], reason: 'ready' }
-  const items = batch.goals.map((goal, i) => ({ goal, job: i + 1, role: 'prover', task_id: 'prove:' + goal }))
+  const items = batch.goals.map((goal, i) => ({
+    goal,
+    job: i + 1,
+    revision: i + 1,
+    role: 'prover',
+    task_id: 'prove:' + goal,
+  }))
   send('start')
   send('state', { state: 'running' })
   for (const item of items) {
@@ -1569,6 +1905,26 @@ export let verifyReplay
   assert.equal(rejected.elapsedMs, 1820)
   assert.equal(taskOutcome(rejected, failure).text, '分批复核')
   assert.equal(failure.done, 0)
+  assert.match(rejected.events.at(-1).detail, /联合结果不判定单项/)
+  send('applying', { ...items[0], checkpoint: 'retry' })
+  send('checkpoint_verified', { call_id: 'retry', goals: ['a'], outcome: 'success' })
+  send('applying', { ...items[1], revision: 3, checkpoint: 'updated' })
+  send('integration_failed', { task: 'main', job_id: 4, revision: 4, checkpoint: batch.call_id })
+  send('integrated', { task: 'c', job_id: 3, revision: 3 })
+  const checks = flow(sample, project(sample)).history.find((t) => t.batch).rechecks
+  assert.equal(checks.get('a').status, '已通过')
+  assert.ok(checks.get('a').task)
+  assert.equal(checks.get('b').status, '候选已更新')
+  assert.equal(checks.get('b').task, undefined)
+  assert.equal(checks.get('main').status, undefined)
+  assert.equal(checks.get('c').status, '已写入')
+  assert.equal(
+    flow(sample, project(sample, failed))
+      .history.find((t) => t.batch)
+      .rechecks.get('a').status,
+    undefined,
+  )
+  sample.events.splice(failed)
   sample.events.pop()
   const limited = send('checkpoint_verified', {
     ...batch,
@@ -1837,4 +2193,133 @@ export let alternativeReplay
   assert.match(read().text, /143/)
   assert.match(read().label, /尚未交给 Manager/)
   assert.deepEqual([...read().task.queries.counts.values()], [5, 72, 66])
+}
+
+// Budget receipts only explain a legacy failure at the same admission boundary.
+for (const mode of ['legacy', 'current', 'failed', 'explicit', 'gap', 'nested', 'unrelated']) {
+  const events = []
+  const emit = (kind, data = {}) =>
+    events.push({ id: events.length + 1, time: '2026-01-02T03:04:05Z', agent: 'manager:root', kind, data })
+  const manager = { role: 'manager', task: 'plan', task_id: 'plan:root', goal: 'root' }
+  const detail = '本轮已用完 4 次模型调用。可用 resume --extra-turns N 追加'
+  emit('start')
+  const nested = mode === 'nested' || mode === 'unrelated'
+  if (nested) {
+    emit('task_preparing', manager)
+    const doctor = { task_id: 'diagnose:root', role: 'doctor', goal: mode === 'nested' ? 'root' : 'other' }
+    emit('task_queued', doctor)
+    emit('task_finished', { ...doctor, status: 'failed' })
+  } else emit('task_queued', manager)
+  if (mode === 'failed') {
+    emit('model_request', manager)
+    emit('model_result', { ...manager, success: false })
+  }
+  emit('task_finished', {
+    ...manager,
+    status: mode === 'current' ? 'paused' : 'failed',
+    reason: mode === 'current' ? detail : mode === 'explicit' ? 'offline' : undefined,
+  })
+  if (mode === 'gap') emit('checkpoint')
+  if (mode !== 'current') emit('budget_exhausted', { reason: detail })
+  emit('state', { state: 'blocked', detail })
+  const sample = { ...run, state: 'blocked', detail, goals: { root: {} }, jobs: [], events }
+  const frame = project(sample)
+  const task = flow(sample, frame).tasks.find((t) => t.key === manager.task_id)
+  if (nested) {
+    const doctor = flow(sample, frame).tasks.find((t) => t.role === 'doctor')
+    assert.equal(doctor.status, mode === 'nested' ? 'paused' : 'failed')
+  }
+  if (mode === 'legacy' || mode === 'current' || mode === 'nested') {
+    assert.equal(task.status, 'paused')
+    assert.equal(taskOutcome(task, frame).label, '预算暂停')
+    assert.equal(taskOutcome(task, frame).text, '本轮已用完 4 次模型调用')
+  } else assert.equal(task.status, 'failed')
+}
+
+// Direct SDK verification can end at a completed state without a "verified" event.
+{
+  const events = [
+    { id: 1, kind: 'tool_started', data: { tool: 'verify.run', call_id: 'verify-1' } },
+    { id: 2, kind: 'tool_call', data: { tool: 'verify.run', call_id: 'verify-1', outcome: 'success' } },
+    { id: 3, kind: 'state', data: { state: 'completed' } },
+  ].map((e) => ({ ...e, agent: 'system:verifier', time: '2026-12-26T10:00:00Z' }))
+  const direct = { ...run, events, jobs: [] }
+  const check = (cut) => flow(direct, project(direct, cut)).tasks[0]
+  assert.notEqual(check(2).status, 'accepted')
+  assert.equal(check(3).status, 'accepted')
+  events[1].data.call_id = 'other'
+  assert.equal(check(3).status, 'incomplete')
+  events.splice(1, 1)
+  assert.equal(check(3).status, 'incomplete')
+}
+
+// A tool error can happen after persistence. Never infer a replacement or
+// recovery from the requested revision, an old trial or an earlier attempt.
+{
+  const { sample, write } = proofActivityReplay()
+  sample.events.length = write
+  const actor = sample.events.at(-1).data
+  const emit = (kind, extra = {}) => {
+    const id = sample.events.length + 1
+    return sample.events.push({
+      id,
+      kind,
+      agent: 'prover:a',
+      data: { ...actor, ...extra },
+      time: new Date(id * 1000).toISOString(),
+    })
+  }
+  const view = (id) => {
+    const frame = project(sample, id)
+    const task = flow(sample, frame).tasks.find((t) => t.key === 'prove:a')
+    return { task, result: taskOutcome(task, frame), step: task.events.at(-1) }
+  }
+  const edit = { tool: 'proof.edit' }
+  emit('model_result', { success: true })
+  emit('tool_call', { ...edit, revision: 4, outcome: 'success', ok: true })
+  emit('tool_started', edit)
+  const missing = emit('state', { state: 'paused' })
+  assert.match(view(missing).result.text, /保存与试检结果待确认/)
+  sample.events.pop()
+  const failed = emit('tool_call', { ...edit, outcome: 'failed', error_type: 'DraftChanged', revision: 5 })
+  const stopped = emit('state', { state: 'paused' })
+  const { task, step } = view(failed)
+  assert.equal(stepOutcome(step), '保存与试检结果待确认')
+  assert.doesNotMatch(step.label, /保存失败|已存|未通过/)
+  assert.equal(task.work.revision, 4)
+  assert.equal(task.work.progress, undefined)
+  assert.doesNotMatch(view(failed).result.label, /试检通过/)
+  assert.equal(view(stopped).result.text, '保存与试检结果待确认')
+  sample.events.pop()
+  emit('tool_started', { tool: 'proof.submit' })
+  assert.equal(view(emit('state', { state: 'paused' })).result.text, '提交结果待确认')
+  sample.events.pop()
+  const submitted = emit('delivered')
+  assert.equal(view(submitted).result.label, '候选已提交')
+  emit('applying')
+  const call = emit('tool_call', { tool: 'proof.submit', outcome: 'failed' })
+  assert.equal(stepOutcome(view(call).step), '提交结果待确认')
+  const rejected = emit('rejected', { detail: '未满足要求' })
+  assert.equal(view(rejected).result.label, '候选被拒')
+  assert.equal(view(rejected).result.text, '未满足要求')
+  assert.equal(view(rejected).step.label, '候选被拒')
+  const late = view(emit('tool_call', { tool: 'proof.submit', outcome: 'failed' }))
+  assert.equal(late.result.label, '候选被拒')
+  assert.equal(stepOutcome(late.step), '调用异常')
+  const next = emit('assigned', { job: 2 })
+  assert.equal(view(next).task.work, undefined)
+  assert.equal(view(failed).task.work.revision, 4)
+  for (const data of [{}, { outcome: 'failed' }, { outcome: 'other' }]) {
+    assert.equal(stepOutcome({ kind: 'tool_call', data: { ...edit, ...data } }), '保存结果待确认')
+  }
+  assert.equal(stepOutcome({ kind: 'tool_call', data: { ...edit, outcome: 'denied' } }), '未获准保存')
+  assert.equal(stepOutcome({ kind: 'tool_call', data: { ...edit, outcome: 'success' } }), '已保存')
+  assert.equal(
+    stepOutcome({ kind: 'tool_call', data: { ...edit, outcome: 'success', ok: true } }),
+    '已保存，试检通过',
+  )
+  assert.equal(
+    stepOutcome({ kind: 'tool_call', data: { tool: 'proof.submit', outcome: 'success' } }),
+    '已提交',
+  )
 }

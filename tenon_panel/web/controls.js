@@ -86,6 +86,12 @@ function open(button, parent = null, restore = null) {
       const mark = document.createElement('mark')
       mark.textContent = text.slice(i, i + query.length)
       row.append(text.slice(0, i), mark, text.slice(i + query.length))
+    } else if (option.dataset?.hint) {
+      const label = document.createElement('span')
+      const hint = document.createElement('small')
+      hint.textContent = option.dataset.hint
+      label.append(text, hint)
+      row.append(label)
     } else row.textContent = text
     if (option.title) row.title = option.title
     row.option = option
@@ -251,7 +257,7 @@ window.visualViewport?.addEventListener('resize', place)
 window.visualViewport?.addEventListener('scroll', place)
 
 function sync(button, source) {
-  const text = source.selectedOptions[0]?.label || ''
+  const text = source.dataset.caption || source.selectedOptions[0]?.label || ''
   if (button.firstChild.textContent !== text) button.firstChild.textContent = text
   const detail = source.dataset.detail
   if (detail) {
@@ -268,7 +274,14 @@ function sync(button, source) {
 function install(input) {
   const editable = input.tagName === 'INPUT',
     source = editable ? input.list : input
-  if (!source || input.classList.contains('tnSource')) return
+  if (!source) return
+  // A form can be detached while viewing history. Its original button and
+  // listeners survive, but the disconnected pair left the live registry.
+  if (input.classList.contains('tnSource')) {
+    const button = input.previousElementSibling
+    if (button?.matches('button.tnChoice') && !fields.has(button)) fields.set(button, { source, editable })
+    return
+  }
   const button = editable ? input : document.createElement('button')
   fields.set(button, { source, editable })
   if (editable) {
@@ -316,7 +329,7 @@ function install(input) {
 
 // Panels and dialogs are mounted lazily. Bind only new controls and reflect
 // changes to the backing forms without replacing a focused button on refresh.
-const selector = 'select:not([multiple],.tnSource),input[list]'
+const selector = 'select:not([multiple]),input[list]'
 function scan(node) {
   if (!(node instanceof HTMLElement)) return
   if (node.matches(selector)) install(node)

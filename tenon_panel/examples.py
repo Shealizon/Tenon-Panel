@@ -129,6 +129,22 @@ def display_labels(home, run, view):
     """Apply exact phrase matches only to the panel response, after all evidence checks."""
     from tenon_runtime.monitor_data import matches_document
 
+    # Only the initial, scripted segment is attributable to the bundled example.
+    events = view.get("events", [])
+    if events and any(e["data"].get("channel") == "python" for e in events):
+        try:
+            if run in collections.example_links(collections.read(home))["ids"]:
+                cut = next(
+                    (
+                        e["id"] - 1
+                        for e in events
+                        if e["kind"] == "start" or e["data"].get("channel") == "monitor"
+                    ),
+                    events[-1]["id"],
+                )
+                view = dict(view, example_through=cut)
+        except (OSError, RunError, ValueError):
+            pass
     if summary := _example_summary(home, run, view):
         view = dict(view, delivery=dict(view["delivery"], example_summary=summary))
     if view.get("language", "en") != "en":

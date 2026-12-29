@@ -2,13 +2,13 @@
 #projectMenu [data-project='delete'],
 #pilotHistory [data-pilot='deleteChat'],
 .purgeBar button {
-  color: #b3383e;
+  color: var(--refuted);
 }
 #projectMenu [data-project='delete']:not(:disabled):hover,
 #pilotHistory [data-pilot='deleteChat']:hover,
 .purgeBar button:hover {
-  color: #9f2632;
-  background: #fff0f1;
+  color: var(--refuted);
+  background: var(--negative-bg);
 }
 #projectMenu [data-project='delete']:disabled {
   color: var(--sub);
@@ -40,7 +40,7 @@
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: 0 16px 60px #18347526;
-  background: white;
+  background: var(--surface);
   padding: clamp(16px, 4vw, 24px);
   color: var(--ink);
   font-size: 14px;
@@ -60,7 +60,7 @@
   gap: 10px;
 }
 #purgeDialog .purgeHeading svg {
-  color: #bb353f;
+  color: var(--refuted);
 }
 #purgeDialog h2 {
   margin: 0;
@@ -127,7 +127,7 @@
   overflow-wrap: anywhere;
 }
 #purgeDialog [role='alert'] {
-  color: #b3383e;
+  color: var(--refuted);
 }
 #purgeDialog .purgeActions {
   padding-top: 6px;
@@ -168,7 +168,7 @@
   width: min(296px, calc(100vw - 32px));
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   box-shadow:
     0 5px 28px #16285818,
     0 1px 4px #1628580a;

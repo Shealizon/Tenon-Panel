@@ -8,6 +8,7 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 from tenon_panel.server import ASSETS, WEB, listener
 from tenon_runtime.state import RunError
@@ -36,7 +37,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_static_routes_cover_exactly_the_shipped_browser_assets(self):
         shipped = {p.relative_to(WEB).as_posix() for p in WEB.rglob("*") if p.is_file()}
-        licenses = {"katex/LICENSE", "katex/fonts/OFL.txt", "pdfjs/LICENSE"}
+        licenses = {"katex/LICENSE", "katex/fonts/OFL.txt", "pdfjs/LICENSE", "pdfjs/cmaps/LICENSE"}
         self.assertTrue((WEB.parent / "examples_data" / ASSETS["/recordings.json"][0]).is_file())
         self.assertEqual(
             shipped, {path for url, (path, _) in ASSETS.items() if url != "/recordings.json"} | licenses
@@ -60,6 +61,10 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(self.request("/api/runs")[2], b"[]")
         self.assertFalse(self.home.exists())
 
+    def test_read_only_index_omits_parent_run_ids(self):
+        with patch("tenon_panel.server.list_runs", return_value=[dict(id="copy", copy_source="other")]):
+            self.assertEqual(json.loads(self.request("/api/runs")[2]), [{"id": "copy"}])
+
     def test_loopback_and_no_write_or_file_routes(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
         with self.assertRaises(RunError):
@@ -81,15 +86,39 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(self.request("/api/runs", "POST")[0], 501)
         self.assertFalse(self.home.exists())
 
+    def test_build_tracks_ui_and_transfer_even_on_unchanged_journals(self):
+        from unittest.mock import patch
+
+        _, headers, _ = self.request("/api/runs")
+        build = headers["X-Tenon-Build"]
+        self.assertIn(f'data-tenon-build="{build}"'.encode(), self.request("/")[2])
+
+        def unchanged():
+            status, latest, body = self.request("/api/runs", **{"If-None-Match": headers["ETag"]})
+            self.assertEqual((status, body), (304, b""))
+            return latest["X-Tenon-Build"]
+
+        self.assertEqual(build, unchanged())
+        with patch("tenon_panel.server._web_build", return_value="new-ui"):
+            self.assertEqual(unchanged(), "new-ui")
+        self.server.transfers = object()
+        self.assertNotEqual(build, unchanged())
+
     def test_temporary_journal_failure_is_not_a_missing_project(self):
         rid = "20261214-001122-0123456789"
         folder = self.home / "runs" / rid
         folder.mkdir(parents=True)
-        self.assertEqual(self.request("/api/runs/" + rid)[0], 404)
+        status, _, missing = self.request("/api/runs/" + rid)
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(missing)["code"], "project_not_found")
         with sqlite3.connect(folder / "runtime.sqlite3") as db:
             db.execute("BEGIN EXCLUSIVE")
             self.assertEqual(self.request("/api/runs/" + rid)[0], 503)
         db.close()
+        with sqlite3.connect(folder / "runtime.sqlite3") as db:
+            db.execute("CREATE TABLE run(id TEXT)")
+        db.close()
+        self.assertEqual(self.request("/api/runs/" + rid)[0], 503)
 
     def _definitions_project(self, header):
         rid = "20261214-001122-0123456789"

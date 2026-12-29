@@ -142,11 +142,11 @@ def _hash(path, size):
     return digest.hexdigest()
 
 
-def _tree(root):
+def _tree(root, *, files=None, site=False):
     """An extra file, changed content, link or non-package entry disqualifies the entire build."""
     digest = hashlib.sha256()
     size = 0
-    pending = [root]
+    pending = [root / "tenon", root / "tenon_runtime"] if site else [root]
     remaining = 4096
     while pending:
         directory = pending.pop()
@@ -160,6 +160,9 @@ def _tree(root):
         for child in sorted(children):
             if child == root / ".lease":
                 continue
+            if site and child.name == "__pycache__":
+                _managed(child, directory=True)
+                continue  # The paired launcher redirects bytecode lookups away from this tree.
             digest.update(os.fsencode(child.relative_to(root)) + b"\0")
             if stat.S_ISDIR(child.lstat().st_mode):
                 pending.append(child)
@@ -168,7 +171,10 @@ def _tree(root):
                 size += n
                 if size > 64 * 1024 * 1024:
                     raise OSError("Unexpected package size")
-                digest.update(_hash(child, n).encode())
+                value = _hash(child, n)
+                if files is not None and child.relative_to(root).parts[0] in ("tenon", "tenon_runtime"):
+                    files[child.relative_to(root).as_posix()] = value
+                digest.update(value.encode())
     return digest.hexdigest(), size
 
 

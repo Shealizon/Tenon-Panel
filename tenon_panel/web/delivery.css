@@ -25,8 +25,13 @@
   min-height: 30px;
   padding: 4px 7px;
 }
-.dtLinks button:hover,
-.dtRetry button:hover {
+.dtLinks button:disabled,
+.dtRetry button:disabled {
+  color: var(--sub);
+  cursor: not-allowed;
+}
+.dtLinks button:enabled:hover,
+.dtRetry button:enabled:hover {
   background: var(--soft);
 }
 .dtSummary {
@@ -50,7 +55,7 @@
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   border-radius: 18px;
   box-shadow: 0 16px 52px #15285222;
@@ -131,9 +136,6 @@
 .dtEntry span.dtVerified {
   color: var(--green);
 }
-.dtEntry span.dtRefuted {
-  color: #b62d45;
-}
 .dtEntry span.dtPending {
   color: var(--warn);
 }
@@ -206,6 +208,7 @@
 }
 .dtSet button:hover,
 .dtSet button:focus-visible,
+.dtSet button[aria-busy],
 .dtSet button[aria-expanded='true'] {
   color: var(--blue);
   background: var(--soft);
@@ -214,6 +217,7 @@
   transform: rotate(180deg);
 }
 .dtTrace {
+  container-type: inline-size;
   padding: 10px 12px;
   line-height: 1.7;
   background: var(--paper);
@@ -223,15 +227,41 @@
   display: block;
   margin-bottom: 3px;
 }
+.dtChecking {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sub);
+}
+.dtChecking .dtLinks {
+  justify-content: space-between;
+}
 .dtLoading {
   display: flex;
   gap: 8px;
   align-items: center;
   color: var(--sub);
 }
+.dtLoading .dtModule {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--mono);
+}
+.dtTime {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dtTrace .dtLinks span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .dtStep {
   display: grid;
-  grid-template-columns: 4em 1fr auto;
+  grid-template-columns: 4em minmax(0, 1fr) fit-content(36%);
+  overflow-wrap: anywhere;
   align-items: baseline;
   gap: 6px;
   padding: 4px 0;
@@ -242,6 +272,19 @@
 .dtStep small {
   color: var(--sub);
   font-size: 12px;
+}
+.dtStep small:last-child {
+  text-align: right;
+}
+@container (max-width: 380px) {
+  .dtStep.hasPreset {
+    grid-template-columns: 4em minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .dtStep.hasPreset small:last-child {
+    grid-column: 2;
+    text-align: left;
+  }
 }
 .dtStep small:first-child {
   display: flex;

@@ -4,7 +4,6 @@
 .clIcon,
 .clDialogHead,
 .clFoot,
-.clCommission,
 .clPilotCard,
 .clUndo,
 #clIntake > div {
@@ -24,16 +23,16 @@
   --cl: var(--green);
 }
 .clIcon.violet {
-  --cl: #7b44cd;
+  --cl: var(--violet);
 }
 .clIcon.rose {
-  --cl: #c34466;
+  --cl: var(--refuted);
 }
 .clIcon.amber {
-  --cl: #b96707;
+  --cl: var(--warn);
 }
 .clIcon.slate {
-  --cl: #64748b;
+  --cl: var(--sub);
 }
 #clShelf:empty,
 #clBrowse:empty {
@@ -54,19 +53,6 @@
   .clInline {
     top: 11px;
   }
-  #sheet.pick .shelfControls {
-    position: relative;
-  }
-}
-@container reader (max-height:370px) {
-  #sheet.pick .shelfControls {
-    position: relative;
-  }
-}
-@container reader (height > 370px) {
-  #sheet.pick #sheetBody:has(.clTop) {
-    scroll-padding-top: 155px;
-  }
 }
 
 .clTop {
@@ -79,21 +65,14 @@
 }
 .clTop button,
 .clSmall,
-#clBrowse button,
-.clCommission button {
+#clBrowse button {
   font: inherit;
   min-height: 31px;
   padding: 4px 7px;
   gap: 5px;
   color: var(--sub);
 }
-.clCommission b {
-  min-width: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  font-weight: 550;
-}
+
 .clSmall {
   flex: none;
   width: 31px;
@@ -112,9 +91,12 @@
   color: var(--sub);
   font-variant-numeric: tabular-nums;
 }
+.clSelection {
+  flex-wrap: wrap;
+}
 .clSelection [data-cl='delete']:not(:disabled):hover {
-  color: #be2943;
-  background: #fff0f4;
+  color: var(--refuted);
+  background: var(--negative-bg);
 }
 #clBrowse {
   color: var(--sub);
@@ -126,6 +108,7 @@
 }
 .clUndo button {
   margin-left: auto;
+  flex: none;
 }
 .clGroup {
   /* Shared by the folder icon, unassigned label and every project title. */
@@ -164,6 +147,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.clMatch {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .clGroup .pmItem .choice,
 .clGroup .clEmpty {
@@ -227,7 +217,7 @@
   flex: none;
   width: 18px;
   height: 18px;
-  border: 1px solid #a9b6cb;
+  border: 1px solid var(--edge);
   margin-left: 8px;
   border-radius: 5px;
   color: transparent;
@@ -237,7 +227,7 @@
   color: var(--sub);
 }
 .clCheck:is([aria-checked='true'], [aria-checked='mixed']):not(:disabled) {
-  background: var(--blue);
+  background: var(--solid);
   color: white;
   border-color: var(--blue);
 }
@@ -246,6 +236,15 @@
   padding-left: 17px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+.clBody summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.clBody details .clArchive {
+  margin-top: 8px;
+  max-height: 26vh;
+  overflow: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
   .clFolder .clSmall {
@@ -261,6 +260,8 @@
   }
 }
 #collectionDialog {
+  overflow: hidden;
+  overscroll-behavior: none;
   width: min(460px, calc(100vw - 24px));
   color: var(--ink);
   margin: auto;
@@ -268,7 +269,7 @@
   font-size: 14px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 24px 80px #12235424;
 }
 #collectionDialog:has(.clReview) {
@@ -297,11 +298,16 @@
   font-weight: 620;
 }
 .clBody {
+  min-height: 0;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 13px;
   overflow: auto;
   padding: 19px 22px;
+}
+.clBody > * {
+  flex-shrink: 0;
 }
 .clBody label,
 .clBody legend,
@@ -317,7 +323,7 @@
 }
 .clBody :is(input:not([type]), textarea, select, .tnChoice) {
   width: 100%;
-  border: 1px solid #d6dfec;
+  border: 1px solid var(--line);
   min-width: 0;
   border-radius: 9px;
   padding: 10px 12px;
@@ -349,7 +355,7 @@
 .clBody fieldset span {
   display: grid;
   place-items: center;
-  width: 34px;
+  width: clamp(26px, 8.5vw, 34px);
   height: 34px;
   border-radius: 8px;
 }
@@ -363,7 +369,7 @@
 .clBody input[type='radio']:checked + span,
 .clBody fieldset label:hover span {
   background: var(--soft);
-  box-shadow: 0 0 0 1px #cbdaff inset;
+  box-shadow: 0 0 0 1px var(--accent-line) inset;
 }
 .clBody input[type='radio']:focus-visible + span {
   outline: 2px solid var(--blue);
@@ -388,11 +394,11 @@
   color: var(--sub);
 }
 .clFoot .clDanger {
-  color: #be2943;
+  color: var(--refuted);
   padding-left: 0;
 }
 .clFoot button.primary {
-  background: var(--blue);
+  background: var(--solid);
   color: #fff;
   font-size: 14px;
 }
@@ -401,7 +407,26 @@
 }
 .clError:not(:empty) {
   padding: 8px 22px;
-  color: #bb2d42;
+  color: var(--refuted);
+}
+.clError button {
+  margin-inline-start: 8px;
+  color: var(--blue);
+}
+.clError button:hover {
+  text-decoration: underline;
+}
+.clBody:has(.clCreate) {
+  padding-bottom: 6px;
+}
+.clBody:has(.clCreate, input[name='name']) + .clError {
+  min-height: 25px;
+  padding: 0 22px 6px;
+  line-height: 19px;
+  font-size: 12px;
+}
+.clBody input[aria-invalid='true'] {
+  border-color: #bb2d42;
 }
 .clNotice {
   font-size: 13px;
@@ -444,47 +469,125 @@
   accent-color: var(--blue);
   flex: none;
 }
+.intakePaths:has(#clIntake:not([hidden])) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+  align-items: start;
+}
+.intakePaths .pathField {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
 #clIntake {
-  font-size: 13px;
+  grid-area: 1 / 2;
+  min-width: 0;
   color: var(--sub);
-  padding: 7px 0 2px;
+}
+#intake .intakePaths:has(#clIntake:not([hidden])) .intakeLine,
+#clIntake > div {
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13px;
 }
 #clIntake > div {
-  justify-content: start;
-  gap: 8px;
+  position: relative;
+  gap: 0;
 }
-#clIntake .clSmall {
-  padding: 5px;
-}
-#clIntake > div > label {
-  flex: none;
+#clIntake .clIcon {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+  z-index: 1;
 }
 #clIntake .tnChoice {
-  width: auto;
-  max-width: calc(100% - 135px);
-  font-size: 13px;
-  min-height: 30px;
-  padding: 4px 8px;
+  flex: 1;
+  padding: 0 12px 0 34px;
+  min-height: 100%;
+  border: 0;
+  border-radius: 8px 0 0 8px;
+  background: transparent;
+  font-size: inherit;
+  gap: 8px;
+}
+#clIntake .tnChoice:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+#clIntake .clSmall {
+  flex: none;
+  width: 36px;
+  height: 100%;
+  border-left: 1px solid var(--line);
+  border-radius: 0 8px 8px 0;
+}
+#clIntake small:not([hidden]) {
+  display: block;
+  height: 22px;
 }
 #clIntake small button {
+  display: block;
   font-size: 12px;
-  padding: 4px 0;
+  padding: 2px 0;
+  max-width: 100%;
   color: var(--blue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-#clIntake small {
-  color: var(--blue);
-  font-size: 12px;
-  overflow-wrap: anywhere;
+@media (max-width: 550px) {
+  #intake .intakePaths:has(#clIntake:not([hidden])) {
+    column-gap: 6px;
+  }
+  #intake .intakePaths:has(#clIntake:not([hidden])) .intakeLine span {
+    display: none;
+  }
+  #intake .intakeLine b {
+    margin-right: auto;
+    margin-left: 0;
+  }
+  #clIntake .clSmall {
+    width: 32px;
+  }
+  #clIntake .tnChoice {
+    padding: 0 8px 0 27px;
+    gap: 5px;
+  }
+  #clIntake .clIcon {
+    left: 6px;
+  }
 }
-.clCommission {
+.commissionMeta,
+.commissionMeta > * {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
   font-size: 13px;
   color: var(--sub);
-  margin-top: 6px;
 }
-.clCommission b,
-.clPilotCard strong {
-  color: var(--ink);
-  font-weight: 550;
+.commissionMeta > * {
+  gap: 6px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+}
+.commissionMeta .clCommission + span {
+  max-width: 50%;
+  flex-shrink: 0;
+}
+.commissionMeta > * > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.commissionMeta button.clCommission:is(:hover, :focus-visible) {
+  color: var(--blue);
+  background: var(--soft);
+  box-shadow: 0 0 0 4px var(--soft);
 }
 .clPilotCard {
   width: min(100%, 410px);
@@ -492,10 +595,14 @@
   border-radius: 14px;
   padding: 12px 14px;
   gap: 12px;
-  background: white;
+  background: var(--surface);
   color: var(--blue);
   font-size: 14px;
   margin-top: 8px;
+}
+.clPilotCard strong {
+  color: var(--ink);
+  font-weight: 550;
 }
 .clPilotCard small {
   display: block;
@@ -535,6 +642,9 @@
   }
   .clFoot button {
     padding-inline: 8px;
+  }
+  .clBody:has(.clCreate, input[name='name']) + .clError {
+    padding-inline: 14px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

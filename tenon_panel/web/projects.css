@@ -1,11 +1,45 @@
 /* Flat project shelf and the two reading surfaces shared by all projects. */
+.pmLineRange {
+  white-space: nowrap;
+}
 #pick .entity {
   max-width: clamp(110px, 19vw, 320px);
 }
-@container reader (height > 370px) {
-  #sheet.pick #sheetBody {
-    scroll-padding-top: 124px;
-  }
+#sheet.pick #sheetBody {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  scrollbar-gutter: auto;
+}
+#sheet.pick .shelfControls {
+  flex: none;
+  position: relative;
+}
+#projectList {
+  flex: 1 0 72px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: -12px;
+  padding: 0 12px 22px;
+}
+.noResults [data-archive-results] {
+  color: var(--blue);
+  gap: 3px;
+  padding: 5px;
+}
+.pmItem .choiceTitle:has(.pmSuffix) {
+  display: flex;
+}
+.choiceTitle:has(.pmSuffix) > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pmSuffix {
+  flex: none;
+  white-space: pre;
+  color: var(--sub);
+  font-size: 12px;
+  align-self: center;
 }
 .pmFilters,
 .pmItem,
@@ -72,24 +106,29 @@
 #sheet.pick .pmFilters [data-filter='star'] svg {
   display: none;
 }
+@container reader (max-width: 345px) {
+  :lang(en) #sheet.pick .pmFilters button {
+    letter-spacing: -0.02em;
+  }
+}
 @container reader (max-width: 424px) {
-  :lang(en) #sheet.pick .pmFilters {
+  #sheet.pick .pmFilters {
     gap: 1px;
     justify-content: space-between;
   }
-  :lang(en) #sheet.pick .pmFilters button {
+  #sheet.pick .pmFilters button {
     font-size: 12px;
-    padding-inline: 3px;
+    padding-inline: clamp(1px, 5cqw - 15px, 5px);
     min-height: 33px;
   }
-  :lang(en) #sheet.pick .pmFilters [data-filter='star'] {
-    min-width: 27px;
+  #sheet.pick .pmFilters [data-filter='star'] {
+    min-width: 25px;
   }
-  :lang(en) #sheet.pick .pmFilters [data-filter='star'] svg {
+  #sheet.pick .pmFilters [data-filter='star'] svg {
     display: block;
     margin: auto;
   }
-  :lang(en) #sheet.pick .pmFilters [data-filter='star'] span {
+  #sheet.pick .pmFilters [data-filter='star'] span {
     display: none;
   }
 }
@@ -107,7 +146,7 @@
   background: var(--soft);
 }
 .pmItem:is(:hover, :has(:focus-visible), :has(.pmMore[aria-expanded='true'])) {
-  background: #eff3fc;
+  background: var(--inset-bg);
 }
 .pmItem .choice {
   flex: 1;
@@ -166,7 +205,7 @@
 }
 .pmFavorite svg,
 :is(.pmTools, #projectMenu) [data-project='favorite'][aria-pressed='true'] svg {
-  color: #de9016;
+  color: var(--warn);
   fill: currentColor;
 }
 .pmTools {
@@ -185,12 +224,12 @@
 }
 .pmTools .icon:not(:disabled):hover,
 .pmMore[aria-expanded='true'] {
-  background: #dfe8fe;
+  background: var(--line);
   color: var(--blue);
 }
 .pmTools [data-project='favorite']:not(:disabled):hover {
-  background: #fff4dc;
-  color: #b46d00;
+  background: var(--warning-bg);
+  color: var(--warn);
 }
 .pmTools [data-project='archived'][aria-pressed='true'] {
   color: var(--blue);
@@ -216,7 +255,7 @@
 #projectPreview {
   position: fixed;
   pointer-events: none;
-  background: white;
+  background: var(--surface);
   padding: 14px 16px;
   width: min(300px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
@@ -342,7 +381,7 @@
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   font-size: 14px;
   overflow: auto;
@@ -389,7 +428,7 @@
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: white;
+  background: var(--surface);
   width: min(396px, 94vw);
   max-width: 94vw;
   max-height: 88dvh;
@@ -434,9 +473,9 @@
   flex: none;
 }
 .pmHead h2 {
-  font-size: 16px;
-  font-weight: 630;
-  line-height: 1.45;
+  font-size: var(--text-heading);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-heading);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -473,8 +512,188 @@
 .pmBody .actions {
   margin-top: 18px;
 }
+#newProject[hidden] + #importCopy {
+  display: none;
+}
+#sheet .bar #importCopy {
+  margin-left: 0;
+  color: var(--blue);
+}
+.pmModes,
+.pmParts:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.pmModes {
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.pmPackage label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  cursor: pointer;
+  border-radius: 9px;
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+.pmPackage .pmModes label {
+  justify-content: center;
+  color: var(--sub);
+  position: relative;
+}
+.pmModes label:has(:checked) {
+  background: var(--paper);
+  box-shadow: 0 1px 4px #19396b20;
+  color: var(--blue);
+}
+.pmModes label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+}
+.pmBody .pmModes input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pmBody .pmParts input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--blue);
+}
+.pmParts label:has(:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.pmParts label:has(:enabled):hover {
+  background: var(--soft);
+}
+.pmImport .pmSelect {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.pmSelect span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pmImport .pmSelect svg {
+  flex: none;
+}
+#tgExportCopy .subtle,
+#tgTransfer .subtle {
+  flex: none;
+  color: var(--blue);
+}
+.pmDigest code,
+#tgExportCopy .tgTop span,
+#tgTransfer .tgTop span,
+.pmBody .pmHint {
+  overflow-wrap: anywhere;
+}
+.pmBody .pmImport [hidden],
+.pmParts[hidden] {
+  display: none;
+}
+#projectDialog:has(.pmImport) {
+  --half: 146px;
+}
+.pmImport input[name='title'] {
+  margin: 10px 0;
+}
+.pmSourceTitle {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.pmImport .pmFileName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pmBody .pmImport [aria-invalid='true'] {
+  border-color: var(--warn);
+  outline-color: var(--warn);
+}
+.pmBody textarea[name='expected'] {
+  resize: none;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+#tgExportCopy strong {
+  margin-right: auto;
+}
+.pmDigest,
+.pmContents {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--sub);
+}
+:is(.pmDigest, .pmContents) summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--blue);
+}
+:is(.pmDigest, .pmContents):not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+#tgTransfer:not([hidden]):has(.pmContents) {
+  display: flex;
+  flex-direction: column;
+}
+.pmContents[open] {
+  overflow: auto;
+  min-height: 48px;
+  max-height: min(36dvh, 260px);
+}
+.pmContents summary {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.pmContents ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.pmContents li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.pmContents li small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.pmDigest .tgTop {
+  margin-top: 6px;
+}
+.pmDigest code {
+  user-select: all;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .pmHint {
-  margin: 0 0 12px;
+  display: block;
+  min-height: 1.75em;
+  margin-top: 5px;
 }
 .pmBody .actions .primary .spinner {
   width: 14px;
@@ -507,7 +726,8 @@
   border-top: 1px solid var(--line);
   padding-top: 9px;
 }
-.pmBody input {
+.pmBody input,
+.pmBody textarea[name='expected'] {
   width: 100%;
   padding: 10px 13px;
   border-radius: 10px;
@@ -535,6 +755,13 @@
   max-height: 20dvh;
   overflow: auto;
 }
+#projectDialog[data-layout='export']:has(#includeCitations) .pmError {
+  display: block;
+  flex: none;
+  min-height: calc(1.5em + 12px);
+  line-height: 1.5;
+  padding: 0 22px 12px;
+}
 .pmBody dl {
   margin: 0;
 }
@@ -557,6 +784,7 @@
   margin-inline: -9px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 2px;
 }
 .pmActions button,
@@ -571,11 +799,11 @@
 .pmList button:hover,
 .pmSource:hover,
 .pmLinks button:hover {
-  background: #f1f4fb;
+  background: var(--inset-bg);
   color: var(--blue);
 }
 .pmActions button svg {
-  color: #5973ae;
+  color: var(--sub);
 }
 .pmActions button:not(:disabled):hover svg {
   color: inherit;
@@ -586,11 +814,20 @@
 .pmList button {
   display: grid;
   text-align: left;
-  gap: 4px;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
 .pmList .noResults {
   padding: 18px 9px;
+}
+.pmEvents {
+  color: var(--blue);
+  gap: 2px;
+  font: inherit;
+  font-weight: 600;
+}
+.pmEvents:hover {
+  text-decoration: underline;
 }
 .pmBody table {
   width: 100%;
@@ -612,16 +849,25 @@
   text-align: left;
   color: var(--sub);
   font-weight: 500;
+  text-wrap: balance;
 }
 .pmBody th small {
   display: block;
   font-weight: 400;
   font-size: 12px;
+  line-height: 1.5;
+}
+.pmBody th .pmColumnTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 3px;
 }
 .pmBody thead th {
   position: sticky;
   top: -18px;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   vertical-align: bottom;
 }
@@ -630,7 +876,7 @@
   font-size: 12px;
   color: var(--sub);
 }
-.pmBody .pmText {
+.pmText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 13px/1.8 var(--mono);
@@ -638,10 +884,39 @@
   min-height: 0;
   overflow: auto;
 }
-.pmText span {
+#pilotModal:has(.pmText) {
+  width: min(720px, calc(100% - 28px));
+}
+#pilotModal .pmText {
+  max-height: 55dvh;
+  margin: 8px 0 0;
+}
+.pmPage input {
+  min-width: 0;
+  width: min(14em, 50%);
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px;
+}
+.pmPage .pmReadingRange {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.pmText > span {
   display: grid;
   grid-template-columns: 5em minmax(0, 1fr);
   padding-block: 1px;
+}
+.pmText samp {
+  font: inherit;
 }
 .pmText .highlight {
   background: var(--soft);
@@ -688,7 +963,7 @@
   font-weight: 520;
 }
 .pmStatement summary > svg:last-child {
-  color: #8190ab;
+  color: var(--sub);
 }
 .pmStatement[open] > summary,
 .pmStatement summary:is(:hover, :focus-visible) > svg {
@@ -697,12 +972,12 @@
 .pmStatement .chatBody {
   margin: 6px 0 12px 7px;
   padding: 0 12px 0 16px;
-  border-left: 2px solid #dce5fc;
+  border-left: 2px solid var(--line);
   max-height: 35dvh;
   overflow: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
-  color: #354461;
+  color: var(--secondary);
   font-size: 15px;
   line-height: 1.8;
   white-space: pre-line;
@@ -741,13 +1016,18 @@
   flex-wrap: wrap;
 }
 .pmLinks {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --action-gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   width: min(100%, 450px);
   margin: 28px auto 0;
-  gap: 6px 10px;
+  gap: 6px var(--action-gap);
 }
 .pmLinks button {
+  flex: 0 0 calc((100% - 2 * var(--action-gap)) / 3);
+  min-width: 0;
+  overflow-wrap: anywhere;
   justify-content: center;
   color: var(--sub);
   gap: 6px;
@@ -773,11 +1053,11 @@
   text-align: left;
   line-height: 1.6;
   font-size: 14px;
-  color: #935113;
-  background: #fff5e4;
+  color: var(--warn);
+  background: var(--warning-bg);
 }
 .pmBlocker:hover {
-  background: #ffefd3;
+  background: var(--mark);
 }
 .pmBlocker b {
   display: flex;
@@ -794,7 +1074,8 @@
 }
 @container (max-width:580px) {
   .pmLinks {
-    gap: 2px;
+    --action-gap: 2px;
+    row-gap: 2px;
     max-width: 410px;
     align-items: stretch;
   }
@@ -841,7 +1122,7 @@
     max-height: 91dvh;
   }
   .pmBody th:first-child {
-    width: 28%;
+    width: 30%;
   }
   #pick .entity {
     max-width: 29vw;
@@ -857,7 +1138,7 @@
   font-size: 13px;
   color: var(--blue);
   font-weight: 600;
-  border-bottom-color: #b9c9fb;
+  border-bottom-color: var(--accent-line);
 }
 .pmGroup:first-child th {
   padding-top: 10px;

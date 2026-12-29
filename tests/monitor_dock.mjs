@@ -212,6 +212,23 @@ try {
     await p.evaluate(() => getComputedStyle(document.querySelector('.replayHint'), ':before').content),
     /回放/,
   )
+  // The first eight events are missing. Do not show a false zero or
+  // allow replay until the complete prefix has been validated.
+  await p.click('#journal')
+  await p.click('#logFind')
+  await p.fill('#logTools input', '拆分目标')
+  await p.waitForSelector('[data-action=loadHistory]:enabled')
+  assert.equal(await p.locator('.logHits, .logHit').count(), 0)
+  missing = false
+  await p.click('[data-action=loadHistory]')
+  await p.waitForSelector('[data-log-event="7"]')
+  assert.equal(await p.locator('.logHit').count(), 2)
+  await p.click('[data-log-event="7"]')
+  await p.waitForSelector('.logChosen[data-entry="7"]')
+  assert.match(await p.locator('.logChosen .jump').getAttribute('title'), /\d{4}-\d{2}-\d{2}/)
+  await p.click('[data-action=logBack]')
+  assert.equal(await p.inputValue('#logTools input'), '拆分目标')
+  assert.equal(await p.locator('.logHit').count(), 2)
   assert.deepEqual(errors, [])
   console.log('Dock controls, role defaults, warning thresholds, event pagination, preview and focus passed')
 } finally {

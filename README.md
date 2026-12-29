@@ -10,6 +10,12 @@
 - **Adjust resources while the proof runs.** Compare model activity with the Lean queue. Change concurrency or budgets and review token use, cache hits and estimated API costs.
 - **Replay and reuse results.** Move the timeline back to a failed attempt, compare proof routes or share a link to a specific event. Export verified Lean files or use a completed project as the starting point for another proof.
 
+## Changes in 0.23.0
+
+The timeline distinguishes a pending edit, a saved draft and a verified result. Replay follows the selected event, including earlier assignments and changes of route. The graph shows which dependencies have current evidence. On Windows the installer checks that the launcher, wheels and loaded Core match.
+
+Use the matching 0.23.0 Core. To build both wheels and the Windows kit from source, follow the [package instructions](docs/Install.md#build-the-python-packages).
+
 ## Installation
 
 **With Codex.** Send this request to an agent that can use your terminal.
@@ -20,10 +26,10 @@
 
 **On a Mac with Apple silicon.** Open **Tenon.app**. The Tenon icon in the menu bar opens the workspace, copies its address or quits the launcher. Double-clicking again brings up the same workspace. The local build uses an ad hoc signature and has no Apple notarization. [Build from source](docs/Desktop.md)
 
-**With uv on macOS or Linux.** In the extracted **0.22.0** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+**With uv on macOS or Linux.** In the extracted **0.23.0** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
 ```
 
 This installs only the panel. It can open setup and browse bundled read-only examples without installing Tenon Core. The full CLI is an explicit option below.
@@ -36,11 +42,11 @@ Install the matching Core in setup or see [offline installation and storage](doc
 To keep the CLI and panel in one isolated environment, run the following command in the same directory. Ensure the uv tools directory is on your PATH.
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
 tenon
 ```
 
-The local Homebrew tap installs both packages. Use the tap in the extracted bundle and follow its trust prompt. For build and upgrade details see [installation options](docs/Install.md).
+If your distribution includes a local Homebrew tap, it can install both packages. Review the formula before trusting the tap. For build and upgrade details see [installation options](docs/Install.md).
 
 ```sh
 brew tap shealizon/tenon-local "$PWD/homebrew-local"

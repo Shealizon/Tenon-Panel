@@ -5,6 +5,8 @@ from pathlib import Path
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {
+    "/appearance.js": ("appearance.js", "text/javascript"),
+    "/appearance.css": ("appearance.css", "text/css"),
     "/start.html": ("start.html", "text/html"),
     "/examples-readonly": ("index.html", "text/html"),
     "/recordings.json": ("recordings.json.gz", "application/json"),
@@ -24,6 +26,7 @@ ASSETS = {
     "/amend.js": ("amend.js", "text/javascript"),
     "/references.js": ("references.js", "text/javascript"),
     "/pdf_reader.js": ("pdf_reader.js", "text/javascript"),
+    "/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap": ("pdfjs/cmaps/Adobe-GB1-UCS2.bcmap", "application/octet-stream"),
     "/pdfjs/pdf.min.mjs": ("pdfjs/pdf.min.mjs", "text/javascript"),
     "/pdfjs/pdf.worker.min.mjs": ("pdfjs/pdf.worker.min.mjs", "text/javascript"),
     "/reference_import.js": ("reference_import.js", "text/javascript"),
@@ -56,6 +59,7 @@ ASSETS = {
     "/quotes.js": ("quotes.js", "text/javascript"),
     "/presets.js": ("presets.js", "text/javascript"),
     "/intake.js": ("intake.js", "text/javascript"),
+    "/intake_draft.js": ("intake_draft.js", "text/javascript"),
     "/projects.js": ("projects.js", "text/javascript"),
     "/projects.css": ("projects.css", "text/css"),
     "/markdown.js": ("markdown.js", "text/javascript"),

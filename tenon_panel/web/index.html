@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tenon-build="">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-zh="Tenon 证明空间">Tenon Proof workspace</title>
   <link rel="icon" href="/mark.svg">
+  <script src="/appearance.js"></script>
+  <link rel="stylesheet" href="/appearance.css">
   <link rel="stylesheet" href="/panel.css">
   <link rel="stylesheet" href="/library.css">
   <link rel="stylesheet" href="/explorer.css">
@@ -47,6 +49,7 @@
   </header>
   <div id="workspace">
     <div id="notices">
+      <div id="panelUpdate" role="status" hidden></div>
       <div id="alert" role="status" hidden></div>
       <div id="budgetWarning" role="status" hidden></div>
     </div>
@@ -68,12 +71,14 @@
         <h2 id="heading"></h2>
         <button class="icon" id="attachClaim" data-action="attachClaim" title="Attach to chat" data-zh-title="附到对话" aria-label="Attach to chat" data-zh-label="附到对话" hidden></button>
         <div id="assistantTools" hidden></div>
-        <button id="newProject" data-action="newProject" hidden data-zh="新建项目">New project</button>
+        <button id="newProject" data-action="newProject" hidden disabled data-zh="新建项目">New project</button>
         <button id="wide" class="icon" data-action="wide" hidden></button>
+        <button id="logFind" class="icon" data-action="logFind" aria-controls="logTools" hidden></button>
         <button id="follow" data-action="follow" hidden></button>
         <button class="icon" data-action="close" id="close" title="Close sidebar" data-zh-title="关闭侧栏" aria-label="Close sidebar" data-zh-label="关闭侧栏"></button>
       </div>
       <div id="leanTabs" role="group" aria-label="Lean library scope" data-zh-label="Lean 库范围" hidden></div>
+      <div id="logTools" hidden></div>
       <div id="sheetBody"></div>
     </aside>
     <div id="splitter" role="separator" tabindex="0" aria-controls="sheet" aria-labelledby="heading"

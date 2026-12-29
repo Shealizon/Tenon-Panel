@@ -704,7 +704,8 @@ class PilotTests(unittest.TestCase):
         rows.append(_entry("project", "y", "y", "高斯 abc"))
         rows.append(_entry("project", "z", "z", "高斯"))
         with patch(
-            "tenon_runtime.pilot_tools._entries", side_effect=lambda *args: iter(dict(i) for i in rows)
+            "tenon_runtime.pilot_tools._entries",
+            side_effect=lambda *args, **kwargs: iter(dict(i) for i in rows),
         ):
             first = self.ask("search", query="高斯   Abc")
             last = self.ask("search", query="高斯 ＡＢＣ", offset=24)
@@ -724,6 +725,15 @@ class PilotTests(unittest.TestCase):
         result = self.ask("list", q="abc  高斯")["threads"]
         self.assertEqual(len(result), 1)
         self.assertIn("高斯 ＡＢＣ", result[0]["match"])
+        expr = "a=β²/(2s²)"
+        self.finish(self.ask("send", thread=thread, message="Gamma d=1 " + "前" * 250 + expr))
+        for q in (expr, "a = β² / (2s²)", "β² Gamma", "Gamma β²"):
+            text = self.ask("list", q=q)["threads"][0]["match"]
+            self.assertIn(expr, text)
+            self.assertLessEqual(len(text), 140)
+            if "Gamma" in q:
+                self.assertIn("Gamma", text)
+        self.assertEqual(self.ask("list", q="a = β² / (3s²)")["threads"], [])
 
     def test_search_and_permission_loss(self):
         run = self.create(title="Test")

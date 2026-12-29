@@ -80,18 +80,19 @@ const definitions = {
 // Independent block IDs catch accidental use of the Lean name or goal key for navigation.
 const sources = [
   ...Object.values(definitions.nodes),
+  { name: 'auxiliary', line: 4, goal: 'a', code: sample.goals.a.header, refs: [] },
   {
     name: 'result',
-    line: 4,
+    line: 5,
     goal: 'root',
-    code: sample.goals.root.header + ' := by constructor <;> trivial',
-    refs: definitions.roots,
+    code: sample.goals.root.header + ' := by constructor <;> exact @_root_.auxiliary',
+    refs: [...definitions.roots, { name: 'auxiliary', token: '_root_.auxiliary' }],
   },
-  { name: 'auxiliary', line: 5, goal: 'a', code: sample.goals.a.header, refs: [] },
 ]
 const blocks = sources.map(({ name, line, goal, refs, code, notation }) => ({
   id: 'b-' + name,
   workspace,
+  ...(name === 'Bar' && { short_name: 'Def fourier support' }),
   module: 'Main',
   file,
   name,
@@ -99,6 +100,7 @@ const blocks = sources.map(({ name, line, goal, refs, code, notation }) => ({
   end: line,
   updated: 1767225600,
   keyword: goal ? 'theorem' : 'def',
+  status: goal === 'root' ? 'accepted' : goal ? 'signature' : 'source',
   kind: goal ? 'theorem' : 'definition',
   goals: goal ? [goal] : [],
   owners: [],
@@ -107,10 +109,7 @@ const blocks = sources.map(({ name, line, goal, refs, code, notation }) => ({
 }))
 const file_code = sources.map((s) => s.code).join('\n')
 const details = new Map(
-  sources.map(({ code, goal }, i) => [
-    blocks[i].id,
-    { code, file_code, notation: [], status: goal === 'root' ? 'accepted' : goal ? 'signature' : 'source' },
-  ]),
+  sources.map(({ code }, i) => [blocks[i].id, { ...blocks[i], code, file_code, notation: [] }]),
 )
 const errors = []
 try {
@@ -153,9 +152,88 @@ try {
     await p.getByRole('heading', { name: heading }).waitFor()
     assert.equal(await p.locator('#pick .projectState').textContent(), '待复核')
     assert.equal(await p.locator('.outcome code').innerText(), 'tenon doctor --run sample')
-    assert.equal(await p.getByText('证明已通过 Lean 核验').count(), 0)
+    assert.equal(await p.getByText('交付已验收').count(), 0)
   }
   delete sample.integrity
+  // Completed records alone cannot turn a stale proof back into an accepted project.
+  {
+    const original = sample.goals.root
+    for (const current of [false, true]) {
+      sample.goals.root = {
+        ...original,
+        proof_current: current,
+        proof_status: current ? 'proved' : 'pending',
+      }
+      await p.goto('http://tenon.test/?run=sample&scene=result')
+      await p.getByRole('heading', { name: current ? '交付已验收' : '交付结果待核对' }).waitFor()
+      assert.equal(await p.locator('#pick .projectState').textContent(), current ? '已完成' : '待复核')
+    }
+    sample.goals.root = original
+  }
+  {
+    const original = sample.events
+    const note = [
+      '### 交付结论',
+      '| 目标 | Lean 声明 | 核验状态 |',
+      '|---|---|---|',
+      '| 命题一 | `result` | 已证明 |',
+      '',
+      '核验边界。'.repeat(80) + 'Remarks 中的 <img src=x> 不在范围内。',
+    ].join('\n')
+    sample.events = original.map((e) =>
+      e.kind === 'delivery_note' ? { ...e, data: { text: note, counts: { proved: 1 } } } : e,
+    )
+    const block = blocks.find((b) => b.name === 'result')
+    assert.equal(block.status, 'accepted')
+    await p.goto('http://tenon.test/?run=sample&scene=result')
+    const outline = p.locator('details.proofOutline')
+    const toggle = outline.locator('summary')
+    await toggle.waitFor()
+    assert.equal(await outline.evaluate((el) => el.open), false)
+    await toggle.press('Enter')
+    assert.equal(await outline.evaluate((el) => el.open), true)
+    await toggle.click({ position: { x: 8, y: 8 } })
+    assert.equal(await outline.evaluate((el) => el.open), false)
+    assert.equal(await outline.locator('[data-block="b-result"]').isVisible(), true)
+    await p.click('#journal')
+    await p.click('#logFind')
+    await p.fill('#logTools input', 'Remarks')
+    const hit = p.locator('.logHit [data-log-event]')
+    await hit.locator('small mark').waitFor()
+    assert.equal(await hit.locator('small mark').textContent(), 'Remarks')
+    await hit.click()
+    const entry = p.locator('.logChosen .reportNote')
+    assert.equal(await entry.locator('[role=heading]').innerText(), '交付结论')
+    assert.equal(await entry.locator('tbody tr').count(), 1)
+    assert.equal(await entry.locator('table button').count(), 1)
+    assert.equal(await entry.locator('table button[data-node=root]').innerText(), 'result')
+    assert.equal(await entry.locator('img').count(), 0)
+    assert.ok(
+      await entry.locator('mark').evaluate((el) => {
+        const r = el.getBoundingClientRect(),
+          box = el.closest('#sheetBody').getBoundingClientRect()
+        return r.top >= box.top && r.bottom <= box.bottom
+      }),
+    )
+    const codeLink = entry.locator('table button[data-node=root]')
+    assert.match(await codeLink.getAttribute('title'), /查看当前命题.*回放/)
+    assert.equal(await codeLink.getAttribute('aria-description'), await codeLink.getAttribute('title'))
+    await codeLink.scrollIntoViewIfNeeded()
+    const journalTop = await p.locator('#sheetBody').evaluate((el) => el.scrollTop)
+    await codeLink.click()
+    await p.waitForSelector('#sheet.node')
+    await p.click('#back')
+    await entry.locator('mark').waitFor()
+    assert.equal(await p.inputValue('#logTools input'), 'Remarks')
+    assert.equal(await p.locator('#sheetBody').evaluate((el) => el.scrollTop), journalTop)
+    await p.click('[data-action=logBack]')
+    assert.equal(await p.inputValue('#logTools input'), 'Remarks')
+    assert.equal(await hit.count(), 1)
+    await hit.click()
+    await p.click('.logChosen .jump')
+    await p.waitForSelector('.reportNote .reportCode[title*="查看回放时"]')
+    sample.events = original
+  }
   const initialInput = sample.input
   sample.input = {
     kind: 'paper',
@@ -486,6 +564,9 @@ try {
   assert.equal(p.url(), nodeURL)
   assert.ok(await group.isHidden())
   assert.match(await sheet.innerText(), /def Bar := Baz/)
+  const definition = sheet.locator('.defLine .ref').filter({ hasText: 'Def fourier support' })
+  assert.ok(await definition.isVisible())
+  assert.match(await definition.locator('.entity').getAttribute('title'), /Def fourier support.*Bar/)
   await sheet.locator('.defLine .readProof:visible').click()
   await expectCode('def Bar := Baz')
   const barURL = p.url()
@@ -552,6 +633,12 @@ try {
   assert.equal(p.url(), resultURL)
   await sheet.locator('.foldAll').click()
   await sheet.locator('[data-action=context]').click()
+  assert.equal(await code.textContent(), file_code)
+  await token(code, /^_root_\.auxiliary$/).click()
+  await expectCode('theorem auxiliary')
+  assert.equal(await code.textContent(), sample.goals.a.header)
+  await back.click()
+  await expectCode('constructor')
   assert.equal(await code.textContent(), file_code)
   await token(code, /^Bar$/).click()
   assert.equal(await sheet.locator('.defBody:visible').count(), 1)
@@ -713,6 +800,29 @@ try {
   assert.equal(await stats.locator('[data-list=queue] b').textContent(), '3')
   assert.equal(await sheet.locator('#queueList .task').count(), 3)
   await p.setViewportSize({ width: 1280, height: 800 })
+  // A memory hold precedes Lean admission. Its age is live, sampled by the
+  // scheduler, and must not import current readings into historical frames.
+  const hold = structuredClone(dispatchRun.events.at(-1))
+  hold.data = { ...hold.data, resource: '内存保护', conflict: 'capacity', detail: '等待 · 内存保护' }
+  hold.time = new Date(Date.now() - 652279).toISOString()
+  sample.events = [...dispatchRun.events.slice(0, -1), hold]
+  sample.resources.lean.pressure_checked_at = Date.now() - 2000
+  await p.goto('http://tenon.test/?run=sample&panel=journal')
+  const guarded = sheet.locator('#readyList .task').filter({ hasText: '等待内存释放' })
+  await guarded.locator('.taskHeader').click()
+  const age = guarded.locator('[data-wait-start]')
+  await age.waitFor()
+  assert.match(await guarded.innerText(), /已等 10 分.*最近检查.*自动复查，不计入 Lean 排队/)
+  const startText = await age.innerText()
+  await p.waitForFunction(
+    (prev) => document.querySelector('[data-wait-start]')?.textContent !== prev,
+    startText,
+  )
+  assert.equal(await stats.locator('[data-list=leanQueue]').count(), 0)
+  await p.goto('http://tenon.test/?run=sample&panel=journal&event=' + hold.id)
+  if (!(await age.isVisible())) await guarded.locator('.taskHeader').click()
+  await age.waitFor()
+  assert.doesNotMatch(await guarded.innerText(), /最近检查|已等 10 分/)
   Object.assign(sample, mixed)
   const atFrame = async (id) => {
     await p.goto('http://tenon.test/?run=sample&event=' + id + '&panel=journal')
@@ -807,6 +917,15 @@ try {
     1,
   )
   Object.assign(sample, conditionalRun, { event_count: conditionalRun.events.length, id: 'sample' })
+  await p.goto('http://tenon.test/?run=sample&panel=claims&scene=tree')
+  await p.click('[data-claim-tab=refuted]')
+  for (const q of ['', '严格上界', '']) {
+    await p.fill('#proofQuery', q)
+    const retired = p.locator('#claimResults [data-node=old]')
+    assert.match(await retired.innerText(), /旧方案.*已证伪/s)
+  }
+  await p.click('[data-claim-tab=all]')
+  assert.equal(await p.locator('#claimResults [data-node=old]').count(), 0)
   // Each search row is one target, including its conditional badge.
   await p.goto('http://tenon.test/?run=sample&scene=tree&event=' + held)
   await p.locator('#explorer').waitFor()
@@ -870,14 +989,14 @@ try {
   assert.equal(await p.locator('.branch.ok').count(), 3)
   assert.match(await p.locator('.canvasTitle').innerText(), /3 \/ 3/)
   await atFrame(bound + 1)
-  assert.match(await p.locator('.outcome h1').innerText(), /证明已通过 Lean 核验/)
+  assert.match(await p.locator('.outcome h1').innerText(), /历史记录 · 已完成/)
   await sheet.locator('.past .taskGoal [data-node=old]').click()
   assert.match(await p.locator('#heading').innerText(), /已证伪/)
   assert.match(await sheet.locator('.warning').first().innerText(), /移出当前证明树/)
   const guardedCode = 'theorem result (left : Foo) (right : Bar) : Foo ∧ Bar := ⟨left, right⟩'
   const rootBlock = blocks.find((b) => b.name === 'result')
   rootBlock.status = 'conditional'
-  details.set(rootBlock.id, { status: 'conditional', code: guardedCode })
+  details.set(rootBlock.id, { ...rootBlock, code: guardedCode })
   sample.goals.root = {
     ...sample.goals.root,
     decl: 'result',
@@ -967,6 +1086,66 @@ try {
     /准备工程.*350 ms.*构建与核验.*2.2 秒.*写入工程.*220 ms/s,
   )
   if (process.env.SCREENSHOTS) await sheet.screenshot({ path: process.env.SCREENSHOTS + '/verified.png' })
+  // A declaration can match a different member from the verification lead.
+  sample.goals = {
+    ...sample.goals,
+    a: { ...sample.goals.a, display_id: 'L27' },
+    b: { ...sample.goals.b, display_id: 'L47' },
+    c: { ...sample.goals.c, display_id: 'L50' },
+    main: { ...sample.goals.main, display_id: 'T04', decl: 'Main.P54.ellipsoidBernstein' },
+  }
+  sample.events = sample.events.map((e) =>
+    e.kind.startsWith('checkpoint_') ? { ...e, data: { ...e.data, reason: 'scope', task: 'a' } } : e,
+  )
+  await p.goto('http://tenon.test/?run=sample&panel=journal')
+  await p.click('#logFind')
+  await p.fill('#logTools input', 'Main.P54.ellipsoidBernstein')
+  const batchRows = p.locator('.logHit [data-log-event]').filter({ hasText: '联合核验' })
+  await batchRows.first().waitFor()
+  assert.equal(await batchRows.count(), 4)
+  for (const row of await batchRows.all()) {
+    assert.match(await row.innerText(), /联合核验 L27、L47、L50、T04/)
+    assert.equal(await row.locator('span mark').innerText(), 'T04')
+    assert.doesNotMatch(await row.innerText(), /scope/)
+  }
+  await batchRows.first().click()
+  await p.waitForSelector('.logChosen')
+  await p.click('[data-action=logBack]')
+  assert.equal(await p.inputValue('#logTools input'), 'Main.P54.ellipsoidBernstein')
+  // Keep distinct claims visible and spoken even at identical timestamps.
+  const firstInvalid = sample.events.length
+  sample.events.splice(
+    -1,
+    1,
+    ...['a', 'b', 'c'].map((goal, i) => ({
+      id: firstInvalid + i,
+      time: new Date(firstInvalid * 1000).toISOString(),
+      agent: 'prover:' + goal,
+      kind: 'invalidated',
+      data: { task: 'a', goal, job: i + 1, task_id: 'prove:' + goal },
+    })),
+    {
+      ...sample.events.at(-1),
+      id: firstInvalid + 3,
+      time: new Date((firstInvalid + 1) * 1000).toISOString(),
+    },
+  )
+  sample.event_count = sample.events.length
+  await atFrame(firstInvalid + 1)
+  await p.click('#close')
+  for (const [step, label] of [
+    ['', 'L47'],
+    ['prev', 'L27'],
+    ['next', 'L47'],
+    ['next', 'L50'],
+  ]) {
+    if (step) await p.click('#dockBody [data-action=' + step + ']')
+    await p
+      .locator('#moment')
+      .filter({ hasText: label + ' 条件核验失效' })
+      .waitFor()
+    assert.ok((await p.getAttribute('#seek', 'aria-valuetext')).startsWith(label + ' 条件核验失效 '))
+  }
   Object.assign(sample, batchReplay, { id: 'sample', statement: '联合试证' })
   await p.goto('http://tenon.test/?run=sample&panel=journal')
   await sheet.locator('.taskHeader').first().waitFor()
@@ -1008,7 +1187,7 @@ try {
     await row.locator('.taskHeader').press('Enter')
     assert.match(
       await row.locator('.proofStats').innerText(),
-      /本次请求 13.*连续查阅 12.*尚无草稿.*最近操作 读取文件/s,
+      /任务累计 13 次请求.*连续查阅 12.*尚无草稿.*最近操作 读取文件/s,
     )
     assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     if (process.env.SCREENSHOTS)
@@ -1036,7 +1215,7 @@ try {
   await atFrame(flash.warning)
   assert.equal(await active.locator('.longSearch strong').innerText(), '持续检索 尚未试证')
   await active.locator('.taskHeader').click()
-  assert.match(await active.locator('.proofStats').innerText(), /本次请求 4.*连续查阅 3/s)
+  assert.match(await active.locator('.proofStats').innerText(), /任务累计 4 次请求.*连续查阅 3/s)
   if (process.env.SCREENSHOTS) await sheet.screenshot({ path: process.env.SCREENSHOTS + '/flash-320.png' })
   await p.setViewportSize({ width: 1280, height: 800 })
   // Both preparation surfaces use the same delayed interpolation. Advancing

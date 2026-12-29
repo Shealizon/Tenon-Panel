@@ -19,7 +19,7 @@ import sys, json, threading, time
 from tenon_runtime import startup, commission, scope, budget
 from tenon_panel import server as monitor
 from tenon_runtime.codex import Codex
-from tenon_runtime.state import Journal, home_path
+from tenon_runtime.state import Journal, RunError, home_path
 from tenon_runtime.proof import ProofProject
 home=home_path(sys.argv[1])
 startup.codex_path=lambda *a,**kw:'/usr/bin/false'
@@ -46,7 +46,11 @@ p.block('dimension','缺少前置结果')
 db.frontier(p.block('bound','需要调整路线'))
 db.state('blocked','分支受阻')
 def launch(journal,state,data):
-    brief=json.loads(db.rows("SELECT data FROM events WHERE kind='brief' ORDER BY id DESC LIMIT 1")[0]['data'])
+    (entry,)=db.rows("SELECT data FROM events WHERE kind='brief'")
+    brief=json.loads(entry["data"])
+    if 'replan' in data:
+        raise RunError("请在设置中登录 Codex")
+    db.event("brief_status", "system:scheduler", pilot=brief["pilot"], operation="replan", status="skipped", detail="仍受阻：bound")
     (home/'launch').write_text(json.dumps(brief))
     return dict(ok=True)
 from tenon_runtime import project_actions
@@ -91,9 +95,9 @@ try {
   assert.match(await p.innerText('.goalProgress'), /受阻/)
   await p.click('[data-target=volume]')
   await p.waitForSelector('.goalGap[data-node=bound]')
-  assert.match(await p.innerText('.goalProgress'), /条件核验通过/)
+  assert.match(await p.innerText('.goalProgress'), /条件证明[\s\S]*前提待补/)
   assert.match(await p.innerText('.goalProgress'), /直接依赖 0\/1/)
-  assert.equal(await p.locator('.goalProgress [title="直接依赖 已核验 0 未核验 1"]').count(), 1)
+  assert.equal(await p.locator('.goalProgress [title="直接依赖 标记已证 0 其余 1"]').count(), 1)
   await shot('goals')
   await p.click('.goalProgress [data-gaps]')
   await p.waitForSelector('.nodeTrace[open]')
@@ -114,7 +118,18 @@ try {
   await p.click('.goalProgress [data-studio=replan]')
   await p.click('[data-studio=confirmReplan]')
   await p.waitForSelector('#dock [data-studio=resume]:enabled')
+  assert.match(await p.innerText('#dock'), /继续规划/)
   assert.equal(await p.locator('[data-studio=replan]').count(), 0)
+  await p.click('#journal')
+  await p.waitForSelector('#sheet.journal')
+  assert.match(await p.innerText('#sheet'), /重新规划未启动/)
+  assert.match(await p.innerText('#sheet'), /请在设置中登录 Codex/)
+  await shot('launch-failed')
+  await p.click('#dock [data-studio=resume]')
+  await p.waitForSelector('#dock [data-studio=replan]:enabled')
+  assert.match(await p.innerText('#sheet'), /未执行重新规划/)
+  assert.match(await p.innerText('#sheet'), /仍受阻：\s*L01\s*有界重数估计/)
+  await shot('held')
   assert.equal(JSON.parse(readFileSync(join(temp, 'launch'))).goal, 'volume')
   await p.click('#ownerChat')
   await p.fill('#ownerText', '优先推进主定理')

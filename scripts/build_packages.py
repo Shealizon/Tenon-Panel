@@ -2,6 +2,7 @@
 
 import argparse
 from email.parser import BytesParser
+import gzip
 import hashlib
 import json
 import os
@@ -11,10 +12,12 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 PANEL = Path(__file__).resolve().parents[1]
+DEFAULT_EPOCH = "1781654400"
 
 
 def verify_package(folder, name):
@@ -45,9 +48,14 @@ def verify_package(folder, name):
                 "tenon_panel/launcher.py",
                 "tenon_panel/desktop_session.py",
                 "tenon_panel/maintenance.py",
+                "tenon_panel/transfers.py",
                 "tenon_panel/portable.py",
                 "tenon_panel/_win32.py",
                 "tenon_panel/web/panel.js",
+                "tenon_panel/web/packages.js",
+                "tenon_panel/web/intake_draft.js",
+                "tenon_panel/web/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap",
+                "tenon_panel/web/pdfjs/cmaps/LICENSE",
                 "tenon_panel/web/start.html",
                 "tenon_panel/assets.py",
                 "tenon_panel/examples_data/recordings.json.gz",
@@ -58,6 +66,35 @@ def verify_package(folder, name):
             if not archive.read(resource):
                 raise ValueError(f"Empty resource: {resource}")
     return version, wheel, source
+
+
+def write_source(source, target, epoch):
+    """Keep the verified payload, stripping host ownership and local timestamps."""
+    with tarfile.open(source) as src, target.open("xb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=epoch) as compressed:
+            with tarfile.open(mode="w|", fileobj=compressed, format=tarfile.PAX_FORMAT) as dst:
+                for member in src:
+                    if not (member.isfile() or member.isdir()):
+                        raise ValueError(f"Unsupported source entry: {member.name}")
+                    member.uid = member.gid = 0
+                    member.uname = member.gname = ""
+                    member.mtime = epoch
+                    member.pax_headers = {}
+                    member.mode = 0o755 if member.isdir() or member.mode & 0o111 else 0o644
+                    if member.isdir():
+                        dst.addfile(member)
+                    else:
+                        with src.extractfile(member) as data:
+                            dst.addfile(member, data)
+
+
+def pin_launcher(data, manifest):
+    # The reviewed kit, not an editable venv marker, pins this exact pair.
+    marker = b"MANIFEST_SHA256 = None"
+    if data.count(marker) != 1:
+        raise ValueError("Missing Windows release pin")
+    pin = hashlib.sha256(manifest).hexdigest()
+    return data.replace(marker, f'MANIFEST_SHA256 = "{pin}"'.encode("ascii"))
 
 
 def windows_bundle(target, core, version):
@@ -74,14 +111,26 @@ def windows_bundle(target, core, version):
         core / "tests/test_evidence_history.py",
         core / "tests/test_credential_platforms.py",
     ]
+    # Normalize the archive independently of checkout times and the local time zone.
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", DEFAULT_EPOCH))
+    stamp = time.gmtime(max(epoch, 315532800))[:6]
+
+    def add(archive, relative, data):
+        entry = ZipInfo(f"{name}/{relative}", stamp)
+        entry.create_system = 3
+        entry.external_attr = 0o100644 << 16
+        archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
+
     with ZipFile(dest, "x", ZIP_DEFLATED) as archive:
         for path in sources:
             data = path.read_bytes()
+            if path.name == "windows.py":
+                data = pin_launcher(data, (target / "wheels/SHA256SUMS").read_bytes())
             if path.suffix == ".cmd":
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-            archive.writestr(f"{name}/{path.name}", data)
+            add(archive, path.name, data)
         for path in sorted((target / "wheels").iterdir()):
-            archive.write(path, f"{name}/wheels/{path.name}")
+            add(archive, f"wheels/{path.name}", path.read_bytes())
     digest = hashlib.sha256(dest.read_bytes()).hexdigest()
     dest.with_suffix(".zip.sha256").write_text(f"{digest}  {dest.name}\n", encoding="ascii")
     print(f"{dest.name}  SHA256 {digest}")
@@ -107,17 +156,30 @@ def stage_panel(dest, core):
             dest / name,
             ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "node_modules", ".git", "build"),
         )
-    package = dest / "tenon_panel"
+    pin_core(dest / "tenon_panel", core)
+    return dest
+
+
+def pin_core(package, core):
     # Windows needs private files and locking before Core can be installed.
     with ZipFile(core) as archive:
         for name in ("portable.py", "_win32.py"):
             (package / name).write_bytes(archive.read("tenon/" + name))
+        payload = {
+            name: hashlib.sha256(archive.read(name)).hexdigest()
+            for name in archive.namelist()
+            if name.startswith(("tenon/", "tenon_runtime/")) and not name.endswith("/")
+        }
     manifest = package / "installers.json"
     records = json.loads(manifest.read_text(encoding="utf-8"))
     records = {k: v for k, v in records.items() if not k.startswith("tenon_lean-")}
     records[core.name] = dict(sha256=hashlib.sha256(core.read_bytes()).hexdigest(), bytes=core.stat().st_size)
     manifest.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
-    return dest
+    # The launcher can validate a managed Core after the download is evicted.
+    # Keep this reference in the shipped Panel, outside the writable Core slot.
+    with (package / "__init__.py").open("a", encoding="utf-8", newline="\n") as out:
+        pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        out.write(f'\n__core_pair__ = ("{pin}", {json.dumps(payload, sort_keys=True)})\n')
 
 
 def main():
@@ -132,7 +194,7 @@ def main():
         if (target / kind).exists():
             raise FileExistsError(f"Use a fresh destination. Found {target / kind}")
     env = os.environ.copy()
-    env.setdefault("SOURCE_DATE_EPOCH", "1781654400")
+    env.setdefault("SOURCE_DATE_EPOCH", DEFAULT_EPOCH)
     with TemporaryDirectory() as stage:
         work = Path(stage)
         packages = []
@@ -154,8 +216,12 @@ def main():
             sums = []
             for entry in packages:
                 path = entry[index]
-                shutil.copyfile(path, dest / path.name)
-                sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
+                output = dest / path.name
+                if kind == "sdist":
+                    write_source(path, output, int(env["SOURCE_DATE_EPOCH"]))
+                else:
+                    shutil.copyfile(path, output)
+                sums.append(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {path.name}\n")
             (dest / "SHA256SUMS").write_text("".join(sums), encoding="ascii")
     if args.windows:
         windows_bundle(target, args.core.resolve(), packages[0][0])

@@ -4,11 +4,13 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
-from http.server import BaseHTTPRequestHandler
+from functools import cache
 from pathlib import Path
+from tempfile import TemporaryFile
 from urllib.parse import unquote, urlsplit
 
 from tenon.plan import ID, unique_keys
@@ -20,6 +22,7 @@ from tenon_runtime.state import (
     UNPREPARED,
     RunError,
     encode,
+    run_path,
 )
 from tenon_runtime.workspace import (
     ActionConflict,
@@ -37,29 +40,53 @@ from tenon_runtime.workspace import (
     visible,
 )
 
-from .local_http import LoopbackServer, detached_info
+from .local_http import LoopbackHandler, LoopbackServer, detached_info
 
 from .assets import ASSETS, WEB as WEB, asset
 
 
-class Monitor(BaseHTTPRequestHandler):
+@cache
+def _web_build():
+    # Local builds may share a release version. Hash the shipped UI once
+    # per server process, never on each poll or from any workspace data.
+    digest = hashlib.sha256()
+    for name in sorted(
+        {file for file, _ in ASSETS.values() if file.endswith((".html", ".js", ".css", ".mjs"))}
+    ):
+        digest.update(name.encode() + b"\0")
+        digest.update((WEB / name).read_bytes())
+    return digest.hexdigest()[:20]
+
+
+class Monitor(LoopbackHandler):
     edit_budget = False
 
     def log_message(self, *args):
         pass
 
-    def _send(self, code, data, mime="application/json", *, filename=None, content_range=None):
-        content = data if isinstance(data, bytes) else encode(data).encode()
-        etag = None if self.command == "POST" else '"' + hashlib.sha256(content).hexdigest() + '"'
-        if self.command != "POST" and code == 200 and self.headers.get("If-None-Match") == etag:
+    def _send(self, code, data, mime="application/json", *, filename=None, content_range=None, digest=None):
+        content = data if digest or isinstance(data, bytes) else encode(data).encode()
+        # The project transfer controls also depend on the loaded Core.
+        build = _web_build() + ("-t" if getattr(self.server, "transfers", None) else "")
+        if mime == "text/html":
+            content = content.replace(b'data-tenon-build=""', f'data-tenon-build="{build}"'.encode(), 1)
+        private = (
+            self.command == "POST"
+            or self.path.startswith("/api/me/feedback")
+            or "/library/rejected/" in self.path
+        )
+        etag = None if private else '"' + hashlib.sha256(content).hexdigest() + '"'
+        if etag and code == 200 and self.headers.get("If-None-Match") == etag:
             code, content = 304, b""
         self.send_response(code)
+        if code in (200, 304) and self.path.startswith(("/api/runs", "/api/capabilities")):
+            self.send_header("X-Tenon-Build", build)
         self.send_header("Content-Type", mime if filename else mime + "; charset=utf-8")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         if content_range:
             self.send_header("Content-Range", content_range)
-        if self.command == "POST":
+        if private:
             self.send_header("Cache-Control", "no-store")
         else:
             self.send_header("Cache-Control", "private, no-cache")
@@ -72,10 +99,19 @@ class Monitor(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Referrer-Policy", "same-origin" if self.edit_budget else "no-referrer")
-        self.send_header("Content-Length", str(len(content)))
+        if digest:
+            self.send_header("X-Tenon-SHA256", digest)
+            size = content.seek(0, 2)
+            content.seek(0)
+        else:
+            size = len(content)
+        self.send_header("Content-Length", str(size))
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(content)
+            if digest:
+                shutil.copyfileobj(content, self.wfile, 1024 * 1024)
+            else:
+                self.wfile.write(content)
 
     def do_GET(self):
         try:
@@ -120,12 +156,14 @@ class Monitor(BaseHTTPRequestHandler):
                     options["workspace"] = True
                     options["purge"] = True
                     options["deliveryTools"] = True
+                    if getattr(self.server, "transfers", None):
+                        options["transfer"] = True
                     if setup:
                         options.update(
                             onboarding=True,
                             preview=setup.preview,
                             prefs=setup.prefs(),
-                            needsSetup=setup.show("") and not setup.preview,
+                            needsSetup=setup.needs_model(),
                         )
                     options["collections"] = True
                     options["max_agents_limit"] = slots.MAX_SLOTS
@@ -133,6 +171,18 @@ class Monitor(BaseHTTPRequestHandler):
                         "choices"
                     ]
                 return self._send(200, options)
+            if self.server.interactive and path.startswith("/api/me/feedback"):
+                from tenon_runtime.feedback import inbox
+
+                match = re.fullmatch(r"/api/me/feedback(?:/([1-9][0-9]{0,18})(?:/([0-9]{1,5})\.png)?)?", path)
+                if match and not urlsplit(self.path).query and not (setup and setup.preview):
+                    number, image = match.groups()
+                    if image is not None:
+                        return self._send(
+                            200, inbox(self.server.home, int(number), image=int(image)), "image/png"
+                        )
+                    return self._send(200, inbox(self.server.home, int(number) if number else None))
+                return self._send(404, {"error": "未找到该资源"})
             if self.server.interactive and path.endswith("/owner"):
                 match = re.fullmatch(r"/api/runs/([^/]+)/owner", path)
                 if match and RUN_ID.fullmatch(match[1]):
@@ -143,7 +193,11 @@ class Monitor(BaseHTTPRequestHandler):
                         return self._send(403, {"error": "此项目不允许与 Owner 对话"})
                     return self._send(200, view)
             if path == "/api/runs":
-                return self._send(200, list_runs(self.server.home))
+                rows = list_runs(self.server.home)
+                if not self.server.interactive:
+                    for item in rows:
+                        item.pop("copy_source", None)
+                return self._send(200, rows)
             prefix = "/api/runs/"
             page = re.fullmatch(r"/api/runs/([^/]+)/events/([1-9][0-9]{0,17})", path)
             if page and RUN_ID.fullmatch(page[1]):
@@ -156,16 +210,31 @@ class Monitor(BaseHTTPRequestHandler):
 
                 cursor = re.fullmatch(r"after=([1-9][0-9]{0,17})", urlsplit(self.path).query)
                 run = path[len(prefix) :]
-                view = snapshot(
-                    self.server.home,
-                    run,
-                    edit_budget=self.edit_budget,
-                    after=int(cursor[1]) if cursor else 0,
-                    interactive=self.server.interactive,
-                )
+                try:
+                    view = snapshot(
+                        self.server.home,
+                        run,
+                        edit_budget=self.edit_budget,
+                        after=int(cursor[1]) if cursor else 0,
+                        interactive=self.server.interactive,
+                    )
+                except RunError as exc:
+                    # A locked journal, invalid registration or unavailable
+                    # external volume must not be advertised as a deleted run.
+                    try:
+                        if not (run_path(self.server.home, run) / "runtime.sqlite3").exists():
+                            return self._send(
+                                404, {"code": "project_not_found", "error": "未找到可读取的运行记录"}
+                            )
+                    except RunError:
+                        pass
+                    raise SnapshotUnavailable("暂时无法读取运行记录") from exc
                 return self._send(200, display_labels(self.server.home, run, view))
             if path.startswith(prefix) and "/library" in path:
                 run_id, _, endpoint = path[len(prefix) :].partition("/")
+                rejected = re.fullmatch(r"library/rejected/([1-9][0-9]{0,17})", endpoint)
+                if rejected and self.server.interactive and RUN_ID.fullmatch(run_id):
+                    return self._send(200, self.server.library.rejected(run_id, int(rejected[1])))
                 match = re.fullmatch(r"library(?:/([0-9a-f]{24}))?", endpoint)
                 goal = (
                     unquote(endpoint[len("library/goal/") :]) if endpoint.startswith("library/goal/") else ""
@@ -223,7 +292,7 @@ class _LocalEditor(Monitor):
             return self._send(403, {"error": "请通过本机证明空间操作"})
         match = re.fullmatch(r"/api/runs/([^/]+)/(budget|models|mode|action)", self.path)
         project = re.fullmatch(
-            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery|duplicate)",
+            r"/api/projects/(inspect|pick|template|update|summary|export|open|doctor|quota|claims|delivery|duplicate|transfer)",
             self.path,
         )
         media = self.headers.get_content_type()
@@ -235,6 +304,8 @@ class _LocalEditor(Monitor):
             endpoint, limit = "examples", 4096
         elif self.path == "/api/purge" and self.server.interactive:
             endpoint, limit = "purge", 1024 * 1024
+        elif self.path == "/api/me/feedback" and self.server.interactive:
+            endpoint, limit = "feedback", 512 * 1024
         elif self.path == "/api/collections" and self.server.interactive:
             endpoint, limit = "collections", 1024 * 1024
         elif self.path == "/api/setup" and getattr(self.server, "setup", None) and self.server.interactive:
@@ -256,7 +327,16 @@ class _LocalEditor(Monitor):
         else:
             return self._send(404, {"error": "未找到该资源"})
         pdf = endpoint == "documents" and media == "application/pdf"
-        if (not pdf and media != "application/json") or len(self.headers.get_all("Content-Type", [])) != 1:
+        package = (
+            endpoint == "transfer"
+            and media == "application/octet-stream"
+            and getattr(self.server, "transfers", None)
+        )
+        if package:
+            limit = self.server.transfers.transfer.PACKAGE_LIMIT
+        if (not pdf and not package and media != "application/json") or len(
+            self.headers.get_all("Content-Type", [])
+        ) != 1:
             return self._send(415, {"error": "请使用 JSON 提交请求"})
         lengths = self.headers.get_all("Content-Length", [])
         if (
@@ -269,6 +349,19 @@ class _LocalEditor(Monitor):
         if size > limit:
             return self._send(413, {"error": "PDF 文件不能超过 32 MiB" if pdf else "提交的内容过大"})
         try:
+            if package:
+                return self._project(
+                    "transfer",
+                    {
+                        "package": self.rfile,
+                        "size": size,
+                        "readonly": self.headers.get("X-Tenon-Read-Only") == "1",
+                        "inspect": self.headers.get("X-Tenon-Inspect") == "1",
+                        "collection": self.headers.get("X-Tenon-Collection", ""),
+                        "expected": self.headers.get("X-Tenon-SHA256", ""),
+                        "title": unquote(self.headers.get("X-Tenon-Title", ""), errors="strict"),
+                    },
+                )
             body = self.rfile.read(size)
             if len(body) != size:
                 raise ValueError
@@ -300,7 +393,8 @@ class _LocalEditor(Monitor):
                 and not setup.preview
                 and (
                     (endpoint == "examples" and action != "list")
-                    or endpoint in ("create", "action", "doctor")
+                    or endpoint in ("create", "action", "quota")
+                    or (endpoint == "doctor" and setup.show(""))
                     or (endpoint == "delivery" and action == "note")
                     or (
                         endpoint == "pilot"
@@ -308,7 +402,7 @@ class _LocalEditor(Monitor):
                     )
                     or reference_processing
                 )
-                and setup.show("")
+                and setup.needs_model()
             ):
                 return self._send(409, {"error": "Finish setup first. · 请先完成配置。"})
             if endpoint == "examples":
@@ -346,6 +440,15 @@ class _LocalEditor(Monitor):
                     )
                 ):
                     return self._send(403, {"error": "Preview only · 仅供预览"})
+            if endpoint == "feedback":
+                if preview or self.headers.get("X-Tenon-Practice") == "1":
+                    return self._send(403, {"error": "仅供预览"})
+                from tenon_runtime.feedback import collaborate, inbox
+
+                if set(data) == {"search"}:
+                    return self._send(200, inbox(self.server.home, query=data["search"]))
+                row = collaborate(self.server.home, data, channel="panel")
+                return self._send(200, {"id": row["id"]})
             if endpoint == "connections":
                 from tenon_runtime.connections import dispatch
 
@@ -412,6 +515,16 @@ class _LocalEditor(Monitor):
             except SnapshotUnavailable as exc:
                 return self._read_error(exc)
             except RunError as exc:
+                if (
+                    endpoint == "presets"
+                    and data.get("action") == "install_mathlib"
+                    and hasattr(exc, "diagnostic")
+                ):
+                    from .setup_service import mathlib_diagnostic
+
+                    return self._send(
+                        400, {"error": "Mathlib 安装失败", "diagnostic": mathlib_diagnostic(exc.diagnostic)}
+                    )
                 return self._send(400, {"error": visible(str(exc))})
             except (
                 OSError,
@@ -430,6 +543,21 @@ class _LocalEditor(Monitor):
         from tenon_runtime import commission
 
         home = self.server.home
+        if endpoint == "transfer":
+            setup = getattr(self.server, "setup", None)
+            if setup and setup.show(""):
+                return self._send(409, {"error": "请先完成本地环境配置"})
+            if not getattr(self.server, "transfers", None):
+                raise RunError("请更新 Tenon Core 后重试")
+            try:
+                result = self.server.transfers.dispatch(data)
+            except ActionConflict as exc:
+                return self._send(409, {"error": str(exc)})
+            except (ConnectionError, TimeoutError):
+                raise
+            except OSError:
+                return self._send(503, {"error": "未能导入项目，请检查可用空间和本机权限"})
+            return self._send(200, result)
         if endpoint == "inspect":
             return self._send(200, commission.inspect_directory(data))
         if endpoint == "delivery":
@@ -483,7 +611,8 @@ class _LocalEditor(Monitor):
             return self._send(200, {"path": result.stdout.rstrip("\n")})
         if endpoint == "create" and "edit" not in data:
             start, thread = data.pop("start", False), data.pop("thread", None)
-            result = commission.create(
+            # Previous Core versions prepare paused commissions synchronously.
+            result = getattr(commission, "submit", commission.create)(
                 home,
                 data,
                 start=start,
@@ -495,7 +624,14 @@ class _LocalEditor(Monitor):
         if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
             raise RunError("请选择有效的项目")
         extra = {"update": {"changes"}, "export": {"kind"}, "open": {"where"}}
-        optional = {"duplicate": {"title", "request_id"}}
+        optional = {
+            "template": {"request_id"},
+            "duplicate": {"title", "request_id"},
+            "summary": {"citations"},
+            "export": {"parts"}
+            if data.get("kind") == "copy"
+            else {"citations", "expected_revision", "expected_fingerprint"},
+        }
         if endpoint != "create":
             required = {"id"} | extra.get(endpoint, set())
             allowed = required | optional.get(endpoint, set())
@@ -514,6 +650,15 @@ class _LocalEditor(Monitor):
         if not owned:
             return self._send(403, {"error": "仅项目所有者可操作"})
         if endpoint == "template":
+            if "request_id" in data:
+                if not isinstance(data["request_id"], str):
+                    raise RunError("提交编号无效")
+                phase = (
+                    commission.edit_stage(home, run_id, data["request_id"])
+                    if hasattr(commission, "edit_stage")
+                    else None
+                )
+                return self._send(200, {"phase": phase})
             return self._send(200, commission.template(home, run_id))
         if state in UNPREPARED and endpoint not in ("update", "open"):
             raise RunError("工程尚未准备就绪")
@@ -521,9 +666,23 @@ class _LocalEditor(Monitor):
             from tenon_runtime import monitor_report
 
             if endpoint == "summary":
-                summary = monitor_report.summary(home, run_id)
+                if data.get("citations") is True and hasattr(monitor_report, "_citation_index"):
+                    summary = monitor_report.summary(home, run_id, with_citations=True)
+                else:
+                    summary = monitor_report.summary(home, run_id)
                 return self._send(200, dict(summary, folder=str(folder)))
             if endpoint == "export":
+                if data["kind"] == "copy" and getattr(self.server, "transfers", None):
+                    if "parts" in data and not isinstance(data["parts"], list):
+                        raise RunError("请选择要分享的内容")
+                    with TemporaryFile() as stream:
+                        digest = self.server.transfers.transfer.package(
+                            home, run_id, parts=data.get("parts"), out=stream
+                        )
+                        suffix = ".share.tenon" if "parts" in data else ".tenon"
+                        return self._send(
+                            200, stream, "application/zip", filename=run_id + suffix, digest=digest
+                        )
                 if data["kind"] not in (
                     "bundle",
                     "project",
@@ -537,7 +696,15 @@ class _LocalEditor(Monitor):
                     "tex-stats",
                 ):
                     raise RunError("请选择导出内容")
-                name, content = monitor_report.export(home, run_id, data["kind"])
+                options = {k: data[k] for k in optional["export"] if k in data}
+                if "citations" in options and not hasattr(monitor_report, "_citation_index"):
+                    raise RunError("请更新 Tenon Core 后再导出关联资料")
+                if "expected_revision" in options or "expected_fingerprint" in options:
+                    from inspect import signature
+
+                    if "expected_revision" not in signature(monitor_report.export).parameters:
+                        raise RunError("请更新 Tenon Core 后再导出")
+                name, content = monitor_report.export(home, run_id, data["kind"], **options)
                 name = re.sub(r"[^a-zA-Z0-9._-]", "_", name)
                 mime = {".pdf": "application/pdf", ".tex": "application/x-tex"}.get(
                     Path(name).suffix, "application/zip"
@@ -625,6 +792,20 @@ class _LocalEditor(Monitor):
         return self._send(200, result)
 
 
+def attach_workspace(server):
+    """Shared by explicit listeners and the first desktop request after Core installation."""
+    if server.interactive:
+        from tenon_runtime.purge import Purge
+
+        from .transfers import Transfers, available_core
+
+        server.purge = Purge(server.home)
+        if transfer := available_core(getattr(server, "setup", None)):
+            server.transfers = Transfers(server.home, transfer)
+    # Last: the desktop launcher checks this marker under the setup lock.
+    server.library = Library(server.home)
+
+
 def listener(home, port, *, edit_budget=False, interactive=False):
     if not 0 <= port <= 65535:
         raise RunError("端口应介于 0 和 65535 之间")
@@ -634,11 +815,7 @@ def listener(home, port, *, edit_budget=False, interactive=False):
         raise RunError(f"无法监听本机端口 {port}，可用 --port 0 自动选择") from exc
     server.home = Path(home).expanduser().resolve()
     server.interactive = interactive
-    if interactive:
-        from tenon_runtime.purge import Purge
-
-        server.purge = Purge(server.home)
-    server.library = Library(server.home)
+    attach_workspace(server)
     return server
 
 

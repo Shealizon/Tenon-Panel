@@ -10,6 +10,12 @@
 - **随时调整资源**　对照模型的工作情况和 Lean 核验队列，分别调整并发上限与运行预算。查看 Token 用量、缓存命中率和 API 预估费用。
 - **回放和复用证明**　拖动时间轴回到某次失败，对比修改前后的证明路线，复制链接分享这一刻。你也可以导出核验通过的 Lean 工程，作为下一项研究的基础。
 
+## 0.23.0 主要变化
+
+时间线分别显示等待确认、已保存和已核验。回放按所选事件展示当时的分工与路线，证明图标明哪些依赖仍有有效证据。Windows 安装器会核对启动程序、安装包及实际加载的内核。
+
+请使用配套的 0.23.0 内核。从源码生成两个 wheel 和 Windows 套件的方法见[安装说明](docs/Install.zh-CN.md)。
+
 ## 安装
 
 **使用 Codex。** 也可以把下面这句话发给其他能使用本机终端的智能体。
@@ -20,10 +26,10 @@
 
 **使用 Apple 芯片的 Mac。** 双击 **Tenon.app**。在菜单栏的 Tenon 图标下可以打开工作区、复制地址或退出。再次双击会打开同一工作区。本地版本使用临时签名，未经 Apple 公证。[从源码构建](docs/Desktop.zh-CN.md)
 
-**在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.22.0** 目录运行下面这条命令即可启动。
+**在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.23.0** 目录运行下面这条命令即可启动。
 
 ```sh
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
 ```
 
 这条命令只安装面板。即使不安装 Tenon Core，也可以打开初始设置并离线浏览内置只读示例。需要完整 CLI 时，再显式使用下面的核心包选项。
@@ -36,11 +42,11 @@ uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 在同一目录运行以下命令，将核心与面板安装到同一个隔离环境。确保 uv 工具目录已加入 PATH。
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
 tenon
 ```
 
-如果已有 Homebrew，可从解压目录中的本地 tap 同时安装核心与面板。按终端提示确认来源。升级方法见[安装说明](docs/Install.zh-CN.md)。
+如果解压目录中另附 Homebrew 本地 tap，可用它同时安装核心与面板。按终端提示确认来源。升级方法见[安装说明](docs/Install.zh-CN.md)。
 
 ```sh
 brew tap shealizon/tenon-local "$PWD/homebrew-local"

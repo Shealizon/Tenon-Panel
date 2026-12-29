@@ -10,6 +10,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
+from tenon.portable import mount_directory
 from tenon_runtime import Session, commission, documents, papers, pilot, references
 from tenon_panel.server import listener
 from tenon_runtime.pilot_tools import PilotTools
@@ -17,9 +18,9 @@ from tenon_runtime.proof import ProofProject
 from tenon_runtime.state import Journal, RunError
 
 if __package__:
-    from .web_fixtures import META, PDF, TEX, paper
+    from .web_fixtures import META, PDF, TEX, file_alias, paper
 else:
-    from web_fixtures import META, PDF, TEX, paper
+    from web_fixtures import META, PDF, TEX, file_alias, paper
 
 
 ARTICLE = r"""\title{A short paper}
@@ -139,6 +140,7 @@ class ReferenceTests(unittest.TestCase):
 
     def test_project_intake_preserves_receipt_and_original_line_numbers(self):
         converted = references.parse_upload(self.home, PDF)
+        self.assertEqual(converted["rawDigest"], sha256(PDF).hexdigest())
         raw = dict(name="article.pdf.txt", content=converted["content"], origin=converted["origin"])
         run = self.project(raw, dict(name="extra.md", content="# 第二篇\n第二行"))
         db = Journal.select(self.home, run)
@@ -147,12 +149,62 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(doc["source"], "intake")
         (version,) = doc["files"]
         self.assertEqual((version["pages"], version["fmt"]), (1, "pdf"))
+        self.assertEqual(version["role"], "main")
         self.assertEqual(self.call("original", run=run, id=doc["id"], digest=version["digest"])[0], PDF)
         (item,) = self.call("search", run=run, query="第二行")["items"]
         self.assertEqual(item["hit"]["line"], 2)
+        self.assertEqual(item["files"][0]["role"], "attachment")
         self.assertEqual(commission.template(self.home, run)["files"][0], raw)
+        self.assertEqual(commission.template(self.home, run)["rawDigests"], {raw["name"]: converted["rawDigest"]})
         self.assertEqual(config["file_ranges"], db.info()["config"]["file_ranges"])
         self.assertFalse(self.call("list")["items"])
+
+    def test_only_current_intake_edition_is_primary_after_edit(self):
+        from tenon_runtime import monitor_data
+
+        a = dict(name="a.tex", content="first edition")
+        b = dict(name="b.tex", content="alternative")
+        run = self.project(a, b)
+
+        def version():
+            return monitor_data.snapshot(self.home, run, interactive=True)["input"]["library_version"]
+
+        first = version()
+        self.call("upload", run=run, file=dict(name="notes.tex", content="a manual note"))
+        self.assertNotEqual(version(), first)
+        uploaded = version()
+        self.call("list", run=run)
+        self.assertEqual(version(), uploaded)
+        commission.create(
+            self.home, dict(edit=run, problem="证明", files=[b, dict(a, content="new")], system_env="basic")
+        )
+        self.assertNotEqual(version(), uploaded)
+        items = self.call("list", run=run)["items"]
+        self.assertCountEqual(
+            [(f["name"], f.get("role")) for d in items for f in d["files"]],
+            [("a.tex", None), ("a.tex", "attachment"), ("b.tex", "main"), ("notes.tex", None)],
+        )
+
+    def test_shelf_edits_invalidate_open_lists_even_without_commission_files(self):
+        from tenon_runtime import monitor_data
+
+        def version():
+            return monitor_data.snapshot(self.home, self.run, interactive=True)["input"].get(
+                "library_version"
+            )
+
+        before = version()
+        doc = self.call("upload", file=dict(name="note.tex", content=ARTICLE))
+        uploaded = version()
+        self.assertNotEqual(before, uploaded)
+        self.call("annotate", id=doc["id"], fields={"title": "Updated"})
+        edited = version()
+        self.assertNotEqual(uploaded, edited)
+        self.call("list")
+        self.assertEqual(version(), edited)
+        self.call("remove", id=doc["id"])
+        self.assertNotEqual(version(), edited)
+        self.assertNotIn("library_version", monitor_data.snapshot(self.home, self.run)["input"])
 
     def test_commission_keeps_chosen_tex_and_pdf_alongside_unreadable_scan(self):
         parsed = references.parse_upload(self.home, PDF)
@@ -477,7 +529,7 @@ class ReferenceTests(unittest.TestCase):
         with self.assertRaises(RunError):
             self.call("detail", run="@library", id="../~fake")
         (self.home / "library").rmdir()
-        (self.home / "library").symlink_to(self.db.path)
+        mount_directory(self.db.path, self.home / "library")
         with self.assertRaises(RunError):
             self.call("list", run="@library")
 
@@ -496,8 +548,8 @@ class ReferenceTests(unittest.TestCase):
                 self.call("upload", file=dict(file, **changes))
         self.assertFalse(self.call("list")["items"])
         db = self.db.path / "references.sqlite3"
-        db.replace(self.home / "moved")
-        db.symlink_to(self.home / "moved")
+        moved = db.replace(self.home / "moved")
+        file_alias(moved, db)
         with self.assertRaises(RunError):
             self.call("list")
 
@@ -612,7 +664,7 @@ class ReferenceTests(unittest.TestCase):
         post(pinned, 400, span=rest)
         moved = path.rename(self.home / "moved.pdf")
         moved.write_bytes(pdf)
-        path.symlink_to(moved)
+        file_alias(moved, path)
         post(pinned, 400, span=rest)
 
     def test_page_lines_follow_verified_text_and_skip_ambiguous_markers(self):

@@ -84,7 +84,7 @@ try {
   assert.equal(await p.inputValue('#pilotScope'), 'projects')
   await press('Escape')
   assert.equal(await scope.getAttribute('aria-expanded'), 'false')
-  assert.equal(await p.locator('#pilotModal[open]').count(), 1)
+  assert.equal(await p.locator('#sheet.search:visible').count(), 1)
   await press('Space')
   await p.getByRole('option', { name: '预设', exact: true }).click()
   assert.equal(await p.inputValue('#pilotScope'), 'presets')

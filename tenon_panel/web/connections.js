@@ -1,4 +1,5 @@
-import { t, language, systemMessage } from './i18n.js'
+import { t, language, systemMessage, apiFetch } from './i18n.js'
+import { accountLabel as maskedAccount } from './model.js'
 import {
   installBusy,
   packageAction,
@@ -29,7 +30,17 @@ const pages = {
   project: ['folder', t('项目设置', 'Project settings')],
   run: ['gauge', t('证明运行', 'Proof runs')],
   environment: ['terminal', t('本机环境', 'Environment')],
+  feedback: ['file', t('我的反馈', 'My feedback')],
 }
+const appearanceTitle = t('外观', 'Appearance')
+const modes = { system: t('随系统', 'System'), light: t('浅色', 'Light'), dark: t('深色', 'Dark') }
+const palettes = {
+  ocean: t('海蓝', 'Ocean'),
+  pine: t('松青', 'Pine'),
+  iris: t('紫藤', 'Iris'),
+  clay: t('陶红', 'Clay'),
+}
+const parentPage = { defaults: 'connections', components: 'environment', appearance: 'general' }
 const locationsTitle = t('安装位置与占用', 'Tool storage')
 function storageSize(bytes) {
   if (!Number.isSafeInteger(bytes) || bytes < 0) return '—'
@@ -53,6 +64,7 @@ export async function connectionSettings({
   modal,
   popup,
   projectPane,
+  previewImage,
   s,
   refresh,
   onboarding,
@@ -105,7 +117,12 @@ export async function connectionSettings({
   const alive = () => modal.open && scroll.isConnected
   const key = () => scroll.querySelector('#cnKey')
   let login = null
+  let refreshAppearance
   function clear() {
+    if (refreshAppearance) {
+      window.tenonAppearance.preview(null)
+      refreshAppearance = null
+    }
     if (projectPane?.parentNode === scroll) {
       projectPane.close()
       document.body.append(projectPane)
@@ -128,12 +145,14 @@ export async function connectionSettings({
   function feedback(message = '') {
     foot.querySelector('small').textContent = message
   }
+  let refreshFeedback
   function render(next, item = null) {
+    refreshFeedback = null
     clear()
     tab = next
     editing = item
     error.textContent = confirmation = ''
-    const section = editing || tab === 'defaults' ? 'connections' : tab === 'components' ? 'environment' : tab
+    const section = editing ? 'connections' : parentPage[tab] || tab
     for (const b of nav.querySelectorAll('button')) {
       b.setAttribute('aria-pressed', section === b.dataset.tab)
       b.disabled = !!editing
@@ -145,11 +164,13 @@ export async function connectionSettings({
         : editing.id
           ? t('编辑连接', 'Edit connection')
           : t('添加连接', 'Add connection')
-      : tab === 'components'
-        ? locationsTitle
-        : tab === 'defaults'
-          ? t('模型分配', 'Model defaults')
-          : pages[tab][1]
+      : tab === 'appearance'
+        ? appearanceTitle
+        : tab === 'components'
+          ? locationsTitle
+          : tab === 'defaults'
+            ? t('模型分配', 'Model defaults')
+            : pages[tab][1]
     scroll.dataset.page = editing ? 'edit' : tab
     scroll.scrollTop = 0
     foot.innerHTML = '<small role="status"></small>'
@@ -159,8 +180,10 @@ export async function connectionSettings({
       saved.textContent = projectPane.querySelector('.budgetBar span').textContent
     }
     if (tab === 'general') general()
+    if (tab === 'appearance') appearance()
     if (tab === 'run') runs()
     if (tab === 'environment') environment()
+    if (tab === 'feedback') showFeedback()
     if (tab === 'components') components()
     if (tab === 'pilot') pilot()
     if (tab === 'defaults') defaults()
@@ -200,8 +223,85 @@ export async function connectionSettings({
       saveTimer = setTimeout(() => (saved.textContent = ''), 2200)
     }
   }
+  function appearance() {
+    const prefs = window.tenonAppearance
+    const draft = prefs.current()
+    const group = (name, label, choices) =>
+      `<div role="group" aria-labelledby="cn-${name}">
+        <h4 id="cn-${name}">${label}</h4>
+        <div class="${name === 'mode' ? 'cnModes' : 'cnPalettes'}">
+          ${Object.entries(choices)
+            .map(
+              ([id, text]) =>
+                `<button type="button" data-${name}="${id}">${name === 'palette' ? `<i>${ic('tick', 16)}</i>` : ''}${text}</button>`,
+            )
+            .join('')}
+        </div></div>`
+    scroll.innerHTML =
+      group('mode', t('明暗模式', 'Mode'), modes) +
+      group('palette', t('配色', 'Palette'), palettes) +
+      `<label class="cnLine cnMotion"><span>${t('首页动效', 'Home animation')}<small>${t('已按系统设置减少动态效果', 'Reduced motion is on')}</small></span><input type="checkbox"></label>`
+    foot.insertAdjacentHTML(
+      'beforeend',
+      `<button class="secondary" type="button">${t('取消', 'Cancel')}</button>
+       <button class="primary" type="button">${t('保存', 'Save')}</button>`,
+    )
+    foot.querySelector('.secondary').onclick = () => back.click()
+    const save = foot.querySelector('.primary')
+    const motion = find('.cnMotion input')
+    const choices = scroll.querySelectorAll('button')
+    const update = () => {
+      const original = prefs.current()
+      const changed = Object.keys(draft).some((key) => draft[key] !== original[key])
+      prefs.preview(changed ? draft : null)
+      for (const button of choices)
+        button.setAttribute(
+          'aria-pressed',
+          button.dataset.mode === draft.mode || button.dataset.palette === draft.palette,
+        )
+      motion.checked = draft.motion
+      save.disabled = !changed
+      feedback(changed ? t('预览中', 'Preview') : '')
+      saved.textContent = error.textContent = ''
+    }
+    for (const button of choices)
+      button.onclick = () => {
+        if (button.dataset.mode) draft.mode = button.dataset.mode
+        else draft.palette = button.dataset.palette
+        update()
+      }
+    motion.onchange = () => {
+      draft.motion = motion.checked
+      update()
+    }
+    save.onclick = () => {
+      try {
+        prefs.save(draft)
+      } catch {
+        error.textContent = t(
+          '无法保存外观，请允许本地存储或取消预览。',
+          'Allow local storage to save, or cancel the preview.',
+        )
+        return
+      }
+      update()
+      saved.textContent = t('已保存', 'Saved')
+      title.focus({ preventScroll: true })
+    }
+    refreshAppearance = () => {
+      if (save.disabled) Object.assign(draft, prefs.current())
+      update()
+    }
+    update()
+  }
   async function general() {
+    // An open pre-upgrade tab can fetch this lazy module before it reloads the new page shell.
+    const prefs = window.tenonAppearance?.current()
+    const theme = prefs
+      ? `<button class="cnLine" data-tab="appearance">${appearanceTitle}<small>${modes[prefs.mode]} · ${palettes[prefs.palette]}</small>${ic('next', 16)}</button>`
+      : ''
     scroll.innerHTML = `<div class="cnLine cnLanguage"><span>${t('语言', 'Language')}<small>${t('界面和新项目', 'Interface and new projects')}</small></span></div>
+      ${theme}
       <button class="cnLine" data-tg="manage">${t('示例项目', 'Examples')}${ic('next', 16)}</button>`
     if (lang) find('.cnLanguage').append(lang)
     if (!onboarding || view().preview || view().needsSetup) return
@@ -309,6 +409,357 @@ export async function connectionSettings({
       }
     }
   }
+  async function showFeedback(openId) {
+    const list = document.createElement('div')
+    list.className = 'cnFeedback'
+    scroll.replaceChildren(list)
+    const base = '/api/me/feedback'
+    const get = async (path = '') => {
+      const response = await apiFetch(base + path, { cache: 'no-store' })
+      if (!response.ok) throw new Error()
+      return response.json()
+    }
+    const status = {
+      unread: t('未读', 'Unread'),
+      read: t('已读', 'Read'),
+      accepted: t('已采纳', 'Accepted'),
+      in_progress: t('处理中', 'In progress'),
+      implemented: t('已实现', 'Implemented'),
+      resolved: t('已解决', 'Resolved'),
+      closed: t('已关闭', 'Closed'),
+      dismissed: t('不处理', 'Dismissed'),
+    }
+    const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
+    const loading = '<div class="cnNotice" role="status">' + t('正在读取…', 'Loading…') + '</div>'
+    const retry = (box, fn) => {
+      box.innerHTML = `<div class="cnNotice">${t('暂时无法读取反馈', 'Unable to load feedback')} <button class="subtle">${t('重试', 'Retry')}</button></div>`
+      box.querySelector('button').onclick = fn
+    }
+    list.innerHTML = loading
+    let rows
+    try {
+      rows = await get()
+    } catch {
+      return retry(list, showFeedback)
+    }
+    if (!alive() || !list.isConnected) return
+    const projects = new Map((view().index || []).map((r) => [r.id, r.title]))
+    const filters = [
+      [t('全部', 'All'), null],
+      [t('待处理', 'Pending'), ['unread', 'read', 'accepted']],
+      [t('处理中', 'In progress'), ['in_progress']],
+      [t('已完成', 'Completed'), ['implemented', 'resolved', 'closed', 'dismissed']],
+    ]
+    list.innerHTML = `<div class="fbTools"><input type="search" aria-label="${t('搜索反馈', 'Search feedback')}" placeholder="${t('搜索反馈', 'Search feedback')}">
+      <select aria-label="${t('处理状态', 'Status')}">${filters.map(([label], i) => `<option value="${i}">${label}</option>`).join('')}</select>
+      <select aria-label="${t('来源', 'Source')}"><option value="">${t('所有来源', 'All sources')}</option><option value="user">${t('我的提交', 'My reports')}</option><option value="auto">${t('自动报告', 'Automatic')}</option></select><button class="subtle" data-add aria-label="${t('新建反馈', 'New issue')}" title="${t('新建反馈', 'New issue')}">${ic('plus', 18)}</button></div><div class="fbNew"></div><div class="fbRows"></div>`
+    const search = list.querySelector('input')
+    const [state, source] = list.querySelectorAll('select')
+    const results = list.querySelector('.fbRows')
+    const date = (x) => esc(dates.format(new Date(x)))
+    function edit(box, row = {}, item = {}, quote) {
+      const creating = !row.id
+      const current = list.querySelector('.fbForm')
+      if (current) {
+        const panel = current.closest('details')
+        if (panel) panel.open = true
+        if (box.contains(current) && quote) {
+          current.dataset.quote = quote
+          current.querySelector('label').firstChild.textContent = t('回复', 'Reply to') + ' #' + quote
+        }
+        current.querySelector('[name=message],[name=title]').focus()
+        return
+      }
+      version++
+      clearTimeout(timer)
+      const lock = (busy) => {
+        for (const control of [state, source, search]) control.disabled = busy
+      }
+      lock(true)
+      const nonce = creating ? crypto.getRandomValues(new Uint32Array(4)).join('-') : null
+      const form = document.createElement('form')
+      form.className = 'fbForm'
+      if (quote) form.dataset.quote = quote
+      const field = (name, label, value = '', big = false, limit = 256) =>
+        `<label>${label}${big ? `<textarea name="${name}" rows="3" maxlength="${limit}">${esc(value)}</textarea>` : `<input name="${name}" value="${esc(value)}" maxlength="${limit}">`}</label>`
+      const content =
+        field('title', t('标题', 'Title'), item.title || row.title) +
+        field('detail', t('问题描述', 'Description'), item.detail, true, 32768)
+      form.innerHTML =
+        (creating
+          ? content
+          : field(
+              'message',
+              quote ? t('回复', 'Reply to') + ' #' + quote : t('补充或回复', 'Reply'),
+              '',
+              true,
+              8192,
+            )) +
+        `<button class="subtle" type="button" aria-expanded="false" data-more>${t('更多选项', 'More options')}${ic('down', 14)}</button>
+      <div hidden class="fbMore">${creating ? '' : content}
+      ${field('evidence', t('补充依据', 'Evidence'), item.evidence === item.detail ? '' : item.evidence, true, 32768)}
+      ${field('tags', t('标签 · 逗号分隔', 'Tags · comma separated'), (item.tags || []).join(', '), false, 1680)}
+      ${field('links', t('关联 · 逗号分隔', 'Links · comma separated'), (item.links || []).join(', '), false, 9700)}
+      ${field('author', t('署名（自述）', 'Name (self-declared)'), '', false, 80)}
+      </div>
+      <div class="fbActions">${
+        creating
+          ? ''
+          : `<select name="status" aria-label="${t('更新状态', 'Update status')}">${Object.entries(status)
+              .map(
+                ([id, label]) =>
+                  `<option value="${id}" ${item.status === id ? 'selected' : ''}>${id === 'unread' && ['closed', 'dismissed', 'implemented', 'resolved'].includes(item.status) ? t('重新打开', 'Reopen') : label}</option>`,
+              )
+              .join('')}</select>`
+      }
+      <select name="priority" aria-label="${t('优先级', 'Priority')}">${[0, 1, 2, 3, 4, 5].map((i) => `<option ${(item.priority || 'P3') === 'P' + i ? 'selected' : ''}>P${i}</option>`).join('')}</select>
+      <button class="subtle" type="button" data-cancel>${t('取消', 'Cancel')}</button><button class="primary" type="submit">${t('提交', 'Submit')}</button></div><div role="alert"></div>`
+      const el = (k) => form.elements.namedItem(k)
+      el('links').placeholder = 'issue:1, event:12, entity:T01, commit:abc123'
+      form.querySelector('[data-more]').onclick = (e) => {
+        const more = form.querySelector('.fbMore')
+        more.hidden = !more.hidden
+        e.currentTarget.setAttribute('aria-expanded', String(!more.hidden))
+      }
+      const cancel = form.querySelector('[data-cancel]')
+      cancel.onclick = () => {
+        form.remove()
+        lock(false)
+        refresh(true)
+      }
+      form.onsubmit = async (e) => {
+        e.preventDefault()
+        const button = form.querySelector('[type=submit]')
+        if (button.disabled) return
+        const body = creating
+          ? { request_id: nonce }
+          : { id: row.id, revision: item.revision, quote: Number(form.dataset.quote) || undefined }
+        if (!creating && item.evidence && item.evidence !== item.detail && !el('evidence').value.trim())
+          body.evidence = ''
+        for (const name of ['title', 'detail', 'evidence', 'message', 'status', 'priority', 'author']) {
+          const val = el(name)?.value.trim()
+          if (
+            val !== undefined &&
+            (val || ['title', 'detail'].includes(name)) &&
+            (creating || val !== item[name])
+          )
+            body[name] = val
+        }
+        for (const key of ['links', 'tags']) {
+          const values = el(key)
+            .value.split(/[,，\n]/)
+            .map((x) => x.trim())
+            .filter(Boolean)
+          if (JSON.stringify(values) !== JSON.stringify(item[key] || [])) body[key] = values
+        }
+        button.disabled = cancel.disabled = true
+        try {
+          const reply = await post(base, body)
+          if (!list.isConnected) return
+          form.remove()
+          await showFeedback(reply.id)
+        } catch (error) {
+          const messages = {
+            '反馈已有更新，请重新打开后确认': t(
+              '反馈已有更新，请重新打开后确认',
+              'This issue changed. Reopen it to review the latest version.',
+            ),
+            未找到对应反馈: t('未找到对应反馈', 'Issue not found in this workspace.'),
+            请填写回复或修改内容: t('请填写回复或修改内容', 'Enter a reply or make a change.'),
+          }
+          form.querySelector('[role=alert]').textContent =
+            messages[error.message] || systemMessage(error.message)
+          button.disabled = cancel.disabled = false
+        }
+      }
+      box.append(form)
+      ;(creating ? el('title') : el('message')).focus()
+    }
+    list.querySelector('[data-add]').onclick = () => edit(list.querySelector('.fbNew'))
+    function timeline(updates, title) {
+      const names = {
+        panel: t('用户', 'User'),
+        cli: 'CLI',
+        workspace: 'API',
+        model: t('模型', 'Model'),
+        manual: t('手动', 'Manual'),
+        pilot: 'Pilot',
+        local: t('本机', 'Local'),
+        doctor: 'Doctor',
+        assessment: t('评估', 'Assessment'),
+      }
+      const fields = {
+        title: t('标题', 'Title'),
+        detail: t('描述', 'Description'),
+        evidence: t('依据', 'Evidence'),
+        tags: t('标签', 'Tags'),
+        links: t('关联', 'Links'),
+      }
+      return updates
+        .map((e) => {
+          const source = names[e.channel] || e.channel || ''
+          const label = e.author
+            ? e.author +
+              ' · ' +
+              (e.identity === 'verified' ? t('已验证', 'Verified') : t('自述', 'Self-declared')) +
+              ' · ' +
+              source
+            : source
+          const changes = Object.entries(e.changes || {})
+            .map(
+              ([k, [a, b]]) =>
+                `<p><b>${esc(fields[k] || k)}</b> ${esc(String(a) || '—')} → ${esc(String(b) || '—')}</p>`,
+            )
+            .join('')
+          const quoted = e.quote && updates.find((x) => x.id === e.quote)
+          return `<div class="fbEvent"><small>${esc(label)} · ${date(e.time)} · ${esc(e.previous_status && e.previous_status !== e.status ? (status[e.previous_status] || '') + ' → ' : '')}${esc(status[e.status] || '')} ${esc(e.previous_priority && e.previous_priority !== e.priority ? e.previous_priority + ' → ' : '')}${esc(e.priority || '')}</small>
+        ${quoted ? `<blockquote>#${quoted.id} ${esc(quoted.note || (!quoted.previous_status && title) || status[quoted.status] || '')}</blockquote>` : ''}
+        ${e.note ? '<p>' + esc(e.note) + '</p>' : ''}
+        ${changes ? `<button class="subtle" data-changes aria-expanded="false">${t('查看修改', 'View edits')}</button><div hidden>${changes}</div>` : ''}
+        ${e.id ? `<button class="subtle" data-quote="${e.id}">${t('引用', 'Quote')} #${e.id}</button>` : ''}</div>`
+        })
+        .join('')
+    }
+    async function showDetail(row, box) {
+      box.innerHTML = loading
+      let result
+      try {
+        result = await get('/' + row.id)
+      } catch {
+        return retry(box, () => showDetail(row, box))
+      }
+      if (!box.isConnected) return
+      box.parentNode.querySelector('.fbStatus').textContent = status[result.status] || ''
+      const pictures = Array.from(
+        { length: result.images },
+        (_, i) =>
+          `<button type="button"><img loading="lazy" alt="${t('截图', 'Screenshot')} ${i + 1}" src="${base}/${row.id}/${i}.png"></button>`,
+      ).join('')
+      box.innerHTML = `<p>${esc(result.detail)}</p>
+        ${result.evidence && result.evidence !== result.detail ? `<p><b>${t('依据', 'Evidence')}</b> ${esc(result.evidence)}</p>` : ''}
+        ${result.suggestion ? `<p><b>${t('建议', 'Suggestion')}</b> ${esc(result.suggestion)}</p>` : ''}
+        ${pictures ? '<div class="fbShots">' + pictures + '</div>' : ''}
+        <p>${esc([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])].join('  ·  '))}</p>
+        <div class="fbEditor"><button class="subtle" data-reply>${t('回复或编辑', 'Reply or edit')}</button></div>
+        ${timeline(result.updates, result.title || row.title)}`
+      const editor = box.querySelector('.fbEditor')
+      box.querySelector('[data-reply]').onclick = () => edit(editor, row, result)
+      for (const b of box.querySelectorAll('[data-quote]'))
+        b.onclick = () => edit(editor, row, result, Number(b.dataset.quote))
+      for (const b of box.querySelectorAll('[data-changes]'))
+        b.onclick = () => {
+          b.nextElementSibling.hidden = !b.nextElementSibling.hidden
+          b.setAttribute('aria-expanded', String(!b.nextElementSibling.hidden))
+        }
+      for (const image of box.querySelectorAll('img')) {
+        image.parentNode.onclick = () => previewImage(image, Array.from(box.querySelectorAll('img')))
+        image.onerror = () => {
+          image.parentNode.replaceWith(t('截图不可用', 'Screenshot unavailable'))
+        }
+      }
+    }
+    const filter = (hits = null) => {
+      const term = search.value.normalize('NFKC').trim().toLowerCase()
+      const exact = term.match(/^#\s*(\d+)$/)
+      const wanted = filters[state.value][1]
+      const found = rows.filter(
+        (r) =>
+          (!wanted || wanted.includes(r.status)) &&
+          (!source.value ||
+            source.value === (['doctor', 'assessment'].includes(r.source) ? 'auto' : 'user')) &&
+          (exact
+            ? String(r.id) === exact[1]
+            : hits?.has(r.id) ||
+              term
+                .split(/\s+/)
+                .every((word) =>
+                  ('#' + r.id + ' ' + r.title + ' ' + (projects.get(r.run) || r.run))
+                    .normalize('NFKC')
+                    .toLowerCase()
+                    .includes(word),
+                )),
+      )
+      if (term && !exact) {
+        const rank = (r) => {
+          if (term === String(r.id)) return -2
+          if (hits?.has(r.id)) return hits.get(r.id)
+          const title = (r.title + ' ' + (projects.get(r.run) || r.run)).normalize('NFKC').toLowerCase()
+          return title.includes(term) ? -1 : rows.length
+        }
+        found.sort((a, b) => rank(a) - rank(b))
+      }
+      // Keep expanded details and any editor mounted. The editor retains the
+      // revision the user actually read, even if a newer one arrives meanwhile.
+      const editing = results.querySelector('.fbForm')?.closest('details')
+      if (editing && !found.some((row) => String(row.id) === editing.dataset.issue)) return
+      if (!found.length) {
+        results.textContent =
+          !rows.length && !term
+            ? t('此工作区的反馈库中暂无记录', 'No feedback in this workspace yet')
+            : t('没有匹配的反馈', 'No matching feedback')
+        return
+      }
+      const existing = new Map([...results.children].map((el) => [el.dataset.issue, el]))
+      if (!existing.size) results.replaceChildren()
+      for (const [index, r] of found.entries()) {
+        const key = String(r.id)
+        const entry = existing.get(key) || document.createElement('details')
+        existing.delete(key)
+        if (results.children[index] !== entry) results.insertBefore(entry, results.children[index] || null)
+        if (entry === editing) continue
+        const stamp = r.updated || r.status + r.title
+        if (entry.dataset.updated !== stamp) {
+          entry.dataset.issue = key
+          entry.dataset.updated = stamp
+          entry.innerHTML = `<summary><span><b>${esc(r.title)}</b><small>#${r.id} · ${date(r.created)} · ${r.source === 'doctor' ? 'Doctor' : r.source === 'pilot' ? 'Pilot' : r.source === 'assessment' ? t('评估', 'Assessment') : t('手动', 'Manual')}${r.run === 'global' ? '' : ' · ' + esc(projects.get(r.run) || r.run)}</small></span><span class="fbStatus">${esc(status[r.status] || '')}</span>${ic('down', 14)}</summary><div class="fbDetail"></div>`
+          entry.ontoggle = () => {
+            if (entry.open && !entry.lastElementChild.hasChildNodes()) showDetail(r, entry.lastElementChild)
+          }
+          if (entry.open) showDetail(r, entry.lastElementChild)
+        }
+        if (r.id === openId) {
+          entry.open = true
+          openId = null
+          entry.scrollIntoView({ block: 'nearest' })
+        }
+      }
+      for (const el of existing.values()) el.remove()
+    }
+    let timer,
+      version = 0,
+      lastRead = Date.now()
+    search.maxLength = 256
+    const refresh = (immediate) => {
+      if (!list.isConnected) return
+      const id = ++version
+      clearTimeout(timer)
+      if (!immediate) filter()
+      const term = search.value.trim()
+      timer = setTimeout(
+        async () => {
+          try {
+            const updated = await get()
+            const hits =
+              term && !/^#\s*\d+$/.test(term.normalize('NFKC')) ? await post(base, { search: term }) : []
+            if (!list.isConnected || id !== version) return
+            lastRead = Date.now()
+            rows = updated
+            filter(new Map(hits.map((r, i) => [r.id, i])))
+          } catch {
+            /* retain the last successful view */
+          }
+        },
+        immediate ? 0 : 240,
+      )
+    }
+    refreshFeedback = (event) => {
+      if (event && Date.now() - lastRead < 5000) return
+      refresh(true)
+    }
+    search.oninput = state.onchange = source.onchange = () => refresh(false)
+    filter()
+  }
+
   function environment() {
     if (!onboarding) {
       scroll.innerHTML = `<p>${t('通过桌面启动器检查环境。', 'Open the desktop launcher to check local tools.')}</p>`
@@ -482,13 +933,27 @@ export async function connectionSettings({
     update()
   }
   const sameCodex = (model) => data.active === 'codex' && model && !model.startsWith('api:')
-  function pilot() {
+  let pilotStale = false
+  async function pilot() {
+    if (pilotStale) {
+      const at = epoch
+      scroll.replaceChildren()
+      try {
+        const { settings } = await applyPilot({})
+        if (!alive() || at !== epoch) return
+        Object.assign(s, settings)
+        pilotStale = false
+      } catch (e) {
+        if (alive() && at === epoch) error.textContent = e.message
+        return
+      }
+    }
     const run = view().run
     const reviewOnly = run?.models?.mismatch && ['completed', 'stopped'].includes(run.state)
     const total = s.tokens != null ? ' ' + s.tokens.toLocaleString() + t(' Token', ' tokens') : ''
     const cost = s.api_cents > 0 ? t(' API 约 ¥', ' API ≈ ¥') + (s.api_cents / 100).toFixed(2) : ''
     scroll.innerHTML = `<label class="spaceField"><span>${t('对话模型', 'Chat model')}<small>${t('用于新对话', 'New chats')}</small></span><select id="pilotModel" aria-label="${t('对话模型', 'Pilot model')}"></select></label>
-      ${s.session_model ? `<label class="spaceField"><span>${t('当前对话', 'This chat')}<small>${s.session_editable ? t('下次发送生效', 'Next message') : t('已绑定', 'Pinned')}</small></span><select id="threadModel" aria-label="${t('当前对话模型', 'Current chat model')}"></select></label>` : ''}
+      ${s.session_model ? `<label class="spaceField"><span>${t('当前对话', 'This chat')}<small>${s.transfer ? t('切换到当前连接', 'Switch to active connection') : s.session_editable ? t('下次发送生效', 'Next message') : t('已绑定', 'Pinned')}</small></span><select id="threadModel" aria-label="${t('当前对话模型', 'Current chat model')}"></select></label>` : ''}
       <label class="spaceField">${reviewOnly ? t('跨连接分析', 'Project review') : t('操作权限', 'Permissions')}<select id="pilotAccess"><option value="confirm">${t('变更前确认', 'Confirm changes')}</option><option value="read">${t('只读', 'Read-only')}</option></select></label>
       <label class="spaceField"><span>${t('订阅保留 %', 'Reserve %')}${s.project_floor ? `<small>${t('本项目至少保留 ', 'Project minimum ')}${s.project_floor}%</small>` : ''}</span><input id="pilotFloor" type="number" placeholder="${t('不限', 'No limit')}" min="1" max="100" value="${esc(s.min_remaining_percent)}"></label>
       <div class="cnLine"><span>${t('累计用量', 'Total usage')}</span><small>${s.calls.toLocaleString()} ${t('次请求', s.calls === 1 ? 'request' : 'requests')}${total}${cost}${s.usage_incomplete ? t(' 用量不完整', ' Incomplete usage') : ''}</small></div>
@@ -512,6 +977,10 @@ export async function connectionSettings({
       persist(async () => {
         const { settings } = await applyPilot(fields)
         Object.assign(s, settings)
+        if (fields.transfer && thread?.isConnected) {
+          thread.closest('label').querySelector('small').textContent = t('下次发送生效', 'Next message')
+          refresh(data)
+        }
       })
     access.onchange = () => save({ access: access.value })
     floor.onchange = () => {
@@ -525,16 +994,26 @@ export async function connectionSettings({
     if (thread) {
       modelChoices(thread, data, false, s.session_model, s.session_effort)
       thread.disabled =
-        !s.session_editable || (!sameCodex(s.session_model) && !data.choices.includes(s.session_model))
+        !s.transfer &&
+        (!s.session_editable || (!sameCodex(s.session_model) && !data.choices.includes(s.session_model)))
     }
     let staged = {}
     function assign(fields) {
       // One confirmation covers both choices, even if they were changed together.
       Object.assign(staged, fields)
-      const message = destinations(data, [
-        staged.model === null ? inherit : staged.model,
-        staged.session_model,
-      ])
+      let message = destinations(data, [staged.model === null ? inherit : staged.model, staged.session_model])
+      if (staged.session_model && s.transfer) {
+        staged.transfer = s.transfer
+        const endpoint = data.capabilities?.[staged.session_model]?.base_url
+        const host = endpoint ? new URL(endpoint).host : 'Codex'
+        message =
+          t('继续时，', 'When you continue, ') +
+          host +
+          t(
+            ' 可读取对话文字和允许的项目资料。旧附件和待确认操作不会转移。',
+            ' can access chat text and permitted project data. Previous attachments and pending actions stay behind.',
+          )
+      }
       foot.innerHTML = '<small role="status"></small>'
       const commit = () => {
         const changes = staged
@@ -665,7 +1144,9 @@ export async function connectionSettings({
     return c.has_key ? t('密钥已保存', 'Key saved') : t('无密钥', 'No key')
   }
   function codexStatus() {
-    return data.codex_login === 'managed' ? t('已登录', 'Signed in') : t('未登录', 'Signed out')
+    if (data.codex_login !== 'managed') return t('未登录', 'Signed out')
+    const code = data.active === 'codex' && maskedAccount(data.next_account)?.split(' · ')[1]
+    return [t('已登录', 'Signed in'), code].filter(Boolean).join(' · ')
   }
   function connections() {
     const active = (id) =>
@@ -676,7 +1157,7 @@ export async function connectionSettings({
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
-      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} ${keyStatus(c)}</small></span>
+      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} ${keyStatus(c)} ${c.id === data.active ? maskedAccount(data.next_account) : ''}</small></span>
       ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')
@@ -763,6 +1244,7 @@ export async function connectionSettings({
     await tick()
   }
   function apply(response) {
+    if (s.session_model) pilotStale = true
     data = catalogOf(response)
     if (!sameCodex(s.model_override) && !data.choices.includes(s.model_override)) {
       s.model_override = s.effort_override = null
@@ -806,7 +1288,8 @@ export async function connectionSettings({
       }
     }
     selectStorage(editing.storage || 'system')
-    requestAnimationFrame(() => key()?.focus({ preventScroll: true }))
+    // A delayed focus could redirect the first keystroke from another field into the secret.
+    key().focus({ preventScroll: true })
   }
   function selectStorage(mode) {
     const changed = mode !== (editing.storage || 'system')
@@ -914,6 +1397,20 @@ export async function connectionSettings({
   const controller = new AbortController(),
     opts = { signal: controller.signal }
   modal.addEventListener('close', () => controller.abort(), { once: true })
+  window.addEventListener('focus', (event) => refreshFeedback?.(event), opts)
+  window.addEventListener(
+    'storage',
+    (event) => {
+      if (!window.tenonAppearance || (event.key && event.key !== window.tenonAppearance.key)) return
+      if (refreshAppearance) refreshAppearance()
+      else if (tab === 'general') {
+        const prefs = window.tenonAppearance.current()
+        const label = find('[data-tab=appearance] small')
+        if (label) label.textContent = modes[prefs.mode] + ' · ' + palettes[prefs.palette]
+      }
+    },
+    opts,
+  )
   compact.addEventListener(
     'change',
     () => {
@@ -977,16 +1474,21 @@ export async function connectionSettings({
         if (writing) await writing
         if (!alive()) return
         if (button === back) {
-          if (editing || tab === 'defaults' || tab === 'components') {
-            render(tab === 'components' ? 'environment' : 'connections')
+          if (editing || parentPage[tab]) {
+            const from = tab
+            render(editing ? 'connections' : parentPage[tab])
+            if (from === 'appearance') return find('[data-tab=appearance]').focus()
             return title.focus()
           }
           showList(true)
           return nav.querySelector('[aria-pressed=true]').focus()
         }
         showList(false)
+        const from = tab
         if (tab !== next) render(next)
-        if (compact.matches || next === 'defaults' || next === 'components') title.focus()
+        else if (tab === 'feedback') refreshFeedback?.()
+        if (from === 'appearance' && next === 'general') find('[data-tab=appearance]').focus()
+        else if (compact.matches || parentPage[next]) title.focus()
         return
       }
       if (edit != null) return render(tab, data.connections[edit])
@@ -1147,7 +1649,7 @@ export async function connectionSettings({
     )
   } else if (initialPage && initialPage !== 'components') {
     showList(false)
-    render(initialPage)
+    render(initialPage === 'appearance' && !window.tenonAppearance ? 'general' : initialPage)
     title.focus()
   } else if (!compact.matches) render('general')
 }

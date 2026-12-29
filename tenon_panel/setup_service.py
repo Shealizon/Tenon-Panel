@@ -22,6 +22,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import zipfile
 
+import tenon_panel
 from . import __version__
 
 WINDOWS = os.name == "nt"
@@ -30,12 +31,16 @@ CHAIN = "leanprover/lean4:v4.35.0"
 LEAN_VERSION = CHAIN.split(":v")[-1]
 CODEX_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 CODEX_APPS = (
-    CODEX_APP,
     "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex",
+    "/Applications/Codex.app/Contents/Resources/codex",
     "/Applications/Codex.app/Contents/MacOS/codex",
 )
 PACKAGES = ("core", "elan", "lean", "codex", "mathlib")
 MATHLIB_STAGES = ("deps", "build", "index", "download", "unpack", "verify", "publish")
+MATHLIB_REASONS = ("locked", "space", "access", "network", "path_too_long", "timeout", "command", "io")
+GIT_STEPS = ("clone", "fetch", "checkout")
+DEPENDENCY_DETAILS = ("dns", "certificate", "auth", "reset", "incomplete", "tls", "connect_timeout")
+WINDOWS_ERRORS = {5: "access", 32: "locked", 33: "locked", 112: "space", 206: "path_too_long"}
 ROOT = Path(os.environ.get("TENON_TOOLS_HOME", Path.home() / ".local/share/tenon/desktop")).resolve()
 
 
@@ -52,19 +57,24 @@ def environment():
         folders.append(Path("C:/Program Files/elan/bin"))
     else:
         folders.extend([Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
+        # Finder launches do not load MacTeX's /etc/paths.d entry.
+        if sys.platform == "darwin":
+            folders.append(Path("/Library/TeX/texbin"))
     os.environ["PATH"] = os.pathsep.join(
         dict.fromkeys([str(ROOT / "bin"), *os.get_exec_path(), *map(str, folders)])
     )
     if (ROOT / ("elan/bin/elan" + suffix)).exists():
         os.environ["ELAN_HOME"] = str(ROOT / "elan")
-    tool = managed_codex()
-    if not os.environ.get("TENON_CODEX") and (ROOT / "use-local-codex").is_file():
-        if local := local_codex():
-            os.environ["TENON_CODEX"] = local
-    # A stale TENON_CODEX must not hide a freshly installed managed CLI.
+    # Pin the same executable for the launcher and Core, including a CLI
+    # shipped in a desktop app outside PATH. Preserve a valid operator override.
     selected = os.environ.get("TENON_CODEX")
-    if tool.is_file() and (not selected or not _candidate(selected)):
-        os.environ["TENON_CODEX"] = str(tool)
+    if selected and shutil.which(selected):
+        return
+    tool = _candidate(managed_codex())
+    if (ROOT / "use-local-codex").is_file() or (not selected and not tool):
+        tool = local_codex() or tool
+    if tool:
+        os.environ["TENON_CODEX"] = tool
 
 
 def activate(folder):
@@ -118,26 +128,150 @@ def _core_version(package):
     return ""
 
 
-def core_ready():
-    # Never cache imports from an incompatible local package in the bootstrap process.
-    if "tenon_runtime" not in sys.modules:
-        path = core_path()
-        if path and (path / ".ready").is_file():
-            marker = path / ".ready"
-            if path.resolve() != path or marker.is_symlink() or marker.read_text() != core_digest():
-                return ""
-            if _core_version(path / "tenon_runtime") != __version__:
-                return ""
-            activate(path)
-        spec = importlib.util.find_spec("tenon_runtime")
-        if not spec or not spec.origin or not _core_version(Path(spec.origin).parent).startswith(CORE_SERIES):
-            return ""
-    try:
-        from tenon_runtime.version import __version__ as version
+_PAIR = getattr(tenon_panel, "__core_pair__", None)
+_PAIR_ERROR = "Core package mismatch. 内核配对或文件校验失败，请使用完整的配套版本。"
+_core_lock = threading.RLock()
+_loaded = None
 
+
+def _kit():
+    return WINDOWS and bool(re.fullmatch(r"py\d+-[0-9a-f]{16}", Path(sys.prefix).name))
+
+
+def _check_payload(root, managed, pin):
+    from . import maintenance
+
+    if root.resolve() != root:
+        raise ValueError()
+    maintenance._managed(root, directory=True)
+    if managed:
+        if maintenance._hash(root / ".ready", 64) != hashlib.sha256(pin.encode()).hexdigest():
+            raise ValueError()
+        allowed = {"tenon", "tenon_runtime", ".ready", ".lease", f"tenon_lean-{__version__}.dist-info"}
+        if any(path.name not in allowed for path in root.iterdir()):
+            raise ValueError()
+    files = {}
+    seal, _ = maintenance._tree(root, files=files, site=not managed)
+    if managed and (_kit() or os.path.lexists(root / ".lease")):
+        if maintenance._hash(root / ".lease", 64) != hashlib.sha256(seal.encode()).hexdigest():
+            raise ValueError()
+    if _PAIR:
+        expected = _PAIR[1]
+    else:
+        # Native desktop bundles ship the original wheel. A source checkout
+        # can also use a cached, hash-verified wheel, never a slot's own RECORD.
+        bundle = bundled()
+        archive = bundle[0] if bundle else ROOT / "downloads" / CORE_WHEEL
+        if bundle:
+            # A packaged read-only resource can be installed by an administrator.
+            if archive.resolve() != archive or not archive.is_file():
+                raise ValueError()
+            size = archive.stat().st_size
+        else:
+            size = maintenance._managed(archive).st_size
+        if size > 64 * 1024 * 1024:
+            raise ValueError()
+        data = archive.read_bytes()
+        if hashlib.sha256(data).hexdigest() != pin:
+            raise ValueError()
+        with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+            expected = {
+                n: hashlib.sha256(wheel.read(n)).hexdigest()
+                for n in wheel.namelist()
+                if n.startswith(("tenon/", "tenon_runtime/")) and not n.endswith("/")
+            }
+    if files != expected:
+        raise ValueError()
+
+
+def _select_core():
+    kit = _kit()
+    if kit and (
+        not _PAIR
+        or HERE.parent != Path(sys.prefix) / "Lib/site-packages"
+        or os.path.lexists(HERE.parent / "core.json")
+    ):
+        raise ValueError()
+    if _PAIR and hashlib.sha256((HERE / "installers.json").read_bytes()).hexdigest() != _PAIR[0]:
+        raise ValueError()
+    pin = core_digest()
+    if kit and not pin:
+        raise ValueError()
+    path = ROOT / "core" / pin[:20] if pin else None
+    managed = False
+    if path:
+        try:
+            path.lstat()
+            managed = True
+        except FileNotFoundError:
+            pass
+    if kit or managed:
+        if _PAIR and pin != package_spec("core")[1]["sha256"]:
+            raise ValueError()
+        root = path if managed else HERE.parent
+        _check_payload(root, managed, pin)
+        if managed:
+            if _loaded and Path(_loaded.__file__).parent.parent != root:
+                raise ValueError()
+            activate(root)
+        # -B alone still reads a stale interpreter cache. Use an existing
+        # regular file as prefix, so the cache directory cannot exist.
+        sys.pycache_prefix = sys.executable
+        sys.dont_write_bytecode = True
+        for name in ("tenon", "tenon_runtime"):
+            spec = importlib.util.find_spec(name)
+            if not spec or not spec.origin or Path(spec.origin) != root / name / "__init__.py":
+                raise ValueError()
+            for key, module in sys.modules.copy().items():
+                if key.startswith(name + "."):
+                    origin = getattr(module, "__file__", None)
+                    if not origin or Path(origin) != root.joinpath(*key.split(".")).with_suffix(".py"):
+                        raise ValueError()
+        return root
+    return None
+
+
+def _validated_core():
+    try:
+        return _select_core()
+    except (OSError, TypeError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise RuntimeError(_PAIR_ERROR) from exc
+
+
+def core_ready():
+    global _loaded
+    with _core_lock:
+        if _loaded is not None and sys.modules.get("tenon_runtime") is _loaded:
+            return __version__
+        paired = None
+        if "tenon_runtime" not in sys.modules or _kit():
+            try:
+                paired = _validated_core()
+            except RuntimeError:
+                if _kit():
+                    raise
+                # Keep the standalone bootstrap reachable without loading an unverified Core.
+                return ""
+            spec = importlib.util.find_spec("tenon_runtime")
+            if (
+                not spec
+                or not spec.origin
+                or not _core_version(Path(spec.origin).parent).startswith(CORE_SERIES)
+            ):
+                if _kit():
+                    raise RuntimeError(_PAIR_ERROR)
+                return ""
+        try:
+            from tenon_runtime.version import __version__ as version
+        except ImportError:
+            if _kit():
+                raise RuntimeError(_PAIR_ERROR) from None
+            return ""
+        if paired:
+            if version != __version__:
+                raise RuntimeError(_PAIR_ERROR)
+            _loaded = sys.modules["tenon_runtime"]
         return version if version.startswith(CORE_SERIES) else ""
-    except ImportError:
-        return ""
 
 
 def core_source():
@@ -174,10 +308,10 @@ def codex():
     return _candidate(managed_codex()) or local_codex()
 
 
-def local_codex():
+def local_codex(*, exclude=None):
     candidates = []
     if sys.platform == "darwin":
-        candidates.extend((CODEX_APP, *[path for path in CODEX_APPS if path != CODEX_APP]))
+        candidates.extend((CODEX_APP, *CODEX_APPS))
     if WINDOWS:
         local = os.environ.get("LOCALAPPDATA")
         appdata = os.environ.get("APPDATA")
@@ -192,7 +326,11 @@ def local_codex():
     paths = [p for p in os.get_exec_path() if p and Path(p).resolve() != ROOT / "bin"]
     candidates.append(shutil.which("codex", path=os.pathsep.join(paths)))
     return next(
-        (found for p in candidates if p and (found := _candidate(p)) and codex_source(found) != "managed"),
+        (
+            found
+            for p in candidates
+            if p and (found := _candidate(p)) and found != exclude and codex_source(found) != "managed"
+        ),
         None,
     )
 
@@ -236,6 +374,28 @@ def inspect(args, timeout=7, cwd=None):
         return ""
 
 
+def mathlib_diagnostic(item):
+    """Allow the same fixed fields for installer progress and first-use errors."""
+    if not isinstance(item, dict) or item.get("stage") not in MATHLIB_STAGES:
+        return {}
+    if item.get("reason") not in MATHLIB_REASONS:
+        return {}
+    result = dict(stage=item["stage"], reason=item["reason"])
+    code = item.get("exit_code")
+    # Windows process exit codes can also be unsigned DWORDs.
+    if type(code) is int and code and -(2**31) <= code < 2**32:
+        result["exit_code"] = code
+    if item["stage"] == "deps":
+        if item.get("git_step") in GIT_STEPS:
+            result["git_step"] = item["git_step"]
+        if item.get("detail_code") in DEPENDENCY_DETAILS and item["reason"] in ("network", "command"):
+            result["detail_code"] = item["detail_code"]
+        git_code = item.get("git_exit_code")
+        if type(git_code) is int and 0 < git_code <= 255:
+            result["git_exit_code"] = git_code
+    return result
+
+
 class CommandError(RuntimeError):
     """Keep a small, safe diagnostic. Tool output can contain private paths and URLs."""
 
@@ -245,7 +405,10 @@ class CommandError(RuntimeError):
         size = log.seek(0, os.SEEK_END)
         log.seek(max(0, size - 4096))
         tail = log.read(4096).lower()
-        if WINDOWS and re.search(rb"os error 3[23]\b|sharing violation|being used by another process", tail):
+        win = WINDOWS and re.search(rb"\b(?:os error |winerror )(\d{1,5})\b", tail)
+        if win and int(win[1]) in WINDOWS_ERRORS:
+            self.reason = WINDOWS_ERRORS[int(win[1])]
+        elif WINDOWS and re.search(rb"sharing violation|being used by another process", tail):
             self.reason = "locked"
         elif b"no space left" in tail or b"not enough space on the disk" in tail:
             self.reason = "space"
@@ -338,6 +501,31 @@ def preview_catalog(home):
             json.dump({"models": models}, stream)
 
 
+# Only the selected Core and the standard library. No cwd or inherited
+# PYTHONPATH. EOF is scoped to this installer, never an HTTP argument.
+_MATHLIB_INSTALL = """
+from pathlib import Path
+import inspect, json, os, sys, threading
+sys.path.insert(0, sys.argv[1])
+sys.pycache_prefix = sys.executable
+from tenon_runtime.presets import dispatch
+
+params = inspect.signature(dispatch).parameters
+opts = {}
+if 'progress' in params:
+    opts['progress'] = lambda row: print(json.dumps(row), flush=True)
+if 'cancel' in params:
+    cancel = opts['cancel'] = threading.Event()
+    def watch():
+        try:
+            os.read(0, 1)
+        finally:
+            cancel.set()
+    threading.Thread(target=watch, daemon=True).start()
+dispatch(Path(sys.argv[2]), dict(action='install_mathlib'), **opts)
+"""
+
+
 class Setup:
     def __init__(self, home, preview=False):
         self.home = Path(home)
@@ -386,8 +574,30 @@ class Setup:
 
         return not run_ids(self.home)
 
+    def needs_model(self):
+        if self.preview:
+            return False
+        prefs = self.prefs()
+        return prefs.get("model_deferred", False) if prefs else self.show("")
+
+    def can_defer(self):
+        if not self.verified or not core_ready() or not self.show(""):
+            return False
+        from .transfers import available_core
+
+        return available_core(self) is not None
+
     def update(self, key, status, **data):
         with self.lock:
+            # Keep both choices available after a cancelled or failed download.
+            if key == "codex" and "source" not in data:
+                data.update(
+                    {
+                        k: self.rows[key][k]
+                        for k in ("source", "has_local", "has_managed")
+                        if k in self.rows[key]
+                    }
+                )
             self.rows[key] = dict(status=status, **data)
 
     def refresh_catalog(self, tool):
@@ -399,6 +609,33 @@ class Setup:
             # The last good catalog remains usable, even offline or with an older core.
             pass
 
+    def check_codex(self, core, *, switch=None):
+        tool = switch or codex()
+        value = inspect([tool, "--version"]) if tool else ""
+        status = codex_status(tool, value) if core else ("ready" if value else "missing")
+        if switch:
+            if status != "ready":
+                raise RuntimeError("verify")
+            self.checkpoint()
+            self.select_codex(tool)
+        source = codex_source(tool)
+        if tool and source != "managed":
+            self.local_cli = tool if status == "ready" else local_codex(exclude=tool)
+        else:
+            self.local_cli = _candidate(self.local_cli) or local_codex()
+        self.update(
+            "codex",
+            status,
+            version=value[:52],
+            source=source,
+            has_local=bool(self.local_cli),
+            has_managed=bool(_candidate(managed_codex())),
+            **({"code": "probe"} if status == "error" else {}),
+        )
+        if core and not self.preview and status == "ready" and self.catalog_cli != (tool, value):
+            self.catalog_cli = (tool, value)
+            threading.Thread(target=self.refresh_catalog, args=(tool,), daemon=True).start()
+
     def check(self):
         environment()
         self.verified = False
@@ -409,25 +646,6 @@ class Setup:
             version=version,
             **({"source": core_source()} if version else {}),
         )
-
-        def native():
-            tool = codex()
-            if tool and codex_source(tool) != "managed":
-                self.local_cli = tool
-            value = inspect([tool, "--version"]) if tool else ""
-            status = codex_status(tool, value) if version else ("ready" if value else "missing")
-            self.update(
-                "codex",
-                status,
-                version=value[:52],
-                source=codex_source(tool),
-                has_local=bool(_candidate(self.local_cli) or local_codex()),
-                has_managed=bool(_candidate(managed_codex())),
-                **({"code": "probe"} if status == "error" else {}),
-            )
-            if version and not self.preview and status == "ready" and self.catalog_cli != (tool, value):
-                self.catalog_cli = (tool, value)
-                threading.Thread(target=self.refresh_catalog, args=(tool,), daemon=True).start()
 
         def lean():
             elan = inspect(["elan", "--version"])
@@ -465,7 +683,7 @@ class Setup:
             )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            a, b = pool.submit(native), pool.submit(lean)
+            a, b = pool.submit(self.check_codex, version), pool.submit(lean)
             a.result()
             b.result()
         self.check_mathlib()
@@ -549,12 +767,14 @@ class Setup:
                 if not isinstance(item, dict) or item.get("stage") not in MATHLIB_STAGES:
                     continue
                 done, total = item.get("done"), item.get("total")
-                details = {}
+                details = dict(stage=item["stage"])
                 if item.get("cleaning") is True:
-                    details = dict(cleaning=True)
+                    details.update(mathlib_diagnostic(item), cleaning=True)
+                elif item["stage"] == "deps" and item.get("retry") is True:
+                    details["retry"] = True
                 elif type(done) is int and type(total) is int and 0 <= done <= total and 0 < total <= 10**9:
-                    details = dict(done=done, total=total)
-                self.update("mathlib", "installing", stage=item["stage"], **details)
+                    details.update(done=done, total=total)
+                self.update("mathlib", "installing", **details)
 
     def command(self, argv, cwd=None, *, mathlib=False, **env):
         self.checkpoint()
@@ -563,7 +783,7 @@ class Setup:
                 argv,
                 cwd=cwd or ROOT,
                 env=dict(os.environ, **env),
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE if mathlib else subprocess.DEVNULL,
                 stdout=subprocess.PIPE if mathlib else log,
                 stderr=log,
                 start_new_session=True,
@@ -577,6 +797,18 @@ class Setup:
             try:
                 while proc.poll() is None:
                     if self.cancel.wait(0.15):
+                        if mathlib:
+                            # EOF asks Core to reap its own Lake session and clean
+                            # staging under the lock. Older installers ignore stdin.
+                            proc.stdin.close()
+                            for limit in (30, 90):
+                                try:
+                                    proc.wait(timeout=limit)
+                                except subprocess.TimeoutExpired:
+                                    if not self.rows["mathlib"].get("cleaning"):
+                                        break
+                                else:
+                                    raise InterruptedError()
                         if WINDOWS:
                             from tenon.portable import kill_tree
 
@@ -594,6 +826,7 @@ class Setup:
                     raise CommandError(proc.returncode, log)
             finally:
                 if reader:
+                    proc.stdin.close()
                     reader.join()
                 self.process = None
 
@@ -725,17 +958,16 @@ class Setup:
         elif key == "lean":
             self.command(["elan", "toolchain", "install", CHAIN])
         elif key == "mathlib":
+            # A new process will read the files again, possibly long after launch.
+            if _kit():
+                with _core_lock:
+                    core = _validated_core()
+            else:
+                import tenon_runtime
+
+                core = Path(tenon_runtime.__file__).resolve().parent.parent
             self.command(
-                [
-                    sys.executable,
-                    "-c",
-                    "from pathlib import Path; from tenon_runtime.presets import dispatch; "
-                    "import inspect, json, sys; "
-                    "report = lambda row: print(json.dumps(row), flush=True); "
-                    "opts = {'progress': report} if 'progress' in inspect.signature(dispatch).parameters else {}; "
-                    "dispatch(Path(sys.argv[1]), dict(action='install_mathlib'), **opts)",
-                    str(self.home),
-                ],
+                [sys.executable, "-I", "-S", "-B", "-c", _MATHLIB_INSTALL, str(core), str(self.home)],
                 mathlib=True,
             )
         self.checkpoint()
@@ -809,12 +1041,12 @@ class Setup:
                         )
                         if not candidate and source == "managed":
                             self.install(key)
+                            self.check_codex(core_ready())
+                        elif not candidate:
+                            raise RuntimeError("verify")
                         else:
                             self.update(key, "checking")
-                            self.probe_codex(candidate)
-                            self.checkpoint()
-                            self.select_codex(candidate)
-                        self.check()
+                            self.check_codex(core_ready(), switch=candidate)
                         if self.rows[key]["status"] != "ready":
                             raise RuntimeError("verify")
                         previous = None
@@ -831,6 +1063,7 @@ class Setup:
                 raise RuntimeError("git")
             if (
                 verify
+                and not source
                 and (not optional or not self.verified)
                 and all(self.rows[k]["status"] == "ready" for k in ("core", "lean"))
             ):
@@ -842,7 +1075,10 @@ class Setup:
                 if self.rows["mathlib"]["status"] != "ready":
                     raise RuntimeError("verify")
         except InterruptedError:
-            if self.current:
+            if self.current == "mathlib":
+                # A stop may have raced the final atomic publish.
+                self.check_mathlib()
+            elif self.current:
                 self.update(self.current, "missing")
         except Exception as e:
             code = (
@@ -853,20 +1089,27 @@ class Setup:
             if isinstance(e, BlockingIOError):
                 code = "busy"
             details = {}
-            if self.current == "mathlib":
-                stage = self.rows["mathlib"].get("stage")
-                if stage in MATHLIB_STAGES:
-                    details["stage"] = stage
             if self.current in ("mathlib", "lean") and isinstance(e, CommandError):
                 details.update(exit_code=e.returncode, reason=e.reason)
+            if self.current == "mathlib":
+                row = self.rows["mathlib"]
+                stage = row.get("stage")
+                if stage in MATHLIB_STAGES:
+                    details["stage"] = stage
+                # A wrapper exit code of 1 is not Lake's exit code. Older Cores
+                # publish only the stage and still use the installer fallback.
+                if isinstance(e, CommandError) and stage == "deps":
+                    details["exit_origin"] = "installer"
+                if isinstance(e, CommandError) and row.get("cleaning"):
+                    details = mathlib_diagnostic(row) or details
             if self.current == "lean":
                 if self.rows["lean"]["status"] == "verifying":
                     code = "lean_check"
                 elif code in ("command", "download"):
                     code = "lean_install"
                 if isinstance(e, OSError):
-                    if getattr(e, "winerror", None) in (32, 33):
-                        details["reason"] = "locked"
+                    if reason := WINDOWS_ERRORS.get(getattr(e, "winerror", None)):
+                        details["reason"] = reason
                     elif isinstance(e, PermissionError):
                         details["reason"] = "access"
             self.update(self.current or "core", "error", code=code, **details)
@@ -902,6 +1145,7 @@ class Setup:
             busy=self.busy,
             current=self.current,
             verified=self.verified,
+            canDefer=self.can_defer(),
             checked=self.checked,
             paused=not self.resume.is_set(),
             preview=self.preview,
@@ -1000,6 +1244,13 @@ class Setup:
             with self.lock:
                 return self.save(data)
         with self.lock:
+            if action == "defer":
+                if not self.can_defer() or set(data) != {"action", "prefs"}:
+                    raise ValueError()
+                from tenon_runtime import preferences
+
+                preferences.save(self.home, data["prefs"], defer_model=True)
+                return {"ok": True}
             if action == "workspace_location":
                 if self.preview or not core_ready() or self.show("") or set(data) != {"action"}:
                     raise ValueError()
@@ -1007,7 +1258,7 @@ class Setup:
             if action == "save_preferences":
                 # Changing proof defaults must never initialize a fresh home
                 # or commit account/model changes from the setup wizard.
-                if self.preview or self.show("") or set(data) != {"action", "prefs"}:
+                if self.preview or self.needs_model() or set(data) != {"action", "prefs"}:
                     raise ValueError()
                 from tenon_runtime import preferences
 

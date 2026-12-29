@@ -1,6 +1,14 @@
 // Keep current drafts, replayed signatures and audited bodies distinct.
 import assert from 'node:assert/strict'
-import { libraryView, results, newFilters, highlight, libraryRows } from '../tenon_panel/web/library.js'
+import {
+  libraryView,
+  results,
+  newFilters,
+  highlight,
+  libraryRows,
+  evidenceLabel,
+  blockChanged,
+} from '../tenon_panel/web/library.js'
 import { catalog } from '../tenon_panel/web/entities.js'
 
 const run = {
@@ -60,6 +68,20 @@ main.status = 'accepted'
 const accepted = view()
 assert.equal(accepted.byGoal.get('main').status, 'verified')
 assert.equal(accepted.byGoal.get('main').label.id, 'T01')
+{
+  const normal = { ...records[3], status: 'verified' }
+  const prior = { ...normal, evidence_scope: 'committed_before_verify' }
+  assert.ok(evidenceLabel(prior))
+  assert.equal(evidenceLabel(normal), '')
+  assert.equal(evidenceLabel({ ...prior, status: 'draft' }), '')
+  assert.ok(blockChanged(normal, prior))
+  assert.ok(blockChanged(prior, normal))
+  assert.ok(!blockChanged(prior, { ...prior }))
+  const at = (historical) =>
+    libraryView(run, { ...frame, historical }, [prior], catalogForRun).byGoal.get('main')
+  assert.equal(at(true).evidence_scope, undefined)
+  assert.equal(at(false).evidence_scope, prior.evidence_scope)
+}
 assert.equal(accepted.incoming.get('a')[0].id, 'b')
 main.negative = 'theorem Demo.negative : ¬ X'
 assert.equal(view().byGoal.get('alt').status, 'signature')
@@ -101,6 +123,29 @@ assert.equal(outside.counts.all, 0)
 assert.ok(outside.outside)
 assert.equal(results(current, newFilters({ scope: 'all', query: 'Other.X' })).counts.definition, 1)
 assert.deepEqual(newFilters({ kind: 'bad', order: 'bad', scope: 'toString' }), newFilters())
+
+// A declaration search must preserve multiplicity, operators and the visible signature.
+{
+  const swap = 'theorem Main.swap (a b : Nat) : a + b = b + a'
+  const records = [
+    block('A', 'Main.plus', 'theorem', {
+      code: 'theorem Main.plus (a b : Nat) : (a+b)+1=(b+a)+1 := by sorry',
+      owners: ['main'],
+    }),
+    block('B', 'Main.swap', 'theorem', {
+      code: swap + ' := by have bad : a + b = a + a := by sorry',
+      owners: ['main'],
+    }),
+  ]
+  const index = libraryView(run, frame, records, catalog(run, [], records))
+  for (const scope of ['project', 'all']) {
+    const found = (query) =>
+      results(index, newFilters({ scope, query })).groups.flatMap((g) => g.items.map((b) => b.id))
+    for (const q of [swap, 'a+b=b+a', 'a + b = b + a']) assert.deepEqual(found(q), ['B'])
+    for (const q of ['a+b=a+a', 'a + b = a + a', 'a+b=b+A', 'a+b=b+a₁']) assert.deepEqual(found(q), [])
+    assert.deepEqual(found('（a＋b）＋１＝（b＋a）＋１'), ['A'])
+  }
+}
 
 // A single oversized module is paged, but counts and search span all pages.
 const large = Array.from({ length: 1100 }, (_, i) =>

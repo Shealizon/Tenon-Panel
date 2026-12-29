@@ -2,7 +2,6 @@
 
 import argparse
 import errno
-from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -16,13 +15,13 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tenon_panel import __version__
 from tenon_panel.desktop_session import endpoint, portable, reserve, serve
-from tenon_panel.local_http import LoopbackServer, detached_info
+from tenon_panel.local_http import LoopbackHandler, LoopbackServer, detached_info
 from tenon_panel.setup_service import Setup, core_ready, environment
 
 from tenon_panel.assets import ASSETS, asset
 
 
-class Bootstrap(BaseHTTPRequestHandler):
+class Bootstrap(LoopbackHandler):
     def log_message(self, *args):
         pass
 
@@ -53,6 +52,10 @@ class Bootstrap(BaseHTTPRequestHandler):
         if not self.valid():
             return self.send({}, 403)
         path = urlsplit(self.path).path
+        # An open project tab can outlive an upgrade. A missing Core says
+        # nothing about that project's existence. Older panels also retry 503.
+        if path in ("/api/capabilities", "/api/runs") or path.startswith("/api/runs/"):
+            return self.send({"code": "setup_pending"}, 503)
         if path == "/":
             path = "/start.html"
         if path not in ASSETS:
@@ -93,18 +96,16 @@ class DesktopServer(LoopbackServer):
     def finish_request(self, request, client_address):
         handler = Bootstrap
         if core_ready():
-            from tenon_panel.server import _LocalEditor, Library
+            from tenon_panel.server import _LocalEditor, attach_workspace
 
             with self.setup.lock:
                 if not hasattr(self, "library"):
                     from tenon_runtime import feedback
-                    from tenon_runtime.purge import Purge
 
                     if hasattr(feedback, "configure"):
                         feedback.configure()
 
-                    self.library = Library(self.home)
-                    self.purge = Purge(self.home)
+                    attach_workspace(self)
             handler = _LocalEditor
         handler(request, client_address, self)
 
@@ -149,7 +150,7 @@ def _detach(opts, home):
     # The child participates in the same election as foreground and Finder launches.
     cmd = [sys.executable, "-X", "utf8", "-B", "-s", str(Path(__file__).resolve()), "--no-browser", "--json"]
     if sys.flags.isolated:
-        cmd.insert(1, "-I")
+        cmd[1:1] = ["-I", "-X", f"pycache_prefix={sys.executable}"]
     if opts.preview:
         cmd.append("--preview")
         if opts.home:
@@ -171,8 +172,17 @@ def _launch(opts):
     if opts.detach:
         _announce(_detach(opts, home), opts)
         return
+    # The Windows kit installs by wheel manifest. Two kits can share __version__.
+    build = Path(sys.prefix).name if sys.platform == "win32" else ""
+    if not re.fullmatch(r"py\d+-[0-9a-f]{16}", build):
+        build = ""
     with reserve(endpoint(home, opts.preview), status=opts.status, stop=opts.stop) as session:
         if isinstance(session, dict):
+            if build and not (opts.status or opts.stop) and session.get("build") != build:
+                raise RuntimeError(
+                    "Another Tenon build is running. Run Start.cmd stop before switching. "
+                    "此工作区正在使用另一版面板，请先运行 Start.cmd stop，再打开新版。"
+                )
             _announce(session, opts)
             return
         os.environ["TENON_HOME"] = str(home)
@@ -181,6 +191,8 @@ def _launch(opts):
 
             setup_service.ROOT = home / "tools"
         environment()
+        if build and not core_ready():
+            raise RuntimeError("Core package missing. 未找到配套内核。")
         if os.name == "nt":
             portable().private_dir(home, parents=True)
         else:
@@ -201,6 +213,8 @@ def _launch(opts):
                 reused=False,
                 version=__version__,
             )
+            if build:
+                info["build"] = build
             _announce(info, opts, starting=True)
             serve(server, session, info)
 

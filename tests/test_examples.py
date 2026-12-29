@@ -84,6 +84,10 @@ class Examples(unittest.TestCase):
         self.assertEqual(run["model_calls"], 0)
         self.assertIn("parity", run["goals"])
         self.assertFalse(run.get("example", False))
+        self.assertEqual(run["example_through"], run["events"][-1]["id"])
+        after = run["example_through"] + 1
+        resumed = dict(run, events=run["events"] + [dict(id=after, kind="start", data={})])
+        self.assertEqual(examples.display_labels(self.home, row["id"], resumed)["example_through"], after - 1)
         self.assertTrue(run["interactive"])
 
     def test_legacy_summary_is_view_only_and_bound_to_the_original_delivery(self):

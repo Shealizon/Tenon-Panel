@@ -32,10 +32,11 @@ try {
       return d.dismiss()
     })
     let core = { status: 'error', code: 'bundle' }
-    let codex = { status: 'missing' }
+    let codex = { status: 'missing', has_local: true }
     const switches = []
     let mathlib = { status: 'optional' },
-      paused = false
+      paused = false,
+      pausedLean = true
     const installing = { status: 'installing', elapsed: 125 }
     const sample = { ...installing, stage: 'download', done: 2500, total: 10000 }
     await p.route('**/api/setup', async (r) => {
@@ -48,13 +49,18 @@ try {
         core =
           core.code === 'bundle'
             ? { status: 'error', code: 'busy' }
-            : { status: 'ready', source: 'managed', version: '0.22.0' }
+            : { status: 'ready', source: 'managed', version: '0.23.0' }
       } else if (action === 'install' && keys[0] === 'codex') {
-        switches.push(source)
-        codex =
-          switches.length === 1
-            ? { ...codex, switch_failed: true }
-            : { ...codex, source, switch_failed: false, has_managed: true }
+        if (codex.status === 'missing') {
+          assert.equal(source, 'local')
+          codex = { ...codex, source, status: 'ready' }
+        } else {
+          switches.push(source)
+          codex =
+            switches.length === 1
+              ? { ...codex, switch_failed: true }
+              : { ...codex, source, switch_failed: false, has_managed: true }
+        }
       } else if (action === 'install') {
         assert.deepEqual(keys, ['mathlib'])
         mathlib = { ...installing, stage: 'deps' }
@@ -62,13 +68,19 @@ try {
       const ready = { status: 'ready' }
       await r.fulfill({
         json: {
-          rows: { core, lean: ready, elan: ready, codex, mathlib },
+          rows: {
+            core,
+            lean: pausedLean ? { ...installing, paused: true } : ready,
+            elan: ready,
+            codex,
+            mathlib,
+          },
           prefs: settings,
-          busy: mathlib.status === 'installing',
-          current: 'mathlib',
-          paused,
+          busy: pausedLean || mathlib.status === 'installing',
+          current: pausedLean ? 'lean' : 'mathlib',
+          paused: pausedLean || paused,
           checked: true,
-          verified: true,
+          verified: core.status === 'ready',
           preview: true,
         },
       })
@@ -95,9 +107,26 @@ try {
         })
     }
     await p.goto(base + '?setup=1&lang=' + lang)
+    await p.waitForSelector('#package-lean .running')
+    assert.match(await p.innerText('#actions'), /安装已暂停|Installation paused/)
+    assert.match(await p.innerText('#package-lean'), /已暂停|Paused/)
+    assert.doesNotMatch(await p.innerText('#package-lean'), /正在准备|is preparing/)
+    pausedLean = false
+    await p.reload()
+    await p.waitForSelector('#package-core [data-do=install-core]')
+    assert.equal(calls.includes('check'), false)
     // A missing bundle retries the online installer. Mathlib does not depend on Codex.
     const retryCore = p.locator('#package-core [data-do=install-core]')
     assert.match(await retryCore.innerText(), /重试|Retry/)
+    const local = p.locator('[data-do=codex-local]')
+    assert.equal(await p.isChecked('#useApi'), false)
+    assert.ok(await local.isEnabled())
+    assert.ok(await p.isEnabled('[data-do=install-codex]'))
+    await shot('codex-before-core')
+    await local.click()
+    await p.waitForSelector('[data-do=codex-local][aria-pressed=true]')
+    assert.equal(calls.filter((x) => x === 'install').length, 1)
+    calls.length = 0
     await p.click('[data-do=install-mathlib]')
     assert.match(await p.innerText('.setupDialog p'), /Tenon Core/)
     assert.doesNotMatch(await p.innerText('.setupDialog p'), /Codex/)
@@ -109,7 +138,7 @@ try {
       .waitFor()
     await retryCore.click()
     await p.waitForSelector('#package-core [data-status=ready]')
-    assert.equal(await p.isChecked('#useApi'), false)
+    assert.equal(await p.locator('#useApi').count(), 0)
     await p.click('[data-do=install-mathlib]')
     await p.waitForSelector('.setupDialog [value=confirm]')
     await p.keyboard.press('Escape')
@@ -118,17 +147,20 @@ try {
     codex = { status: 'ready', source: 'app', has_local: true }
     await p.reload()
     const managed = p.locator('[data-do=codex-managed]')
-    assert.match(await managed.innerText(), /安装独立版|Install isolated CLI/)
+    assert.match(await managed.innerText(), /安装独立版|Install managed/)
     await managed.click()
     await p
       .locator('#package-codex')
       .getByText(/切换失败|Switch failed/)
       .waitFor()
     assert.equal(await p.isEnabled('[data-do=advance]'), true)
+    assert.ok(await local.isDisabled())
+    await shot('codex-rollback')
     await managed.click()
     await p.click('[data-do=codex-local]')
     await managed.waitFor()
-    assert.match(await managed.innerText(), /切换到独立版|Use managed CLI/)
+    await p.waitForSelector('[data-do=codex-managed]:enabled')
+    assert.match(await managed.innerText(), /使用独立版|Use managed/)
     assert.deepEqual(switches, ['managed', 'managed', 'local'])
     await p.click('[data-do=install-mathlib]')
     await p.waitForSelector('dialog.setupDialog [value=confirm]')

@@ -14,12 +14,12 @@ const server = spawn(
     '-u',
     '-c',
     String.raw`
-from http.server import ThreadingHTTPServer
 import os,sys
 sys.path.insert(0, os.getcwd())
 from tenon_panel.launcher import Bootstrap
+from tenon_panel.local_http import LoopbackServer
 assert "tenon_runtime" not in sys.modules
-with ThreadingHTTPServer(('127.0.0.1',0), Bootstrap) as s:
+with LoopbackServer(('127.0.0.1',0), Bootstrap) as s:
  print('http://127.0.0.1:'+str(s.server_port))
  s.serve_forever()
 `,
@@ -39,6 +39,10 @@ try {
     const issues = []
     page.setDefaultTimeout(5000)
     page.on('pageerror', (e) => issues.push(e.message))
+    page.on('requestfailed', (r) => {
+      const error = r.failure()?.errorText
+      if (error !== 'net::ERR_ABORTED') issues.push(error + ' ' + r.url())
+    })
     page.on('response', (r) => {
       if (r.status() >= 400) issues.push(r.url())
     })
@@ -56,6 +60,7 @@ try {
     for (const row of rows) {
       const suffix = '?lang=' + locale + '&run=' + row.id
       await page.goto(host + '/examples-readonly' + suffix)
+      assert.deepEqual(issues, [])
       await page.waitForSelector('#nav button')
       const fit = async () =>
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
@@ -64,6 +69,11 @@ try {
         await page.click('#nav [data-page=result]')
         await page.waitForSelector('.exampleNote')
         assert.match(await page.innerText('.exampleNote'), /\S/)
+        if (row.goal === 'add' && locale === 'zh-CN') {
+          const formula = await page.innerText('.finding .ref')
+          assert.doesNotMatch(formula, /…/)
+          assert.match(formula, /=\s*\(?b/)
+        }
         if (process.env.SCREENSHOTS)
           await page.screenshot({
             animations: 'disabled',
@@ -82,10 +92,21 @@ try {
       await page.click('#close')
       await page.click('#journal')
       await page.waitForSelector('#sheet.journal')
+      if (locale === 'zh-CN' && ['sqrtTwo', 'grow'].includes(row.goal)) {
+        const journal = await page.innerText('#sheet.journal')
+        assert.doesNotMatch(journal, /已中断|记录不完整/)
+        assert.match(journal, /示例/)
+      }
       await page.click('#close')
       await page.click('#pick')
       await page.waitForSelector('#sheet.pick')
       assert.equal(await page.locator('#choices [data-select]').count(), 5)
+      const file = Object.values(recordings[locale]['/api/runs/' + row.id].goals).find((g) => g.file)?.file
+      for (const query of ['T01', file].filter(Boolean)) {
+        await page.fill('#search', query)
+        assert.ok(await page.locator('#choices [data-select]').count(), query)
+      }
+      await page.fill('#search', '')
       assert.equal(
         await page
           .locator(

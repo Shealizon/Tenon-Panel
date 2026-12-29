@@ -1,8 +1,8 @@
-# 安装 Tenon 0.22.0
+# 安装 Tenon 0.23.0
 
 [English](Install.md) · [构建 Mac 应用](Desktop.zh-CN.md)
 
-本地安装包提供桌面应用、Python 包、Homebrew 安装源和智能体 Skill。选一种方式即可。交互面板按 `TENON_HOME` 或 `--home` 指定的工作区复用。未设置 `XDG_STATE_HOME` 时，默认工作区是 `~/.local/state/tenon`。
+配套构建会生成两个 Python wheel，并可选生成 Windows 套件。Mac 应用、Homebrew 本地安装源和智能体 Skill 单独分发。选一种方式即可。交互面板按 `TENON_HOME` 或 `--home` 指定的工作区复用。未设置 `XDG_STATE_HOME` 时，默认工作区是 `~/.local/state/tenon`。
 
 ## Windows
 
@@ -18,7 +18,7 @@
 
 ```sh
 (cd wheels && shasum -a 256 -c SHA256SUMS)
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
 ```
 
 这条命令只安装面板。即使没有 Tenon Core，也可以启动面板并离线浏览只读示例。需要完整 CLI 时，再显式提供下面的 `tenon-lean` 核心包。
@@ -26,7 +26,7 @@ uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
 长期使用建议安装到独立环境。以下命令会显式加入核心包，同时提供 `tenon`、`tenon-panel` 和 `tenon-desktop`。若终端找不到命令，运行 `uv tool dir --bin` 查看工具目录。
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
 tenon
 ```
 
@@ -34,7 +34,7 @@ tenon
 
 ## 使用 Homebrew
 
-Homebrew 会管理所需的 Python。在解压目录查看配方，添加本地安装源，再安装。
+此方式需要另附的 `homebrew-local/` 目录。Homebrew 会管理所需的 Python。在解压目录查看配方，添加本地安装源，再安装。
 
 ```sh
 cat homebrew-local/Formula/tenon.rb
@@ -64,8 +64,8 @@ tenon
 将同版本的两个源码仓库放在同一父目录下，准备包含 Python 3.9 及以上版本、build、wheel 和 setuptools 77.0.3 及以上版本的环境。在 Tenon-Panel 目录运行下列命令，使用新的输出目录。
 
 ```sh
-python scripts/build_packages.py --windows --output dist/0.22.0
-uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
+python scripts/build_packages.py --windows --output dist/0.23.0
+uvx twine check --strict dist/0.23.0/wheels/*.whl dist/0.23.0/sdist/*.tar.gz
 ```
 
 构建会写入校验清单，不会上传文件。发布时应使用同一批 wheel 文件来锁定 Skill 版本并生成 Homebrew 配方。

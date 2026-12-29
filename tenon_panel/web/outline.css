@@ -5,7 +5,7 @@
   --levels: 8;
   --turn: 14px;
   --level: 0;
-  --wire: #c6d3e8;
+  --wire: var(--wire-color);
   flex: 1;
   min-height: 0;
   scroll-padding-block: 18px 100px;
@@ -117,7 +117,7 @@
   width: calc(2 * var(--turn));
   height: 30px;
   flex: none;
-  color: #8194b3;
+  color: var(--sub);
   display: grid;
   place-items: center;
 }
@@ -125,7 +125,7 @@
   content: '';
   width: 5px;
   height: 5px;
-  background: #b6c6dd;
+  background: var(--edge);
   border-radius: 100%;
 }
 #explorer .otToggle svg {
@@ -156,7 +156,7 @@
   width: 7px;
   height: 7px;
   background: var(--blue);
-  box-shadow: 0 0 0 4px #dce5ff;
+  box-shadow: 0 0 0 4px var(--highlight);
 }
 .proofOutline [data-rel='down'] {
   --link: var(--px-down);
@@ -165,21 +165,21 @@
   --link: var(--px-up);
 }
 .otRow[data-rel] {
-  background: color-mix(in srgb, var(--link) 5%, white);
+  background: color-mix(in srgb, var(--link) 5%, var(--surface));
 }
 #explorer .otRow[data-rel] .entityName {
   color: color-mix(in srgb, var(--link) 80%, var(--ink));
 }
 .otRow:is(:hover, :focus-within) {
-  background: #f4f7fd;
+  background: var(--paper);
 }
 .otRow.isReading:not(.isCurrent) {
-  background: #f4f7ff;
+  background: var(--soft);
   box-shadow: inset 3px 0 var(--blue);
 }
 .otRow.isCurrent {
-  background: #edf2ff;
-  box-shadow: inset 0 0 0 1px #d7e2ff;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--highlight);
 }
 #explorer .otRow.isCurrent .entityName,
 #explorer .otRow .otName:hover .entityName {

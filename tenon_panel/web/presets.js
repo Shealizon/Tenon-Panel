@@ -1,5 +1,5 @@
 import { t as tr } from './i18n.js'
-import { mathlibNotice, mathlibPanel, renderMathlib } from './mathlib.js'
+import { installFailure, mathlibNotice, mathlibPanel, renderMathlib } from './mathlib.js'
 import { downloadArchive } from './projects.js'
 // A single shelf for global and run-scoped browsing. Only the server can
 // calculate closed dependencies, verify sources and commit a new version.
@@ -44,10 +44,20 @@ export function installPresets({
     revision = 0,
     previewTimer
   const root = () => $('psRoot')
-  const text = (s) => mathText(String(s || ''), esc)
+  const text = (s, format = esc, brief = false) =>
+    mathText(
+      String(s || ''),
+      (line) =>
+        line
+          .split(/`([^`\n]+)`/)
+          .map((part, i) => (i % 2 ? `<code>${format(part)}</code>` : format(part)))
+          .join(''),
+      brief,
+    )
   const compact = (s) => mathText(s, esc, true)
   const title = (b) =>
     b.label || (/(?:^|\.)TenonCore[0-9a-f]+$/i.test(b.name) ? tr('条件证明', 'Conditional proof') : b.name)
+  const origin = (b) => (b.dependency ? tr('随附依赖 · ', 'Dependency · ') : '')
   const label = (b) => `<span title="${esc(b.name)}">${compact(title(b))}</span>`
   const keyOf = (name, mod) => (mod ? mod + '#' + name : name)
   const blockAttr = (b) => `data-name="${esc(b.name)}" data-ps-module="${esc(b.module || '')}"`
@@ -181,7 +191,7 @@ export function installPresets({
       )
     }
     if (page === 'versions') {
-      const labels = Object.fromEntries(p.blocks.map((b) => [b.name, title(b)]))
+      const labels = Object.fromEntries(p.blocks.map((b) => [b.name, origin(b) + title(b)]))
       const diff = Object.entries({
         added: tr('新增', 'Added'),
         changed: tr('修改', 'Edit'),
@@ -207,7 +217,7 @@ export function installPresets({
       groups = new Map()
     const serial = (b) => (b.kind === 'definition' ? 'D' : 'L') + String(b.num).padStart(2, '0')
     const blocks = p.blocks.filter((b) =>
-      matches(tokens, serial(b), b.label, b.name, b.statement, b.section, b.module, b.file),
+      matches(tokens, serial(b), b.source_id, b.label, b.name, b.statement, b.section, b.module, b.file),
     )
     for (const b of blocks) {
       const group = b.public
@@ -220,11 +230,11 @@ export function installPresets({
       const def = b.kind === 'definition'
       const subtitle =
         q && !matches(tokens, title(b), serial(b), b.statement, b.section)
-          ? [b.name, b.file, b.module].find((k) => k && tokens.some((t) => matches([t], k)))
+          ? [b.source_id, b.name, b.file, b.module].find((k) => k && tokens.some((t) => matches([t], k)))
           : b.statement || (!b.public && b.module)
       return `<button data-ps="block" ${blockAttr(b)} class="psBlock ${def ? 'def' : ''}">
         <b>${hl(serial(b))}</b>
-        <span title="${esc(b.name)}">${mathText(title(b), hl, true)}${subtitle && subtitle !== title(b) ? `<small>${mathText(q ? excerpt(subtitle, tokens) : subtitle, hl, true)}</small>` : ''}</span>${ic('next', 15)}</button>`
+        <span title="${esc(b.name)}">${origin(b)}${mathText(title(b), hl, true)}${subtitle && subtitle !== title(b) ? `<small>${text(q ? excerpt(subtitle, tokens) : subtitle, hl, true)}</small>` : ''}</span>${ic('next', 15)}</button>`
     }
     return (
       [...groups]
@@ -239,6 +249,29 @@ export function installPresets({
         )
         .join('') || blank(tr('未找到声明', 'No declarations found'), 'search')
     )
+  }
+  // One catalog lease. Keep following its receipt after the dialog closes.
+  let auditTimer
+  function trackAudit(p, receipt) {
+    if (selected !== p) return
+    clearTimeout(auditTimer)
+    p.audit_receipt = receipt
+    const button = root()?.querySelector('[data-ps=audit]')
+    if (!button) return
+    button.innerHTML = receipt
+      ? `<i class="spinner"></i>${tr('核验中', 'Verifying')}`
+      : ic('shield', 16) + tr('核验', 'Verify')
+    button.title = receipt ? tr('查看进度', 'View progress') : ''
+    if (!receipt || ($('psAudit') && modal.open)) return
+    auditTimer = setTimeout(async () => {
+      if (selected !== p || !root() || ($('psAudit') && modal.open)) return
+      try {
+        const r = await api('audit_status', { id: p.id, version: p.version, receipt })
+        if (p.audit_receipt === receipt) trackAudit(p, r.state === 'running' ? receipt : null)
+      } catch {
+        if (p.audit_receipt === receipt) trackAudit(p, null)
+      }
+    }, 1200)
   }
   function display(back = false) {
     const p = selected
@@ -268,6 +301,7 @@ export function installPresets({
             d.open = opened[i] ?? d.open
           })
     }
+    if (p.audit_receipt) trackAudit(p, p.audit_receipt)
     sheet.scrollTop = back ? blockTop : 0
   }
   async function detail(id, v, name) {
@@ -315,7 +349,8 @@ export function installPresets({
     if (!b) return toast(tr('此版本不含该声明', 'This declaration is missing from this version'))
     blockTop = sheet.scrollTop
     opened = [...root().querySelectorAll('#psContent details')].map((d) => d.open)
-    root().innerHTML = `<div class="psHead">${btn('blocks', blockQuery ? tr('返回搜索', 'Back to search') : esc(selected.name), 'prev')}${btn('audit', tr('核验', 'Verify'), 'shield', 'subtle', blockAttr(b))}</div><div class="psName">${label(b)}${b.private ? `<small class="psVersion">${esc(b.module)}</small>` : ''}</div>${b.statement && b.statement !== title(b) ? `<p>${text(b.statement)}</p>` : ''}${card(b)}`
+    root().innerHTML = `<div class="psHead">${btn('blocks', blockQuery ? tr('返回搜索', 'Back to search') : esc(selected.name), 'prev')}${btn('audit', tr('核验', 'Verify'), 'shield', 'subtle', blockAttr(b))}</div><div class="psName">${label(b)}${b.source_id ? `<small class="psVersion">${tr('来源', 'Source')} ${esc(b.source_id)}</small>` : ''}${b.private ? `<small class="psVersion">${esc(b.module)}</small>` : ''}</div>${b.statement && b.statement !== title(b) ? `<p>${text(b.statement)}</p>` : ''}${card(b)}`
+    if (selected.audit_receipt) trackAudit(selected, selected.audit_receipt)
     root().addEventListener(
       'toggle',
       function expand(e) {
@@ -474,27 +509,42 @@ export function installPresets({
       ok: tr('已核验', 'Verified'),
     }
     const sorted = Object.entries(sections)
-    const pin = `${modeNames[result.mode] || ''}${result.target ? ' ' + esc(result.target) : ''}`
+    const previous = result.history?.find((h) => h.mode === result.mode && h.target === result.target)
+    const old = previous && previous.receipt !== result.receipt
+    const [mod, decl] = (result.target || '').split('#')
+    const pin = `${old ? tr('历史记录 · ', 'Previous · ') : ''}${modeNames[result.mode] || ''}${result.target ? ' ' + esc(decl || mod) : ''}`
     const rows = result.rows || [],
       notes = result.errors || []
+    const blocks = new Map(p.blocks?.map((b) => [keyOf(b.name, b.module), b]))
+    const source = (row) => blocks.get(keyOf(row.name, row.module))
+    // Full audits may omit successful generated constants. Show source
+    // declarations consistently in both modes, plus every failed check.
     const groups = sorted
       .map(([state, heading]) => {
-        const list = rows.filter((r) => r.state === state)
+        const list = rows.filter((r) => r.state === state && (state !== 'ok' || source(r)))
         if (!list.length) return ''
-        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} ${list.length}${ic('down', 15)}</summary>${list
+        const extra = state === 'ok' ? result.passed - list.length : 0
+        if (state === 'ok') heading = tr('已核验声明', 'Verified declarations')
+        const note =
+          extra > 0
+            ? `<small>${tr(`另有 ${extra} 个辅助常量已核验，未在此列出`, `${extra} additional verified constants omitted`)}</small>`
+            : ''
+        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} ${list.length}${extra > 0 ? ' · ' + tr('内核常量', 'Kernel constants') + ' ' + result.passed : ''}${ic('down', 15)}</summary>${note}${list
           .map((row) => {
-            const b = p.blocks?.find((b) => b.name === row.name && b.module === row.module)
-            const line = `<span>${esc(row.name)}<small>${esc(row.axioms.join(tr('、', ', ')) || row.module)}</small></span>`
+            const b = source(row)
+            const info = row.axioms.join(tr('、', ', ')) || (row.module !== row.name && row.module)
+            const line = `<span>${esc(row.name)}${info ? `<small>${esc(info)}</small>` : ''}</span>`
             return b ? btn('location', line, 'file', 'subtle', blockAttr(b)) : `<div>${line}</div>`
           })
           .join('')}</details>`
       })
       .join('')
     const complete = ['passed', 'ready'].includes(result.state)
+    const declarations = rows.filter(source).length
     return `<div class="psOutcome" role="status" data-ok="${complete}">
       <strong>${ic(complete ? 'tick' : result.state === 'compiled' ? 'info' : 'alert', 17)}${title}</strong>
-      <small>${pin} ${esc(time(result.created, true))}${result.duration != null ? ' ' + esc(result.duration) + tr(' 秒', ' s') : ''}</small>
-      ${result.constants ? `<p>${tr('内核常量', 'Kernel constants')} ${result.passed} / ${result.constants}　${tr('模块', 'Modules')} ${result.checked} / ${result.scope}</p>` : ''}
+      <small title="${esc(result.target || '')}">${pin} <time>${esc(time(result.created, true))}${result.duration != null ? ' ' + esc(result.duration) + tr(' 秒', ' s') : ''}</time></small>
+      ${result.constants ? `<p>${tr('声明', 'Declarations')} ${declarations}　${tr('内核常量', 'Kernel constants')} ${result.passed} / ${result.constants}　${tr('模块', 'Modules')} ${result.checked} / ${result.scope}</p>` : ''}
       ${result.message ? `<p>${esc(result.message)}</p>` : ''}
       ${notes.map((n) => `<p>${esc(n.file)}<br>${esc(n.message)}</p>`).join('')}
       ${groups}
@@ -502,95 +552,200 @@ export function installPresets({
       ${
         result.digest
           ? `<details class="psFold"><summary>${tr('核验依据', 'Verification details')}${ic('down', 15)}</summary>
-        <small>${esc(result.toolchain || tr('未指定工具链', 'No toolchain set'))}${result.mathlib ? '<br>Mathlib ' + esc(result.mathlib) : ''}<br>SHA-256 ${esc(result.digest)}</small></details>`
+        <small>${esc(result.toolchain || tr('未指定工具链', 'No toolchain set'))}${result.mathlib ? '<br>Mathlib ' + esc(result.mathlib) : ''}<br>SHA-256</small>
+        <div class="psHash"><code>${esc(result.digest)}</code>${btn('copyDigest', '', 'copy', 'icon', `title="${tr('复制 SHA-256', 'Copy SHA-256')}" aria-label="${tr('复制 SHA-256', 'Copy SHA-256')}"`)}</div></details>`
           : ''
       }
     </div>`
   }
-  async function auditPreset(p, name = '') {
+  async function auditPreset(p, name = '', restore = null) {
     const ref = { id: p.id, version: p.version }
     const modes = p.system ? ['system'] : ['full', 'target', 'quick']
     const mode = name ? 'target' : modes[0]
     popup(
       tr('核验预设', 'Verify preset'),
-      `<h3>${esc(presetName(p))} ${version(p)}</h3>
+      `<div class="psAuditHead"><h3>${esc(presetName(p))} ${version(p)}</h3>
+        <select id="psHistory" aria-label="${tr('核验记录', 'Verification history')}" hidden></select>
+      </div>
       <div id="psScope" hidden>
         ${p.system ? '' : `<div class="psRadios">${modes.map((k) => `<label><input type="radio" name="audit" value="${k}" ${mode === k ? 'checked' : ''}>${modeNames[k]}</label>`).join('')}</div>`}
-        <input id="psTarget" aria-label="${tr('声明或模块全名', 'Full declaration or module name')}" placeholder="${tr('声明或模块全名…', 'Full declaration or module name…')}" value="${esc(name)}" ${name ? '' : 'hidden'}>
-        <small id="psScopeNote"></small>
+        <input id="psTarget" autocomplete="off" list="psChoices" aria-describedby="psScopeNote" aria-label="${tr('声明或模块全名', 'Full declaration or module name')}" placeholder="${tr('声明或模块全名…', 'Full declaration or module name…')}" value="${esc(name)}" ${name ? '' : 'hidden'}>
+        <datalist id="psChoices"></datalist><small id="psScopeNote"></small>
       </div>
       <div id="psAudit">${pending(tr('读取核验记录…', 'Loading results…'))}</div>`,
       btn('close', tr('关闭', 'Close')) +
         `<button id="psVerify" class="primary" disabled>${tr('开始核验', 'Start verification')}</button>`,
       'audit',
     )
+    const scroll = modal.querySelector('.spaceBody')
+    scroll.before(modal.querySelector('.psAuditHead'), $('psScope'))
     const action = $('psVerify'),
       content = $('psAudit'),
-      scope = $('psScope')
+      scope = $('psScope'),
+      history = $('psHistory'),
+      input = $('psTarget'),
+      choices = $('psChoices')
     const active = () => modal.open && action.isConnected
     const choice = () => (p.system ? 'system' : scope.querySelector('input:checked').value)
-    const target = () => (choice() === 'target' ? $('psTarget').value.trim() : '')
-    let last = null
-    function showScope() {
-      $('psTarget').hidden = choice() !== 'target'
-      $('psScopeNote').textContent = {
-        full: tr('重编译源码并重检内核常量。', 'Recompile source and recheck kernel constants.'),
-        target: tr(
-          '核验目标及其依赖。重名时用「模块#声明」或「模块#」。',
-          'Verify targets and dependencies. For duplicate names, use Module#declaration or Module#.',
-        ),
-        quick: tr('仅编译源码，不检查公理。', 'Compile source only, skipping axiom checks.'),
-        system: tr(
-          '仅检查工具链与导入，不逐条核验系统库。',
-          'Check the toolchain and imports, skipping individual checks of system libraries.',
-        ),
-      }[choice()]
-      const same = last && last.mode === choice() && (last.target || '') === target()
-      content.hidden = !!last && last.state !== 'running' && !same
-      action.textContent = same ? tr('再次核验', 'Verify again') : tr('开始核验', 'Start verification')
+    const target = () => (choice() === 'target' ? input.value.trim() : '')
+    // Module-only targets and shadowed/private declarations have disjoint qualified names.
+    const modules = new Set(
+      (p.files || []).flatMap(({ path }) =>
+        path.endsWith('.lean') && !path.endsWith('/lakefile.lean')
+          ? [path.split('/').slice(1).join('.').slice(0, -5)]
+          : [],
+      ),
+    )
+    const qualified = new Set([...modules].map((m) => m + '#'))
+    const unique = new Map([...modules].map((m) => [m, m + '#']))
+    for (const b of p.blocks || []) {
+      const key = keyOf(b.name, b.module)
+      qualified.add(key)
+      unique.set(b.name, unique.has(b.name) ? null : key)
     }
-    scope.oninput = showScope
-    showScope()
+    const canonical = (name) => unique.get(name) || name
+    let last = null,
+      receipts = [],
+      pendingId = 0
+    function showScope() {
+      const selecting = choice() === 'target'
+      input.hidden = !selecting
+      if (selecting && !choices.childElementCount) {
+        choices.innerHTML = [...qualified].map((key) => `<option value="${esc(key)}"></option>`).join('')
+      }
+      const value = target()
+      const invalid = selecting && !!value && !qualified.has(value) && !unique.get(value)
+      input.setAttribute('aria-invalid', String(invalid))
+      $('psScopeNote').textContent = invalid
+        ? unique.has(value)
+          ? tr('有同名声明，请选择模块和声明。', 'Choose a module-qualified declaration.')
+          : tr('请从当前预设中选择声明或模块。', 'Choose a declaration or module in this preset.')
+        : {
+            full: tr('重新编译并检查内核常量与公理。', 'Recompile and check kernel constants and axioms.'),
+            target: tr(
+              '输入声明全名，或选择「模块#声明」「模块#」。',
+              'Use a full name, Module#declaration or Module#.',
+            ),
+            quick: tr('仅编译源码，不检查公理。', 'Compile only, skipping axiom checks.'),
+            system: tr('检查工具链与导入。', 'Check the toolchain and imports.'),
+          }[choice()]
+      const match = (h) => !invalid && h.mode === choice() && canonical(h.target || '') === canonical(value)
+      const same = last && match(last)
+      const current = same ? last : receipts.find(match)
+      history.value = current ? String(current.receipt) : ''
+      content.hidden = !!last && last.state !== 'running' && !same
+      action.disabled = selecting && (!value || invalid)
+      action.textContent = current ? tr('再次核验', 'Verify again') : tr('开始核验', 'Start verification')
+      return current
+    }
+    scope.oninput = () => {
+      pendingId++
+      modal.querySelector('.spaceError').textContent = ''
+      const record = showScope()
+      if (record && record !== last) poll(false, record.receipt)
+    }
+    history.onchange = () => poll(false, Number(history.value), true)
     content.onclick = (e) => {
+      if (e.target.closest('[data-ps=copyDigest]')) return copy(last.digest)
+      const fold = e.target.closest('summary')?.parentElement
+      if (fold) {
+        requestAnimationFrame(() => {
+          if (!fold.isConnected || !fold.open) return
+          const box = fold.getBoundingClientRect(),
+            bounds = scroll.getBoundingClientRect()
+          const overflow = box.bottom + 12 - bounds.bottom
+          if (overflow > 0) scroll.scrollTop += Math.max(0, Math.min(overflow, box.top - bounds.top - 8))
+        })
+        return
+      }
       const loc = e.target.closest('[data-ps=location]')
       if (!loc) return
       const b = p.blocks.find((b) => b.name === loc.dataset.name && b.module === loc.dataset.psModule)
-      if (b) preview(ref, b.file, b.line)
+      if (!b || !last?.receipt) return
+      const position = {
+        receipt: last.receipt,
+        top: content.parentElement.scrollTop,
+        opened: [...content.querySelectorAll('details')].map((el) => el.open),
+        focus: [...content.querySelectorAll('[data-ps=location]')].indexOf(loc),
+      }
+      modal.addEventListener(
+        'close',
+        () => {
+          if (!modal.open && modal.dataset.state === 'files' && selected === p && root())
+            auditPreset(p, '', position)
+        },
+        { once: true },
+      )
+      preview(ref, b.file, b.line)
     }
-    async function poll(start = false) {
+    async function poll(start = false, receipt, select = false) {
       if (!active()) return
+      const check = ++pendingId
       action.disabled = true
       try {
         const result = start
           ? await api('audit', { ...ref, mode: choice(), target: target() })
-          : await api('audit_status', ref)
-        if (!active()) return
-        last = result
+          : await api('audit_status', { ...ref, receipt })
+        if (check !== pendingId) return
         const running = result.state === 'running'
-        if (!p.system && !name && modes.includes(result.mode)) {
-          scope.querySelector(`[value="${result.mode}"]`).checked = true
-          $('psTarget').value = result.target || ''
+        if (running || (p.audit_receipt && result.receipt === p.audit_receipt))
+          trackAudit(p, running ? result.receipt : null)
+        if (!active()) return
+        receipts = result.history || []
+        if (last === null && !receipt && !running) {
+          const preferred = name
+            ? receipts.find((h) => h.mode === 'target' && canonical(h.target) === canonical(name))
+            : ['compiled', 'passed'].includes(result.state) && receipts.find((h) => h.mode === 'full')
+          if (preferred && preferred.receipt !== result.receipt && (name || preferred.state === 'passed'))
+            return poll(false, preferred.receipt, true)
         }
-        showScope()
-        scope.hidden = running
-        action.hidden = running
+        last = result
+        if (!p.system && (select || running || !name) && modes.includes(result.mode)) {
+          scope.querySelector(`[value="${result.mode}"]`).checked = true
+          input.value = result.target || ''
+        }
+        history.hidden = running || receipts.length < 2
+        history.dataset.caption = `${tr('核验记录', 'History')} ${receipts.length}`
+        history.innerHTML =
+          '<option value="" hidden disabled></option>' +
+          receipts
+            .map((h, i) => {
+              const [mod, decl] = (h.target || '').split('#')
+              const label = [modeNames[h.mode], decl || mod].filter(Boolean).join(' ')
+              const hint = (i ? '' : tr('最新 · ', 'Latest · ')) + time(h.created, true)
+              return `<option value="${h.receipt}" title="${esc(h.target || label)}" data-hint="${esc(hint)}">${esc(label)}</option>`
+            })
+            .join('')
+        scope.hidden = action.hidden = running
         modal.querySelector('[data-ps=close].subtle').textContent = running
           ? tr('后台核验', 'Verify in background')
           : tr('关闭', 'Close')
         modal.querySelector('.spaceError').textContent = ''
         content.innerHTML = auditReport(result, p)
-        if (running) setTimeout(poll, 900)
-        else action.disabled = false
+        showScope()
+        if (restore && result.receipt === restore.receipt) {
+          content.querySelectorAll('details').forEach((el, i) => {
+            el.open = restore.opened[i]
+          })
+          content.querySelectorAll('[data-ps=location]')[restore.focus]?.focus({ preventScroll: true })
+          const top = restore.top
+          requestAnimationFrame(() => {
+            if (active() && last === result) content.parentElement.scrollTop = top
+          })
+          restore = null
+        }
+        if (running) setTimeout(() => poll(false, result.receipt, true), 900)
       } catch (e) {
-        if (active()) {
+        if (active() && check === pendingId) {
           content.innerHTML = ''
           error(e)
-          action.hidden = scope.hidden = action.disabled = false
+          action.hidden = scope.hidden = false
+          showScope()
         }
       }
     }
     action.onclick = () => poll(true)
-    return poll()
+    return poll(false, restore?.receipt || p.audit_receipt || undefined)
   }
   async function audit(value = '') {
     if (!value || value === 'import' || value.startsWith('https://github.com/'))
@@ -678,9 +833,9 @@ export function installPresets({
           resolve(true)
           modal.close()
         } catch (e) {
-          notice?.({ status: 'error' })
+          notice?.({ ...e.diagnostic, status: 'error' })
           if (!visible()) return
-          description.textContent = e.message
+          description.textContent = e.diagnostic ? installFailure(e.diagnostic) : e.message
           action.disabled = false
           action.textContent = tr('重试', 'Retry')
           abort.textContent = tr('取消', 'Cancel')
@@ -739,13 +894,13 @@ export function installPresets({
       t = ++revision
     const goals = f.tasks.filter((n) => n.status === 'accepted')
     const refs = new Map(goals.map((n) => [n.key, entities.claim(n.key)]))
-    const picked = new Set(keys?.filter((k) => refs.has(k)) || [])
+    const picked = new Set(keys?.filter((k) => refs.has(k)) ?? refs.keys())
     const options = Object.entries({
+      direct: tr('直接保存', 'Save directly'),
       all: tr('全项目整理', 'Entire project'),
       basic: tr('基础命题整理', 'Basic claims'),
-      direct: tr('直接保存', 'Save directly'),
     })
-    const selectedMode = initial.mode || (keys ? 'direct' : 'basic')
+    const selectedMode = initial.mode || 'direct'
     const radios = options
       .map(
         ([k, label]) =>
@@ -756,8 +911,8 @@ export function installPresets({
       tr('整理为 Lean 预设', 'Create a Lean preset'),
       `<h3>${tr('整理方式', 'Method')}</h3><div class="psRadios">${radios}</div>
       <label class="spaceField">${tr('保存至', 'Save to')}<select id="psDestination"><option value="">${tr('自动创建', 'Create automatically')}</option><option value="new">${tr('新建预设', 'New preset')}</option></select></label>
-      <input id="psName" aria-label="${tr('预设名称', 'Preset name')}" placeholder="${tr('预设名称', 'Preset name')}" maxlength="80" hidden>
-      <div id="psPick" hidden><div class="psHead"><label><input id="psAll" type="checkbox" checked>${tr('全部节点', 'All nodes')}</label><small id="psCount"></small></div>
+      <input id="psName" aria-describedby="psMethod" aria-label="${tr('预设名称', 'Preset name')}" placeholder="${tr('预设名称', 'Preset name')}" maxlength="80" hidden>
+      <div id="psPick" hidden><div class="psHead"><label><input id="psAll" type="checkbox" checked><span id="psAllLabel"></span></label><small id="psCount"></small></div>
         ${search(tr('搜索命题、定义', 'Search claims or definitions'), 'psFilter')}<div id="psOptions"></div></div>
       <div id="psPreview"></div>`,
       `<small id="psMethod"></small>${btn('prepare', tr('继续', 'Continue'), '', 'primary')}`,
@@ -773,24 +928,26 @@ export function installPresets({
       back.onclick = () => newPreset(position)
       $('psTitle').querySelector('svg').replaceWith(back)
     }
-    if (keys) $('psAll').checked = false
     const mode = () => modal.querySelector('input[name=arrange]:checked').value
     const dest = $('psDestination')
     const name = $('psName')
     const ok = modal.querySelector('[data-ps=prepare]')
-    let deps = new Set(),
+    const fold = (s) => s.trim().normalize('NFKC').toLowerCase()
+    let existing = new Set(),
+      deps = new Set(),
+      selectable = [],
       bases = [],
       sending = false
     const prior = initial.id ? new Option(tr('正在读取…', 'Loading…'), initial.id) : null
     if (prior) dest.add(prior)
-    dest.value = initial.id || (initial.name ? 'new' : '')
-    name.value = initial.name || ''
+    dest.value = initial.id || (selectedMode === 'direct' || initial.name ? 'new' : '')
+    name.value = initial.name || (run.title || '').slice(0, 80)
     const data = () => {
       const p = bases.find((p) => p.id === dest.value)
       return {
         run: id,
         mode: mode(),
-        ...(mode() === 'direct' && !$('psAll').checked ? { goals: [...picked] } : {}),
+        ...(mode() === 'direct' && picked.size !== goals.length ? { goals: [...picked] } : {}),
         ...(dest.value === 'new' ? { name: name.value.trim() } : p ? { id: p.id, base: p.version } : {}),
       }
     }
@@ -798,50 +955,74 @@ export function installPresets({
       const q = $('psFilter').value,
         hl = marker(q, esc),
         tokens = words(q)
-      const all = $('psAll').checked
+      const visible = goals.filter((n) =>
+        matches(
+          tokens,
+          refs.get(n.key).id,
+          n.statement,
+          n.decl,
+          refs.get(n.key).fullLabel,
+          refs.get(n.key).label,
+        ),
+      )
+      selectable = tokens.length ? visible.filter((n) => !deps.has(n.key)) : visible
+      const count = selectable.filter((n) => picked.has(n.key)).length
+      const hidden = picked.size - count
+      $('psAllLabel').textContent = tokens.length
+        ? tr('全选匹配项', 'Select matches')
+        : tr('全部节点', 'All nodes')
+      $('psAll').disabled = !selectable.length
+      $('psAll').checked = !!count && count === selectable.length
+      $('psAll').indeterminate = count > 0 && count < selectable.length
       set(
         'psOptions',
-        goals
-          .filter((n) =>
-            matches(
-              tokens,
-              refs.get(n.key).id,
-              n.statement,
-              n.decl,
-              refs.get(n.key).fullLabel,
-              refs.get(n.key).label,
-            ),
-          )
+        visible
           .map((n) => {
             const e = refs.get(n.key),
               dep = deps.has(n.key) && !picked.has(n.key)
-            return `<label title="${esc(n.statement)}"><input type="checkbox" value="${esc(n.key)}" ${all || picked.has(n.key) || dep ? 'checked' : ''} ${dep ? 'disabled' : ''}><b>${hl(e.id)}</b><span>${mathText(e.fullLabel || e.label, hl, true)}${!matches(tokens, e.id, e.fullLabel || e.label) ? `<small>${hl(excerpt([n.decl, n.statement].join(' '), tokens, 52))}</small>` : ''}</span>${dep ? `<small>${tr('依赖', 'Dependencies')}</small>` : ''}</label>`
+            return `<label title="${esc(n.statement)}"><input type="checkbox" value="${esc(n.key)}" ${picked.has(n.key) || dep ? 'checked' : ''} ${dep ? 'disabled' : ''}><b>${hl(e.id)}</b><span>${mathText(e.fullLabel || e.label, hl, true)}${!matches(tokens, e.id, e.fullLabel || e.label) ? `<small>${hl(excerpt([n.decl, n.statement].join(' '), tokens, 52))}</small>` : ''}</span>${dep ? `<small>${tr('依赖', 'Dependencies')}</small>` : ''}</label>`
           })
           .join('') || blank(tr('未找到声明', 'No declarations found'), 'search'),
       )
-      $('psCount').textContent = all
-        ? `${tr('已选', 'Selected')} ${goals.length}`
-        : `${tr('已选', 'Selected')} ${picked.size} ${tr('依赖', 'Dependencies')} ${deps.size}`
+      $('psCount').textContent = [
+        tr('已选 ', 'Selected ') + picked.size,
+        hidden && tr('隐藏 ', 'Hidden ') + hidden,
+        deps.size && tr('依赖 ', 'Dependencies ') + deps.size,
+      ]
+        .filter(Boolean)
+        .join(' · ')
     }
     let seq = 0,
       ready = false
     function controls() {
       const d = data(),
-        manual = d.mode === 'direct' && !!d.name
+        manual = d.mode === 'direct'
       $('psPick').hidden = d.mode !== 'direct'
       name.hidden = dest.value !== 'new'
-      const validDestination = dest.value === '' || (name.hidden ? !!d.id : !!d.name)
-      ok.disabled = sending || !validDestination || d.goals?.length === 0 || (d.mode === 'direct' && !ready)
+      const validDestination = (dest.value === '' && d.mode !== 'direct') || (name.hidden ? !!d.id : !!d.name)
+      const duplicate = !name.hidden && d.name && existing.has(fold(d.name))
+      name.setAttribute('aria-invalid', String(!!duplicate))
+      ok.disabled =
+        sending ||
+        !!duplicate ||
+        !validDestination ||
+        (d.mode === 'direct' && !picked.size) ||
+        (d.mode === 'direct' && !ready)
       ok.textContent = sending
         ? tr('提交中…', 'Submitting…')
         : manual
           ? tr('核验预设', 'Verify preset')
           : tr('开始整理', 'Start')
-      $('psMethod').textContent = manual
-        ? tr('仅 Lean 核验', 'Lean checks only')
-        : tr('Curator 使用模型额度', 'Curator Uses model credits')
+      $('psMethod').textContent = duplicate
+        ? tr('名称已存在，请改名或选择合并', 'Name in use. Rename or merge.')
+        : manual
+          ? tr('仅 Lean 核验', 'Lean checks only')
+          : tr('整理将使用模型额度', 'Uses model credits')
     }
     function update() {
+      const direct = mode() === 'direct'
+      dest.options[0].hidden = dest.options[0].disabled = direct
+      if (direct && !dest.value) dest.value = 'new'
       ready = false
       controls()
       const d = data()
@@ -851,13 +1032,13 @@ export function installPresets({
       deps.clear()
       if (d.mode !== 'direct') return
       draw()
-      if (d.goals?.length === 0) return
+      if (!picked.size) return
       set('psPreview', tr('检查依赖…', 'Checking dependencies…'))
       previewTimer = setTimeout(async () => {
         try {
           const r = await api('preview', { run: id, ...(d.goals ? { goals: d.goals } : {}) })
           if (check !== seq || t !== revision || !modal.open) return
-          deps = new Set(r.dependencies)
+          deps = new Set(r.dependencies.filter((k) => !picked.has(k)))
           draw()
           set(
             'psPreview',
@@ -874,16 +1055,16 @@ export function installPresets({
     $('psFilter').oninput = draw
     $('psOptions').onchange = (e) => {
       const key = e.target.value
-      if ($('psAll').checked) {
-        goals.forEach((n) => picked.add(n.key))
-        $('psAll').checked = false
-      }
       if (e.target.checked) picked.add(key)
       else picked.delete(key)
       update()
     }
     $('psAll').onchange = () => {
-      picked.clear()
+      const checked = $('psAll').checked
+      for (const { key } of selectable) {
+        if (checked) picked.add(key)
+        else picked.delete(key)
+      }
       update()
     }
     modal.querySelectorAll('[name=arrange]').forEach((el) => (el.onchange = update))
@@ -892,7 +1073,10 @@ export function installPresets({
       controls()
       if (!name.hidden) name.focus({ preventScroll: true })
     }
-    name.oninput = controls
+    name.oninput = () => {
+      modal.querySelector('.spaceError').textContent = ''
+      controls()
+    }
     ok.onclick = async () => {
       if (ok.disabled) return
       sending = true
@@ -909,7 +1093,9 @@ export function installPresets({
     }
     update()
     try {
-      bases = (await list()).presets.filter((p) => !p.external)
+      const { presets } = await list()
+      existing = new Set(presets.map((p) => fold(p.name)))
+      bases = presets.filter((p) => !p.external)
       if (t !== revision || !modal.open) return
       const choice = dest.value
       if (prior) prior.text = tr('原预设不可用', 'Original preset unavailable')
@@ -951,13 +1137,15 @@ export function installPresets({
       ]
       for (const f of entries.values()) {
         f.group = f.declarations.some((b) => b.public) ? 0 : f.path.endsWith('.lean') ? 1 : 2
-        f.keywords = [
-          f.path,
-          f.label,
-          ...f.declarations.flatMap((b) => [b.name, b.label, b.statement, b.section]),
+        f.terms = [
+          ...new Set(
+            [
+              ...f.declarations.map((b) => b.name),
+              f.path,
+              ...f.declarations.flatMap((b) => [b.label, b.source_id, b.statement, b.section]),
+            ].filter((value) => value && value !== f.label),
+          ),
         ]
-          .join(' ')
-          .toLowerCase()
       }
       const ordered = [...entries.values()].sort((a, b) => a.group - b.group)
       const tool = (id, icon, name) =>
@@ -990,7 +1178,7 @@ export function installPresets({
         paths.innerHTML =
           folders
             .map((name, i) => {
-              const rows = ordered.filter((f) => f.group === i && matches(tokens, f.keywords))
+              const rows = ordered.filter((f) => f.group === i && matches(tokens, f.label, ...f.terms))
               return rows.length
                 ? `<details class="psFold" ${q || !i || active.group === i ? 'open' : ''}>
             <summary>${name} ${rows.length} ${ic('down', 14)}</summary>
@@ -999,7 +1187,7 @@ export function installPresets({
                 (
                   f,
                 ) => `<button data-path="${esc(f.path)}" title="${esc(f.path)}" aria-pressed="${f === active}">
-              ${ic(f.group === 2 ? 'file' : 'lean', 15)}<span>${mathText(f.label, hl, true)}${matches(tokens, f.label) ? '' : `<small>${hl(excerpt(f.keywords, tokens, 36))}</small>`}</span></button>`,
+              ${ic(f.group === 2 ? 'file' : 'lean', 15)}<span>${mathText(f.label, hl, true)}${matches(tokens, f.label) ? '' : `<small>${hl(excerpt(f.terms.find((value) => matches(tokens, f.label, value)) || f.terms.join(' '), tokens, 60))}</small>`}</span></button>`,
               )
               .join('')}</details>`
                 : ''
@@ -1024,7 +1212,9 @@ export function installPresets({
         const q = $('psLookup').value.trim().toLowerCase()
         const match =
           q &&
-          file.declarations.find((b) => [b.label, b.name, b.statement].join(' ').toLowerCase().includes(q))
+          file.declarations.find((b) =>
+            [b.label, b.source_id, b.name, b.statement].join(' ').toLowerCase().includes(q),
+          )
         if (file !== active || !source) load(file, match?.line)
         else if (match)
           panel.querySelector(`[data-line="${match.line}"]`)?.scrollIntoView({ block: 'center' })
@@ -1143,6 +1333,7 @@ export function installPresets({
   modal.addEventListener('close', () => {
     // close events are queued. A different dialog may already be using the same element.
     if (modal.open) return
+    if (selected?.audit_receipt) trackAudit(selected, selected.audit_receipt)
     ++revision
     clearTimeout(previewTimer)
     modal.replaceChildren()

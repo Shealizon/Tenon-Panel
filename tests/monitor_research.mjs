@@ -158,6 +158,13 @@ try {
   await paper.getByRole('button', { name: '形式化主要结论' }).click()
   const card = p.locator('.commissionCard')
   await card.waitFor()
+  assert.equal(await p.locator('#homePrompts').evaluate((e) => e.offsetHeight), 0)
+  assert.deepEqual(await p.locator('#pilotReplies [data-answer]').allTextContents(), [
+    '检查证明目标',
+    '解释运行配置',
+    '建议证明路线',
+  ])
+  assert.equal(await p.locator('#pilotReplies [data-pilot=draftConfirm]').count(), 0)
   assert.match(await card.innerText(), /Mathlib/)
   assert.match(await card.innerText(), /并发 2/)
   assert.match(await card.innerText(), /请求上限 75/)

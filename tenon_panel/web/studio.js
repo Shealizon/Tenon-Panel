@@ -1,16 +1,40 @@
 import { apiFetch, t, systemMessage, codexProtocolIssue } from './i18n.js'
 // Interactive service only. Commands bind to the run and state the user saw.
-import { time } from './model.js'
+import { accountLabel, candidateRecheck, time } from './model.js'
 const intake = await import('./intake.js').catch(() => null)
 // Keep plain-text chat available on pre-streaming local services.
 const markdown = await import('./markdown.js').catch(() => null)
 const chatMarkdown = markdown?.chatMarkdown || ((_nodes, _refs, esc) => esc)
 
 const MiB = 1024 ** 2
+export const sizeLabel = (size) =>
+  size < 1024 ? size + ' B' : size < MiB ? Math.ceil(size / 1024) + ' KiB' : (size / MiB).toFixed(1) + ' MiB'
 export const formats = ['.tex', '.pdf', '.md', '.txt', '.lean']
+export const fileLimit = 8
+export function fileButton(button, count, busy = false) {
+  if (!button) return
+  const full = count >= fileLimit
+  button.disabled = busy || full
+  if (count) button.dataset.count = count + '/' + fileLimit
+  else delete button.dataset.count
+  button.title = full
+    ? t('已附 8/8，先移除一份再添加', '8/8 files. Remove a file to add another.')
+    : t('添加文件', 'Add files') + (count ? ' · ' + button.dataset.count : '')
+  button.setAttribute('aria-label', button.title)
+}
 export const isPDF = (file) => /\.pdf$/i.test(file.name)
+const pdfText = /\.pdf\.txt$/i
+// Only a known PDF gets a synthetic .txt suffix. Its current name includes any library alias.
+export function pdfAttachmentName(file) {
+  if (file.pdf || !pdfText.test(file.name)) return ''
+  return file.original || file.origin || file.pages || file.shelf?.fmt === 'pdf' || /\.pdf$/i.test(file.path)
+    ? file.name.slice(0, -4)
+    : ''
+}
 const running = (r) => ['starting', 'running'].includes(r.state)
 const has = (run, name) => run?.actions?.includes(name)
+const reviewReuse = (run) => has(run, 'recheck') && run.progress?.state === 'done'
+const menuRecheck = (run) => has(run, 'recheck') && !candidateRecheck(run) && !reviewReuse(run)
 const hasBlocks = (run) => !!run?.progress?.blocked?.length
 const pausedAudit = (f) => f.state === 'paused' && f.rechecking
 const questions = (r) => r.decisions.filter((d) => d.state === 'pending')
@@ -27,26 +51,34 @@ export async function post(url, body) {
     })
     data = await response.json()
   } catch {
-    throw new Error(
+    const error = new Error(
       t(
         '未收到确认，请检查连接和项目记录。',
         'Could not confirm the action. Check the connection and project log.',
       ),
     )
+    error.unconfirmed = true
+    throw error
   }
-  if (!response.ok)
-    throw new Error(systemMessage(data.error) || t('操作未完成，请重试。', 'Action incomplete. Try again.'))
+  if (!response.ok) {
+    const error = new Error(
+      systemMessage(data.error) || t('操作未完成，请重试。', 'Action incomplete. Try again.'),
+    )
+    if (body?.action === 'install_mathlib' && data.diagnostic) error.diagnostic = data.diagnostic
+    throw error
+  }
   return data
 }
 
 export function fileError(all, chat = false) {
-  const text = all.filter((f) => !isPDF(f)),
+  const scan = (f) => !chat && f.referenceOnly && f.origin
+  const text = all.filter((f) => !isPDF(f) && !scan(f)),
     size = text.reduce((n, f) => n + f.size, 0)
   return all.some((f) => !formats.some((ext) => f.name.toLowerCase().endsWith(ext)))
     ? t('支持 PDF、.tex、.md、.txt 和 .lean 文件。', 'Use PDF, .tex, .md, .txt or .lean files.')
-    : all.length > 8
+    : all.length > fileLimit
       ? t('最多添加 8 个文件。', 'Add up to 8 files.')
-      : all.some((f) => !f.size)
+      : all.some((f) => !f.size && !scan(f))
         ? t('文件内容不能为空。', 'Files cannot be empty.')
         : all.some((f) => isPDF(f) && f.size > 32 * MiB)
           ? t('PDF 文件不能超过 32 MiB。', 'PDF files cannot exceed 32 MiB.')
@@ -73,16 +105,22 @@ export async function parsePDF(file, name = file.name, allowScan = false) {
   const result = await response.json()
   if (!response.ok) throw new Error(systemMessage(result.error) || t('PDF 解析失败', 'Could not parse PDF'))
   const id = name.match(/^(?:arxiv[-_ ]?)?(\d{4}\.\d{4,5}(?:v\d+)?)\.pdf$/i)?.[1]
-  const { content, pages, arxiv, origin } = result
+  const { content, pages, arxiv, origin, rawDigest } = result
   return {
     name: name + '.txt',
     content,
+    rawDigest,
     pages,
     arxiv: arxiv || id,
     size: new Blob([content]).size,
     original: name,
     origin,
   }
+}
+export async function attachmentDigest(file) {
+  const bytes = file instanceof Blob ? await file.arrayBuffer() : new TextEncoder().encode(file.content)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 export function sourceChoice(file, i, esc) {
   if (!file.arxiv) return ''
@@ -98,6 +136,9 @@ export async function switchSource(file) {
   const { content, origin } = await post('/api/documents', { arxiv: file.arxiv, pdf: file.origin })
   return {
     ...file,
+    shelf: undefined,
+    review: undefined,
+    path: undefined,
     origin,
     pdf: file,
     referenceOnly: false,
@@ -106,9 +147,13 @@ export async function switchSource(file) {
     size: new Blob([content]).size,
   }
 }
-export async function readFiles(files) {
+export async function readFiles(files, useShelf = false) {
   const uploads = []
   for (const source of files) {
+    if (useShelf && source.shelf) {
+      uploads.push({ name: source.name, shelf: source.shelf })
+      continue
+    }
     const file = isPDF(source) ? await parsePDF(source) : source
     if (file.content) {
       uploads.push({ name: file.name, content: file.content, ...(file.origin && { origin: file.origin }) })
@@ -127,6 +172,312 @@ export async function readFiles(files) {
   return uploads
 }
 
+// A paper is attached to this draft only. The selection never changes project memberships.
+export function attachmentMenu(button, input, ic, esc, existing, add, chat = false, context) {
+  if (existing.length >= fileLimit) return
+  if (context?.query) return choosePapers(ic, esc, existing, add, chat, context)
+  const menu = document.createElement('div')
+  menu.className = 'attachmentMenu'
+  menu.popover = 'auto'
+  menu.innerHTML = `<button type="button">${ic('file', 16)}${t('本地文件', 'Local files')}</button>
+    <button type="button">${ic('book', 16)}${t('从文献库选择', 'Choose from library')}</button>`
+  ;(button.closest('dialog') || document.body).append(menu)
+  button.setAttribute('aria-expanded', 'true')
+  menu.ontoggle = (e) => {
+    if (e.newState === 'closed') {
+      button.setAttribute('aria-expanded', 'false')
+      menu.remove()
+    }
+  }
+  menu.firstElementChild.onclick = () => {
+    menu.hidePopover()
+    input.click()
+  }
+  menu.lastElementChild.onclick = () => {
+    menu.hidePopover()
+    button.focus({ preventScroll: true })
+    choosePapers(ic, esc, existing, add, chat, context)
+  }
+  menu.showPopover({ source: button })
+  const box = button.getBoundingClientRect()
+  menu.style.left = Math.max(8, Math.min(box.left, innerWidth - menu.offsetWidth - 8)) + 'px'
+  menu.style.top =
+    (box.bottom + menu.offsetHeight + 12 < innerHeight ? box.bottom + 4 : box.top - menu.offsetHeight - 4) +
+    'px'
+  menu.firstElementChild.focus({ preventScroll: true })
+}
+
+export const referenceSources = {
+  user: t('手动添加', 'Added manually'),
+  pilot: t('对话助手', 'Pilot conversation'),
+  intake: t('项目原稿', 'Project source'),
+  arxiv: 'arXiv',
+  copy: t('文献副本', 'Paper copy'),
+  main: t('主文档', 'Main document'),
+  attachment: t('委托附件', 'Task attachment'),
+}
+
+export function duplicateTitles(items) {
+  const key = (d) => d.title.normalize('NFKC').trim().toLowerCase()
+  const counts = new Map()
+  for (const d of items) counts.set(key(d), (counts.get(key(d)) || 0) + 1)
+  return (d) => counts.get(key(d)) > 1
+}
+
+const shelf = (action, args = {}) => post('/api/references', { ...args, run: '@library', action })
+const fileKey = ({ digest, raw, fmt }) => [digest, raw, fmt].join(':')
+const nameKey = (name) => name.normalize().toLowerCase()
+export async function libraryFile(
+  { id, edition, digest, raw, name, fmt },
+  alias,
+  { draft, preview, intake } = {},
+) {
+  const ref = { id, edition, digest, raw, name }
+  const file = await shelf('attachment', { ...ref, draft, preview, intake })
+  return {
+    ...file,
+    shelf: { ...ref, fmt },
+    name: alias || file.name,
+    ...(file.pages && alias && { original: alias.replace(/\.txt$/i, '') }),
+    size: file.size ?? new Blob([file.content]).size,
+  }
+}
+
+// When selecting annotations the same file in another project is a different choice.
+function paperRows(items, context) {
+  const rows = new Map()
+  const names = new Set(),
+    clashes = new Set()
+  const projectsByName = new Map()
+  for (const { projects = [] } of items)
+    for (const { run } of projects) {
+      const name = context?.label?.(run)
+      if (name)
+        projectsByName.set(name, projectsByName.has(name) && projectsByName.get(name) !== run ? null : run)
+    }
+  for (const { id, edition, title, authors, arxiv, doi, files, source: origin, projects = [] } of items) {
+    const current = projects.some((p) => p.run === context?.run)
+    const sources = projects.map(({ run }) => {
+      const name = context?.label?.(run)
+      if (!name) return t('项目', 'Project') + ' · ' + run.slice(-6)
+      return projectsByName.get(name) === null ? name + ' · ' + run.slice(-6) : name
+    })
+    const source = current ? t('本项目', 'This project') : sources[0] || t('文献库', 'Library')
+    for (const { digest, raw, name, sourceName, size, fmt, caption, label, role } of files) {
+      const request = { id, edition, digest, raw, name, fmt }
+      const displayName = sourceName || (fmt === 'pdf' && raw && label) || name
+      const key = (context?.intake ? id + '/' : '') + fileKey(request)
+      const prior = rows.get(key)
+      const query = [
+        title,
+        name,
+        sourceName,
+        caption,
+        label,
+        ...(authors || []),
+        arxiv,
+        doi,
+        ...sources,
+        ...projects.map((p) => p.run),
+        prior?.query,
+      ]
+        .join(' ')
+        .normalize('NFKC')
+        .toLowerCase()
+      if (!prior || (current && !prior.current))
+        rows.set(key, {
+          request,
+          displayName,
+          sourceId: projects.map((p) => p.run).join(' · '),
+          title: caption || (sourceName && title === 'paper' ? sourceName : title),
+          detail: name === '补充文本.txt' && label ? label : displayName,
+          source,
+          origin: role || origin,
+          current,
+          query,
+          size,
+        })
+      else prior.query = query
+    }
+  }
+  const options = [...rows.values()]
+  for (const row of options) {
+    const key = nameKey(row.displayName)
+    row.ambiguous = [row.sourceId, row.detail, row.title].join('/')
+    if (names.has(key)) clashes.add(key)
+    if (names.has(row.ambiguous)) clashes.add(row.ambiguous)
+    names.add(key)
+    names.add(row.ambiguous)
+  }
+  const duplicate = duplicateTitles(options.filter((row) => row.current))
+  return options
+    .map((row) => ({
+      ...row,
+      source: row.current && duplicate(row) ? referenceSources[row.origin] || row.source : row.source,
+      clash: clashes.has(nameKey(row.displayName)),
+      suffix: clashes.has(row.ambiguous),
+    }))
+    .sort((a, b) => Number(b.current) - Number(a.current))
+}
+
+async function choosePapers(ic, esc, existing, add, chat, context) {
+  const dialog = document.createElement('dialog')
+  dialog.id = 'paperPicker'
+  dialog.setAttribute('aria-labelledby', 'paperPickerTitle')
+  const hint = context?.intake
+    ? t('搜索项目、标题、作者或文件名', 'Search project, title, author or filename')
+    : t('搜索标题、作者或文件名', 'Search title, author or filename')
+  dialog.innerHTML = `<div class="intakeHead"><h2 id="paperPickerTitle">${ic('book', 18)}${t('从文献库选择', 'Choose from library')}</h2>
+    <button type="button" class="icon" aria-label="${t('关闭', 'Close')}">${ic('close')}</button></div>
+    <label class="sheetSearch">${ic('search', 16)}<input type="search" autofocus placeholder="${hint}" aria-label="${hint}" autocomplete="off"></label>
+    <div class="folderFiles"></div>
+    <div class="intakeFoot"><button class="selection" hidden aria-pressed="false"></button><button class="clearSelection" hidden>${t('清空', 'Clear')}</button>
+      <small role="status">${t('读取中…', 'Loading…')}</small><button class="primary" disabled>${t('添加所选', 'Add selected')}</button></div>`
+  document.body.append(dialog)
+  dialog.onclose = () => dialog.remove()
+  dialog.querySelector('.icon').onclick = () => dialog.close()
+  const search = dialog.querySelector('input'),
+    list = dialog.querySelector('.folderFiles'),
+    info = dialog.querySelector('[role=status]'),
+    confirm = dialog.querySelector('.primary')
+  search.value = context?.query || ''
+  dialog.showModal()
+  try {
+    const { items } = await shelf('list', { project: context?.run, intake: context?.intake })
+    if (!dialog.open) return
+    const options = paperRows(items, context)
+    const attached = new Set(existing.filter((f) => f.shelf).map((f) => fileKey(f.shelf)))
+    const summary = dialog.querySelector('.selection'),
+      clear = dialog.querySelector('.clearSelection')
+    const free = fileLimit - existing.length
+    list.innerHTML = options
+      .map(({ title, source, request, detail: name, size, clash, suffix }, i) => {
+        const { fmt, digest, raw } = request
+        const added = attached.has(fileKey(request))
+        const badge = added ? t('已添加', 'Added') : !size ? t('无正文', 'No text') : fmt.toUpperCase()
+        const preview =
+          clash && size
+            ? `<button class="icon" data-preview="${i}" aria-expanded="false" aria-label="${t('预览', 'Preview')} ${esc(name)}">${ic('eye', 16)}</button>`
+            : ''
+        return `<div class="paperChoice"><label><input type="checkbox" value="${i}" ${added || !size ? 'disabled' : ''}>
+        <span>${esc(title)}<small>${title === name ? '' : esc(name) + ' · '}${esc(source)}${suffix ? ' · ' + esc((raw || digest).slice(0, 7)) : ''}</small><small class="alias" hidden></small></span><small>${esc(badge)}</small></label>${preview}</div>`
+      })
+      .join('')
+    const boxes = Array.from(list.querySelectorAll('input'))
+    for (const box of boxes) box.closest('label').title = options[box.value].sourceId
+    let reviewing = false
+    const selected = () => boxes.filter((box) => box.checked)
+    const update = () => {
+      const count = selected().length
+      if (!count) reviewing = false
+      summary.hidden = !count
+      clear.hidden = !reviewing
+      summary.setAttribute('aria-pressed', String(reviewing))
+      summary.title = reviewing ? t('返回全部文件', 'All files') : t('查看已选', 'Review selection')
+      summary.textContent = t('已选 ', 'Selected ') + count + '/' + free
+      search.disabled = reviewing
+      confirm.disabled = !count || count > free
+      const words = search.value.normalize('NFKC').toLowerCase().trim().split(/\s+/)
+      const names = new Set(existing.map((file) => nameKey(file.name)))
+      const taken = new Set(selected().map((box) => fileKey(options[box.value].request)))
+      let visible = 0
+      for (const box of boxes) {
+        const row = box.closest('.paperChoice')
+        const { query, request, displayName } = options[box.value]
+        if (!box.checked)
+          box.disabled =
+            !options[box.value].size ||
+            attached.has(fileKey(request)) ||
+            count >= free ||
+            (context?.intake && taken.has(fileKey(request)))
+        row.hidden = reviewing ? !box.checked : !words.every((word) => query.includes(word))
+        if (!row.hidden) visible++
+        const hint = row.querySelector('.alias')
+        hint.hidden = true
+        if (!box.checked) continue
+        const pdf = request.fmt === 'pdf' && isPDF({ name: displayName })
+        const original = pdf ? displayName + '.txt' : displayName
+        const ext = displayName.slice(displayName.lastIndexOf('.')) + (pdf ? '.txt' : '')
+        let alias = original
+        for (let n = 2; names.has(nameKey(alias)); n++)
+          alias = original.slice(0, -ext.length) + ' (' + n + ')' + ext
+        names.add(nameKey(alias))
+        options[box.value].alias = alias
+        if (alias !== original) {
+          hint.textContent = t('本次使用 ', 'Attach as ') + (pdf ? alias.slice(0, -4) : alias)
+          hint.hidden = false
+        }
+      }
+      info.textContent = !options.length
+        ? t('文献库暂无文件', 'No files in the library')
+        : !visible
+          ? t('未找到文件', 'No matching files')
+          : !free || count > free
+            ? t('最多 8 个文件', 'Up to 8 files')
+            : ''
+    }
+    summary.onclick = () => {
+      reviewing = !reviewing
+      update()
+      list.scrollTop = 0
+    }
+    clear.onclick = () => {
+      for (const box of selected()) box.checked = false
+      update()
+      search.focus()
+    }
+    search.oninput = list.onchange = update
+    update()
+    list.onclick = async (event) => {
+      const button = event.target.closest('[data-preview]')
+      if (!button) return
+      const row = button.parentElement
+      if (row.querySelector('pre')) {
+        row.querySelector('pre').remove()
+        button.setAttribute('aria-expanded', 'false')
+        return
+      }
+      const preview = document.createElement('pre')
+      button.setAttribute('aria-expanded', 'true')
+      preview.textContent = t('读取中…', 'Loading…')
+      row.append(preview)
+      try {
+        const { id, digest, raw } = options[button.dataset.preview].request
+        const data = await shelf('read', { id, digest, raw, start: 1 })
+        preview.textContent = data.excerpt
+          .slice(0, 5)
+          .map(([, line]) => line)
+          .join('\n')
+          .slice(0, 480)
+      } catch (e) {
+        preview.textContent = e.message
+      }
+    }
+    confirm.onclick = async () => {
+      confirm.disabled = list.inert = search.disabled = summary.disabled = clear.disabled = true
+      info.textContent = t('读取中…', 'Loading…')
+      try {
+        const files = []
+        for (const box of selected()) {
+          const { request, alias } = options[box.value]
+          files.push(await libraryFile(request, alias, { draft: !!context?.draft, intake: context?.intake }))
+          if (!dialog.open) return
+          const problem = fileError([...existing, ...files], chat)
+          if (problem) throw new Error(problem)
+        }
+        add(files)
+        dialog.close()
+      } catch (e) {
+        list.inert = summary.disabled = clear.disabled = false
+        update()
+        info.textContent = e.message
+      }
+    }
+  } catch (e) {
+    info.textContent = e.message
+  }
+}
+
 export function installStudio({
   $,
   set,
@@ -140,6 +491,7 @@ export function installStudio({
   openSettings,
   showBlocked,
   view,
+  projectName,
   ownerRefs,
 }) {
   const node = (tag, id, attrs = {}) => {
@@ -191,7 +543,10 @@ export function installStudio({
         'busy',
         'clock',
         {
-          resume: t('启动中', 'Starting'),
+          resume:
+            busy.get(id)?.replan || run.planning?.pending_replan
+              ? t('恢复检查点', 'Resuming')
+              : t('启动中', 'Starting'),
           recheck: t('重验中', 'Rechecking'),
           pause: t('暂停中', 'Pausing'),
           stop: t('终止中', 'Stopping'),
@@ -206,6 +561,10 @@ export function installStudio({
     } else if (has(run, 'pause')) {
       action = `<button data-studio="pause" class="runPrimary pauseRun" title="${t('按住 2 秒暂停', 'Hold for 2 seconds to pause')}" ${locked ? 'disabled' : ''}>
         ${ic('pause', 15)}<span>${t('长按暂停', 'Hold to pause')}</span></button>`
+    } else if (reviewReuse(run)) {
+      action = primary('recheck', 'shield', t('重验已有成果', 'Recheck results'))
+    } else if (candidateRecheck(run)) {
+      action = primary('recheck', 'shield', t('仅重验已有候选', 'Recheck candidates only'))
     } else if (has(run, 'resume')) {
       const stalled =
         hasBlocks(run) &&
@@ -214,31 +573,33 @@ export function installStudio({
         (f.state === 'blocked' || pausedAudit(f))
       action = run.budget?.hit?.length
         ? primary('settings', 'settings', t('调整预算', 'Adjust budget'), 'notice')
-        : run.planning?.replan
-          ? primary('replan', 'branch', t('重新规划', 'Replan'))
-          : stalled || (f.state === 'failed' && codexProtocolIssue(f.detail))
-            ? primary('resume', 'play', t('继续证明', 'Resume proof'))
-            : primary(
-                'resume',
-                'play',
-                f.state === 'prepared'
-                  ? t('开始证明', 'Start proof')
-                  : f.state === 'failed'
-                    ? t('重试', 'Retry')
-                    : f.state === 'interrupted'
-                      ? t('从交接处继续', 'Resume from handoff')
-                      : t('继续', 'Continue'),
-              )
+        : run.planning?.pending_replan
+          ? primary('resume', 'branch', t('继续规划', 'Resume planning'))
+          : run.planning?.replan
+            ? primary('replan', 'branch', t('重新规划', 'Replan'))
+            : stalled || (f.state === 'failed' && codexProtocolIssue(f.detail))
+              ? primary('resume', 'play', t('继续证明', 'Resume proof'))
+              : primary(
+                  'resume',
+                  'play',
+                  f.state === 'prepared'
+                    ? t('开始证明', 'Start proof')
+                    : f.state === 'failed'
+                      ? t('重试', 'Retry')
+                      : f.state === 'interrupted'
+                        ? t('从交接处继续', 'Resume from handoff')
+                        : t('继续', 'Continue'),
+                )
     }
     const more =
-      has(run, 'stop') || has(run, 'recheck') || hasBlocks(run)
+      has(run, 'stop') || menuRecheck(run) || hasBlocks(run)
         ? `<button class="icon" id="moreRun" popovertarget="runMenu"
       title="${t('更多运行操作', 'More run actions')}" aria-label="${t('更多运行操作', 'More run actions')}" ${locked ? 'disabled' : ''}>${ic('more')}</button>`
         : ''
     const label = view().pilot
       ? t('对话助手', 'Pilot chat')
       : run.owner === 'llm'
-        ? t('Owner 对话', 'Owner chat')
+        ? t('M0 对话', 'M0 chat')
         : t('待确认事项', 'Pending decisions')
     set(
       'pilotLaunch',
@@ -329,7 +690,7 @@ export function installStudio({
       ${run.request === 'drain' && has(run, 'pause') ? `<button data-studio="pause">${ic('pause', 16)}${t('立即暂停', 'Pause now')}</button>` : ''}
       ${hasBlocks(run) ? `<button data-studio="blocked">${ic('alert', 16)}${t('查看受阻项', 'View blockers')}</button>` : ''}
       ${run.planning?.replan && !run.budget?.hit?.length ? `<button data-studio="resume">${ic('play', 16)}${t('继续运行', 'Resume')}</button>` : ''}
-      ${has(run, 'recheck') ? `<button data-studio="recheck">${ic('shield', 16)}${pausedAudit(f) ? t('继续重验已有成果', 'Resume rechecking results') : t('重验已有成果', 'Recheck results')}</button>` : ''}
+      ${menuRecheck(run) ? `<button data-studio="recheck">${ic('shield', 16)}${pausedAudit(f) ? t('继续重验已有成果', 'Resume rechecking results') : t('重验已有成果', 'Recheck results')}</button>` : ''}
       ${has(run, 'stop') ? `<button class="dangerText" data-studio="stop">${ic('stop', 16)}${t('终止运行…', 'Stop run…')}</button>` : ''}`,
     )
     positionMenu()
@@ -341,16 +702,60 @@ export function installStudio({
     replies.set(run.id, count)
     $('ownerChat')?.toggleAttribute('data-new', unread.has(run.id))
   }
-  function askRun(replan, goal = '') {
+  function accountChange(models) {
+    const last = accountLabel(models?.last_account).replaceAll(' ', '\u00a0')
+    const next = accountLabel(models?.next_account).replaceAll(' ', '\u00a0')
+    if (!last || !next || models.last_account === models.next_account || models.next_account.endsWith(':out'))
+      return ''
+    return t(
+      `上次请求使用 ${last}，本次将使用 ${next}。`,
+      `Last request used ${last}. Next request will use ${next}.`,
+    )
+  }
+  function askRun(type, goal = '') {
     const { run, entities } = view()
+    const replan = type === 'replan'
+    if (replan && view().requireSetup()) return
+    const switching = type === 'account'
+    const changed = type !== 'stop' && accountChange(run.models)
     const claim = goal && entities.claim(goal)
     const scope = claim
       ? t(`${claim.id} ${claim.label} 下的受阻任务`, `blocked tasks under ${claim.id} ${claim.label}`)
       : t('当前受阻任务', 'current blocked tasks')
-    confirm.innerHTML = `<h2 id="stopHeading">${replan ? t('重新规划并继续？', 'Replan and resume?') : t('终止本次运行？', 'Stop this run?')}</h2>
-      <p>${replan ? `${t('重新审查', 'Review ')}${esc(scope)}${t('。保留已有核验成果，从检查点继续，使用剩余预算。', '. Keep verified results and resume from the checkpoint with the remaining budget.')}` : t('保留项目和已有结果，终止后无法继续。', 'The project and results will be kept. This run cannot resume once stopped.')}</p>
+    const [title, detail, action, label] = switching
+      ? [
+          t('使用当前连接继续？', 'Resume with the current connection?'),
+          changed,
+          'confirmAccount',
+          t('确认继续', 'Resume'),
+        ]
+      : replan
+        ? [
+            t('重新规划并继续？', 'Replan and resume?'),
+            t('重新审查', 'Review ') +
+              scope +
+              t(
+                '。保留已有核验成果，从检查点继续，使用剩余预算。',
+                '. Keep verified results and resume from the checkpoint with the remaining budget.',
+              ) +
+              (changed ? ' ' + changed : ''),
+            'confirmReplan',
+            t('重新规划并继续', 'Replan and resume'),
+          ]
+        : [
+            t('终止本次运行？', 'Stop this run?'),
+            t(
+              '保留项目和已有结果，终止后无法继续。',
+              'The project and results will be kept. This run cannot resume once stopped.',
+            ),
+            'confirmStop',
+            t('终止运行', 'Stop run'),
+          ]
+    confirm.innerHTML = `<h2 id="stopHeading">${title}</h2>
+      <p>${esc(detail)}</p>
       <div><button class="secondary" data-studio="cancelStop" autofocus>${t('取消', 'Cancel')}</button>
-      <button class="primary" data-studio="${replan ? 'confirmReplan' : 'confirmStop'}">${replan ? t('重新规划并继续', 'Replan and resume') : t('终止运行', 'Stop run')}</button></div>`
+      <button class="primary" data-studio="${action}">${label}</button></div>`
+    confirm.dataset.account = run.models?.next_account || ''
     confirm.dataset.run = run.id
     confirm.dataset.state = run.state
     confirm.dataset.goal = goal
@@ -361,6 +766,11 @@ export function installStudio({
     const { run, connected } = view()
     if (!run || !connected || !active(run.id) || !has(run, action) || busy.has(run.id)) return
     const { id, state } = run
+    if (['resume', 'chat', 'recheck'].includes(action) && view().requireSetup()) return
+    if (action === 'resume' && run.models?.next_account) {
+      if (!fields.expected_account && accountChange(run.models)) return askRun('account')
+      fields.expected_account = run.models.next_account
+    }
     const chatting = action === 'chat'
     const local = chatting || action === 'approve' || action === 'reject'
     const draft = drafts.get(id),
@@ -386,6 +796,9 @@ export function installStudio({
       if (active(id)) {
         if (fields.number) toast(t('已提交决定', 'Decision submitted'))
         if (action === 'stop') toast(t('已请求终止', 'Stop requested'))
+        if (fields.replan) toast(t('已收到重新规划请求', 'Replan requested'))
+        else if (action === 'resume' && run.planning?.pending_replan)
+          toast(t('已请求恢复规划', 'Resume requested'))
         await poll()
         if (active(id) && fields.number) {
           const latest = view().run
@@ -672,8 +1085,8 @@ export function installStudio({
           <div class="ownerTools">
             <input type="file" hidden multiple id="ownerFiles" accept="${formats.join(',')}">
             <button data-studio="attach" id="ownerAttach" ${markdown ? '' : 'hidden'} title="${t('添加文件（PDF、TeX、Markdown、TXT、Lean，合计 128 KiB）', 'Add files (PDF, TeX, Markdown, TXT or Lean, up to 128 KiB total)')}" aria-label="${t('添加对话附件', 'Attach files to chat')}">${ic('attach', 18)}</button>
-            <textarea id="ownerText" rows="1" maxlength="20000" placeholder="${t('询问 Owner…', 'Ask Owner…')}" aria-label="${t('发送给 Owner', 'Send to Owner')}" aria-describedby="ownerMode" aria-description="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}"></textarea>
-            <button id="sendOwner" data-studio="chat" title="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${t('发送给 Owner', 'Send to Owner')}">${ic('send', 18)}</button>
+            <textarea id="ownerText" rows="1" maxlength="20000" placeholder="${t('询问 M0…', 'Ask M0…')}" aria-label="${t('发送给 M0', 'Send to M0')}" aria-describedby="ownerMode" aria-description="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}"></textarea>
+            <button id="sendOwner" data-studio="chat" title="${t('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')}" aria-label="${t('发送给 M0', 'Send to M0')}">${ic('send', 18)}</button>
           </div>
         </div>
         <small id="ownerMode"></small>
@@ -719,7 +1132,7 @@ export function installStudio({
       const draft = drafts.get(id) || ''
       if (input.value !== draft) input.value = draft
       drawClips(run)
-      $('ownerAttach').disabled = input.disabled
+      fileButton($('ownerAttach'), draftClips(run.id).files.length, input.disabled)
       fitInput(input)
       $('ownerMode').textContent = !connected
         ? t('连接中断', 'Disconnected')
@@ -795,10 +1208,17 @@ export function installStudio({
       ic,
       esc,
       toast,
+      poll,
       select,
       post,
       view,
+      projectName,
       fileError,
+      fileLimit,
+      sizeLabel,
+      pdfAttachmentName,
+      attachmentDigest,
+      attachmentMenu,
       readFiles,
       formats,
       isPDF,
@@ -818,17 +1238,23 @@ export function installStudio({
       confirm.close()
       return
     }
-    if (key === 'confirmStop' || key === 'confirmReplan') {
+    if (['confirmStop', 'confirmReplan', 'confirmAccount'].includes(key)) {
       confirm.close()
       if (run?.id !== confirm.dataset.run || run?.state !== confirm.dataset.state)
         return toast(t('运行状态已变化', 'Run state changed'))
+      if (key === 'confirmStop') return act('stop')
+      if (confirm.dataset.account !== (run.models?.next_account || ''))
+        return toast(
+          t('账号或连接已变化，请重新确认后继续', 'Account changed. Confirm again before resuming.'),
+        )
+      const fields = confirm.dataset.account ? { expected_account: confirm.dataset.account } : {}
       if (key === 'confirmReplan') {
         const { goal, revision } = confirm.dataset
         if (!run.planning?.replan || run.revision !== Number(revision))
           return toast(t('项目已变化，请重新确认', 'Project changed. Confirm again.'))
-        return act('resume', { replan: { goal, revision: run.revision } })
+        fields.replan = { goal, revision: run.revision }
       }
-      return act('stop')
+      return act('resume', fields)
     }
     if (!run || !active(run.id)) return
     if (key === 'settings') return openSettings()
@@ -836,8 +1262,8 @@ export function installStudio({
       if (dialog === 'owner' && has(run, 'approve')) return focusChat(true)
       return togglePanel('owner')
     }
-    if (key === 'stop' && has(run, 'stop')) return askRun(false)
-    if (key === 'replan' && run.planning?.replan) return askRun(true, button.dataset.goal)
+    if (key === 'stop' && has(run, 'stop')) return askRun('stop')
+    if (key === 'replan' && run.planning?.replan) return askRun('replan', button.dataset.goal)
     if (button.classList.contains('pauseRun')) return
     if (key === 'blocked' && hasBlocks(run)) return showBlocked()
     if (['drain', 'pause', 'resume', 'recheck'].includes(key)) return act(key)
@@ -853,7 +1279,18 @@ export function installStudio({
       input.dispatchEvent(new Event('input', { bubbles: true }))
       input.focus()
     }
-    if (key === 'attach') $('ownerFiles').click()
+    if (key === 'attach')
+      attachmentMenu(
+        button,
+        $('ownerFiles'),
+        ic,
+        esc,
+        draftClips(run.id).files,
+        (files) => {
+          if (view().run?.id === run.id) ownerFiles(files)
+        },
+        true,
+      )
     if (key === 'chat' && run.owner === 'llm') sendMessage()
     if (key === 'approve' || key === 'reject') {
       const box = button.closest('[data-number]')

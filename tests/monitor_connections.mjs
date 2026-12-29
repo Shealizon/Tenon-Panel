@@ -45,7 +45,7 @@ const models = {
   version: 0,
   default: second,
   choices: [route, second],
-  roles: { manager: null, prover: null },
+  roles: { owner: null, manager: null, prover: null },
   efforts: {},
   labels: { [route]: 'DeepSeek · ds-chat', [second]: 'DeepSeek · ds-lite' },
   capabilities: {
@@ -72,7 +72,21 @@ let maintenance,
   cacheError = 'busy',
   cacheSize = 1024 ** 2 * 24
 
+let feedbackState = 'offline'
+const feedbackWrites = []
+const extraIssues = []
+const feedbackItem = {
+  title: '不同项目下的证明复用与状态显示',
+  status: 'unread',
+  priority: 'P3',
+  revision: 1,
+  detail: '复现步骤 <code>',
+  evidence: '补充证据',
+  images: 1,
+  updates: [{ id: 7, time: '2026-12-26T06:20:02Z', status: 'unread', note: '已收到' }],
+}
 let onboarding = true,
+  cliSource = 'managed',
   incompatible = false,
   logins = 0,
   adoptions = 0,
@@ -91,6 +105,57 @@ try {
     const req = r.request(),
       path = new URL(req.url()).pathname
     const json = (data) => r.fulfill({ json: data })
+    if (path === '/api/me/feedback') {
+      if (feedbackState === 'offline') return r.abort()
+      const created = '2026-12-26T06:18:02Z'
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON()
+        if ('search' in body) return json([])
+        feedbackWrites.push(body)
+        Object.assign(feedbackItem, body, { revision: feedbackItem.revision + 1 })
+        feedbackItem.updates.unshift({
+          id: 8,
+          time: '2026-12-26T06:23:02Z',
+          status: feedbackItem.status,
+          quote: body.quote,
+          note: body.message,
+        })
+        return json({ id: 2 })
+      }
+      return json(
+        feedbackState === 'empty'
+          ? []
+          : [
+              ...extraIssues,
+              {
+                id: 2,
+                source: 'manual',
+                updated: feedbackItem.updated,
+                title: feedbackItem.title,
+                run: 'global',
+                status: feedbackItem.status,
+                created,
+              },
+              {
+                id: 1,
+                source: 'doctor',
+                title: '检查完成后仍然出现暂停',
+                run: 'global',
+                status: 'implemented',
+                created,
+              },
+            ],
+      )
+    }
+    if (path === '/api/me/feedback/2') return json(feedbackItem)
+    if (/^\/api\/me\/feedback\/2\/[0-3]\.png$/.test(path))
+      return r.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGNQDL79HxkzkC4AAM0wJOHfxc+uAAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      })
     if (path === '/api/capabilities')
       return json({
         workspace: true,
@@ -109,7 +174,7 @@ try {
         if (cacheError) return json({ error: cacheError })
         return json({
           components: {
-            core: { path: corePath, source: 'managed', version: '0.22.0', bytes: 23456789 },
+            core: { path: corePath, source: 'managed', version: '0.23.0', bytes: 23456789 },
             elan: { path: '/tmp/bin/elan', source: 'local', version: 'elan 4.5.0', bytes: null },
             lean: {
               path: '/tmp/Lean 4/toolchains/leanprover--lean4---v4.35.0/',
@@ -149,8 +214,15 @@ try {
       )
       if (action === 'install') {
         assert.deepEqual(req.postDataJSON().keys, ['codex'])
+        cliSource = req.postDataJSON().source || 'managed'
         incompatible = false
       }
+      Object.assign(rows.codex, {
+        source: cliSource,
+        has_local: true,
+        has_managed: true,
+        version: 'codex-cli 0.179.0',
+      })
       if (incompatible) rows.codex.status = 'incompatible'
       return json({ rows, maintenance, checked: true, busy: false })
     }
@@ -284,6 +356,20 @@ try {
     await row(name).click()
     if (level) await row(level).click()
   }
+  async function roleFits(scope) {
+    const role = p
+      .locator(scope + ' :is(.roleLine, label)')
+      .filter({ hasText: 'Manager M0' })
+      .first()
+    const layout = await role.evaluate((line) => {
+      const range = document.createRange()
+      range.selectNodeContents([...line.childNodes].find((n) => n.nodeType === 3 && n.data.includes('M0')))
+      const field = line.querySelector('.modelRoute, output, .tnChoice').getBoundingClientRect()
+      const name = range.getBoundingClientRect()
+      return { lines: range.getClientRects().length, gap: field.left - name.right, width: field.width }
+    })
+    assert.ok(layout.lines === 1 && layout.gap >= 3 && layout.width > 90, JSON.stringify(layout))
+  }
   async function listFits() {
     const r = await p.locator('#tnList').boundingBox()
     const { width, height } = p.viewportSize()
@@ -292,10 +378,191 @@ try {
       JSON.stringify(r),
     )
   }
+  // A pre-upgrade page can first open Settings after the server has already changed.
+  const theme = await p.evaluateHandle(() => window.tenonAppearance)
+  await p.evaluate(() => delete window.tenonAppearance)
+  await home()
+  await p.waitForSelector('.cnLanguage .settingsLanguage')
+  assert.equal(await p.locator('[data-tab=appearance]').count(), 0)
+  await p.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'tenon.language' })))
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#pilotModal', { state: 'hidden' })
+  await p.evaluate((value) => (window.tenonAppearance = value), theme)
+  await theme.dispose()
   await home()
   await p.waitForSelector('.cnScroll [data-tg=manage]')
-  assert.equal(await p.locator('.cnTabs button').count(), 5)
+  assert.equal(await p.locator('.cnTabs button').count(), 6)
   await shot(p, 'general')
+  const appearance = () =>
+    p.evaluate(() => {
+      const root = document.documentElement
+      return [root.dataset.theme, root.dataset.palette, root.hasAttribute('data-home-motion')]
+    })
+  await tab('appearance')
+  await p.emulateMedia({ colorScheme: 'dark' })
+  await p.waitForSelector('html[data-theme=dark]')
+  assert.deepEqual(await appearance(), ['dark', 'ocean', true])
+  await p.click('.cnModes [data-mode=light]')
+  await p.click('.cnPalettes [data-palette=pine]')
+  await p.uncheck('.cnMotion input')
+  assert.deepEqual(await appearance(), ['light', 'pine', false])
+  await fit()
+  await p.click('#pilotModal .spaceFoot .secondary')
+  assert.deepEqual(await appearance(), ['dark', 'ocean', true])
+  assert.equal(await p.evaluate(() => localStorage.getItem('tenon.appearance')), null)
+  await p.emulateMedia({ colorScheme: 'light' })
+  await p.waitForSelector('html[data-theme=light]')
+  await tab('appearance')
+  await p.click('.cnPalettes [data-palette=iris]')
+  await p.click('#pilotModal .spaceFoot .primary')
+  await p.click('.cnBack')
+  await tab('appearance')
+  assert.deepEqual(await appearance(), ['light', 'iris', true])
+  await p.click('.cnPalettes [data-palette=ocean]')
+  await p.click('#pilotModal .spaceFoot .primary')
+  await p.click('.cnBack')
+  await tab('feedback')
+  await p.waitForSelector('.cnFeedback button:has-text("重试")')
+  feedbackState = 'empty'
+  await p.click('.cnFeedback button')
+  await p.waitForSelector('.cnFeedback:has-text("此工作区的反馈库中暂无记录")')
+  await tab('run')
+  feedbackState = 'ready'
+  await tab('feedback')
+  await p.waitForSelector('.fbRows summary')
+  assert.equal(await p.locator('.fbRows summary').count(), 2)
+  await p.selectOption('.fbTools select:first-of-type', '3')
+  assert.equal(await p.locator('.fbRows summary').count(), 1)
+  await p.selectOption('.fbTools select:last-of-type', 'user')
+  assert.equal(await p.locator('.fbRows summary').count(), 0)
+  await p.selectOption('.fbTools select:first-of-type', '0')
+  const newFeedback = (id, title) => ({
+    id,
+    title,
+    source: 'manual',
+    run: 'global',
+    status: 'unread',
+    created: '2026-12-26T07:00:00Z',
+  })
+  extraIssues.push(newFeedback(4, '另见 #2 反馈'), newFeedback(3, '证明 状态'))
+  await tab('feedback')
+  await p.waitForSelector('.fbRows summary:has-text("另见")')
+  assert.equal(await p.inputValue('.fbTools select:last-of-type'), 'user')
+  await p.fill('.fbTools input', '证明 状态')
+  const titles = () => p.locator('.fbRows summary b').allTextContents()
+  assert.deepEqual(await titles(), ['证明 状态', feedbackItem.title])
+  await p.fill('.fbTools input', '２')
+  assert.deepEqual(await titles(), [feedbackItem.title, '另见 #2 反馈'])
+  for (const q of ['＃２', '# 2', '＃ ２', '#2']) {
+    await p.fill('.fbTools input', q)
+    assert.deepEqual(await titles(), [feedbackItem.title])
+  }
+  await p.click('.fbRows summary')
+  await p.waitForSelector('.fbShots img')
+  assert.match(await p.innerText('.fbRows'), /复现步骤 <code>/)
+  await shot(p, 'feedback')
+  await p.click('.fbShots button')
+  await p.waitForSelector('.pictureZoom[open]')
+  assert.equal(await p.locator('.pictureStep').count(), 0)
+  await p.keyboard.press('Escape')
+  feedbackItem.images = 4
+  feedbackItem.updated = '2026-12-26T07:30:00Z'
+  await tab('feedback')
+  await p.waitForSelector('.fbRows details[open] .fbShots button:nth-child(4)')
+  assert.equal(await p.inputValue('.fbTools input'), '#2')
+  await p.click('.fbShots button:nth-child(3)')
+  await p.waitForSelector('.pictureZoom[open] img')
+  const position = () => p.innerText('.pictureZoom output')
+  assert.equal(await position(), '3 / 4')
+  await p.click('.pictureZoom img')
+  await p.waitForSelector('.pictureFrame.original')
+  await p.click('.pictureZoom [aria-label="下一张"]')
+  assert.equal(await position(), '4 / 4')
+  assert.equal(await p.locator('.pictureFrame.original').count(), 0)
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await position(), '1 / 4')
+  await p.keyboard.press('ArrowLeft')
+  assert.equal(await position(), '4 / 4')
+  await p.click('.pictureZoom [aria-label="上一张"]')
+  assert.equal(await position(), '3 / 4')
+  await p.mouse.click(2, 2)
+  await p.waitForSelector('.pictureZoom', { state: 'detached' })
+  await p.fill('.fbTools input', '')
+  await p.click('.fbDetail [data-reply]')
+  await p.fill('.fbForm [name=message]', '刷新时保留')
+  extraIssues.unshift(newFeedback(5, '刚收到的新反馈'))
+  await tab('feedback')
+  await p.waitForSelector('.fbRows summary:has-text("刚收到的新反馈")')
+  assert.equal(await p.inputValue('.fbRows details[open] .fbForm [name=message]'), '刷新时保留')
+  await p.click('.fbForm [data-cancel]')
+  await p.fill('.fbTools input', '#2')
+  await p.setViewportSize({ width: 360, height: 680 })
+  await fit()
+  await shot(p, 'feedback-mobile')
+  assert.ok(
+    await p.locator('.fbTools').evaluate((bar) => {
+      const style = getComputedStyle(bar)
+      const rows = document.querySelector('.fbRows').getBoundingClientRect()
+      const b = bar.getBoundingClientRect()
+      return (
+        style.position === 'sticky' &&
+        style.backgroundColor === 'rgb(255, 255, 255)' &&
+        Math.abs(b.left - rows.left) < 1 &&
+        Math.abs(b.right - rows.right) < 1
+      )
+    }),
+  )
+  await p.setViewportSize({ width: 320, height: 680 })
+  const field = (name) => p.locator('.fbForm [name=' + name + ']')
+  await p.click('.fbTools [data-add]')
+  await field('title').fill('新建草稿')
+  await p.click('.fbTools [data-add]')
+  assert.equal(await field('title').inputValue(), '新建草稿')
+  await p.click('.fbForm [data-cancel]')
+  assert.ok(await p.isEnabled('.fbTools input'))
+  await p.click('.fbDetail [data-reply]')
+  await field('message').fill('未提交的补充')
+  await p.click('.fbForm [data-cancel]')
+  assert.deepEqual(feedbackWrites, [])
+  await p.click('.fbDetail [data-reply]')
+  assert.equal(await field('message').inputValue(), '')
+  await field('message').fill('请核对新证据')
+  await p.click('.fbEvent [data-quote="7"]')
+  assert.equal(await field('message').inputValue(), '请核对新证据')
+  assert.equal(await p.locator('.fbTools :is(input,select):disabled').count(), 3)
+  await p.click('.fbForm [data-more]')
+  await field('title').fill('修正后的反馈')
+  await field('detail').fill('新的复现步骤')
+  await field('evidence').fill('')
+  await field('links').fill('entity:T01，commit:abc123')
+  await field('tags').fill('测试, 复核')
+  await field('status').selectOption('in_progress')
+  await field('priority').selectOption('P1')
+  await fit()
+  await shot(p, 'feedback-edit-mobile')
+  await p.click('.fbForm [type=submit]')
+  await p.waitForSelector('.fbEvent blockquote:has-text("已收到")')
+  assert.deepEqual(feedbackWrites, [
+    {
+      id: 2,
+      revision: 1,
+      quote: 7,
+      title: '修正后的反馈',
+      detail: '新的复现步骤',
+      evidence: '',
+      message: '请核对新证据',
+      status: 'in_progress',
+      priority: 'P1',
+      links: ['entity:T01', 'commit:abc123'],
+      tags: ['测试', '复核'],
+    },
+  ])
+  assert.match(
+    await p.innerText('.fbRows details[open]'),
+    /修正后的反馈.*处理中.*新的复现步骤.*请核对新证据/s,
+  )
+  await fit()
+  await p.setViewportSize({ width: 1120, height: 775 })
   await tab('run')
   await p.click('[data-profile=performance]')
   await p.waitForSelector('.cnSaved:has-text("已保存")')
@@ -310,6 +577,11 @@ try {
   await tab('environment')
   await p.waitForSelector('.cnTools .ops[data-status=ready]')
   assert.equal(await p.locator('.cnTools .ops[data-status=ready]').count(), 5)
+  await p.click('[data-do=codex-local]')
+  await p.waitForSelector('[data-do=codex-local][aria-pressed=true]')
+  await fit()
+  await p.click('[data-do=codex-managed]')
+  await p.waitForSelector('[data-do=codex-managed][aria-pressed=true]')
   assert.equal(await p.locator('[data-tab=components]').count(), 0)
   maintenance = true
   await p.click('.cnCheck')
@@ -325,7 +597,7 @@ try {
   await scan.click()
   await p.waitForSelector('[data-cache=clear]:enabled')
   assert.equal(await p.locator('.cnTool bdi').first().innerText(), corePath)
-  assert.match(await p.innerText('.cnScroll'), /0.22.0.*独立安装/)
+  assert.match(await p.innerText('.cnScroll'), /0.23.0.*独立安装/)
   assert.match(await p.innerText('.cnScroll'), /4.35.0.*本机/)
   await p.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {
@@ -428,6 +700,7 @@ try {
   assert.ok(!actions.includes('codex_logout'))
   await action('cancel')
   await tab('defaults')
+  await roleFits('.cnScroll')
   await effort('#cnDefault', /^astra$/, /^Ultra$/)
   await effort('[data-role=prover]', /^astra-mini$/, /^中$/)
   const refresh = p.locator('[data-action=codex_refresh]')
@@ -455,8 +728,11 @@ try {
   assert.equal(await p.locator('#cnDefault option[value=next]').count(), 1)
   assert.equal(await p.innerText('#pilotModal .spaceError'), '')
   assert.deepEqual(await refresh.boundingBox(), before)
-  await p.setViewportSize({ width: 360, height: 620 })
-  await fit()
+  for (const width of [320, 445, 446, 360]) {
+    await p.setViewportSize({ width, height: 620 })
+    await fit()
+    await roleFits('.cnScroll')
+  }
   await shot(p, 'refreshed-narrow')
   await effort('#cnDefault', /^next$/, /^高$/)
   assert.ok(await p.isEnabled('[data-action=defaults]'))
@@ -514,6 +790,9 @@ try {
   const error = p.locator('#pilotModal .spaceError')
   const status = p.locator('#pilotModal .spaceFoot small')
   await p.fill('#cnLimit', '3')
+  await p.evaluate(() => new Promise(requestAnimationFrame))
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'cnLimit')
+  assert.equal(await p.inputValue('#cnKey'), '')
   failure = denied
   gate = Promise.withResolvers()
   await action('authorize')
@@ -584,6 +863,20 @@ try {
   await p.waitForSelector('#pilotModal', { state: 'hidden' })
   assert.equal(settings.model, route)
   assert.equal(settings.effort, 'max')
+  // A destination change needs explicit confirmation even when only the current chat is affected.
+  Object.assign(settings, {
+    session_model: 'astra',
+    session_editable: false,
+    transfer: { through: 2, previous: 'astra', version: 1 },
+  })
+  await home()
+  await tab('pilot')
+  await effort('#threadModel', /^ds-chat$/, /^高$/)
+  assert.equal(settings.session_model, 'astra')
+  assert.match(await message(), /旧附件/)
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#pilotModal', { state: 'hidden' })
+  delete settings.transfer
   // Changing both pickers before confirming must save both choices.
   Object.assign(settings, { session_model: route, session_editable: true })
   await home()
@@ -613,6 +906,7 @@ try {
   await p.setViewportSize({ width: 365, height: 680 })
   await p.locator('#intakeModels').scrollIntoViewIfNeeded()
   assert.ok(await p.locator('#intakeModels').evaluate((e) => e.scrollWidth <= e.clientWidth))
+  await roleFits('#intakeModels')
   await shot(p, 'intake-pack')
   await p.setViewportSize({ width: 1050, height: 780 })
   await effort('select[name=manager]', /^ds-chat$/, /^高$/)
@@ -637,8 +931,13 @@ try {
   await p.click('[data-save-models]')
   await p.waitForSelector('.cnMismatch', { state: 'detached' })
   assert.equal(adoptions, 1)
+  models.next_account = 'deepseek:' + 'a'.repeat(20)
+  await p.goto('http://tenon.test/?run=sample&settings=1')
+  await p.click('[data-pane=roles]')
+  assert.match(await p.innerText('#rolePane .modelPack'), /下次 DeepSeek · AAAAAA/)
   await effort('[data-role=manager]', /^ds-chat$/, /^最大$/)
   assert.match(await p.innerText('#rolePane .budgetFoot'), /api.deepseek.com/)
+  await roleFits('#rolePane')
   await shot(p, 'project')
   await p.click('[data-save-models]')
   await p.waitForSelector('[data-save-models]', { state: 'hidden' })
@@ -671,7 +970,7 @@ try {
     editable: false,
     mismatch: true,
     default: 'astra',
-    roles: { manager: null },
+    roles: { owner: null, manager: null },
     efforts: {},
   })
   Object.assign(project, { state: 'completed', manageable: true })
@@ -680,6 +979,7 @@ try {
   assert.equal(await p.locator('#rolePane .cnMismatch').count(), 0)
   assert.match(await p.innerText('#rolePane'), /已结束/)
   assert.match(await p.innerText('#rolePane'), /astra/)
+  await roleFits('#rolePane')
   await shot(p, 'ended')
   await p.click('#rolePane [data-project=copy]')
   await p.waitForSelector('#createProject[open]')
@@ -689,6 +989,7 @@ try {
   const connection = catalog.connections[0]
   const original = { ...connection }
   connection.provider = 'opencode-go'
+  catalog.next_account = 'opencode-go:' + 'b'.repeat(20)
   connection.base_url = 'https://opencode.ai/inference/go/openai/v1'
   await p.goto('http://tenon.test/')
   await home()
@@ -699,7 +1000,17 @@ try {
   await p.click('#newProject')
   await p.waitForSelector('#intakeDestinations')
   await p.click('#moreConfig')
+  assert.match(await p.innerText('#intakeModels .modelPack'), /下次 OpenCode Go · BBBBBB/)
   await p.waitForSelector('#intake [name=min_remaining_percent]:visible')
+  await p.setViewportSize({ width: 365, height: 680 })
+  await p.locator('#intakeModels').scrollIntoViewIfNeeded()
+  assert.ok(await p.locator('#intakeModels .modelPack').evaluate((e) => e.scrollWidth <= e.clientWidth))
+  await shot(p, 'account-label')
+  await p.click('#intakeModels [data-pilot=credentials]')
+  await p.waitForSelector('#pilotModal [data-action=authorize]')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#createProject[open]')
+  await p.setViewportSize({ width: 1050, height: 780 })
   project.state = 'blocked'
   project.detail =
     '无法读取有效的订阅剩余额度（无法访问 OpenCode Go 凭据，请检查模型连接授权）。已保留进度，恢复时将重新查询。'

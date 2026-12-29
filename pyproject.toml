@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tenon-panel"
-version = "0.22.0"
+version = "0.23.0"
 description = "Local web interface for Tenon proof projects, Lean dependencies and replay"
 readme = "README.md"
 license = "MIT"
@@ -14,7 +14,7 @@ classifiers = ["Operating System :: POSIX", "Operating System :: Microsoft :: Wi
 dependencies = []
 
 [project.optional-dependencies]
-core = ["tenon-lean>=0.22.0,<0.23"]
+core = ["tenon-lean==0.23.0"]
 
 [project.urls]
 Repository = "https://github.com/Shealizon/Tenon-Panel"
@@ -37,7 +37,7 @@ tenon_panel = [
     "installers.json", "examples_data/*.json.gz", "web/start.html", "web/index.html", "web/*.css", "web/*.js", "web/*.svg", "web/codex.png",
     "web/katex/katex.min.js", "web/katex/katex.min.css", "web/katex/LICENSE",
     "web/katex/fonts/*.woff2", "web/katex/fonts/OFL.txt",
-    "web/pdfjs/*.mjs", "web/pdfjs/LICENSE",
+    "web/pdfjs/*.mjs", "web/pdfjs/LICENSE", "web/pdfjs/cmaps/*.bcmap", "web/pdfjs/cmaps/LICENSE",
 ]
 
 [tool.ruff]

@@ -11,8 +11,9 @@ import {
   waitingStatus,
   branchEvents,
   issueOutcome,
+  recoveredAcceptance,
 } from './model.js'
-import { claimMeter, installClaimMeter } from './flow.js'
+import { claimCountLabel, claimMeter, installClaimMeter, receiptTitle } from './flow.js'
 
 const modes = {
   map: ['layers', tr('证明图', 'Graph'), tr('证明图', 'Proof graph')],
@@ -108,8 +109,10 @@ export function installExplorer({
                 : 'idle'
     const mark = verdictIcon[item.verdict] || (conditional ? 'dependencies' : warn ? 'alert' : 'clock')
     const title =
-      item.status === 'conditional' && valid(k) && !index.pending(k).direct.length
-        ? tr('等待正式核验', 'Awaiting final check')
+      item.status === 'conditional' && valid(k)
+        ? index.pending(k).direct.length
+          ? tr('前提待补', 'Awaiting premises')
+          : tr('等待正式核验', 'Awaiting final check')
         : nodeStatus(item)
     const content = (item.active ? '<i class="spinner"></i>' : ic(mark, 15)) + esc(title)
     return `<span class="pxState ${tone}">${content}</span>`
@@ -266,10 +269,11 @@ export function installExplorer({
       index = null
       scope = null
     }
+    const changed = previous !== data.id || run?.created !== data.created || run?.revision !== data.revision
     run = data
     f = frame
     refs = entities
-    if (previous !== run.id) {
+    if (changed) {
       endPreview(false)
       history = []
       future = []
@@ -364,7 +368,7 @@ export function installExplorer({
       const e = f.events[i],
         k = e.data.goal || e.data.task
       if (e.id <= baseline) break
-      if (!valid(k)) continue
+      if (!valid(k) || recoveredAcceptance(e)) continue
       const reason =
         branchEvents[e.kind] ||
         issueOutcome(e)?.label ||
@@ -372,7 +376,7 @@ export function installExplorer({
           refuted: tr('已证伪', 'Refuted'),
           invalidated: tr('核验失效', 'Check invalidated'),
           issue_opened: tr('问题反馈', 'Issue reported'),
-          accepted: tr('核验通过', 'Verified'),
+          accepted: tr('验收记录', 'Acceptance record'),
           replanned: tr('路线调整', 'Route revised'),
           route: e.data.version > 1 ? tr('路线调整', 'Route revised') : tr('新路线', 'New route'),
           conditional: tr('条件通过', 'Conditionally verified'),
@@ -382,11 +386,20 @@ export function installExplorer({
     }
     return [...items]
   }
+  function definitionsButton() {
+    const label = cursor.hideDefs ? tr('显示定义', 'Show definitions') : tr('隐藏定义', 'Hide definitions')
+    return `<button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${label}" aria-label="${label}">${ic('book', 15)}<span class="pxToolLabel">${label}</span></button>`
+  }
   function toolbar() {
     const mode = cursor.mode
-    const definitions = cursor.hideDefs
-      ? tr('显示定义', 'Show definitions')
-      : tr('隐藏定义', 'Hide definitions')
+    const referenceHint = {
+      history: tr(
+        '回放仅按当时记录，不含计划外引用',
+        'Replay uses event records only · outside references excluded',
+      ),
+      refresh: tr('引用待刷新', 'References awaiting refresh'),
+      limited: tr('引用范围受限', 'Limited reference coverage'),
+    }[f.referenceScope]
     const active =
       f.inFlight.find((t) => ['applying', 'checking', 'conditional_checking'].includes(t.status)) ||
       f.inFlight[0]
@@ -426,12 +439,12 @@ export function installExplorer({
           .join('')}
       </div>
       <div class="pxTools">
-        <button class="pxTool" data-px="definitions" aria-pressed="${!!cursor.hideDefs}" title="${definitions}" aria-label="${definitions}">${ic('layers', 16)}<span class="pxToolLabel">${cursor.hideDefs ? tr('显示定义', 'Show defs') : tr('隐藏定义', 'Hide defs')}</span></button>
+        ${mode === 'map' ? '' : definitionsButton()}
         ${f.active && phase ? `<button class="pxNow" ${active ? 'data-node="' + esc(active.key) + '"' : 'data-action="journal"'}>${esc(phase)}</button>` : ''}
         ${changeList.length ? pop('changes', 'clock', tr('更新', 'Updates'), '<i></i>') : ''}
         ${f.inFlight.length || f.active || following ? pop('activity', 'gauge', following ? tr('跟随中', 'Following') : tr('进行中', 'Active'), '<b>' + f.inFlight.length + '</b>') : ''}
-        ${claimMeter(index.distribution)}<button class="pxTool" data-px="search" title="${tr('搜索命题 (/)', 'Search claims (/)')}" aria-label="${tr('搜索命题', 'Search claims')}">${ic('search', 16)}<kbd>/</kbd></button>
-      </div></div>`
+        ${claimMeter(index.distribution, f)}<button class="pxTool" data-px="search" title="${tr('搜索命题 (/)', 'Search claims (/)')}" aria-label="${tr('搜索命题', 'Search claims')}">${ic('search', 16)}<kbd>/</kbd></button>
+      </div></div>${referenceHint ? `<div class="pxReferenceHint">${referenceHint}</div>` : ''}`
   }
   function listRow(k, caption = '') {
     return `<button class="pxRow" data-anchor="${esc(k)}" data-px-go="${esc(k)}" title="${esc(n(k).statement)}"><span class="pxItem">${full(k)}
@@ -441,9 +454,10 @@ export function installExplorer({
     <div class="mapBar">
       <div class="canvasTitle">
         <div id="mapRange"></div>
-        <div class="mapLegend"><span data-verdict="accepted">${tr('已证明', 'Proved')}</span><span data-verdict="conditional">${tr('条件证明', 'Conditional')}</span><span data-verdict="refuted">${tr('已证伪', 'Refuted')}</span><span data-verdict="pending">${tr('未证明', 'Open')}</span></div>
+        <div class="mapLegend"><span data-verdict="accepted">${claimCountLabel(f)}</span><span data-verdict="conditional">${tr('条件证明', 'Conditional')}</span><span data-verdict="refuted">${tr('已证伪', 'Refuted')}</span><span data-verdict="pending">${tr('未证明', 'Open')}</span></div>
       </div>
       <div class="zoom">
+        ${definitionsButton()}
         <button id="mapDensity" data-action="density"></button>
         ${['minus', 'fit', 'plus'].map((key, i) => `<button class="icon" data-action="${key}" title="${[tr('缩小', 'Zoom out'), tr('自动适配', 'Fit to view'), tr('放大', 'Zoom in')][i]}" aria-label="${[tr('缩小', 'Zoom out'), tr('自动适配', 'Fit to view'), tr('放大', 'Zoom in')][i]}">${ic(key, 16)}</button>`).join('')}
       </div>
@@ -558,7 +572,8 @@ export function installExplorer({
     reconcile()
     if (preview && (cursor.cleared || preview.key !== current())) endPreview(false)
     const focused = document.activeElement,
-      meterOpen = focused?.matches('.claimMeterButton[aria-expanded=true]')
+      meterOpen = focused?.closest('.claimMeter')?.querySelector('.claimMeterButton[aria-expanded=true]'),
+      detailsOpen = !!meterOpen?.nextElementSibling.querySelector('[data-meter-detail][aria-expanded=true]')
     const prior = restore || scrolls(),
       reader = stage.querySelector('[data-scroll=reader]')
     const first = reader && reader.getBoundingClientRect().top
@@ -589,12 +604,34 @@ export function installExplorer({
     ranges.update({ key, code: key ? code(key) : '', max: scope.max, down, up, count })
     put('pxBody', mode === 'map' ? map() : tree.render({ view: projection, scope, cursor, key, down, up }))
     if (mode === 'map') {
-      const range = filtered
-        ? count + ' / ' + index.children.size + tr(' 节点', ' nodes')
-        : index.distribution.accepted + ' / ' + index.distribution.total + tr(' 已证明', ' proved')
+      const multi = f.targets.length > 1
+      const { accepted, total, refuted } = index.distribution
+      let range =
+        multi && f.receipt
+          ? receiptTitle(f.receipt) +
+            tr(' · 已证 ', ' · Proved ') +
+            f.receipt.counts.proved +
+            '/' +
+            f.targets.length
+          : accepted + ' / ' + total + ' ' + claimCountLabel(f)
+      if (refuted) {
+        const verdicts = []
+        if (f.refuted) verdicts.push(tr('已证伪目标 ', 'Refuted targets ') + f.refuted)
+        if (refuted > f.refuted)
+          verdicts.push(tr('已证伪子项 ', 'Refuted subclaims ') + (refuted - f.refuted))
+        range = (accepted ? range + ' · ' : '') + verdicts.join(' · ')
+      } else if (f.refutationReview) {
+        range = tr('证伪交付待复核', 'Refutation delivery needs review')
+      }
       put(
         'mapRange',
         `<span class="count">${range}</span>` +
+          (multi && f.receipt && f.evidence && !filtered
+            ? `<span class="mapSubset">${tr('未完成目标 · 依赖', 'Open targets · dependencies ')}${claimCountLabel(f)} ${f.evidence.proved}/${f.evidence.total}</span>`
+            : '') +
+          (filtered && count !== index.children.size
+            ? `<span class="mapSubset">${count} / ${index.children.size} ${tr('节点', 'nodes')}</span>`
+            : '') +
           (projection.index.checks.size
             ? `<span class="viaKey checkKey" title="${tr('反例检验', 'Counterexample check')}">${tr('反例检验', 'Counterexample')}</span>`
             : '') +
@@ -642,6 +679,11 @@ export function installExplorer({
       )
     }
     if (focused?.tagName === 'BUTTON' && !focused.isConnected && document.activeElement === document.body) {
+      if (meterOpen) {
+        const meter = stage.querySelector('.claimMeterButton')
+        if (meter) revealMeter(meter, detailsOpen, focused !== meterOpen)
+        return
+      }
       const selector = Object.entries(focused.dataset)
         .map(
           ([k, v]) =>
@@ -649,10 +691,7 @@ export function installExplorer({
         )
         .join('')
       const button = selector && stage.querySelector(selector)
-      if (button) {
-        button.focus({ preventScroll: true })
-        if (meterOpen) revealMeter(button)
-      }
+      if (button) button.focus({ preventScroll: true })
     }
   }
   function popupView(kind) {
@@ -783,7 +822,13 @@ export function installExplorer({
     },
     { passive: true },
   )
-  stage.addEventListener('touchmove', stopFollowing, { passive: true })
+  stage.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!e.target.closest('.claimMeter')) stopFollowing()
+    },
+    { passive: true },
+  )
   return {
     shell,
     prepare,

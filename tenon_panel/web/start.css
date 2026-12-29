@@ -2,14 +2,7 @@
   box-sizing: border-box;
 }
 :root {
-  --ink: #15213b;
-  --dim: #5b6b85;
-  --sub: var(--dim);
-  --blue-dark: #1f42c0;
-  --line: #dce4f1;
-  --paper: #f7f9fe;
-  --blue: #294fe6;
-  --green: #087c65;
+  --dim: var(--sub);
   font:
     15px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -45,7 +38,7 @@ header {
   height: 70px;
   padding: 0 clamp(16px, 3.4vw, 70px);
   gap: 14px;
-  background: white;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -53,11 +46,11 @@ header {
   font-size: 23px;
   font-weight: 685;
   letter-spacing: -1.12px;
-  color: #111c33;
+  color: var(--ink);
 }
 #local {
   font-size: 13px;
-  color: #667895;
+  color: var(--sub);
   border-left: 1px solid var(--line);
   padding-left: 14px;
 }
@@ -71,7 +64,7 @@ header {
 }
 #language {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   font-size: 13px;
   min-height: 33px;
 }
@@ -111,8 +104,8 @@ button {
 button:enabled:hover,
 #browse:enabled:hover,
 #language:enabled:hover {
-  background: #edf2ff;
-  color: #1742d8;
+  background: var(--soft);
+  color: var(--blue-dark);
 }
 button:active {
   transform: translateY(1px);
@@ -125,7 +118,7 @@ input:focus-visible,
 select:focus-visible,
 summary:focus-visible,
 a:focus-visible {
-  outline: 3px solid #7a9aff;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 main {
@@ -138,7 +131,7 @@ nav {
 }
 .step {
   gap: 9px;
-  color: #6b7890;
+  color: var(--sub);
   min-height: 32px;
   white-space: nowrap;
   font-size: 14px;
@@ -153,8 +146,8 @@ nav {
   height: 28px;
   display: grid;
   place-items: center;
-  border: 1px solid #cbd6e9;
-  background: #fff;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   border-radius: 50%;
   font:
     600 13px/1 -apple-system,
@@ -162,17 +155,17 @@ nav {
 }
 .step[aria-current] b {
   color: white;
-  background: var(--blue);
+  background: var(--solid);
   border-color: var(--blue);
-  box-shadow: 0 0 0 4px #e4ebff;
+  box-shadow: 0 0 0 4px var(--highlight);
 }
 .step.done b {
   border: 0;
-  background: #e2ebff;
+  background: var(--highlight);
 }
 nav i {
   height: 2px;
-  background: #dbe2f0;
+  background: var(--line);
   flex: 1;
   border-radius: 2px;
   position: relative;
@@ -181,7 +174,7 @@ nav i.lit:after {
   content: '';
   position: absolute;
   inset: 0;
-  background: #89a2f3;
+  background: var(--accent-line);
   transform-origin: left;
   animation: trace 0.38s both;
 }
@@ -202,7 +195,7 @@ p {
 }
 .sheet {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   border-radius: 17px;
   padding: 0 22px;
   box-shadow: 0 4px 18px #214a9706;
@@ -215,7 +208,7 @@ p {
 .row + .row,
 .row + details,
 .sheet > details + details {
-  border-top: 1px solid #e8edf6;
+  border-top: 1px solid var(--line);
 }
 strong {
   font-weight: 610;
@@ -276,7 +269,7 @@ small {
   flex: none;
   width: 15px;
   height: 15px;
-  border: 2px solid #bbcafe;
+  border: 2px solid var(--accent-line);
   border-top-color: var(--blue);
   border-radius: 50%;
   animation: spin 0.75s linear infinite;
@@ -290,7 +283,7 @@ small {
   font-size: 13px;
   min-height: 32px;
   color: var(--blue);
-  background: #edf2ff;
+  background: var(--soft);
 }
 .mini:hover {
   filter: brightness(0.97);
@@ -300,14 +293,14 @@ small {
 }
 #notice,
 .failure {
-  color: #b1323a;
+  color: var(--refuted);
   font-size: 13px;
 }
 #notice {
   margin-top: 16px;
   padding: 12px;
-  background: #fff1f1;
-  border: 1px solid #f6cece;
+  background: var(--negative-bg);
+  border: 1px solid var(--edge);
   border-radius: 10px;
 }
 footer {
@@ -320,7 +313,7 @@ footer small {
   max-width: 64%;
 }
 .primary {
-  background: var(--blue);
+  background: var(--solid);
   color: white;
   min-height: 43px;
   padding: 10px 19px;
@@ -331,7 +324,7 @@ footer small {
 }
 .primary:enabled:hover {
   color: white;
-  background: #193fcf;
+  background: var(--solid-hover);
   box-shadow: 0 4px 12px #2350e336;
 }
 .primary:disabled,
@@ -412,7 +405,7 @@ footer .back {
   overflow-wrap: anywhere;
 }
 .connectionSheet > .fields {
-  border-top: 1px solid #e8edf6;
+  border-top: 1px solid var(--line);
   padding-block: 18px;
 }
 .autosave {
@@ -421,7 +414,7 @@ footer .back {
   min-height: 0;
   margin-top: 16px;
   padding-block: 15px;
-  border-top: 1px solid #e8edf6;
+  border-top: 1px solid var(--line);
 }
 .autosave small {
   margin: 0;
@@ -441,8 +434,8 @@ select:not(.tnSource),
 .fields button.tnChoice,
 input:not([type='checkbox']) {
   width: 100%;
-  background: #fbfcff;
-  border: 1px solid #ccd7e8;
+  background: var(--paper);
+  border: 1px solid var(--edge);
   border-radius: 8px;
   color: var(--ink);
   font-size: 14px;
@@ -457,13 +450,13 @@ input:not([type='checkbox']) {
 }
 .fields input:not([type='checkbox']):focus-visible {
   outline: 0;
-  background: white;
-  border-color: #809afa;
+  background: var(--surface);
+  border-color: var(--focus);
   box-shadow: 0 0 0 3px #4063ff12;
 }
 details {
   padding: 7px 0;
-  border-top: 1px solid #e8edf6;
+  border-top: 1px solid var(--line);
 }
 details[open] {
   padding-bottom: 18px;
@@ -474,7 +467,7 @@ summary {
   justify-content: space-between;
   list-style: none;
   cursor: pointer;
-  color: #445675;
+  color: var(--secondary);
   font-weight: 525;
   font-size: 14px;
   min-height: 42px;
@@ -518,8 +511,8 @@ details[open] > summary:after {
   grid-column: 1/-1;
 }
 .mode {
-  border: 1px solid #d9e1f1;
-  background: #f2f5fc;
+  border: 1px solid var(--line);
+  background: var(--inset-bg);
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
@@ -530,7 +523,7 @@ details[open] > summary:after {
   color: var(--dim);
 }
 .mode button[aria-pressed='true'] {
-  background: white;
+  background: var(--surface);
   color: var(--blue);
   box-shadow: 0 1px 5px #1739791f;
 }
@@ -779,9 +772,6 @@ a {
   main .tgNotices:has(#tgMathlib:not([hidden])) {
     margin-top: 18px;
   }
-}
-#package-codex .ops:has(button) {
-  flex-wrap: wrap;
 }
 @media (max-width: 550px) {
   #actions:has(.inline + .primary) small {

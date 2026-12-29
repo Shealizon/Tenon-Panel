@@ -68,8 +68,11 @@ async function post(path, data) {
   const result = await res.json()
   if (!res.ok)
     throw Error(
-      result.error === 'setup'
-        ? t('请重试或检查本机环境', 'Check the local installation and retry.')
+      path === 'setup' && res.status === 400
+        ? t(
+            '配置未完成，请检查本机环境和账号设置后重试。',
+            'Check the local installation and account settings, then retry.',
+          )
         : systemMessage(result.error) || t('未完成，请重试', 'Try again.'),
     )
   return result
@@ -96,7 +99,10 @@ function move(i) {
     .getAnimations()
     .forEach((a) => a.cancel())
   $('page').className = ''
-  if (i === 0) environment()
+  if (i === 0) {
+    $('actions').dataset.render = ''
+    environment()
+  }
   showDownload()
   if (i === 1) accountView()
   if (i === 2) settings()
@@ -119,7 +125,7 @@ function environment() {
   renderPackages(list, env)
   if (['missing', 'incompatible', 'error'].includes(env?.rows.codex.status) && !$('useApi'))
     $('optional').innerHTML =
-      `<label class="hint"><input id="useApi" type="checkbox" ${skipCodex ? 'checked' : ''}>${t('使用 API 连接，跳过 Codex', 'Use an API instead and skip Codex')}</label>`
+      `<label class="hint"><input id="useApi" type="checkbox" ${skipCodex ? 'checked' : ''}>${t('跳过 Codex，使用 API 或稍后连接', 'Skip Codex and use an API or connect later')}</label>`
   if (env?.rows.codex.status === 'ready') $('optional').replaceChildren()
   // Returning to an existing checkpoint must not require saving account or project defaults.
   if (returnRun && env && !env.busy && env.rows.codex.status === 'ready') {
@@ -133,9 +139,11 @@ function environment() {
   const retry = env?.rows.lean.code === 'lean_check' && !missing.length
   const waiting = env?.busy && !background()
   const msg = waiting
-    ? verifying
-      ? t('正在核验第一个 Lean 示例…', 'Checking a small Lean proof…')
-      : t('正在准备组件…', 'Preparing components…')
+    ? env.paused
+      ? t('安装已暂停', 'Installation paused')
+      : verifying
+        ? t('正在核验第一个 Lean 示例…', 'Checking a small Lean proof…')
+        : t('正在准备组件…', 'Preparing components…')
     : env?.verified
       ? t('核验通过', 'Check passed')
       : retry
@@ -168,6 +176,9 @@ async function update(action = 'state', keys = [], source) {
   if (request !== requestId) return
   if (data.error === 'busy') throw new Error(installBusy)
   if (!env) {
+    // The launcher already checks on startup. Starting another check just
+    // to open a tab would invalidate the Lean proof in every other tab.
+    if (action === 'state' && !data.checked && !data.busy) return update('check')
     profile = { ...profile, ...data.prefs }
     if (data.preview && !saved) {
       try {
@@ -194,13 +205,13 @@ async function update(action = 'state', keys = [], source) {
   if (env.busy) timer = setTimeout(() => update().catch(failed), 280)
   if (step > 0) showDownload()
   if (env.busy && !background()) return
-  if (checking) {
+  if (checking || saved?.step > 0) {
     checking = false
-    if (!required().length && env.verified) await accounts()
-  } else if (saved?.step > 0 && !required().length && env.verified) {
+    if (required().length || !env.verified) return
     const resume = saved
     saved = null
     await accounts()
+    if (!resume) return
     const found = account.routes.find((r) => r.choices.includes(resume.model))
     if (found) {
       route = found
@@ -278,7 +289,7 @@ function accountView() {
     : env.rows.codex.status === 'ready'
       ? btn('signin', loginLabel + icon('arrowOut', 16), account.login ? 'mini' : 'primary')
       : btn('back', t('安装 Codex', 'Install Codex'), 'mini')
-  const api = `<form class="apiForm"><details ${skipCodex ? 'open' : ''}><summary>${t('连接其他 API', 'Connect another API')}</summary>
+  const api = `<form class="apiForm"><details ${skipCodex && !env.canDefer ? 'open' : ''}><summary>${t('连接其他 API', 'Connect another API')}</summary>
  <div class="fields">
  <label class="wide">${t('兼容 OpenAI 的接口地址', 'OpenAI-compatible base URL')}<input id="base" type="url" value="https://api.openai.com/v1" autocomplete="off"></label>
  <label class="wide">API key<input id="secret" type="password" autocomplete="off" placeholder="••••••••"></label>
@@ -292,15 +303,17 @@ function accountView() {
             '预览使用本地教学记录。正式版可登录 ChatGPT 或连接 API。',
             'This preview uses recorded examples. In the full app, sign in with ChatGPT or connect an API.',
           )
-        : account.login
-          ? t(
-              '选择要使用的连接，下一步设置默认模型和并发数。',
-              'Choose a connection, then set your default model and parallelism.',
-            )
-          : t(
-              '登录 ChatGPT 或连接 API，面板将自动检测可用模型。',
-              'Sign in with ChatGPT or connect an API to see available models.',
-            ),
+        : env.canDefer && !account.login
+          ? t('只看已有项目，可以稍后连接。', 'Connect later to browse existing projects.')
+          : account.login
+            ? t(
+                '选择要使用的连接，下一步设置默认模型和并发数。',
+                'Choose a connection, then set your default model and parallelism.',
+              )
+            : t(
+                '登录 ChatGPT 或连接 API，面板将自动检测可用模型。',
+                'Sign in with ChatGPT or connect an API to see available models.',
+              ),
     ) +
     `<div class="sheet connectionSheet"><div class="box">${tiles('codex')}<div><strong>${demo ? t('演示账号', 'Demo account') : 'ChatGPT Codex'}</strong><small class="accountLine">${accountLine}</small></div>${accountButton}</div>
  <div id="auth" role="status"></div>${!demo && env.rows.codex.status === 'ready' ? `<div class="inline accountTools">${btn('device', icon('device', 16) + t('使用设备码', 'Use device code'))}${btn('refresh', icon('refresh', 16) + t('重新检测', 'Refresh models'))}</div>` : ''}
@@ -316,7 +329,10 @@ function accountView() {
  }
  ${demo ? '' : api}</div>
 `
-  $('actions').innerHTML = stepBtn() + btn('settings', need + icon('arrow', 17), 'primary', !connected)
+  $('actions').innerHTML =
+    stepBtn() +
+    (env.canDefer ? btn('later', t('稍后连接', 'Connect later')) : '') +
+    (connected || !env.canDefer ? btn('settings', need + icon('arrow', 17), 'primary', !connected) : '')
 }
 async function login(device) {
   cancelLogin()
@@ -460,10 +476,7 @@ async function handle(key) {
         (env?.rows.mathlib.status === 'installing' ? '&install=1' : ''),
     )
   }
-  if (key === 'back' || key.startsWith('step-')) {
-    $('actions').dataset.render = ''
-    return move(key === 'back' ? step - 1 : Number(key.slice(5)))
-  }
+  if (key === 'back' || key.startsWith('step-')) return move(key === 'back' ? step - 1 : Number(key.slice(5)))
   if (key === 'stop') checking = false
   const action = await packageAction(key, env)
   if (action) return update(action.action, action.keys, action.source)
@@ -493,12 +506,36 @@ async function handle(key) {
     saveDraft()
     return
   }
+  if (key === 'later') {
+    cancelLogin()
+    await setup('defer', { prefs: profile })
+    return enter()
+  }
   if (key === 'finish') {
     if (!$('turns').reportValidity()) return
     profile.max_turns = Number($('turns').value)
     if (!profile.max_turns) return $('turns').focus()
+    const data = { model, effort, prefs: profile }
+    try {
+      if (env.preview) await setup('demo', data)
+      else await setup('save', { ...data, lang: language, version: account.version })
+    } catch (err) {
+      // A real recheck in another tab can still invalidate the proof. Never
+      // retry a save on the user's behalf or bypass server-side verification.
+      if (step !== 2) throw err
+      await update()
+      if (env.verified || step !== 2) throw err
+      saved = { step, model, effort }
+      move(0)
+      error(
+        t(
+          '需要重新核验本机环境。已保留运行偏好，请在此完成核验。',
+          'Check the local environment again. Your preferences have been kept.',
+        ),
+      )
+      return
+    }
     if (env.preview) {
-      await setup('demo', { model, effort, prefs: profile })
       try {
         sessionStorage.setItem('tenon.preview.model', JSON.stringify({ model, effort }))
         sessionStorage.setItem(
@@ -506,12 +543,15 @@ async function handle(key) {
           JSON.stringify({ ...profile, mode: profile.preset === 'performance' ? 'fast' : 'economy' }),
         )
       } catch {}
-    } else await setup('save', { lang: language, model, effort, prefs: profile, version: account.version })
-    try {
-      sessionStorage.removeItem('tenon.setupStep')
-    } catch {}
-    return openWorkspace(env.preview ? { practice: 1 } : {})
+    }
+    return enter()
   }
+}
+function enter() {
+  try {
+    sessionStorage.removeItem('tenon.setupStep')
+  } catch {}
+  return openWorkspace(env.preview ? { practice: 1 } : {})
 }
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-do]')
@@ -584,4 +624,4 @@ function rememberStep() {
 installLanguage(rememberStep)
 tabs()
 environment()
-update(saved ? 'state' : 'check').catch(failed)
+update().catch(failed)

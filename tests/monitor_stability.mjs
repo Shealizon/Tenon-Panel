@@ -48,6 +48,25 @@ async function routes(r) {
       internal: [],
       extra: [],
     })
+  if (path === '/api/references') {
+    const body = r.request().postDataJSON()
+    if (body.run === '@library') {
+      const items = ['odd', 'even'].map((id) => ({
+        id,
+        edition: id + '-edition',
+        title: '笔记 ' + id,
+        authors: ['Lee'],
+        files: [{ name: id + '.txt', digest: id, fmt: 'txt', size: 12 }],
+      }))
+      if (body.action === 'attachment') {
+        assert.equal(body.id, body.digest)
+        assert.equal(body.edition, body.id + '-edition')
+        return json({ name: body.name, content: '附加 ' + body.id })
+      }
+      return json({ items })
+    }
+    return json({ items: [] })
+  }
   if (path === '/api/pilot') return json({ thread: { id: 'new' }, messages: [], status: 'idle', tasks: [] })
   if (path === '/api/revisions') {
     if (r.request().postDataJSON().action === 'revise')
@@ -63,12 +82,36 @@ async function routes(r) {
   if (path === '/api/projects/template')
     return json({ files: [{ name: '例子.tex', content: 'a\n'.repeat(200) + 'b' }] })
   if (path === '/api/projects/export') {
-    assert.equal(r.request().postDataJSON().kind, 'readable')
+    const { kind, id } = r.request().postDataJSON()
+    assert.equal(id, sample.id)
+    if (kind !== 'readable') assert.deepEqual(r.request().postDataJSON().citations, ['b'])
+    if (kind === 'full-stats')
+      return r.fulfill({ status: 400, json: { error: '未找到 XeLaTeX，可先导出 TeX 源码' } })
+    if (kind === 'bundle')
+      return r.fulfill({
+        contentType: 'application/zip',
+        headers: { 'Content-Disposition': 'attachment; filename="demo-bundle.zip"' },
+        body: 'test archive',
+      })
+    assert.equal(kind, 'readable')
     return r.fulfill({ status: 400, json: { error: '核验未通过' } })
   }
   if (path === '/api/projects/summary') {
     await waitForSummary
-    return json({ ...project, can_export: true })
+    return json({
+      ...project,
+      can_export: true,
+      delivery_fingerprint: 'same-delivery',
+      citations: ['a', 'b'].map((goal, i) => ({
+        goal,
+        claim_label: i === 1 ? 'T03 Critical Free' : undefined,
+        token: goal,
+        title: '笔记',
+        source: 'TXT',
+        start: i + 1,
+        end: i + 1,
+      })),
+    })
   }
   if (path.startsWith('/api/')) return json({ blocks: [] })
   const file = path === '/' ? 'index.html' : path.slice(1)
@@ -158,6 +201,45 @@ try {
     const paper = { name: 'example.tex', mimeType: 'text/plain', buffer: Buffer.from('示例') }
     await p.goto(url)
     await p.waitForSelector('#ownerText:enabled')
+    const snippets = await p.evaluate(async () => {
+      const { searchSnippet } = await import('/search.js')
+      const render = searchSnippet('a = β² / (2s²)', (s) => s.replaceAll('<', '&lt;'))
+      return [
+        render('Gamma a = β² / (3s²)' + '内容'.repeat(80) + ' a = β² / (2s²) <img>'),
+        searchSnippet('Gamma tail', (s) => s)('Gamma 早期' + '说明'.repeat(90) + 'Gamma tail 证明'),
+      ]
+    })
+    assert.match(snippets[0], /<mark>a = β² \/ \(2s²\)<\/mark> &lt;img>/)
+    assert.doesNotMatch(snippets[0], /Gamma|3s²/)
+    assert.match(snippets[1], /<mark>Gamma<\/mark> <mark>tail<\/mark>/)
+    const fromShelf = async (button, result) => {
+      await p.click(button)
+      await p.click('.attachmentMenu button:last-child')
+      await p.fill('#paperPicker input[type=search]', 'Lee even')
+      await p.waitForSelector('#paperPicker .folderFiles label:visible')
+      assert.equal(await p.locator('#paperPicker .folderFiles label:visible').count(), 1)
+      await p.check('#paperPicker label:visible input[type=checkbox]')
+      await p.fill('#paperPicker input[type=search]', 'odd')
+      await p.check('#paperPicker label:visible input[type=checkbox]')
+      await p.click('#paperPicker .primary')
+      await p.waitForSelector(result + ':has-text("even.txt")')
+      await p.waitForSelector(result + ':has-text("odd.txt")')
+    }
+    await fromShelf('#ownerAttach', '#ownerClips b')
+    for (const name of ['odd', 'even'])
+      await p.click('#ownerClips span:has-text("' + name + '.txt") [data-clip=files]')
+    await p.setInputFiles(
+      '#ownerFiles',
+      Array.from({ length: 7 }, (_, i) => ({ ...paper, name: 'file' + i + '.tex' })),
+    )
+    await p.click('#ownerAttach[data-count="7/8"]')
+    await p.click('.attachmentMenu button:last-child')
+    await p.locator('#paperPicker .paperChoice input:enabled').first().check()
+    assert.equal(await p.locator('#paperPicker .paperChoice input:enabled:not(:checked)').count(), 0)
+    await p.click('#paperPicker .primary')
+    await p.waitForSelector('#ownerAttach:disabled[data-count="8/8"]')
+    for (let i = 0; i < 8; i++) await p.locator('#ownerClips [data-clip=files]').first().click()
+    await p.waitForSelector('#ownerAttach:enabled:not([data-count])')
     const attach = await pin('#ownerAttach')
     await p.setInputFiles('#ownerFiles', paper)
     await p.waitForSelector('#ownerClips b')
@@ -169,8 +251,49 @@ try {
     await p.waitForSelector('#createProject[open]')
     await shot('new')
     const submit = await pin('#createSubmit')
+    if (width === 1440) {
+      const task = [
+        '证明自然数加法恒等式 $n+0=n$。',
+        '适用于任意自然数，不增加其他假设。',
+        '保留现有形式声明，以下是一个候选草稿。',
+        '请核验此草稿，并说明证明思路。',
+        '```lean',
+        'theorem add_zero_example (n : Nat) : n + 0 = n := by',
+        '  induction n with',
+        '  | zero => rfl',
+        '  | succ n ih => rfl',
+        '```',
+      ].join('\n')
+      await p.fill('#commissionText', task)
+      const preview = await pin('#toggleDraft')
+      const editBox = await p.locator('#commissionText').boundingBox()
+      await preview.click()
+      await submit.same()
+      await p.waitForSelector('#draftPreview pre')
+      const box = await p.locator('#draftPreview').evaluate((node) => {
+        const pre = node.querySelector('pre')
+        const tools = document.querySelector('#intake .composeTools')
+        return {
+          height: node.clientHeight,
+          scroll: node.scrollHeight,
+          codeBottom: pre.getBoundingClientRect().bottom,
+          toolsTop: tools.getBoundingClientRect().top,
+          codeScroll: pre.scrollHeight - pre.clientHeight,
+        }
+      })
+      console.log('Draft preview', editBox.height, box)
+      assert.ok(Math.abs(editBox.height - box.height) <= 1)
+      assert.ok(box.scroll <= box.height + 1 && box.codeScroll <= 1)
+      assert.ok(box.codeBottom <= box.toolsTop)
+      await preview.click()
+      await submit.same()
+      await p.fill('#commissionText', '')
+    }
     await twice('#moreConfig')
     await twice('#addEnv')
+    await fromShelf('#addDocument', '#attached b')
+    await p.click('#attached [data-remove="1"]')
+    await p.click('#attached [data-remove="0"]')
     const upload = await pin('#addDocument')
     await p.setInputFiles('#documents', paper)
     await p.waitForSelector('#attached .intakeFile')
@@ -197,6 +320,7 @@ try {
     await save.same()
     await shot('revision')
     await exit()
+    await p.click('#revisionSheet [data-rv=discard]')
     await p.click('nav [data-page=goals]')
     await twice('.pmStatement summary')
     await p.click('nav [data-page=tree]')
@@ -219,6 +343,45 @@ try {
     assert.match(await p.textContent('.pmError'), /核验未通过/)
     assert.equal(await p.isEnabled('[data-project=readable]'), true)
     await close.same()
+    assert.equal(await p.isChecked('#includeCitations'), false)
+    await p.check('#includeCitations')
+    assert.match(await p.textContent('#reportCitations'), /T03 Critical Free/)
+    assert.match(await p.textContent('.pmError'), /核验未通过/)
+    await p.uncheck('#reportCitations [value=a]')
+    await p.uncheck('#reportCitations [value=b]')
+    await p.locator('.pmDownloads summary').click()
+    const box = () => p.locator('#projectDialog').boundingBox()
+    const initial = await box()
+    await p.click('[data-project=tex]')
+    await p.waitForSelector('.pmError:has-text("请选择资料")')
+    assert.deepEqual(await box(), initial)
+    await p.check('#reportCitations [value=b]')
+    assert.equal(await p.textContent('.pmError'), '')
+    await p.uncheck('#reportCitations [value=b]')
+    await p.click('[data-project=tex]')
+    await p.waitForSelector('.pmError:has-text("请选择资料")')
+    await p.uncheck('#includeCitations')
+    assert.equal(await p.textContent('.pmError'), '')
+    await p.check('#includeCitations')
+    await p.check('#reportCitations [value=b]')
+    await p.check('#includeStatistics')
+    await p.click('[data-project=full]')
+    await p.waitForSelector('.pmError:has-text("XeLaTeX")')
+    assert.ok(await p.isVisible('[data-project=tex]'))
+    assert.ok(await p.isVisible('[data-project=bundle]'))
+    assert.ok(await p.isChecked('#includeStatistics'))
+    const file = p.waitForEvent('download')
+    await p.click('[data-project=bundle]')
+    assert.equal((await file).suggestedFilename(), 'demo-bundle.zip')
+    await p.waitForSelector('.pmDownloads', { state: 'hidden' })
+    await p.click('[data-project=export]')
+    await p.waitForSelector('.pmDownloads')
+    assert.equal(await p.isChecked('#includeCitations'), false)
+    await p.check('#includeCitations')
+    assert.deepEqual(
+      await p.locator('#reportCitations input:checked').evaluateAll((items) => items.map((e) => e.value)),
+      ['b'],
+    )
     await exit()
     await p.click('[data-ps=save]')
     const prepare = await pin('[data-ps=prepare]')

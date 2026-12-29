@@ -5,10 +5,10 @@
   flex: none;
   width: 32px;
   height: 32px;
-  color: #46546b;
+  color: var(--secondary);
 }
 #budget {
-  color: #6e7990;
+  color: var(--sub);
 }
 #budget[data-warn] {
   color: var(--warn);
@@ -18,7 +18,7 @@
   stroke-dashoffset: 0 !important;
 }
 #budget:is(:hover, [aria-expanded='true']) {
-  background: #f3f5f8;
+  background: var(--inset-bg);
 }
 #budget circle:last-child {
   transition: stroke-dashoffset 0.25s ease;
@@ -81,9 +81,9 @@
   max-width: none;
   max-height: calc(100dvh - var(--top) - 16px);
   font-size: 14px;
-  background: rgb(255 255 255 / 0.97);
+  background: var(--glass);
   color: var(--ink);
-  border: 1px solid #fff;
+  border: 1px solid var(--surface);
   border-radius: 21px;
   box-shadow:
     0 28px 88px #19274424,
@@ -113,7 +113,7 @@
 #budget:focus-visible,
 #settings:focus-visible,
 #budgetPanel button:focus-visible {
-  outline: 2px solid #6484ef;
+  outline: 2px solid var(--focus);
   outline-offset: 0;
 }
 .budgetBar,
@@ -185,7 +185,7 @@
   text-align: right;
 }
 .limitRow svg {
-  color: #8995a9;
+  color: var(--sub);
   transition: transform 0.15s ease;
 }
 .limitRow[aria-expanded='true'] svg {
@@ -193,13 +193,13 @@
 }
 .limitRow:is(:hover, :focus-visible) {
   color: var(--blue);
-  background: #f4f6f9;
+  background: var(--inset-bg);
 }
 .limitRow:is(:hover, :focus-visible) svg {
   color: inherit;
 }
 .limitRow[aria-expanded='true'] {
-  background: #edf2ff;
+  background: var(--soft);
 }
 .limitRow[aria-expanded='true'] span,
 .limit[data-edited] em {
@@ -213,11 +213,11 @@
 .limitEditor {
   order: 1;
   padding: 10px;
-  background: #f4f7fc;
+  background: var(--inset-bg);
   border-radius: 9px;
   margin-top: 8px;
   font-size: 12px;
-  color: #52617c;
+  color: var(--sub);
 }
 .limitEditor fieldset {
   padding: 0;
@@ -234,14 +234,14 @@
   }
 }
 .limitInput {
-  border: 1px solid #ced8e9;
-  background: white;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   border-radius: 8px;
   gap: 7px;
   padding: 0 10px;
 }
 .limitInput:focus-within {
-  border-color: #7895f3;
+  border-color: var(--focus);
   box-shadow: 0 0 0 2px #4060ee0b;
 }
 .limitInput:has([aria-invalid='true']) {
@@ -262,7 +262,7 @@
 }
 .limitInput input::placeholder {
   font-weight: 400;
-  color: #7386a7;
+  color: var(--sub);
 }
 .budgetPresets {
   gap: 5px;
@@ -273,14 +273,14 @@
   flex: 1;
   min-width: max-content;
   height: 28px;
-  background: #e9eef8;
+  background: var(--inset-bg);
   border-radius: 6px;
   font-size: 12px;
-  color: #39517b;
+  color: var(--secondary);
   padding: 0 5px;
 }
 .budgetPresets button:is(:hover, [aria-pressed='true']) {
-  background: #dce5ff;
+  background: var(--highlight);
   color: var(--blue-dark);
 }
 .budgetPresets [data-off] {
@@ -299,7 +299,7 @@
   height: 20px;
   margin: 9px 0 0;
   cursor: pointer;
-  background: linear-gradient(to right, var(--blue) var(--fill), #dae3f8 var(--fill)) center/100% 4px
+  background: linear-gradient(to right, var(--blue) var(--fill), var(--line) var(--fill)) center/100% 4px
     no-repeat;
 }
 .limitEditor input[type='range']::-webkit-slider-thumb {
@@ -307,7 +307,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid white;
+  border: 2px solid var(--surface);
   background: var(--blue);
   box-shadow:
     0 0 1px 1px #345bef36,
@@ -389,19 +389,19 @@
   padding: 3px;
   margin: 0 var(--pad) 4px;
   border-radius: 12px;
-  background: #eff2f8;
+  background: var(--inset-bg);
 }
 .settingsNav button {
   flex: 1;
   position: relative;
   min-height: 34px;
-  color: #596781;
+  color: var(--sub);
   font-weight: 520;
   font-size: 14px;
   white-space: nowrap;
 }
 .settingsNav [aria-pressed='true'] {
-  background: #fff;
+  background: var(--surface);
   color: var(--blue);
   box-shadow: 0 1px 3px #1c346021;
 }
@@ -436,7 +436,7 @@
   padding: 11px 12px;
 }
 .modeOptions [aria-pressed='false']:hover:not(:disabled) {
-  background: #f5f7fc;
+  background: var(--inset-bg);
 }
 #modePane button:disabled {
   opacity: 0.85;
@@ -447,7 +447,7 @@
   font-size: 12px;
   line-height: 1.5;
   border-top: 1px solid var(--line);
-  color: #a85408;
+  color: var(--warn);
 }
 @media (max-width: 380px) {
   .settingsNav button svg {
@@ -459,67 +459,11 @@
   }
 }
 #rolePane .roleLine output {
+  white-space: normal;
   font-size: 13px;
   color: var(--sub);
   text-align: right;
   overflow-wrap: anywhere;
-}
-.roleLine {
-  display: grid;
-  grid-template-columns: 17px max(60px, 22%) minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  font-weight: 520;
-  min-height: 50px;
-}
-.roleLine > svg {
-  color: var(--sub);
-}
-.roleLine span {
-  min-width: 0;
-  position: relative;
-}
-.roleLine span svg {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  right: 11px;
-  pointer-events: none;
-}
-.roleLine select {
-  width: 100%;
-  border: 1px solid var(--line);
-  background: white;
-  border-radius: 9px;
-  min-width: 0;
-  cursor: pointer;
-  display: block;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 450;
-  line-height: 1.45;
-  color: #334465;
-  appearance: none;
-  padding: 8px 30px 8px 11px;
-  text-overflow: ellipsis;
-}
-.roleLine[data-edited] select,
-.roleLine select:enabled:hover {
-  border-color: #91a5ef;
-  color: var(--blue);
-}
-.roleLine select:focus-visible {
-  outline: 2px solid #6484ef;
-}
-.roleLine select:disabled {
-  cursor: default;
-  background: var(--paper);
-  opacity: 1;
-  color: #485b7b;
-  padding-right: 8px;
-}
-.roleLine select:disabled + svg {
-  display: none;
 }
 #budgetWarning {
   display: flex;
@@ -527,11 +471,11 @@
   justify-content: center;
   gap: 10px;
   padding: 4px 14px;
-  color: #89500e;
-  background: #fff6e5;
+  color: var(--warn);
+  background: var(--warning-bg);
   font-size: 13px;
   line-height: 1.55;
-  box-shadow: 0 1px #e8d2a7;
+  box-shadow: 0 1px var(--edge);
   z-index: 3;
 }
 #budgetWarning button {
@@ -544,7 +488,7 @@
   padding: 5px 7px;
 }
 #budgetWarning button:hover {
-  background: #faeaca;
+  background: var(--mark);
 }
 #budgetWarning .icon {
   width: 27px;
@@ -558,10 +502,6 @@
     gap: 4px;
     font-size: 12px;
     padding: 4px 6px;
-  }
-  .roleLine {
-    gap: 5px;
-    font-size: 13px;
   }
   .settingsNav button {
     font-size: 13px;
@@ -592,7 +532,7 @@
   appearance: none;
   text-align: center;
   opacity: 1;
-  color: #485b7b;
+  color: var(--secondary);
 }
 
 @media (max-width: 385px) {

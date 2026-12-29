@@ -1,5 +1,5 @@
 // The launcher and the workspace operate the same installer and render the same state.
-import { mathlibMeter, mathlibStages, renderMathlib } from './mathlib.js'
+import { installFailure, mathlibMeter, renderMathlib } from './mathlib.js'
 import { t } from './i18n.js'
 export const esc = (s) =>
   String(s ?? '')
@@ -125,12 +125,6 @@ const titles = {
   verify: t('请重新安装或检查工具链版本。', 'Check the toolchain version and reinstall.'),
   download: t('下载未完成，请确认网络连接后重试。', 'Check your connection and resume the download.'),
 }
-const reasons = {
-  locked: t('文件被占用', 'File in use'),
-  space: t('磁盘空间不足', 'Disk full'),
-  access: t('无访问权限', 'Access denied'),
-  network: t('下载连接失败', 'Download failed'),
-}
 const mb = (v) => (v / 1048576).toFixed(1) + ' MB'
 export function packageInfo(r) {
   const hints = r.version ? [esc(r.version)] : []
@@ -145,6 +139,22 @@ export function packageInfo(r) {
   }
   return hints.join('  /  ')
 }
+function codexChoices(r, busy) {
+  const ready = r.status === 'ready'
+  const managed = r.source === 'managed'
+  const choice = (key, label, selected) =>
+    `<button type="button" data-do="${key}" aria-pressed="${selected}" ${busy || selected ? 'disabled' : ''}>${selected ? icon('check', 15) : ''}${label}</button>`
+  const device = r.has_local
+    ? choice('codex-local', t('使用本机', 'Use local'), ready && !managed)
+    : choice('check', t('检测本机', 'Find local'), false)
+  const separate =
+    ready && managed
+      ? choice('codex-managed', t('独立版', 'Managed'), true)
+      : r.has_managed && !managed
+        ? choice('codex-managed', t('使用独立版', 'Use managed'), false)
+        : choice(ready ? 'codex-managed' : 'install-codex', t('安装独立版', 'Install managed'), false)
+  return `<div class="codexSource" role="group" aria-label="${t('Codex 来源', 'Codex source')}">${device}${separate}</div>`
+}
 function packageRow([key, [name, info]], env) {
   const r = env?.rows[key] || { status: 'checking' }
   const busy = ['installing', 'verifying', 'unpacking'].includes(r.status)
@@ -152,29 +162,19 @@ function packageRow([key, [name, info]], env) {
   let action = ''
   const hints = packageInfo(r)
   if (r.status === 'ready' && hints) info = hints
-  if (r.switch_failed) info += t('。切换失败，已保留原版本。', ' Switch failed. Previous version retained.')
+  if (key === 'codex' && r.status === 'missing' && r.has_local === false)
+    info = t('未检测到本机 Codex', 'No local Codex found')
+  if (r.switch_failed) info += t('。切换失败，已保留原版本。', '. Switch failed. Previous version retained.')
   if (r.blocked_by?.length) {
     const names = r.blocked_by.map(packageName)
     info = t('等待 ' + names.join('、') + ' 准备完成', 'Waiting for required components')
   }
   if (r.code === 'probe') {
     info = t('暂时无法检测 Codex', 'Codex check unavailable')
-    action = btn('check', t('重新检测', 'Check again'), 'mini', env?.busy)
   } else if (r.status === 'incompatible') {
     info = t('未通过会话隔离检查', 'Session isolation check failed')
-    action = btn('install-' + key, t('更新', 'Update'), 'mini', env?.busy)
   } else if (r.status === 'ready') {
     action = state(icon('check', 17) + t('就绪', 'Ready'))
-    if (key === 'codex' && r.source) {
-      if (r.source !== 'managed')
-        action += btn(
-          'codex-managed',
-          r.has_managed ? t('切换到独立版', 'Use managed CLI') : t('安装独立版', 'Install isolated CLI'),
-          'mini',
-          env.busy,
-        )
-      else if (r.has_local) action += btn('codex-local', t('复用本机', 'Use local CLI'), 'mini', env.busy)
-    }
   } else if (r.status === 'queued') {
     info = t('等待前置组件完成后开始', 'Waiting for required components')
     action = state(t('待开始', 'Queued'))
@@ -191,7 +191,7 @@ function packageRow([key, [name, info]], env) {
             : t('安装中', 'Installing')
     action = state((r.paused ? '' : spin) + text, 'running')
     if (r.total) info = mb(r.done) + ' / ' + mb(r.total) + (r.paused ? '' : ' ' + mb(r.speed) + '/s')
-    if (key === 'lean')
+    if (key === 'lean' && !r.paused)
       info =
         r.status === 'verifying'
           ? 'example (n : Nat) : n + 0 = n := rfl'
@@ -205,11 +205,8 @@ function packageRow([key, [name, info]], env) {
     }
   } else {
     if (r.code) {
-      const exit = Number.isInteger(r.exit_code) ? t('退出码 ', 'Exit code ') + r.exit_code : ''
-      const stage = key === 'mathlib' && mathlibStages[r.stage]
-      const summary = stage ? stage + t('失败', ' failed') : titles[r.code] || titles.download
-      const message = [summary, reasons[r.reason], exit].filter(Boolean)
-      info = `<span class="failure">${esc(message.join(' '))}</span>`
+      const message = installFailure(r, titles[r.code] || titles.download)
+      info = `<span class="failure">${esc(message)}</span>`
     }
     const retry = r.code === 'lean_check'
     action = btn(
@@ -225,6 +222,8 @@ function packageRow([key, [name, info]], env) {
       env?.busy,
     )
   }
+  if (key === 'codex' && ['ready', 'missing', 'incompatible', 'error'].includes(r.status))
+    action = codexChoices(r, env.busy)
   const meter = mathlib
     ? mathlibMeter
     : busy

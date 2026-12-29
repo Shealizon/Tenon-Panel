@@ -17,7 +17,7 @@
   --rail: 180px;
   width: min(804px, 100% - 28px);
   height: min(570px, 88dvh);
-  background: linear-gradient(to right, #f7f9fd var(--rail), white var(--rail));
+  background: linear-gradient(to right, var(--paper) var(--rail), var(--surface) var(--rail));
 }
 #pilotModal[open]:has(.cnTabs) {
   display: grid;
@@ -62,10 +62,10 @@
   white-space: nowrap;
 }
 #pilotModal .cnSaved {
-  color: #087760;
+  color: var(--green);
 }
 #pilotModal:has(.cnScroll[data-page='project']) .cnSaved {
-  color: var(--muted);
+  color: var(--sub);
 }
 .cnTabs {
   grid-row: 2 / -1;
@@ -86,7 +86,7 @@
   padding: 0 11px;
   min-height: 40px;
   gap: 10px;
-  color: #43516b;
+  color: var(--secondary);
   font-size: 14px;
   font-weight: 500;
   transition:
@@ -105,10 +105,10 @@
   display: none;
 }
 .cnTabs button:hover {
-  background: #edf1f8;
+  background: var(--inset-bg);
 }
 .cnTabs button[aria-pressed='true'] {
-  background: #e8eeff;
+  background: var(--soft);
   color: var(--blue);
   font-weight: 600;
 }
@@ -167,7 +167,7 @@
   text-decoration: none;
   font-size: 14px;
   color: var(--ink);
-  border-bottom: 1px solid #e9edf4;
+  border-bottom: 1px solid var(--line);
   font-weight: 450;
 }
 .cnScroll :is(button, a).cnLine:hover {
@@ -246,7 +246,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 3px;
-  background: #f0f3f9;
+  background: var(--inset-bg);
   border-radius: 11px;
   margin-bottom: 12px;
 }
@@ -263,7 +263,7 @@
 .cnModes button[aria-pressed='true'] {
   color: var(--blue);
   font-weight: 600;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 4px #17244918;
 }
 .cnTools .row,
@@ -278,7 +278,7 @@
   min-height: 70px;
   padding: 10px 0;
   gap: 14px;
-  border-bottom: 1px solid #e9edf4;
+  border-bottom: 1px solid var(--line);
 }
 .cnTools .copy {
   flex: 1;
@@ -317,7 +317,7 @@
   line-height: 1.5;
 }
 .cnTools .failure {
-  color: #b1323a;
+  color: var(--refuted);
 }
 .cnTools .ops {
   flex-direction: column;
@@ -340,7 +340,7 @@
 }
 .cnTools .mini:hover,
 .spaceFoot .inline .mini:hover {
-  background: #e4ebff;
+  background: var(--highlight);
 }
 #pilotModal .spaceFoot:has(.cnCheck, .inline) small,
 .spaceFoot .inline {
@@ -362,7 +362,7 @@
   color: var(--blue);
 }
 .cnScroll .cnConnection {
-  border-bottom: 1px solid #e9edf4;
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   padding-inline: 0;
 }
@@ -381,7 +381,8 @@
 }
 .cnScroll:has(#cnDefault) {
   padding-block: 11px 12px;
-  --label: 99px;
+  --role-name: 94px;
+  --label: calc(17px + var(--role-name) + 2 * 8px);
 }
 .cnScroll:has(#cnDefault) .spaceField {
   margin-bottom: 8px;
@@ -415,7 +416,7 @@
   color: var(--sub);
 }
 .cnScroll :is(input, button, summary):focus-visible {
-  outline: 2px solid #809afa;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .cnScroll .spaceField {
@@ -441,7 +442,7 @@
   width: fit-content;
   padding: 3px;
   gap: 2px;
-  background: #eff3fa;
+  background: var(--inset-bg);
   border-radius: 10px;
   margin-top: 2px;
 }
@@ -463,7 +464,7 @@
   color: var(--blue);
 }
 .cnStorage button[aria-pressed='true'] {
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 4px #23478920;
 }
 .cnKeyLabel > button {
@@ -502,7 +503,7 @@
   padding-inline: 15px;
 }
 #pilotModal [data-action='delete'] {
-  color: #b83942;
+  color: var(--refuted);
 }
 .cnConnection {
   display: flex;
@@ -532,7 +533,7 @@
   align-items: center;
   gap: 5px;
   white-space: nowrap;
-  color: #087760;
+  color: var(--green);
   font-size: 12px;
 }
 .cnActive:before {
@@ -622,14 +623,14 @@
   padding: 8px 14px;
   border-radius: 9px;
   color: var(--blue);
-  background: #e9eeff;
+  background: var(--soft);
   text-decoration: none;
 }
 .cnLogin a:hover {
-  background: #dce5ff;
+  background: var(--highlight);
 }
 .cnLogin a:focus-visible {
-  outline: 2px solid #809afa;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .cnMismatch {
@@ -638,7 +639,7 @@
 }
 button.cnConnection:hover {
   color: var(--blue);
-  background: #f3f6fc;
+  background: var(--inset-bg);
 }
 button.cnConnection:hover span {
   color: inherit;
@@ -718,34 +719,6 @@ button.cnConnection:hover span {
 .cnEfforts label {
   gap: 4px;
 }
-.cnScroll .roleLine {
-  display: grid;
-  grid-template-columns: 17px 66px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  font-weight: 520;
-  min-height: 50px;
-}
-.cnScroll .roleLine > svg {
-  color: var(--sub);
-}
-.modelRoute {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 6px;
-}
-.roleLine .modelRoute .tnChoice {
-  font-size: 13px;
-  gap: 7px;
-  padding-inline: 10px 12px;
-}
-.roleLine .modelRoute .tnChoice:disabled {
-  gap: 0;
-}
-.roleLine .modelRoute .tnChoice:disabled:after {
-  display: none;
-}
 #rolePane .budgetFoot p {
   flex: 1;
   line-height: 1.45;
@@ -754,7 +727,7 @@ button.cnConnection:hover span {
   #pilotModal:has(.cnTabs) {
     --pad: 18px;
     --rail: 0px;
-    background: white;
+    background: var(--surface);
   }
   #pilotModal:has(.cnTabs) .spaceHead {
     border-bottom: 1px solid var(--line);
@@ -789,7 +762,7 @@ button.cnConnection:hover span {
     padding-inline: 12px;
   }
   #pilotModal .cnTabs button:is(:hover, :focus-visible) {
-    background: #edf2ff;
+    background: var(--soft);
     color: var(--blue);
   }
   .cnTabs button svg {
@@ -809,6 +782,9 @@ button.cnConnection:hover span {
     font-size: 16px;
     margin-left: 3px;
   }
+  .cnScroll[data-page='feedback'] {
+    scroll-padding-top: 110px;
+  }
   .cnScroll {
     padding-top: 11px;
   }
@@ -820,17 +796,9 @@ button.cnConnection:hover span {
   #pilotModal:has(.cnTabs) {
     --pad: 12px;
   }
-  .roleLine > svg {
-    display: none;
-  }
-  .cnScroll .roleLine,
-  #rolePane .roleLine {
-    grid-template-columns: 60px minmax(0, 1fr);
-    gap: 6px;
-    font-size: 13px;
-  }
   .cnScroll:has(#cnDefault) {
-    --label: 66px;
+    --role-name: 86px;
+    --label: calc(var(--role-name) + 6px);
   }
   #pilotModal .cnScroll,
   #pilotModal .cnLine,
@@ -889,7 +857,270 @@ button.cnConnection:hover span {
   :root:lang(en) .cnPair #cnLimit {
     width: 65%;
   }
-  :root:lang(en) .cnScroll:has(#cnDefault) {
-    --label: 90px;
+}
+.cnScroll[data-page='feedback'] {
+  padding-top: 0;
+  scroll-padding-top: 62px;
+}
+.cnFeedback {
+  font-size: var(--text-ui);
+  color: var(--sub);
+  container-type: inline-size;
+}
+.fbTools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  padding: 8px 0 12px;
+}
+.fbTools :is(input, select),
+.fbForm :is(input, textarea, select) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 7px 9px;
+  font: inherit;
+}
+.fbTools :is(input, select, .tnChoice) {
+  background: var(--surface);
+}
+.fbRows details {
+  border-bottom: 1px solid var(--line);
+}
+.fbRows summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 13px 0;
+}
+.fbRows summary::-webkit-details-marker {
+  display: none;
+}
+.fbRows summary span:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.fbRows summary :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fbRows summary b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.fbRows summary small {
+  font-size: 12px;
+  margin-top: 5px;
+}
+.fbRows :is(summary:hover, details[open] summary) b,
+.fbStatus {
+  color: var(--blue);
+}
+.fbStatus {
+  font-size: 12px;
+}
+.fbRows details[open] b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fbRows details[open] summary svg {
+  transform: rotate(180deg);
+}
+.fbDetail {
+  padding: 0 0 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.fbDetail p {
+  white-space: pre-wrap;
+  margin: 0 0 10px;
+  color: var(--ink2);
+}
+.fbDetail p b {
+  font-weight: 550;
+}
+.fbShots {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.fbShots button {
+  padding: 0;
+  cursor: zoom-in;
+}
+.fbShots img {
+  width: 74px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+@container (max-width:380px) {
+  .fbTools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  }
+  .fbTools :is(input, select) {
+    padding-inline: 5px;
+  }
+  .fbForm .fbActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fbForm .fbActions button {
+    width: 100%;
+    justify-content: center;
+  }
+  .fbActions select:only-of-type {
+    grid-column: 1/-1;
+  }
+  .fbForm .fbActions .primary {
+    min-width: 0;
+  }
+  .fbTools [data-add] {
+    padding: 4px;
+  }
+  .fbTools input {
+    grid-column: 1/-1;
+  }
+}
+
+.fbForm {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 14px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.fbForm label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fbForm textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.55;
+}
+.fbForm button {
+  justify-self: start;
+}
+.fbForm [role='alert'] {
+  color: var(--refuted);
+}
+.fbMore:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
+.fbActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fbActions [data-cancel] {
+  margin-inline-start: auto;
+}
+.fbActions .primary {
+  padding: 7px 14px;
+  min-height: 34px;
+}
+.fbEditor:has(form) > button {
+  display: none;
+}
+.fbEvent {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.fbEvent small {
+  color: var(--sub);
+  font-size: 12px;
+}
+.fbEvent .subtle {
+  font-size: 12px;
+  margin-inline-start: 6px;
+}
+.fbEvent blockquote {
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--line);
+  margin: 8px 0;
+  color: var(--sub);
+}
+
+.cnScroll[data-page='appearance'] h4 {
+  font-size: 14px;
+  font-weight: 580;
+  margin: 14px 0 10px;
+}
+.cnPalettes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.cnPalettes button {
+  flex-direction: column;
+  gap: 7px;
+  border: 1px solid var(--line);
+  padding: 6px 6px 9px;
+  font-size: 13px;
+  color: var(--secondary);
+  border-radius: 12px;
+}
+.cnPalettes i {
+  width: 100%;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background:
+    radial-gradient(ellipse at var(--origin), var(--glow), transparent 80%),
+    radial-gradient(ellipse at var(--end), var(--echo), transparent 85%), var(--inset-bg);
+}
+.cnPalettes svg {
+  visibility: hidden;
+  padding: 3px;
+  color: white;
+  width: 23px;
+  height: 23px;
+  background: var(--day);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+.cnPalettes [aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
+.cnScroll .cnPalettes button:focus-visible {
+  outline-offset: 3px;
+  outline-color: var(--ink);
+}
+.cnPalettes [aria-pressed='true'] svg {
+  visibility: visible;
+}
+.cnScroll .cnMotion {
+  cursor: pointer;
+  border-block: 1px solid var(--line);
+}
+.cnScroll .cnMotion input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cnScroll .cnMotion span > small {
+    display: none;
   }
 }

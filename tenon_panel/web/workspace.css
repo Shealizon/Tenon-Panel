@@ -18,7 +18,7 @@ header .pilotActions {
   flex: none;
 }
 header .pilotActions button {
-  color: #34435d;
+  color: var(--secondary);
   font-size: 14px;
   padding: 9px 12px;
   white-space: nowrap;
@@ -80,7 +80,13 @@ body[data-page='home'] header .panelLink span {
     font-size: 13px;
   }
 }
-.tools:has(#pilotToolbar .panelLink:is(:hover, :focus-visible)) .panelLinks {
+header #pilotToolbar button[aria-expanded='true'] {
+  color: var(--blue);
+}
+.tools:has(#pilotToolbar [aria-expanded='true']) .panelLinks .panelLink {
+  --open: 0;
+}
+.tools:has(#pilotToolbar [aria-expanded='true']) .panelLinks {
   --caption: 0px;
 }
 body:has(#pilotToolbar [data-pilot='preferences']) #dock #settings {
@@ -201,7 +207,7 @@ body:has(#settings[data-draft]) #pilotToolbar [data-pilot='preferences'] {
 }
 body[data-page='home'] #stage {
   padding: 0 18px;
-  background: radial-gradient(ellipse 65% 65% at 50% 39%, white 20%, transparent);
+  background: radial-gradient(ellipse 65% 65% at 50% 39%, var(--surface) 20%, transparent);
 }
 #pilotHome {
   --gut: 8px;
@@ -270,10 +276,8 @@ body[data-page='home'] #stage {
     border-color 0.18s;
 }
 #pilotHome #ownerComposeBox:focus-within {
-  border-color: #91a8ff;
-  box-shadow:
-    0 9px 38px #4561df11,
-    0 0 0 3px #4264fa0a;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--soft);
 }
 #pilotHome #ownerText {
   flex: 1;
@@ -290,7 +294,7 @@ body[data-page='home'] #stage {
   outline: none;
 }
 #pilotHome #ownerText::placeholder {
-  color: #7283a0;
+  color: var(--sub);
 }
 #pilotHome .ownerTools {
   align-items: flex-end;
@@ -335,19 +339,19 @@ body[data-page='home'] #stage {
   line-height: 1.35;
   font-size: 13px;
   font-weight: 500;
-  color: #415779;
+  color: var(--secondary);
   padding: 9px 13px;
-  background: #edf2fb;
+  background: var(--inset-bg);
   border-radius: 11px;
 }
 #pilotSuggestions button:hover,
 #pilotReplies button:hover,
 .pilotChoice button:hover {
-  background: #e2eaff;
+  background: var(--highlight);
   color: var(--blue-dark);
 }
 #pilotSuggestions svg {
-  color: #546fab;
+  color: var(--sub);
 }
 #homePrompts {
   width: min(560px, 96%);
@@ -356,7 +360,7 @@ body[data-page='home'] #stage {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px 10px;
 }
-#homePrompts[hidden] {
+#pilotHome.pilotLanding #homePrompts[hidden] {
   /* Keep the composer anchored while input attachments hide suggestions. */
   display: grid !important;
   visibility: hidden;
@@ -365,8 +369,8 @@ body[data-page='home'] #stage {
 #homePrompts button {
   justify-content: center;
   padding: 9px 14px;
-  border: 1px solid #e2e8f3;
-  background: rgba(255, 255, 255, 0.66);
+  border: 1px solid var(--line);
+  background: var(--glass);
   min-height: 38px;
   color: var(--sub);
   font-weight: 460;
@@ -379,8 +383,8 @@ body[data-page='home'] #stage {
 }
 #homePrompts button:is(:hover, :focus-visible) {
   color: var(--blue-dark);
-  background: #eaf0ff;
-  border-color: #c9d5f3;
+  background: var(--soft);
+  border-color: var(--accent-line);
 }
 #pilotRecent .psHead > div {
   display: flex;
@@ -477,7 +481,7 @@ body[data-page='home'] #stage {
   margin-right: 6px;
 }
 .pilotProjectSources button:is(:hover, :focus-visible) {
-  background: #dee9ff;
+  background: var(--highlight);
 }
 #pilotRecent {
   width: min(648px, 98%);
@@ -511,7 +515,7 @@ body[data-page='home'] #stage {
 #threadList > div:hover,
 #threadList > div[data-here='true'],
 .pilotHits button:hover {
-  background: #ebf1ffb0;
+  background: var(--soft);
 }
 #pilotPanel {
   flex: 1;
@@ -603,10 +607,6 @@ body[data-page='home'] #stage {
   display: flex;
   margin: 0 auto 15px;
 }
-#ownerList .chatBody {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
 .pilotChoice {
   flex-wrap: wrap;
   margin-top: 12px;
@@ -630,7 +630,7 @@ body[data-page='home'] #stage {
   border-radius: 10px;
 }
 #pilotReplies button:hover {
-  border-color: #d5dff5;
+  border-color: var(--line);
   color: var(--blue);
   background: var(--soft);
 }
@@ -640,7 +640,7 @@ body[data-page='home'] #stage {
   border: 1px solid var(--line);
   border-radius: 14px;
   overflow: hidden;
-  background: white;
+  background: var(--surface);
   font-size: 14px;
 }
 .pilotHits .hitHead {
@@ -712,7 +712,7 @@ body[data-page='home'] #stage {
 }
 .pilotLink:hover,
 .pilotEdit .subtle:hover {
-  background: #e1e9ff;
+  background: var(--highlight);
 }
 .pilotEdit .proposalValues {
   font-size: 14px;
@@ -801,7 +801,7 @@ body[data-page='home'] #stage {
     0 22px 80px #11285224,
     0 2px 8px #1128520a;
   border-radius: 19px;
-  background: white;
+  background: var(--surface);
 }
 .spaceModal[open] {
   display: flex;
@@ -835,7 +835,9 @@ body[data-page='home'] #stage {
   padding-right: 12px;
 }
 .spaceHead h2 {
-  font-size: 16px;
+  font-size: var(--text-heading);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-heading);
   gap: 9px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -880,12 +882,14 @@ body[data-page='home'] #stage {
   max-width: 63%;
 }
 .spaceModal
-  :is(select, input:not([type='radio'], [type='checkbox'], [type='search'])):not(:where(#budgetPanel *)) {
+  :is(select, input:not([type='radio'], [type='checkbox'], [type='search'])):not(
+    :where(#budgetPanel *, [data-pdf-reader] *)
+  ) {
   min-width: 0;
   font: inherit;
   color: inherit;
   padding: 8px 10px;
-  border: 1px solid #d8e1ee;
+  border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--paper);
 }
@@ -896,7 +900,7 @@ body[data-page='home'] #stage {
   width: 100px;
 }
 .spaceError {
-  color: #b83942;
+  color: var(--refuted);
   font-size: 13px;
   margin-top: 9px;
 }
@@ -908,7 +912,7 @@ body[data-page='home'] #stage {
   font: inherit;
   min-width: 0;
   flex: 1;
-  border: 1px solid #d8e1ee;
+  border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--paper);
   padding: 9px 11px;
@@ -928,7 +932,7 @@ body[data-page='home'] #stage {
   height: 420px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   box-shadow:
     0 12px 42px #2335591c,
@@ -1128,7 +1132,7 @@ body[data-page='home'] #stage {
     z-index: 1;
   }
   html[data-handoff]::view-transition-image-pair(commission) {
-    background: white;
+    background: var(--surface);
     border-radius: 16px;
     overflow: hidden;
     box-shadow: 0 0 0 1px var(--line);
@@ -1225,6 +1229,15 @@ body[data-page='home'] #stage {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+#ownerClips [data-pilot='recoverDraft'] {
+  width: auto;
+  gap: 5px;
+  color: var(--blue);
+  font-size: inherit;
+}
+.pilotIntro small span {
+  white-space: nowrap;
+}
 .pilotIntro small {
   font-size: 13px;
   line-height: 1.5;
@@ -1304,10 +1317,10 @@ body[data-page='home'] #stage {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 1px solid #cbd4e3;
+  border: 1px solid var(--edge);
 }
 .curatorProgress li.passed i {
-  background: #e5f6ef;
+  background: var(--positive-bg);
   color: var(--green);
   border-color: transparent;
 }
@@ -1316,7 +1329,7 @@ body[data-page='home'] #stage {
   font-weight: 600;
 }
 .curatorProgress li.active i {
-  border: 4px solid #e2eaff;
+  border: 4px solid var(--line);
   background: var(--blue);
 }
 .ctPhase {
@@ -1339,7 +1352,7 @@ body[data-page='home'] #stage {
   padding: 17px;
   border-radius: 15px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   box-shadow: 0 3px 14px #1e468307;
 }
 .ctResult .ctTitle,
@@ -1352,7 +1365,7 @@ body[data-page='home'] #stage {
 .ctResult .chatBody,
 .ctResult p {
   font-size: 14px;
-  color: #435371;
+  color: var(--secondary);
   line-height: 1.75;
   margin-top: 7px;
 }
@@ -1455,7 +1468,7 @@ body[data-page='home'] #stage {
 }
 .ctNotice {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   border-radius: 15px;
   padding: 4px;
   pointer-events: auto;
@@ -1521,7 +1534,7 @@ body[data-page='home'] #stage {
   max-width: 100%;
   margin-top: 12px;
   font-size: 14px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 15px 17px;
@@ -1530,8 +1543,7 @@ body[data-page='home'] #stage {
 }
 .researchPaper > div,
 .paperActions span,
-.commissionCard :is(.draftButtons, .commissionFiles, .commissionDiff, summary),
-.commissionFiles > span {
+.commissionCard :is(.draftButtons, .commissionFiles, .commissionDiff, summary) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1680,6 +1692,7 @@ body[data-page='home'] #stage {
 }
 .commissionCard .draftButtons .subtle {
   color: var(--sub);
+  white-space: nowrap;
 }
 @container (max-width:350px) {
   .paperActions [data-pilot='suggest'] {
@@ -1690,6 +1703,16 @@ body[data-page='home'] #stage {
   }
   .commissionCard .draftButtons {
     gap: 3px;
+  }
+}
+
+@container (max-width:260px) {
+  .commissionCard .commissionVersion,
+  .commissionCard .draftButtons .primary svg {
+    display: none;
+  }
+  .commissionCard .draftButtons .primary {
+    padding-inline: 8px;
   }
 }
 
@@ -1752,7 +1775,7 @@ body[data-page='home'] #stage {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #a5b6d5;
+  background: var(--accent-line);
   margin-left: 4px;
 }
 .pilotProcess li + li::after {
@@ -1845,9 +1868,11 @@ button.pilotImage img {
   border-radius: 7px;
 }
 .photoClip [data-delete]:hover {
-  background: #e6edfc;
+  background: var(--inset-bg);
 }
 .pictureZoom {
+  max-width: 93vw;
+  max-height: 85dvh;
   padding: 0;
   border: 0;
   overflow: visible;
@@ -1858,7 +1883,32 @@ button.pilotImage img {
   background: #0f1830c9;
   backdrop-filter: blur(6px);
 }
+.pictureFrame {
+  max-width: 93vw;
+  max-height: 85dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+}
+.pictureFrame.original img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+.pictureZoom output {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #0f1830b3;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .pictureZoom img {
+  cursor: zoom-in;
   display: block;
   max-width: 93vw;
   max-height: 85dvh;
@@ -1866,7 +1916,7 @@ button.pilotImage img {
   border-radius: 10px;
 }
 .pictureZoom button {
-  background: white;
+  background: var(--surface);
   position: fixed;
   top: 12px;
   right: 12px;
@@ -1890,7 +1940,7 @@ small.feedbackReceipt {
   align-items: center;
   gap: 6px;
   margin-top: 8px;
-  color: var(--green, #068569);
+  color: var(--green);
   font-size: 13px;
 }
 .feedbackCard > div:last-child {
@@ -1913,7 +1963,7 @@ small.feedbackReceipt {
   line-height: 1.5;
   min-height: 64px;
   border-radius: 9px;
-  border: 1px solid #d8e1ee;
+  border: 1px solid var(--line);
   resize: vertical;
   background: var(--paper);
   color: inherit;
@@ -1950,7 +2000,7 @@ small.feedbackReceipt {
   width: 100%;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #f9fbff;
+  background: var(--paper);
   resize: vertical;
   height: clamp(140px, 24dvh, 220px);
 }
@@ -1977,11 +2027,14 @@ small.feedbackReceipt {
   font-weight: 550;
   list-style: none;
 }
+#revisionSheet [data-past] summary b {
+  overflow-wrap: anywhere;
+}
 #revisionSheet summary::-webkit-details-marker {
   display: none;
 }
 #revisionSheet :is(summary, .revRow, label):hover {
-  background: #f1f5fc;
+  background: var(--inset-bg);
 }
 #revisionSheet :is(.revRow, summary) small {
   margin-left: auto;
@@ -2013,6 +2066,11 @@ small.feedbackReceipt {
   font-size: 13px;
   color: var(--sub);
 }
+#reviewReuse small {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+#revisionSheet #reviewReuse[hidden],
 #revisionSheet .revOptions label[hidden] {
   display: none;
 }
@@ -2026,7 +2084,24 @@ small.feedbackReceipt {
 #revisionSheet .revItem + .revItem {
   border-top: 1px solid var(--line);
 }
+#revEarlier .revItem > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#revEarlier [role='status']:not(:empty),
+#revEarlier .revSelected {
+  display: block;
+  padding: 10px 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+#revEarlier .revSelected {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
 #revisionSheet .revOptions {
+  /* Keep the visually hidden select inside the scrolling form on Tab. */
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2038,8 +2113,12 @@ small.feedbackReceipt {
 }
 #revisionSheet textarea:focus-visible,
 #revisionSheet input[type='search']:focus-visible {
-  outline: 2px solid #6589ff;
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+#revisionSheet .revOptions :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 #revisionSheet input[type='checkbox'] {
   accent-color: var(--blue);
@@ -2073,6 +2152,19 @@ small.feedbackReceipt {
 .sources button[data-earlier]:hover {
   text-decoration: underline;
 }
+#revisionSheet .revFilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#revisionSheet .revFilter input {
+  min-width: 0;
+}
+#revisionSheet .revEmpty {
+  color: var(--sub);
+  text-align: center;
+}
 #revisionSheet input[type='search'] {
   width: 100%;
   padding: 8px 10px;
@@ -2088,7 +2180,7 @@ small.feedbackReceipt {
   margin: 6px 0 12px;
 }
 #revisionSheet pre {
-  background: #f7f9ff;
+  background: var(--paper);
   padding: 12px;
   border-radius: 10px;
   font:
@@ -2098,6 +2190,9 @@ small.feedbackReceipt {
 #revisionSheet .spaceFoot {
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
+}
+#revisionSheet [data-rv='discard'] {
+  color: var(--refuted);
 }
 @media (max-width: 560px) {
   #revisionSheet .revItem .revOptions {
@@ -2266,7 +2361,7 @@ details.pilotFold {
   z-index: 250;
   gap: 6px;
   padding: 7px 12px;
-  color: white;
+  color: var(--surface);
   background: var(--ink);
   border-radius: 10px;
   box-shadow: 0 4px 18px #1024562e;
@@ -2295,7 +2390,7 @@ details.pilotFold {
 #ownerHistory .quoteChip {
   max-width: min(100%, 30em);
   border: 1px solid var(--line);
-  border-inline-start: 3px solid #8096ef;
+  border-inline-start: 3px solid var(--accent-line);
   border-radius: 6px 10px 10px 6px;
   background: var(--paper);
 }
@@ -2375,5 +2470,59 @@ details.pilotFold {
     position: absolute;
     right: 0;
     bottom: calc(100% + 4px);
+  }
+}
+
+.pictureZoom button.pictureStep {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pictureZoom output + button.pictureStep {
+  left: 12px;
+  right: auto;
+  transform: translateY(-50%) rotate(180deg);
+}
+@media (max-width: 640px) {
+  .pictureZoom button.pictureStep {
+    top: auto;
+    right: calc(50% - 84px);
+    bottom: 10px;
+    transform: none;
+  }
+  .pictureZoom output + button.pictureStep {
+    left: calc(50% - 84px);
+    transform: rotate(180deg);
+  }
+}
+
+/* Only the empty landing page has a moving layer. Nothing in the reader moves. */
+:root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding) {
+  isolation: isolate;
+}
+:root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 49% 53% at var(--origin), var(--glow), transparent),
+    radial-gradient(ellipse 46% 46% at var(--end), var(--echo), transparent);
+  opacity: 0.11;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding)::before {
+    animation: homeGlow 10s ease-in-out infinite alternate;
+  }
+  :root[data-home-motion] body[data-page='home'] #stage:has(#pilotHome.pilotLanding:focus-within)::before {
+    animation-play-state: paused;
+  }
+}
+@keyframes homeGlow {
+  from {
+    opacity: 0.08;
+  }
+  to {
+    opacity: 0.16;
   }
 }

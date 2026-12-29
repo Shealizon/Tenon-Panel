@@ -1,8 +1,10 @@
 import { apiFetch, t } from './i18n.js'
 // An import stays in the library or project where it began. Each entry commits separately, so a failed
 // download never rolls back a sibling or forces successful files to re-upload.
-import { formats, fileError, isPDF, readFiles } from './studio.js'
+import { attachmentDigest, formats, fileError, isPDF, readFiles, sizeLabel } from './studio.js'
+import { localDay, time } from './model.js'
 import { mathText } from './math.js'
+import { fold } from './search.js'
 
 async function upload(file) {
   const error = fileError([file])
@@ -19,14 +21,127 @@ async function upload(file) {
 }
 
 const isBib = (f) => /\.(bib|ris)$/i.test(f.name)
+const fileInfo = (file) => {
+  const date = file.lastModified
+  const parent = file.webkitRelativePath?.split('/').at(-2)
+  return [parent, sizeLabel(file.size), date && localDay(date) + ' ' + time(date).slice(0, 5)]
+    .filter(Boolean)
+    .join(' · ')
+}
+// Only read the start of a text file when two versions would look identical.
+async function heading(file) {
+  if (isPDF(file)) return ''
+  const text = await file.slice(0, 32768).text()
+  const name = text.match(/^[ \t]*(?:#\s+|\\title\s*(?:\[[^\]]*\])?\s*\{)([^\r\n]+)/m)?.[1] || ''
+  return name.replace(/\}.*$/, '').trim().slice(0, 160)
+}
+async function duplicate(rows, row) {
+  for (const other of rows) {
+    if (other.file?.name !== row.file.name || other.invalid) continue
+    const sameInfo = fileInfo(other.file) === fileInfo(row.file)
+    if (!sameInfo && other.file.size !== row.file.size) continue
+    other.hash ??= await attachmentDigest(other.file)
+    row.hash ??= await attachmentDigest(row.file)
+    if (other.hash === row.hash) return true
+    if (sameInfo) {
+      other.heading ??= await heading(other.file)
+      row.heading ??= await heading(row.file)
+    }
+  }
+  return false
+}
+
+function versions(rows, labels = rows.map((r) => r.heading)) {
+  const details = rows.map((r, i) => [labels[i], fileInfo(r.file)].filter(Boolean).join(' · '))
+  return details.map((s, i) => {
+    const hash = rows[i].hash
+    if (!hash || details.indexOf(s) === details.lastIndexOf(s)) return s
+    let n = 8
+    while (n < hash.length && rows.some((r, j) => j !== i && r.hash?.startsWith(hash.slice(0, n)))) n += 4
+    return s + ' · ' + hash.slice(0, n)
+  })
+}
+
+export async function bibliographyFile(file) {
+  if (!isBib(file) || file.size > 1024 ** 2)
+    throw new Error(t('请选择 1 MiB 以内的书目文件', 'Choose a citation file up to 1 MiB'))
+  return (await readFiles([file]))[0]
+}
+
+// Use the same Core diff for a batch conflict and a supplement from the reading view.
+export function reviewBibliography(esc, { changes }, { selection, supplement = false } = {}) {
+  const rows = changes.map(({ key, before, after, edited, linked, reason, restorable }) => {
+    const citation = (text) => esc(text.startsWith('[' + key + '] ') ? text.slice(key.length + 3) : text)
+    const checked = selection ? selection.has(key) : !edited && (!supplement || !before)
+    const action = restorable
+      ? t('人工校正 · 恢复跟随书目', 'Corrected · Restore from bibliography')
+      : edited
+        ? reason === 'ambiguous'
+          ? t('引用不唯一，保留原条目', 'Ambiguous citation, keeping entry')
+          : reason === 'source'
+            ? t('来源不同，保留原条目', 'Different source, keeping entry')
+            : t('保留当前条目', 'Keep current entry')
+        : before
+          ? t('替换', 'Replace')
+          : t('新增', 'Add')
+    return `<label>
+      <input type="checkbox" data-bib-key="${esc(key)}" ${edited && !restorable ? 'disabled' : checked ? 'checked' : ''} ${linked ? 'data-linked' : ''}>
+      <span><strong>${esc(key)}</strong> · ${action}${linked ? t(' · 已匹配', ' · Matched') : ''}
+      ${before && before !== after ? `<small>${t('原题录', 'Current')} · ${citation(before)}</small>` : ''}
+      <span>${citation(after)}</span></span></label>`
+  })
+  const ack = changes.some((c) => c.linked && (!c.edited || c.restorable))
+    ? `<label class="refBibAck"><input type="checkbox" data-bib-ack>${t('已核对替换后仍与原文献匹配', 'I verified the updated citations still match the same papers')}</label>`
+    : ''
+  return `<div class="refBibReview">${rows.join('') || t('已关联，无变化', 'Already linked, no changes')}${ack}</div>`
+}
+
+export function reviewedBibliography(container, preview) {
+  const selected = new Set(
+    Array.from(container.querySelectorAll('[data-bib-key]:checked:enabled'), (box) => box.dataset.bibKey),
+  )
+  const changes = preview.changes.filter((c) => selected.has(c.key))
+  const valid = !changes.some((c) => c.linked) || !!container.querySelector('[data-bib-ack]:checked')
+  const restore = changes.filter((c) => c.restorable).map((c) => c.key)
+  const added = changes.filter((c) => !c.before).length
+  const replaced = changes.length - added - restore.length
+  const label = [
+    added && t('新增 ', 'Add ') + added,
+    replaced && t('替换 ', 'Replace ') + replaced,
+    restore.length && t('恢复 ', 'Restore ') + restore.length,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const changed = new Set(preview.changes.map((c) => c.key))
+  const keys =
+    changed.size && !selected.size ? [] : preview.keys.filter((key) => !changed.has(key) || selected.has(key))
+  const payload = { keys, revision: preview.revision }
+  if (restore.length) {
+    keys.push(...restore)
+    payload.restore_keys = restore
+  }
+  return { selected, valid, label, payload }
+}
+
+// The server caps raw previews at 4000 characters. Never equate two truncated prefixes.
+function recordKeys({ text, title, year, authors, arxiv, doi, url }) {
+  const byline = JSON.stringify([title, year, authors])
+  const id = doi?.toLowerCase()
+  const exact = id || arxiv ? JSON.stringify([id, arxiv, url, byline]) : text?.length < 4000 ? text : ''
+  const hints = [id, arxiv, title && year && authors?.length && fold(byline)].filter(Boolean)
+  return { exact, hints }
+}
 const isLink = (x) => x.arxiv || /^https:\/\/.*\.pdf($|[?#])/i.test(x.url || '')
 const describe = (x) => [x.authors?.join(', '), x.year, x.arxiv || x.doi].filter(Boolean).join(' ')
 const statuses = {
   waiting: t('待识别', 'Pending'),
+  linked: t('已关联', 'Linked'),
   pending: t('识别中', 'Matching'),
   ready: t('已识别', 'Matched'),
   review: t('待确认', 'Needs confirmation'),
   existing: t('已存在', 'Already added'),
+  reused: t('已有正文', 'Existing text'),
+  attached: t('已补充原件', 'Original added'),
   failed: t('识别失败', 'No match'),
   adding: t('添加中', 'Adding'),
   done: t('已添加', 'Added'),
@@ -37,6 +152,44 @@ const queue = (item, status = 'ready', selected = true) => ({
   checked: !item.existing && selected,
 })
 const title = (x) => x.title || x.arxiv || x.doi || x.url || x.text || ''
+
+function bibVersions({ choices, cited_keys }) {
+  const keys = cited_keys || choices.flatMap((c) => c.keys)
+  const label = (c, key) => (c.keys.includes(key) ? c.titles.get(key) : '')
+  // Prefer a cited key with distinct titles to a citation simply missing from one edition.
+  const key =
+    keys.find((k) => new Set(choices.map((c) => label(c, k)).filter(Boolean)).size > 1) ||
+    keys.find((k) => choices.some((c) => label(c, k) !== label(choices[0], k))) ||
+    keys.find((k) => choices.some((c) => label(c, k)))
+  const labels = choices.map((c) => (key ? key + ' · ' + (label(c, key) || t('无此条目', 'No entry')) : ''))
+  return key && new Set(labels).size === choices.length ? labels : versions(choices, labels)
+}
+
+const unresolved = (r) => r.bibError || r.conflicts?.length
+const imported = (r) => ['done', 'attached', 'existing'].includes(r.status)
+const resultState = (r) => (r.status === 'existing' && r.file ? 'reused' : r.status)
+const unchanged = t('书目未更新', 'Bibliography unchanged')
+function associations(list) {
+  return [
+    ['added', t('新增关联', 'New links')],
+    ['updated', t('更新关联', 'Updated links')],
+    ['linked', t('已关联', 'Already linked')],
+  ].flatMap(([key, label]) => {
+    const n = list.reduce((sum, r) => sum + (r[key] || 0), 0)
+    return n ? [label + ' ' + n] : []
+  })
+}
+function summary(list) {
+  const stats = []
+  for (const state of ['pending', 'done', 'attached', 'reused', 'existing', 'review', 'failed']) {
+    const n = list.filter((r) => resultState(r) === state).length
+    if (n) stats.push((state === 'failed' ? t('失败', 'Failed') : statuses[state]) + ' ' + n)
+  }
+  stats.push(...associations(list))
+  const conflicts = list.filter((r) => unresolved(r) || r.skipped).length
+  if (conflicts) stats.push(unchanged + ' ' + conflicts)
+  return stats
+}
 const noteFields = `<label>${t('标题', 'Title')}<input name="title" maxlength="350" placeholder="${t('笔记标题', 'Note title')}"></label>
   <label>${t('正文', 'Text')}<textarea name="text" rows="7" placeholder="${t('粘贴原文或笔记', 'Paste text or notes')}"></textarea></label>`
 
@@ -49,6 +202,7 @@ export function installImporter(ctx) {
     btn,
     dialog,
     api,
+    bibliographyText,
     current,
     toast,
     view,
@@ -58,7 +212,7 @@ export function installImporter(ctx) {
     reload,
     runBatch,
   } = ctx
-  return function add(value = '', target = null) {
+  return function add(value = '', target = null, afterAdd = null) {
     const run = current(),
       tabs = target
         ? { upload: t('上传原件', 'Upload original') }
@@ -105,7 +259,7 @@ export function installImporter(ctx) {
         <div id="refNote" hidden>${noteFields}</div>
       </div>
       <div data-page="copy"><div id="refProjects"></div></div>
-      <div id="refTray" hidden><div class="refRow"><span id="refSummary" role="status"></span>${btn('toggleAll', t('全选', 'Select all'))}${btn('reset', t('清空', 'Clear'))}</div><div id="refEntries"></div></div>`,
+      <div id="refTray" hidden><div class="refRow"><span id="refSummary" role="status"></span>${btn('online', '')}${btn('toggleAll', t('全选', 'Select all'))}${btn('reset', t('清空', 'Clear'))}</div><div id="refEntries"></div></div>`,
       t('添加', 'Add'),
     )
     const form = $('refForm'),
@@ -124,14 +278,24 @@ export function installImporter(ctx) {
     const auto = $('refAuto').querySelector('input')
     const rows = () => data[tab]
     const chosen = () => rows().filter((r) => r.checked && r.status === 'ready')
+    const waiting = () => rows().filter((r) => r.status === 'waiting')
+    const online = tray.querySelector('[data-refs=online]')
+    const showDone = () =>
+      tab === 'upload' &&
+      rows().some(imported) &&
+      rows().every((r) => imported(r) || ['linked', 'waiting'].includes(r.status))
     function sync() {
       const list = rows(),
         ready = list.filter((r) => r.status === 'ready'),
         count = chosen().length
       const note = tab === 'identify' && asNote,
-        waiting = list.some((r) => r.status === 'waiting')
+        queued = waiting().length
       const lookupMode = tab === 'identify' && !note && !list.length
-      const detect = waiting || lookupMode
+      const detect = lookupMode || (queued && queued === list.length)
+      online.hidden = !queued || !!detect
+      const searchText = t('联网识别 ', 'Look up online · ') + queued + t(' 条', '')
+      online.textContent = searchText
+      online.title = t('仅联网查询待识别的书目题名或编号', 'Search online for pending titles or IDs only')
       const active = list.length > 0 && !note
       tray.hidden = !active
       form.querySelectorAll('[data-page]').forEach((el) => (el.hidden = el.dataset.page !== tab))
@@ -142,10 +306,7 @@ export function installImporter(ctx) {
       $('refNote').hidden = !note
       $('refLookup').hidden = note || active
       $('refDrop').hidden = active
-      $('refAuto').hidden = !(
-        note ||
-        (tab === 'upload' && (!list.length || list.some((r) => r.file && !r.invalid)))
-      )
+      $('refAuto').hidden = !(note || (tab === 'upload' && (!list.length || ready.some((r) => r.file))))
       $('refAuto').lastElementChild.textContent =
         tab === 'upload' && list.some((r) => !r.file)
           ? t('解析本地文件', 'Read local files')
@@ -154,22 +315,22 @@ export function installImporter(ctx) {
       toggle.textContent = count === ready.length ? t('取消全选', 'Deselect all') : t('全选', 'Select all')
       toggle.hidden = !ready.length
       tray.querySelector('[data-refs=reset]').hidden = tab === 'copy'
-      const stats = [
-        count
-          ? `${t('已选', 'Selected')} ${count}`
-          : `${t('共', 'Total')} ${list.length} ${t('项', 'items')}`,
-      ]
-      for (const k of ['pending', 'done', 'review', 'failed', 'existing']) {
-        const n = list.filter((r) => r.status === k).length
-        if (n) stats.push((k === 'failed' ? t('失败', 'Failed') : statuses[k]) + ' ' + n)
+      const stats = summary(list)
+      if (count) stats.unshift(t('已选 ', 'Selected ') + count)
+      if (!stats.length) stats.push(`${t('共', 'Total')} ${list.length} ${t('项', 'items')}`)
+      $('refSummary').textContent =
+        queued && detect ? t('按书目题名或编号联网查询', 'Search online by title or ID') : stats.join(' · ')
+      if (!busy && showDone()) {
+        primary.textContent = t('完成', 'Done')
+        primary.disabled = list.some(unresolved)
+        return
       }
-      $('refSummary').textContent = waiting
-        ? t('按书目题名或编号联网查询', 'Search online by title or ID')
-        : stats.join(' ')
       primary.textContent = busy
         ? t('处理中…', 'Working…')
         : detect
-          ? t('识别文献', 'Identify papers')
+          ? lookupMode
+            ? t('联网识别', 'Look up online')
+            : searchText
           : !note && count
             ? t('添加 ', 'Add ') + count + t(' 项', count === 1 ? ' item' : ' items')
             : t('添加', 'Add')
@@ -177,6 +338,7 @@ export function installImporter(ctx) {
     }
     function entry(row, i) {
       const { item, status, options, failedAdd } = row
+      const label = row.source ? bibliographyText(title(item), item) : title(item)
       const action = (k, text, icon = '') => btn(k, text, icon, i)
       const controls =
         status !== 'failed'
@@ -190,7 +352,18 @@ export function installImporter(ctx) {
                   ? action('pilot', t('助手深度解析', 'Detailed analysis by Pilot')) +
                     action('metadata', t('仅存题录', 'Save citations only'))
                   : '')
-      const info = row.error || row.info || describe(item)
+      const info =
+        row.error ||
+        [row.version || row.info, ...(row.file ? associations([row]) : []), row.bibError]
+          .filter(Boolean)
+          .join(' · ') ||
+        [
+          row.similar && status === 'waiting' && t('可能重复', 'Possible duplicate'),
+          row.source ? bibliographyText(describe(item), item) : describe(item),
+          row.source,
+        ]
+          .filter(Boolean)
+          .join(' · ')
       const decision =
         options?.length && status !== 'done'
           ? `<select data-option="${i}" aria-label="${t('选择对应文献', 'Choose the matching paper')}"><option value="">${t('选择匹配项', 'Choose a match')}</option>${options
@@ -202,23 +375,80 @@ export function installImporter(ctx) {
           : ''
       const edit =
         status === 'failed' && item.text && !row.askPilot
-          ? `<input data-fix="${i}" aria-label="${t('更正检索内容', 'Edit search')}" value="${esc(item.text)}" maxlength="4000">`
+          ? `<input data-fix="${i}" aria-label="${t('更正检索内容', 'Edit search')}" value="${esc(row.source ? item.arxiv || item.doi || item.url || label : item.text)}" maxlength="4000">`
           : ''
+      const remove =
+        status === 'waiting'
+          ? `<button type="button" class="icon" data-refs="skip" value="${i}" aria-label="${t('移除', 'Remove')} ${esc(label)}">${ic('close', 14)}</button>`
+          : ''
+      const choices =
+        (row.conflicts || [])
+          .map((conflict, k) => {
+            const { name, choice, preview } = conflict
+            const prompt = esc(
+              (conflict.choices.length > 1
+                ? t('选择书目 ', 'Choose bibliography ')
+                : t('核对书目 ', 'Review bibliography ')) + name,
+            )
+            const options = bibVersions(conflict)
+              .map(
+                (detail, j) =>
+                  `<option value="${j}" ${choice === j ? 'selected' : ''}>${esc(detail)}</option>`,
+              )
+              .join('')
+            return `<div class="refBibChoice" data-bib-review="${k}">
+            <select data-bib="${k}" aria-label="${prompt}"><option value="">${prompt}</option>${options}</select>
+            ${preview ? reviewBibliography(esc, preview, { selection: conflict.selections?.get(preview.revision) }) : ''}
+            ${action('skipBib', t('跳过', 'Skip'))}
+            ${preview ? action('applyBib', t('确认关联', 'Confirm links')) : ''}
+          </div>`
+          })
+          .join('') + (row.bibError ? action('skipBib', t('跳过书目', 'Skip bibliography')) : '')
+      const checkbox = status === 'ready' ? `<input type="checkbox" ${row.checked ? 'checked' : ''}>` : ''
+      const state =
+        status === 'failed' && failedAdd
+          ? t('添加失败', 'Could not add')
+          : status === 'ready'
+            ? row.file || row.from
+              ? ''
+              : !isLink(item)
+                ? t('仅题录', 'Citation only')
+                : statuses.ready
+            : status === 'existing' && row.from
+              ? t('本项目已有', 'In this project')
+              : statuses[resultState(row)]
       return `<div class="refImportRow" data-i="${i}" data-state="${status}">
-        <label><input type="checkbox" ${status === 'ready' ? '' : 'disabled'} ${row.checked ? 'checked' : ''}>
-          <span><strong>${mathText(title(item), esc, true)}</strong>${info ? `<small>${esc(info)}</small>` : ''}</span></label>
-        <span class="refState">${status === 'failed' && failedAdd ? t('添加失败', 'Could not add') : status === 'ready' ? (row.file || row.from ? '' : !isLink(item) ? t('仅题录', 'Citation only') : statuses.ready) : statuses[status]}</span>
-        ${decision || edit || controls ? `<div class="refDecision">${decision}${edit}${controls}</div>` : ''}
+        <label${row.version ? ` title="${esc(label + ' · ' + row.version)}"` : ''}>${checkbox}
+          <span><strong>${mathText(label, esc, true)}</strong>${info ? `<small>${esc(info)}</small>` : ''}</span></label>
+        <span class="refState">${state}${unresolved(row) || row.skipped ? ' · ' + unchanged : ''}${remove}</span>
+        ${decision || edit || controls || choices ? `<div class="refDecision">${decision}${edit}${controls}${choices}</div>` : ''}
       </div>`
     }
     function draw() {
+      const seen = new Set()
+      const byName = new Map()
+      for (const row of rows()) {
+        if (row.file) {
+          if (!byName.has(row.file.name)) byName.set(row.file.name, [])
+          byName.get(row.file.name).push(row)
+        }
+        if (!row.hints) continue
+        row.similar = row.hints.some((key) => seen.has(key))
+        for (const key of row.hints) seen.add(key)
+      }
+      for (const group of byName.values()) {
+        const labels = group.length > 1 ? versions(group) : []
+        group.forEach((r, i) => (r.version = labels[i]))
+      }
       entries.innerHTML = rows().map(entry).join('')
+      entries.querySelectorAll('[data-bib-review]').forEach(syncBib)
       sync()
     }
     function redraw(row) {
       const i = rows().indexOf(row)
       if (i < 0 || !valid()) return
       entries.children[i].outerHTML = entry(row, i)
+      if (row.conflicts?.length) entries.children[i].querySelectorAll('[data-bib-review]').forEach(syncBib)
       sync()
     }
     function showProjects() {
@@ -233,17 +463,55 @@ export function installImporter(ctx) {
     }
     async function chooseProject(from) {
       source = from
-      projects.innerHTML =
-        btn('projects', t('切换项目', 'Switch project'), 'prev') +
-        blank(t('正在读取资料…', 'Loading references…'))
+      const project = view().index.find((r) => r.id === from)
+      const name = project
+        ? projectName(project)
+        : from === '@library'
+          ? t('无归属文献', 'Unassigned papers')
+          : from
+      const back = btn(
+        'projects',
+        t('切换项目', 'Switch project') + `<span class="refCut" title="${esc(name)}">${esc(name)}</span>`,
+        'prev',
+      )
+      projects.innerHTML = back + blank(t('正在读取资料…', 'Loading references…'))
       try {
-        const { items } = await api('list', {}, from)
+        const [{ items }, local] = await Promise.all([
+          api('list', { editions: true }, from),
+          api('list', { editions: true }, run),
+        ])
+        const present = new Map(local.items.filter((d) => d.edition).map((d) => [d.edition, d]))
         if (!valid() || source !== from) return
+        const titles = new Map()
+        for (const item of items) titles.set(title(item), (titles.get(title(item)) || 0) + 1)
+        const labels = new Map()
         data.copy = items
           .filter((d) => !d.projects?.length)
-          .map((item) => ({ ...queue(item, 'ready', false), from }))
+          .map((item) => {
+            const formats = (item.files || []).map((f) => (f.fmt === 'tex' ? 'TeX' : f.fmt.toUpperCase()))
+            const extra =
+              titles.get(title(item)) > 1 ? item.files?.map((f) => f.label || f.name).join('、') : ''
+            const details = [Array.from(new Set(formats)).join(' / '), extra, describe(item)].filter(Boolean)
+            const label = JSON.stringify([title(item), details])
+            const n = (labels.get(label) || 0) + 1
+            labels.set(label, n)
+            if (n > 1) details.push('#' + n)
+            const match = present.get(item.edition)
+            if (
+              match &&
+              (title(match) !== title(item) ||
+                match.summary !== item.summary ||
+                match.bibliography !== item.bibliography)
+            )
+              details.unshift(t('保留本地信息', 'Local edits kept'))
+            return {
+              ...queue({ ...item, existing: !!match }, 'ready', false),
+              from,
+              info: details.join(' · '),
+            }
+          })
         projects.innerHTML =
-          btn('projects', t('切换项目', 'Switch project'), 'prev') +
+          back +
           (data.copy.length
             ? ''
             : blank(
@@ -253,9 +521,7 @@ export function installImporter(ctx) {
               ))
         if (tab === 'copy') draw()
       } catch (e) {
-        if (valid() && source === from)
-          projects.innerHTML =
-            btn('projects', t('切换项目', 'Switch project'), 'prev') + blank(esc(e.message))
+        if (valid() && source === from) projects.innerHTML = back + blank(esc(e.message))
       }
     }
     function fail(row, e, adding = false) {
@@ -266,18 +532,42 @@ export function installImporter(ctx) {
     }
     async function files(selected) {
       const additions = []
+      const records = new Map(data.upload.map((r) => [r.exact, r]))
       for (const file of selected) {
         if (file.name.startsWith('.')) continue
         const item = { title: file.name },
-          row = { file, ...queue(item), info: file.webkitRelativePath || '' }
+          row = { file, ...queue(item), info: file.webkitRelativePath?.split('/').at(-2) || '' }
         if (!target && isBib(file)) {
           try {
-            if (file.size > 1024 ** 2)
-              throw new Error(t('单份书目上限 1 MiB', 'Citation files must be 1 MiB or smaller'))
-            const text = (await readFiles([file]))[0].content
+            const { content: text } = await bibliographyFile(file)
+            const digest = await attachmentDigest({ content: text })
             const { items } = await api('identify', { text }, run)
             if (!items.length) throw new Error(t('未找到书目条目', 'No citations found'))
-            additions.push(...items.map((x) => queue(x, 'waiting', false)))
+            const bib = /\.bib$/i.test(file.name) && {
+              file,
+              text,
+              hash: digest,
+              id: digest + ':' + file.name,
+              titles: new Map(),
+            }
+            for (const [index, item] of items.entries()) {
+              const { exact, hints } = recordKeys(item)
+              // A partially removed file is not a duplicate. Long raw previews
+              // can safely be identified only within the same original.
+              const id = exact ? 'entry:' + exact : digest + ':' + index
+              let entry = records.get(id)
+              if (!entry) {
+                entry = { ...queue(item, 'waiting', false), exact: id, hints, source: file.name }
+                records.set(id, entry)
+                additions.push(entry)
+              }
+              if (bib && item.key) {
+                bib.titles.set(item.key, title(item))
+                entry.bibs ??= new Map()
+                if (!entry.bibs.has(bib.id)) entry.bibs.set(bib.id, { bib, keys: new Set() })
+                entry.bibs.get(bib.id).keys.add(item.key)
+              }
+            }
             continue
           } catch (e) {
             fail(row, e)
@@ -288,24 +578,95 @@ export function installImporter(ctx) {
           if (error) {
             fail(row, new Error(error), true)
             row.invalid = true
+          } else {
+            try {
+              if (await duplicate(data.upload.concat(additions), row)) continue
+            } catch {
+              // A file may have changed on disk. Keep both choices until upload.
+            }
           }
-          if (
-            data.upload
-              .concat(additions)
-              .some(
-                (r) =>
-                  r.file?.name === file.name &&
-                  r.file.size === file.size &&
-                  r.file.lastModified === file.lastModified &&
-                  r.file.webkitRelativePath === file.webkitRelativePath,
-              )
-          )
-            continue
         }
         additions.push(row)
       }
       data.upload.push(...additions)
       if (valid() && tab === 'upload') draw()
+    }
+    // Preserve the association even if an identical candidate came from a
+    // second file. Only keys still in this dialog may be attached.
+    function bibliographies() {
+      const byFile = new Map()
+      for (const row of data.upload) {
+        for (const { bib, keys } of row.bibs?.values() || []) {
+          if (!byFile.has(bib.id)) byFile.set(bib.id, { ...bib, name: bib.file.name, keys: [] })
+          byFile.get(bib.id).keys.push(...keys)
+        }
+      }
+      return [...byFile.values()]
+    }
+    function linked(row, bib, { keys = [], added = 0, updated = 0 }) {
+      if (!keys.length) return
+      row.added = (row.added || 0) + added
+      row.updated = (row.updated || 0) + updated
+      row.linked = (row.linked || 0) + Math.max(0, keys.length - added - updated)
+      for (const r of data.upload) {
+        const cited = r.bibs?.get(bib.id)
+        if (r.status === 'waiting' && cited && keys.some((k) => cited.keys.has(k))) r.status = 'linked'
+      }
+    }
+    function bindResults(row, doc, bibs) {
+      for (const result of doc.bibfiles || []) {
+        const choices = bibs.filter((b) => b.name === result.name)
+        if (result.conflict && choices.length) {
+          row.conflicts ??= []
+          row.conflicts.push({ ...result, id: doc.id, choices })
+        } else if (result.error) row.bibError = result.error
+        else if (choices.length === 1) linked(row, choices[0], result)
+      }
+    }
+    function syncBib(container) {
+      const button = container.querySelector('[data-refs=applyBib]')
+      if (!button) return
+      const conflict = rows()[button.value].conflicts[container.dataset.bibReview]
+      const { selected, valid, label, payload } = reviewedBibliography(container, conflict.preview)
+      conflict.selections ??= new Map()
+      conflict.selections.set(conflict.preview.revision, selected)
+      button.disabled = !valid || !payload.keys.length
+      button.textContent = label || t('确认关联', 'Confirm links')
+    }
+    async function previewBib(row, conflict, choice) {
+      conflict.preview = conflict.choice = undefined
+      try {
+        if (choice === '') return
+        const { id, digest, name, choices } = conflict
+        const { text, keys } = choices[choice]
+        const preview = await api('bibpreview', { id, digest, name, text, keys }, run)
+        if (!preview.revision || !Array.isArray(preview.changes) || !Array.isArray(preview.keys))
+          throw new Error(t('请升级 Tenon Core 后核对参考文献', 'Update Tenon Core to review references'))
+        conflict.preview = preview
+        conflict.choice = Number(choice)
+      } finally {
+        redraw(row)
+      }
+    }
+    async function applyBib(row, container) {
+      const i = Number(container.dataset.bibReview)
+      const { id, digest, name, choice, choices, preview } = row.conflicts[i]
+      const { valid: confirmed, payload } = reviewedBibliography(container, preview)
+      if (!confirmed || !payload.keys.length) return
+      const bib = choices[choice]
+      let result
+      try {
+        result = await api('bibfile', { id, digest, name, text: bib.text, ...payload }, run)
+      } catch (e) {
+        // In particular, a stale revision must be reviewed again before retry.
+        await previewBib(row, row.conflicts[i], '')
+        throw e
+      }
+      if (!valid()) return
+      linked(row, bib, result)
+      row.conflicts.splice(i, 1)
+      draw()
+      reload()
     }
     async function detect(list) {
       const origin = tab
@@ -350,6 +711,7 @@ export function installImporter(ctx) {
       // Only file transfer depends on File objects in this tab. Large local
       // sets use temporary tickets, keeping the actual commit request small.
       const stage = list.filter((r) => r.file).length > 1
+      const bibs = tab === 'upload' && parseNow ? bibliographies() : []
       for (const row of list) {
         row.status = 'adding'
         row.error = ''
@@ -360,6 +722,18 @@ export function installImporter(ctx) {
             items.push({ action: 'copy', id: row.item.id, from: row.from, edition: row.item.edition })
           else if (row.file || row.note) {
             const file = row.note || (await upload(row.file))
+            if (bibs.length && /\.tex$/i.test(file.name)) {
+              // Prune unrelated files for transport. Core alone interprets
+              // declarations, validates citations and writes the bibliography.
+              const named = bibs.filter((b) => file.content.includes(b.name.slice(0, -4)))
+              if (named.length > 64 || named.reduce((sum, b) => sum + b.file.size, 0) > 8 * 1024 ** 2)
+                row.bibError = t(
+                  '书目超过 64 份或 8 MiB，请分次补充',
+                  'Add bibliographies separately above 64 files or 8 MiB',
+                )
+              else if (named.length)
+                file.bibfiles = named.map(({ name, text, keys }) => ({ name, text, keys }))
+            }
             const fields = row.note ? { title: row.item.title } : undefined
             const source = stage ? await api('stage', { file }, run) : { file }
             items.push({ action: 'upload', ...source, auto: parseNow, id: target?.id, fields })
@@ -380,38 +754,37 @@ export function installImporter(ctx) {
         const row = pending[i]
         if (error) fail(row, new Error(error), true)
         else {
-          row.status = 'done'
+          row.status = doc.existing ? (doc.newFile ? 'attached' : 'existing') : 'done'
           completed.push(doc)
+          bindResults(row, doc, bibs)
         }
         redraw(row)
       })
       if (current() !== run || view().through != null) return
+      if (valid() && completed.some((doc) => doc.bibfiles?.length)) draw()
       const failures = list.length - completed.length
+      const result = summary(list).join(' · ')
       if (!valid()) {
         if (completed.length && view().dialog === 'references') reload()
-        toast(
-          t('已添加 ', 'Added ') +
-            completed.length +
-            t(' 项', completed.length === 1 ? ' item' : ' items') +
-            (failures
-              ? t('，失败 ', ', failed ') + failures + t(' 项', failures === 1 ? ' item' : ' items')
-              : ''),
-        )
+        toast(result)
         return
       }
       if (failures && list[0].note) throw new Error(list[0].error)
       if (!completed.length) return
-      const remaining = !list[0].note && rows().some((r) => !['done', 'existing'].includes(r.status))
+      if (afterAdd) {
+        if (failures) return
+        modal.close()
+        return afterAdd(completed)
+      }
+      const remaining =
+        !list[0].note && rows().some((r) => unresolved(r) || (!imported(r) && r.status !== 'linked'))
       if (!remaining) {
         modal.close()
-        if (completed.length === 1 && !rows().some((r) => r.status === 'existing'))
+        if (completed.length === 1 && !completed[0].existing && !rows().some((r) => r.status === 'existing'))
           return showAdded(completed[0])
       }
       reload(target?.id || '')
-      if (!remaining)
-        toast(
-          t('已添加 ', 'Added ') + completed.length + t(' 项', completed.length === 1 ? ' item' : ' items'),
-        )
+      if (!remaining) toast(result)
     }
     async function runWork(fn) {
       if (!valid() || busy) return
@@ -431,6 +804,7 @@ export function installImporter(ctx) {
     }
     form.onsubmit = (e) => {
       e.preventDefault()
+      if (!busy && showDone()) return !rows().some(unresolved) && modal.close()
       runWork(async () => {
         if (tab === 'identify' && asNote) {
           const title = form.elements.title.value.trim(),
@@ -444,13 +818,10 @@ export function installImporter(ctx) {
           data.identify = items.map((x) => queue(x, 'waiting', false))
           draw()
         }
-        const waiting = rows().filter((r) => r.status === 'waiting')
-        // Keep recognised entries actionable while subsequent lookups run.
-        if (waiting.length) {
-          detect(waiting)
-          return
-        }
-        await commit(chosen())
+        const selected = chosen()
+        if (selected.length) return commit(selected)
+        const pending = waiting()
+        if (pending.length && pending.length === rows().length) detect(pending)
       })
     }
     form.onclick = (e) => {
@@ -470,6 +841,7 @@ export function installImporter(ctx) {
       }
       if (op === 'files') $('refFiles').click()
       if (op === 'folder') $('refFolder').click()
+      if (op === 'online' && !online.hidden) detect(waiting())
       if (op === 'projects') showProjects()
       if (op === 'project') chooseProject(k)
       if (op === 'reset') {
@@ -478,8 +850,29 @@ export function installImporter(ctx) {
       }
       if (op === 'skip') {
         rows().splice(Number(k), 1)
+        if (row.bibs) {
+          const available = bibliographies()
+          for (const r of rows())
+            for (const conflict of r.conflicts || []) {
+              if (!conflict.choices.some((c) => row.bibs.has(c.id))) continue
+              conflict.choices = available.filter((c) => c.name === conflict.name)
+              conflict.preview = conflict.selections = conflict.choice = undefined
+              if (!conflict.choices.length) {
+                r.conflicts = r.conflicts.filter((c) => c !== conflict)
+                r.skipped = true
+              }
+            }
+        }
         draw()
       }
+      if (op === 'skipBib') {
+        const container = b.closest('[data-bib-review]')
+        if (container) row.conflicts.splice(Number(container.dataset.bibReview), 1)
+        else row.bibError = ''
+        row.skipped = true
+        draw()
+      }
+      if (op === 'applyBib') runWork(() => applyBib(row, b.closest('[data-bib-review]')))
       if (op === 'toggleAll') {
         const select = rows().some((r) => r.status === 'ready' && !r.checked)
         for (const row of rows()) if (row.status === 'ready') row.checked = select
@@ -488,7 +881,7 @@ export function installImporter(ctx) {
       if (op === 'retry' || op === 'pilot' || op === 'metadata') {
         const fix = b.closest('[data-i]').querySelector('[data-fix]')
         runWork(async () => {
-          if (fix && fix.value !== row.item.text) {
+          if (fix && fix.value !== fix.defaultValue) {
             const { items } = await api('identify', { text: fix.value }, run)
             if (items.length !== 1) throw new Error(t('请更正单条题录', 'Edit a single citation'))
             row.item = items[0]
@@ -516,7 +909,16 @@ export function installImporter(ctx) {
       const el = e.target,
         row = rows()[el.closest('[data-i]')?.dataset.i]
       if (!row) return
-      if (el.hasAttribute('data-option')) {
+      const container = el.closest('[data-bib-review]')
+      if (container) {
+        const conflict = row.conflicts[container.dataset.bibReview]
+        if (el.hasAttribute('data-bib')) return runWork(() => previewBib(row, conflict, el.value))
+        if (el.hasAttribute('data-bib-key')) {
+          const ack = container.querySelector('[data-bib-ack]')
+          if (ack) ack.checked = false
+        }
+        syncBib(container)
+      } else if (el.hasAttribute('data-option')) {
         if (!el.value) Object.assign(row, { status: 'review', checked: false })
         else Object.assign(row, queue(row.options[Number(el.value)]))
         redraw(row)

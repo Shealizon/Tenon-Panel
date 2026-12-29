@@ -72,9 +72,6 @@
 .refBar > .icon path {
   stroke-width: 3.4;
 }
-.refBar > .subtle:first-child {
-  margin-right: auto;
-}
 .refBar > .icon {
   margin-left: 3px;
 }
@@ -167,7 +164,7 @@
   height: 16px;
   width: 16px;
   border-radius: 5px;
-  box-shadow: inset 0 0 0 1px #aab7d0;
+  box-shadow: inset 0 0 0 1px var(--edge);
   margin: 3px 1px 3px 0;
 }
 #refRoot[data-selecting] [data-checked] .refDoc {
@@ -179,7 +176,7 @@
   content: '';
   width: 4px;
   height: 8px;
-  border: solid white;
+  border: solid var(--surface);
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
@@ -206,7 +203,7 @@
 .refOpen .refState {
   margin-left: 5px;
 }
-#refDialog [data-state='done'] .refState {
+#refDialog :is([data-state='done'], [data-state='linked']) .refState {
   color: var(--green);
 }
 #refRoot [data-state='partial'],
@@ -215,7 +212,7 @@
 }
 #refRoot [data-state='failed'],
 #refDialog [data-state='failed'] .refState {
-  color: #ba3b40;
+  color: var(--refuted);
 }
 .refState[data-state='busy'],
 [data-state='pending'] > .refState,
@@ -223,7 +220,7 @@
   color: var(--blue);
 }
 :is(#refRoot, #refDialog) mark {
-  background: #fff0bb;
+  background: var(--mark);
   color: inherit;
   border-radius: 2px;
 }
@@ -251,7 +248,7 @@
   box-shadow:
     0 12px 36px #192c4f1a,
     0 2px 7px #1323490a;
-  background: white;
+  background: var(--surface);
 }
 #refMenu button {
   width: 100%;
@@ -268,10 +265,10 @@
   color: var(--blue);
 }
 #refMenu button[data-refs='remove'] {
-  color: #b93842;
+  color: var(--refuted);
 }
 #refMenu button[data-refs='remove']:hover {
-  background: #fff3f3;
+  background: var(--negative-bg);
 }
 
 /* Reading surface. Source and theorem jumps share a single line anchor. */
@@ -279,6 +276,9 @@
   padding: 9px 0;
 }
 .refTitle {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-size: 18px;
   font-weight: 610;
@@ -316,7 +316,7 @@
 }
 .refLink {
   line-height: 1.6;
-  color: #3658ab;
+  color: var(--sky);
   font-size: 13px;
   padding: 6px 2px;
 }
@@ -378,19 +378,49 @@
 .refBib > .refOption {
   display: block;
 }
+.refBibSource,
+.refExternal small {
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.refExternal .subtle,
+#refTray [data-refs='online'] {
+  color: var(--blue);
+}
 .refMath .refEntry {
   flex: 1;
   min-width: 0;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
 }
 .refMath .refEntry > span:first-child {
   color: var(--blue-dark);
   font-weight: 550;
-  max-width: 8em;
+  font-variant-numeric: tabular-nums;
+}
+.refMath details {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.refMath summary {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sub);
+}
+.refMath details[open] summary svg {
+  transform: rotate(90deg);
+}
+.refMath details button {
+  display: block;
+  width: 100%;
 }
 .refMath .refEntry small {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 #refRoot .refPilot {
   color: var(--blue-dark);
@@ -399,6 +429,42 @@
 .refLinks {
   gap: 10px;
   margin: 4px 0;
+  position: relative;
+}
+.refLinks:has([data-refs='match']) [data-ref-hint]::after {
+  left: 0;
+  margin-inline: auto;
+}
+.refHeading {
+  display: flex;
+  align-items: baseline;
+  position: relative;
+  min-width: 0;
+}
+.refHeading small {
+  white-space: pre;
+  font-weight: 450;
+  color: var(--sub);
+}
+[data-ref-hint]:is(:hover, :focus-visible)::after {
+  content: attr(data-ref-hint);
+  pointer-events: none;
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  right: 0;
+  max-width: min(100%, 32em);
+  width: max-content;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 450;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .refLinks a,
 .refLinks button {
@@ -452,7 +518,8 @@
   color: var(--blue);
 }
 .refTabs {
-  background: #f0f3f9;
+  position: relative;
+  background: var(--inset-bg);
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
@@ -462,7 +529,7 @@
   cursor: pointer;
   text-align: center;
   padding: 7px 0;
-  color: #536581;
+  color: var(--sub);
   font-size: 13px;
   border-radius: 8px;
 }
@@ -477,7 +544,7 @@
 }
 .refTabs [aria-pressed='true'],
 .refTabs label:has(:checked) {
-  background: white;
+  background: var(--surface);
   color: var(--blue-dark);
   box-shadow: 0 1px 4px #22386720;
 }
@@ -493,6 +560,10 @@
 #refDialog[data-size='compact'] {
   width: min(400px, calc(100% - 28px));
   height: min(236px, 88dvh);
+}
+#refDialog[data-size='bibliography'] {
+  height: fit-content;
+  max-height: min(540px, 88dvh);
 }
 #refForm {
   display: flex;
@@ -515,7 +586,7 @@
   resize: vertical;
   min-height: 65px;
   padding: 9px 11px;
-  border: 1px solid #d8e1ee;
+  border: 1px solid var(--line);
   border-radius: 9px;
   color: inherit;
   font: inherit;
@@ -524,8 +595,8 @@
 #refForm textarea:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--soft);
-  border-color: #829eff;
-  background: white;
+  border-color: var(--focus);
+  background: var(--surface);
 }
 #refForm .spaceFoot {
   min-height: 64px;
@@ -540,6 +611,49 @@
 #refForm .spaceFoot .primary {
   min-width: 106px;
   justify-content: center;
+}
+.refConflict {
+  margin: 0 0 14px;
+  padding: 10px 12px 6px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.refConflict p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+  max-height: 96px;
+  overflow: auto;
+}
+.refConflict button {
+  color: var(--blue-dark);
+  scroll-margin-block: 16px;
+}
+.refEditReview {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  scroll-margin-block: 12px;
+}
+.refEditReview [data-key] {
+  display: grid;
+  gap: 5px;
+  padding-top: 8px;
+}
+.refEditReview [data-key] + [data-key] {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.refEditReview .refTabs {
+  margin-top: 4px;
+}
+.refEditReview [role='note'] {
+  color: var(--warn);
 }
 #refForm .spaceFoot:not(:has(button)) {
   padding: 0 20px;
@@ -597,7 +711,7 @@
   gap: 10px;
   padding: 18px 6px;
   margin-top: 12px;
-  border: 1px dashed #becbe0;
+  border: 1px dashed var(--edge);
   border-radius: 14px;
   text-align: center;
   background: var(--paper);
@@ -642,8 +756,17 @@
   color: var(--sub);
   font-size: 13px;
 }
-#refForm:has(.spaceError:not(:empty)) #refAuto {
-  display: none;
+#refBatch {
+  min-height: 38px;
+  height: auto;
+  flex-wrap: wrap;
+}
+#refBatch small {
+  white-space: nowrap;
+}
+#refForm[data-import] .spaceError:not(:empty) {
+  font-size: 12px;
+  min-width: 0;
 }
 #refForm input[type='checkbox'] {
   margin: 0;
@@ -656,6 +779,18 @@
 }
 #refLookup textarea {
   height: clamp(90px, 26dvh, 200px);
+}
+#refProjects [data-refs='projects'] {
+  max-width: 100%;
+  white-space: nowrap;
+}
+#refProjects [data-refs='projects'] .refCut {
+  color: var(--ink);
+}
+#refProjects [data-refs='projects']:is(:hover, :focus-visible) .refCut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 #refProjects:has(.refOption) {
   max-height: 100%;
@@ -670,9 +805,9 @@
   flex: 1;
   color: var(--sub);
   font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 #refEntries {
   min-height: 0;
@@ -694,10 +829,13 @@
   display: flex;
   gap: 10px;
   align-items: center;
+}
+.refImportRow[data-state='ready'] > label {
   cursor: pointer;
 }
 .refImportRow > label > span {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .refImportRow > label strong {
   display: block;
@@ -713,6 +851,18 @@
   display: block;
   margin-top: 2px;
 }
+.refImportRow .refState .icon {
+  width: 24px;
+  height: 24px;
+}
+#refDialog [data-state='attached'] .refState {
+  color: var(--green);
+}
+#refDialog .refImportRow:has([data-refs='skipBib']) .refState {
+  color: var(--warn);
+  white-space: normal;
+  max-width: 15em;
+}
 .refDecision {
   display: flex;
   grid-column: 1/-1;
@@ -720,7 +870,8 @@
   flex-wrap: wrap;
   align-items: center;
 }
-#refForm .refDecision input,
+#refForm .refDecision input:not([type='checkbox']),
+#refForm .refDecision select,
 .refDecision .tnChoice {
   width: 100%;
   font-size: 13px;
@@ -730,6 +881,55 @@
   font-size: 12px;
   padding: 6px 9px;
   color: var(--blue);
+}
+.refBibChoice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+.refBibChoice [data-refs='skipBib'] {
+  color: var(--sub);
+}
+.refBibChoice [data-refs='applyBib'] {
+  background: var(--soft);
+}
+.refBibReview {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 10px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.refBibReview label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 8px;
+  cursor: pointer;
+}
+.refBibReview label + label {
+  border-top: 1px solid var(--line);
+}
+.refBibReview label:has(:disabled) {
+  color: var(--sub);
+  cursor: default;
+}
+.refBibReview small,
+.refBibReview span > span {
+  display: block;
+  margin-top: 3px;
+}
+.refBibReview .refBibAck {
+  color: var(--warn);
+}
+.refBibReview:not(:has([data-linked]:checked)) .refBibAck {
+  display: none;
 }
 @container (max-width:400px) {
   .refTabs > * {
@@ -758,6 +958,14 @@
   }
   #refDrop {
     padding-top: 14px;
+  }
+}
+@media (max-width: 460px) {
+  #refSummary:lang(en) {
+    flex-basis: 100%;
+  }
+  #refForm[data-import] #refTray [data-refs='reset'] {
+    margin-left: auto;
   }
 }
 @media (max-height: 600px) {
@@ -909,17 +1117,59 @@
 }
 
 /* Full-height paper reader, using the existing library pane and splitter. */
-#sheet.references #sheetBody:has([data-pdf-reader]) {
-  padding: 0;
-  overflow: hidden;
-  scrollbar-gutter: auto;
+#sheet.references #sheetBody:has([data-doc='pdf']) {
+  --ref-edge: clamp(16px, 5cqw, 30px);
+  padding-inline: var(--ref-edge);
 }
-#refRoot:has([data-pdf-reader]),
+#sheet.references #sheetBody:has([data-doc='pdf']:not([hidden])) {
+  padding-bottom: 0;
+  overflow: hidden;
+}
+#refRoot:has([data-doc='pdf']:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+#refRoot [data-doc='pdf'] {
+  margin-inline: calc(-1 * var(--ref-edge));
+  flex: 1;
+  min-height: 0;
+}
+.uploadPreview.spaceModal {
+  width: min(820px, calc(100% - 28px));
+  height: 88dvh;
+}
+.uploadPreview > div:first-child {
+  flex: 1;
+  min-height: 0;
+}
+.uploadPreview :is(.pdfHeader, .spaceHead) {
+  padding-right: 52px;
+}
+.uploadPreview > button {
+  position: absolute;
+  top: 5px;
+  right: 10px;
+}
+.uploadPreview .spaceHead button,
+.uploadPreview .pmPage button {
+  flex: none;
+}
+.uploadPreview .pmPage {
+  text-align: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.uploadPreview pre {
+  white-space: pre-wrap;
+  margin: 0;
+  line-height: 1.7;
+}
 [data-pdf-reader] {
   height: 100%;
   min-height: 0;
-}
-[data-pdf-reader] {
+  position: relative;
   display: flex;
   flex-direction: column;
   container-type: inline-size;
@@ -940,7 +1190,7 @@
   flex: none;
   color: var(--sub);
 }
-[data-pdf-reader] .icon:is(:hover, [aria-pressed='true']) {
+[data-pdf-reader] .icon:is(:hover, [aria-pressed='true'], [aria-expanded='true']) {
   background: var(--soft);
   color: var(--blue);
 }
@@ -960,6 +1210,47 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pdfOutline {
+  position: absolute;
+  top: 40px;
+  left: 10px;
+  z-index: 1;
+  width: min(350px, calc(100% - 20px));
+  max-height: min(70%, 460px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px #1528521f;
+}
+.pdfOutline button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pdfOutline button:is(:hover, :focus-visible) {
+  background: var(--soft);
+  color: var(--blue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pdfOutline:not([hidden]) {
+    animation: refOutline 130ms ease-out;
+  }
+  @keyframes refOutline {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
 }
 .pdfTools {
   border-top: 1px solid var(--line);
@@ -981,7 +1272,8 @@
   padding: 2px 6px;
 }
 .pdfTools input {
-  width: 46px;
+  flex: none;
+  width: max(46px, calc(var(--page-digits, 3ch) + 18px));
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -999,6 +1291,11 @@
 .pdfSearch input {
   flex: 1;
 }
+.pdfSearch small {
+  margin-inline-start: 9px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .pdfSearch {
   padding-top: 0;
 }
@@ -1008,9 +1305,8 @@
   min-height: 32px;
 }
 .pdfFoot span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .pdfFoot button {
   padding: 3px 6px;
@@ -1024,7 +1320,7 @@
   position: relative;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #edf1f8;
+  background: var(--inset-bg);
   overflow-anchor: none;
   border-block: 1px solid var(--line);
   scrollbar-gutter: stable;
@@ -1080,7 +1376,7 @@
     height: 27px;
   }
   .pdfTools input {
-    width: 39px;
+    width: max(39px, calc(var(--page-digits, 3ch) + 6px));
     padding: 0;
   }
   .pdfTools button[data-pdf='fit'] {
@@ -1145,4 +1441,96 @@
   position: absolute;
   background: #ffce337a;
   pointer-events: none;
+}
+
+.refSpan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.refSpan label {
+  display: grid;
+  gap: 6px;
+}
+.refSpan input {
+  min-width: 0;
+}
+.refFormats > [data-refs='file'] {
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.refCitation > [data-refs='open'] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: inline;
+  text-align: left;
+}
+.refLineRange {
+  white-space: nowrap;
+}
+.refCites .refLink > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.refCitation > small {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.refLine[data-cited] {
+  background: var(--soft);
+  box-shadow: inset 2px 0 var(--blue);
+}
+.refIndexEmpty {
+  color: var(--sub);
+  font-size: 13px;
+  margin: 18px 0;
+}
+#refAuthors:empty {
+  display: none;
+}
+.refMatchEntry {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+#refForm .spaceError.refReview {
+  color: var(--ink);
+  white-space: pre-line;
+  max-height: min(108px, 24dvh);
+}
+@media (max-width: 460px) {
+  #refForm .spaceFoot:has(.refReview) {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+}
+#refMatches label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#refMatches label:has(:checked) {
+  background: var(--soft);
+  color: var(--blue-dark);
+}
+#refMatches .refCurrent {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--ink);
+}
+#refMatches label:hover {
+  background: var(--soft);
+}
+#refMatches small {
+  display: block;
+  color: var(--sub);
 }

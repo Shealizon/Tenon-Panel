@@ -63,7 +63,7 @@ export function chatMarkdown(nodes, refs, esc) {
       const [raw, literal, code, kind, key, label, url, id, mark, content, math] = m
       if (literal) out += esc(literal)
       else if (math) out += maths.render(math)
-      else if (code) out += '<code>' + esc(code) + '</code>'
+      else if (code) out += refs.code?.(code) || '<code>' + esc(code) + '</code>'
       else if (key || id) out += mention(kind, maths.raw(key || id).trim()) || esc(maths.raw(raw))
       else if (url)
         out += `<a href="${esc(maths.raw(url))}" target="_blank" rel="noopener noreferrer">${esc(maths.raw(label))}</a>`

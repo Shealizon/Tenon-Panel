@@ -160,6 +160,7 @@ export function installSplitter({ handle, pane, scroller, dock, onFold, onManual
       measure()
       if (reopen && savedTop != null) scroller.scrollTop = savedTop
     },
+    collapse: () => paint(0),
     hide() {
       finish(true)
       handle.hidden = pane.hidden = true

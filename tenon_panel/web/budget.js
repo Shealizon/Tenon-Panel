@@ -1,5 +1,12 @@
 import { apiFetch, t, systemMessage } from './i18n.js'
-import { budgetStop, runModes, concurrencyOptions } from './model.js'
+import {
+  accountLabel,
+  budgetStop,
+  candidateRecheck,
+  runModes,
+  concurrencyOptions,
+  replayBudget,
+} from './model.js'
 
 // Older monitors serve the live web directory with their original asset list.
 // A missing optional editor must not disable usage or the budget controls.
@@ -180,7 +187,7 @@ function installUsage(trigger, esc) {
   document.body.append(tip)
   trigger.setAttribute('aria-describedby', tip.id)
   trigger.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-width="2.6" aria-hidden="true">
-    <circle cx="8" cy="8" r="6.5" stroke="#d8dfeb"/>
+    <circle cx="8" cy="8" r="6.5" stroke="var(--line)"/>
     <circle cx="8" cy="8" r="6.5" stroke="currentColor" pathLength="100" transform="rotate(-90 8 8)" stroke-dasharray="100"/></svg>`
   const ring = trigger.querySelector('circle:last-child')
   let pinned = false,
@@ -243,8 +250,19 @@ function installUsage(trigger, esc) {
     true,
   )
   window.addEventListener('resize', position)
-  function update(b) {
-    const { ratio, header, primary, lines } = summary(b)
+  function update(b, models) {
+    const { ratio, header, primary, lines } = b
+      ? summary(b)
+      : {
+          ratio: null,
+          header: t('回放用量', 'Replay usage'),
+          primary: t('历史记录不完整', 'Incomplete history'),
+          lines: [],
+        }
+    const next = accountLabel(models?.next_account)
+    const last = accountLabel(models?.last_account)
+    if (last && last !== next) lines.push(t('上次请求 ', 'Last request ') + last)
+    if (next) lines.push(t('下次 ', 'Next ') + next)
     ring.style.strokeDashoffset = String(100 - 100 * Math.min(1, ratio ?? 0))
     trigger.toggleAttribute('data-warn', ratio === null || ratio >= 0.85)
     trigger.toggleAttribute('data-missing', ratio === null)
@@ -292,6 +310,7 @@ function preview(b, k, v) {
   if (remaining <= 0) return t('已触及限制', 'Limit reached')
   if (k === floor) return t('距下限 ', 'Above reserve by ') + remaining + t(' 个百分点', ' percentage points')
   return (
+    (k === attempts && v > b[k] && b[k] < 20 ? t('追加 ', 'Add ') + (v - b[k]) + ' · ' : '') +
     t('剩余 ', 'Remaining ') +
     amount(k, remaining) +
     ' ' +
@@ -379,7 +398,7 @@ function installWarnings({ ic, open }) {
     if (span.textContent !== message) span.textContent = message
   }
 }
-export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
+export function installBudget({ ic, esc, poll, addLanguageSwitch, act }) {
   const trigger = document.getElementById('budget'),
     settings = document.getElementById('settings')
   const shortcut = document.getElementById('modeShortcut')
@@ -463,11 +482,10 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
   resumeButton.id = 'pmResume'
   resumeButton.hidden = true
   resumeButton.className = 'primary'
-  resumeButton.textContent = t('继续运行', 'Resume')
   resumeButton.onclick = () => {
     panel.parentElement.closest('dialog')?.close()
     panel.close()
-    document.querySelector('#dock [data-studio="resume"]')?.click()
+    act(canRecheck && b.hit?.length ? 'recheck' : 'resume')
   }
   el('#limitPane .budgetFoot').append(resumeButton)
   panel.hidden = false
@@ -489,6 +507,7 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
   const concurrency = panel.querySelectorAll('#pmLimit select')
   let changing = null,
     canResume = false,
+    canRecheck = false,
     missingPrices = false
   for (const field of concurrency)
     field.onchange = async () => {
@@ -668,6 +687,13 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
       fields.hidden = !enabled
       fields.disabled = saving || !enabled
       if (!expandedHere) continue
+      if (k === attempts) {
+        const amounts = b[attempts] < 20 ? [1, 2, 5] : metrics[attempts][2]
+        for (const [i, button] of node.querySelectorAll('[data-add]').entries()) {
+          button.dataset.add = amounts[i]
+          text(button, '+' + amounts[i])
+        }
+      }
       if (k === floor) {
         const windows = el('.windows')
         windows.innerHTML = b.windows
@@ -734,7 +760,10 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
           : t('保存', 'Save'),
     )
     const resume = el('#pmResume')
-    resume.hidden = !(canResume && !pending && !conflict && !error && enabled && !b.hit?.length)
+    const local = canRecheck && !!b.hit?.length
+    resume.hidden = !((local || (canResume && !b.hit?.length)) && !pending && !conflict && !error && enabled)
+    text(resume, local ? t('仅重验已有候选', 'Recheck candidates only') : t('继续运行', 'Resume'))
+    resume.title = local ? t('不发起模型请求', 'No model requests') : ''
     const actions = pending || conflict || !!(enabled && expanded && resume.hidden)
     foot.hidden = !actions && !error && resume.hidden
     foot.querySelector('div').hidden = !actions
@@ -841,8 +870,9 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
     confirm = notice = ''
     if (!dirty()) expanded = ''
   })
-  function update(run, historical, connected) {
+  function update(run, historical, connected, cut) {
     warnings(run, historical, connected)
+    canRecheck = candidateRecheck(run)
     canResume =
       run?.actions?.includes('resume') && run.state === 'blocked' && budgetStop(run.state, run.detail)
     el('#pmLimit').hidden = !run?.manageable
@@ -913,7 +943,9 @@ export function installBudget({ ic, esc, poll, addLanguageSwitch }) {
       b.quota_provider !== 'opencode-go' ||
       b.quota_fresh ||
       !['paused', 'blocked', 'waiting'].includes(run.state)
-    usage.update(b)
+    usage.update(historical ? replayBudget(run, cut) : b, !historical && connected ? run.models : null)
+    settings.hidden = historical
+    if (historical && isOpen()) panel.close()
     draw()
   }
   function check(values) {

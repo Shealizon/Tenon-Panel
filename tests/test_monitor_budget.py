@@ -2,17 +2,72 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
+from io import BytesIO
 import json
 import os
 from pathlib import Path
+import socket
 import tempfile
 from threading import Thread
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
-from tenon_panel.server import listener
+from tenon.portable import user_id
+from tenon_panel.launcher import Bootstrap
+from tenon_panel.server import Monitor, _LocalEditor, listener
 from tenon_runtime.roles import Roles
 from tenon_runtime.state import Journal
+
+if __package__:
+    from .web_fixtures import file_alias
+else:
+    from web_fixtures import file_alias
+
+
+class RejectedPostTests(unittest.TestCase):
+    def reject(self, handler, status, receive):
+        # Only headers have reached the buffered reader. The body arrives later.
+        peer = Mock(spec=socket.socket)
+        peer.makefile.return_value = BytesIO(
+            b"POST /api/setup HTTP/1.1\r\nHost: 127.0.0.1:1234\r\nOrigin: null\r\n"
+            b"Content-Type: application/json\r\nContent-Length: 2\r\n\r\n"
+        )
+        reply = bytearray()
+        peer.sendall.side_effect = reply.extend
+
+        def eof(direction):
+            self.assertEqual(direction, socket.SHUT_WR)
+            headers, body = reply.split(b"\r\n\r\n", 1)
+            self.assertEqual(int(headers.split()[1]), status)
+            self.assertIn(f"Content-Length: {len(body)}".encode(), headers)
+            self.assertTrue(body)
+
+        def late_body(size):
+            peer.shutdown.assert_called_once_with(socket.SHUT_WR)
+            return receive(size)
+
+        peer.shutdown.side_effect = eof
+        peer.recv.side_effect = late_body
+        handler(peer, ("127.0.0.1", 1235), SimpleNamespace(server_port=1234))
+        return peer
+
+    def test_reply_precedes_late_body(self):
+        for handler, status in ((_LocalEditor, 403), (Bootstrap, 403), (Monitor, 501)):
+            with self.subTest(handler=handler):
+                fragments = iter((b"{", b"}", b""))
+                peer = self.reject(handler, status, lambda size: next(fragments))
+                self.assertEqual(peer.recv.call_count, 3)
+
+    def test_rejected_body_has_byte_and_total_time_limits(self):
+        with patch("tenon_panel.local_http.time") as clock:
+            clock.monotonic.side_effect = [0] * 16 + [1]
+            peer = self.reject(_LocalEditor, 403, lambda size: b"x" * size)
+            self.assertEqual(sum(call.args[0] for call in peer.recv.call_args_list), 64 * 1024)
+            clock.monotonic.side_effect = (0, 0.01, 0.07, 0.11)
+            peer = self.reject(_LocalEditor, 403, lambda size: b"x")
+            self.assertEqual(peer.recv.call_count, 2)
+            self.assertAlmostEqual(peer.settimeout.call_args.args[0], 0.03)
 
 
 class MonitorBudgetTests(unittest.TestCase):
@@ -165,12 +220,15 @@ class MonitorBudgetTests(unittest.TestCase):
         Roles(self.run)
         self.start(edit_budget=True)
         self.assertTrue(self.read()["budget_editable"])
+        uid = user_id()
         with self.run.connect(write=True) as db:
-            db.execute("UPDATE role_actors SET owner_uid=? WHERE name='local'", (os.getuid() + 1,))
+            db.execute("UPDATE role_actors SET owner_uid=? WHERE name='local'", (uid ^ 1,))
         self.assertEqual(self.post(dict(max_tokens=80))[0], 403)
         self.assertFalse(self.read()["budget_editable"])
         with self.run.connect(write=True) as db:
-            db.execute("UPDATE role_actors SET owner_uid=? WHERE name='local'", (os.getuid(),))
+            db.execute("UPDATE role_actors SET owner_uid=? WHERE name='local'", (uid,))
+        self.assertTrue(self.read()["budget_editable"])
+        with self.run.connect(write=True) as db:
             db.execute("UPDATE run SET state='stopped'")
         self.assertFalse(self.read()["budget_editable"])
         self.assertEqual(self.post(dict(max_tokens=80))[0], 403)
@@ -180,10 +238,14 @@ class MonitorBudgetTests(unittest.TestCase):
         self.start(edit_budget=True)
         path = self.run.database
         outside = path.rename(self.home / "outside.sqlite3")
-        path.symlink_to(outside)
         self.assertEqual(self.post(dict(max_tokens=80))[0], 404)
-        path.unlink()
-        os.link(outside, path)
+        file_alias(outside, path)
+        if path.is_symlink():
+            self.assertEqual(self.post(dict(max_tokens=80))[0], 404)
+            path.unlink()
+            os.link(outside, path)
+        self.assertTrue(path.samefile(outside))
+        self.assertEqual(path.stat().st_nlink, 2)
         self.assertEqual(self.post(dict(max_tokens=80))[0], 403)
 
     def test_busy_journal_cannot_disappear_or_accept_unconfirmed_edits(self):

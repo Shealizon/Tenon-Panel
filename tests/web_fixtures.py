@@ -15,6 +15,16 @@ from tenon_runtime.codex import Codex
 from tenon_runtime.state import Journal, encode
 
 
+def file_alias(source, destination):
+    """Create a real link even on Windows profiles without symlink privilege."""
+    try:
+        destination.symlink_to(source)
+    except OSError as exc:
+        if os.name != "nt" or getattr(exc, "winerror", None) != 1314:
+            raise
+        os.link(source, destination)
+
+
 def local_turns():
     """Keep patched model fixtures in their test interpreter."""
 

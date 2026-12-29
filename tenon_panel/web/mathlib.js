@@ -1,5 +1,18 @@
 import { t, language, apiFetch } from './i18n.js'
 
+export const setupLabels = {
+  files: t('准备工程文件', 'Preparing project files'),
+  environment: t('检查环境配置', 'Checking configuration'),
+  claim: t('核对已有环境', 'Checking existing environment'),
+  copy: t('复制依赖', 'Copying dependencies'),
+  import: t('检查 Lean 导入', 'Check Lean Import'),
+  ready: t('环境就绪', 'Environment ready'),
+  seal: t('校验环境文件', 'Checking environment files'),
+  save: t('保存委托', 'Saving task'),
+  references: t('整理文献', 'Indexing documents'),
+  project: t('写入工程文件', 'Writing project files'),
+}
+
 export const mathlibStages = {
   queued: t('等待必要组件', 'Waiting for required tools'),
   prepare: t('准备环境', 'Preparing environment'),
@@ -12,14 +25,69 @@ export const mathlibStages = {
   publish: t('校验依赖', 'Validating dependencies'),
 }
 
+const reasons = {
+  locked: t('文件被占用', 'File in use'),
+  space: t('磁盘空间不足', 'Disk full'),
+  access: t('无访问权限', 'Access denied'),
+  network: t('网络连接失败', 'Connection failed'),
+  path_too_long: t('文件路径过长', 'File path too long'),
+  timeout: t('操作超时', 'Timed out'),
+  io: t('本地文件操作失败', 'Local file operation failed'),
+}
+const gitSteps = {
+  clone: t('克隆', 'clone'),
+  fetch: t('获取更新', 'fetch'),
+  checkout: t('检出', 'checkout'),
+}
+const dependencyDetails = {
+  dns: t('域名解析失败', 'DNS resolution failed'),
+  certificate: t('证书校验失败', 'Certificate verification failed'),
+  auth: t('远端要求或拒绝身份验证', 'Authentication required or rejected'),
+  reset: t('连接被重置', 'Connection reset'),
+  incomplete: t('数据传输中断', 'Transfer interrupted'),
+  tls: t('TLS 握手失败', 'TLS handshake failed'),
+  connect_timeout: t('连接超时', 'Connection timed out'),
+}
+export function installFailure(row, fallback = t('Mathlib 安装失败', 'Mathlib installation failed')) {
+  const stage = Object.hasOwn(mathlibStages, row.stage) && mathlibStages[row.stage]
+  const reason = Object.hasOwn(reasons, row.reason) && reasons[row.reason]
+  if (row.stage === 'deps') {
+    const step =
+      Object.hasOwn(gitSteps, row.git_step) &&
+      t('最近 Git 步骤为', 'Last Git step was ') + gitSteps[row.git_step]
+    const detail =
+      ['network', 'command'].includes(row.reason) &&
+      Object.hasOwn(dependencyDetails, row.detail_code) &&
+      dependencyDetails[row.detail_code]
+    const unknown = t('具体原因未知', 'Cause unknown')
+    const git =
+      Number.isInteger(row.git_exit_code) &&
+      row.git_exit_code > 0 &&
+      row.git_exit_code <= 255 &&
+      t('Git 退出码 ', 'Git exit code ') + row.git_exit_code
+    const lake =
+      Number.isInteger(row.exit_code) &&
+      (row.exit_origin === 'installer'
+        ? t('安装器退出码 ', 'Installer exit code ')
+        : t('Lake 退出码 ', 'Lake exit code ')) + row.exit_code
+    return [stage + t('失败', ' failed'), step, detail || reason || unknown, git, lake]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const exit = Number.isInteger(row.exit_code) ? t('退出码 ', 'Exit code ') + row.exit_code : ''
+  return [stage ? stage + t('失败', ' failed') : fallback, reason, exit].filter(Boolean).join(' · ')
+}
+
 export const mathlibMeter = `<div class="mlMeter" role="progressbar" aria-label="Mathlib"><i></i></div>`
 
 // Keep the same track across updates. Counts belong to one stage, never to the full install.
-export function renderMathlib(root, { stage, done, total, elapsed = 0, cleaning }, paused) {
+export function renderMathlib(root, { stage, done, total, elapsed = 0, cleaning, retry }, paused) {
   const bar = root.querySelector('.mlMeter')
   const label = cleaning
     ? t('清理未完成的安装', 'Cleaning up failed setup')
-    : mathlibStages[stage] || mathlibStages.prepare
+    : stage === 'deps' && retry === true
+      ? t('连接中断，正在重试', 'Connection interrupted, retrying')
+      : setupLabels[stage] || mathlibStages[stage] || mathlibStages.prepare
   const counted =
     Number.isSafeInteger(total) && total > 0 && Number.isSafeInteger(done) && done >= 0 && done <= total
   const percent = counted ? Math.floor((100 * done) / total) : null
@@ -48,7 +116,8 @@ export function progressNotice(id) {
   if (!stack) {
     stack = document.createElement('div')
     stack.className = 'tgNotices'
-    document.body.append(stack)
+    const parent = document.getElementById('workspace') || document.body
+    parent.append(stack)
   }
   const el = document.createElement('aside')
   el.id = id
@@ -77,12 +146,12 @@ export function mathlibNotice(ic, setup = '') {
     if (row.status === 'queued') return renderMathlib(box, { stage: 'queued' }, false)
     if (row.status === 'installing') return renderMathlib(box, row, paused)
     const ready = row.status === 'ready'
-    const result = ready
-      ? t('Mathlib 已就绪', 'Mathlib ready')
-      : row.status === 'error'
-        ? t('Mathlib 安装失败', 'Mathlib installation failed')
-        : t('Mathlib 安装已中断', 'Mathlib installation interrupted')
+    const failure = row.status === 'error' && row.stage && installFailure(row)
+    let result = t('Mathlib 安装已中断', 'Mathlib installation interrupted')
+    if (ready) result = t('Mathlib 已就绪', 'Mathlib ready')
+    else if (row.status === 'error') result = failure ? 'Mathlib' : installFailure(row)
     box.innerHTML = `<div class="tgTop"><strong>${ic(ready ? 'tick' : 'alert', 16)}${result}</strong>${close}</div>
+      ${failure ? `<div>${failure}</div>` : ''}
       ${ready || !setup ? '' : link(t('查看环境', 'View setup'))}`
     box.hidden = false
     if (ready) {

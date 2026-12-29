@@ -38,6 +38,9 @@ assert.equal(tag(c.claim('initial')), 'L02 数列初始界')
 assert.equal(tag(c.claim('second')), 'C01 推论 2')
 assert.equal(tag(c.claim('third')), 'M01 局部估计')
 assert.equal(c.claim('negative'), c.claim('second'))
+const check = catalog(run, [], [{ id: 'neg', name: 'Demo.negative', goals: ['negative'], kind: 'theorem' }])
+assert.deepEqual(check.negatives.get('second'), ['M02', 'Demo.negative'])
+assert.equal(check.claim('second').id, 'C01')
 assert.equal(tag(c.definition('Demo.Sequence')), 'D01 数列')
 assert.notEqual(c.definition('Demo.Limit').id, c.definition('Other.Limit').id)
 assert.notEqual(c.definition('Demo.Limit').label, c.definition('Other.Limit').label)
@@ -55,6 +58,18 @@ assert.equal(c.actor('manager:strict', 'manager', 1).kind, 'manager')
 assert.notEqual(c.actor('director:strict').id, c.actor('director:initial').id)
 assert.equal(c.actor('system:verifier').kind, 'system')
 assert.equal(c.actor('user').kind, 'user')
+
+const triple = {
+  statement: '设三个函数可测，指数满足倒数和为一，并分别属于 `MemLp`。则三重乘积满足积分上界。',
+  decl: 'Main.P53.interiorHolderTripleV3',
+}
+const legacy = catalog({
+  goal: 'helper',
+  goals: { helper: triple, titled: { ...triple, short_name: '三重 Hölder 不等式' } },
+})
+assert.equal(legacy.claim('helper').label, 'Interior Holder Triple V3')
+assert.equal(legacy.claim('helper').fullLabel, legacy.claim('helper').label)
+assert.equal(legacy.claim('titled').label, '三重 Hölder 不等式')
 
 const dynamic = {
   goal: 'r',
@@ -135,3 +150,29 @@ assert.equal(expanded('goal_7'), 'Norm L2 Bound')
 assert.equal(expanded('tensorBFormalPair'), 'Tensor B Formal Pair')
 assert.equal(expanded('unknown'), 'unknown')
 assert.equal(c.claim('initial').fullLabel, '数列初始界')
+
+// A source theorem used by a corollary remains T01 even on a delta that only
+// carries the pinned inventory. Auxiliary claims cannot occupy reserved IDs.
+{
+  const goals = {
+    root: { kind: 'group', children: ['cor', 'second', 'first', 'third'] },
+    first: {},
+    second: {},
+    third: {},
+    cor: { children: ['first', 'helper'] },
+    helper: {},
+  }
+  const items = [
+    ['first', 'theorem', 1],
+    ['second', 'theorem', 2],
+    ['cor', 'corollary', 1],
+    ['third', 'theorem', 3],
+  ].map(([goal, kind, number]) => ({ goal, paper: { kind, number } }))
+  const names = catalog({ goal: 'root', goals, scope: { items } })
+  assert.deepEqual(
+    ['first', 'second', 'cor', 'third', 'helper'].map((k) => names.claim(k).id),
+    ['T01', 'T02', 'C01', 'T03', 'L01'],
+  )
+  assert.equal(names.claim('first').kind, 'theorem')
+  assert.equal(names.claim('cor').kind, 'corollary')
+}

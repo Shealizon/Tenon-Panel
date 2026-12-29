@@ -1,3 +1,4 @@
+import { setupLabels } from './mathlib.js'
 import {
   apiFetch,
   t as tr,
@@ -17,21 +18,27 @@ import {
   project,
   claimBucket,
   draftCheck,
+  planEvidence,
   proofIndex,
   moments,
+  momentTitle,
   layout,
   trim,
   clean,
   time,
   runElapsed,
+  localDay,
   stateName,
   verdictIcon,
   issueOutcome,
+  blockerSummary,
   statusName,
   waitingStatus,
   live,
   isManager,
   budgetStop,
+  candidateRecheck,
+  budgetMessage,
   quotaIssue,
 } from './model.js'
 import { catalog } from './entities.js'
@@ -44,10 +51,28 @@ import {
   stepOutcome,
   taskDuration,
   taskClock,
+  deliverySummary,
+  dependencySummary,
+  receiptSummary,
+  provedLabel,
+  claimCountLabel,
+  progressState,
+  logMatches,
+  logFilters,
 } from './flow.js'
 import { installSplitter } from './splitter.js'
-import { fold, marker, matches, excerpt, words, followResult } from './search.js'
-import { libraryView, newFilters, results, libraryControls, libraryRows, stateText } from './library.js'
+import { fold, marker, matches, excerpt, words, followResult, formulaMatch, searchSnippet } from './search.js'
+import {
+  libraryView,
+  newFilters,
+  results,
+  libraryControls,
+  libraryRows,
+  stateText,
+  evidenceLabel,
+  blockChanged,
+  presetOrigin,
+} from './library.js'
 const $ = (id) => document.getElementById(id)
 const esc = (s) =>
   String(s ?? '')
@@ -56,7 +81,10 @@ const esc = (s) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
+const collectionTiles = 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z'
 const icons = {
+  collection: collectionTiles + 'M14 14h7v7h-7z',
+  addCollection: collectionTiles + 'M14 17.5h7m-3.5-3.5v7',
   folder: 'M2.5 6a2 2 0 0 1 2-2H9l2.5 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z',
   chatHistory:
     'M2.5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-5 4zM9 16v.5a2 2 0 0 0 2 2h6l4.5 3v-11a2 2 0 0 0-2-2',
@@ -108,8 +136,6 @@ const icons = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   tick: 'm4.5 12 5 5 10-11',
   checkbox: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM7 12l3.5 3.5L17 8',
-  addFolder:
-    'M3 6a2 2 0 0 1 2-2H9l2.5 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 10v7m-3.5-3.5h7',
   close: 'm6 6 12 12M6 18 18 6',
   plus: 'M4 12h16M12 4v16',
   minus: 'M4 12h16',
@@ -245,6 +271,8 @@ let run = null,
   speed = [1, 2, 4].includes(languageView.speed) ? languageView.speed : 1,
   timeout = 0
 let connected = false,
+  refreshing = false,
+  waitingCore = false,
   pollTimer = 0,
   sequence = 0,
   dialog = '',
@@ -286,6 +314,7 @@ function spaceView() {
     index,
     entities,
     lib,
+    libLoading,
     onboarding: capabilities?.onboarding,
     needsSetup: capabilities?.needsSetup,
     watchMathlib: (state) => guide?.then((ui) => ui?.watchMathlib?.(state)),
@@ -326,7 +355,7 @@ const kindNames = {
   definition: tr('定义', 'Definition'),
   group: tr('分组', 'Group'),
   project: tr('项目', 'Project'),
-  owner: tr('委托负责人', 'Project owner'),
+  owner: tr('项目管理', 'Project management'),
   manager: tr('证明规划者', 'Proof manager'),
   prover: tr('证明者', 'Prover'),
   doctor: tr('故障诊断', 'Doctor'),
@@ -347,6 +376,10 @@ function entity(e, format = esc) {
 }
 const sectionTitle = (icon, text) => `<h3>${ic(icon, 17)}${esc(text)}</h3>`
 function nodeStatus(n) {
+  if (n.status === 'accepted') return provedLabel(f, n)
+  if (n.status === 'refuted' && (n.archived || f.historical))
+    return tr('已证伪 · 历史记录', 'Refuted in history')
+  if (n.status === 'paused' && budgetStop(f.state, f.detail)) return tr('预算暂停', 'Budget pause')
   if (n.negativeCase && n.status !== 'refuted')
     return (
       {
@@ -354,11 +387,13 @@ function nodeStatus(n) {
         awaiting_review: tr('反例待复核', 'Counterexample under review'),
         pending: tr('反例待检验', 'Awaiting counterexample check'),
         rejected: tr('反例未通过', 'Counterexample rejected'),
+        invalidated: tr('反例核验已失效', 'Counterexample check invalidated'),
         paused: tr('检验暂停', 'Check paused'),
         failed: tr('检验失败', 'Check failed'),
         interrupted: tr('检验中断', 'Check interrupted'),
       }[n.status] || tr('检验反例中', 'Checking counterexample')
     )
+  if (n.status === 'conditional' && !f.historical) return tr('条件证明', 'Conditional proof')
   if (n.verdict === 'conditional' && n.status === 'blocked')
     return tr('条件通过 依赖受阻', 'Conditional Dependency blocked')
   if (n.verdict === 'conditional' && n.status !== n.verdict)
@@ -382,9 +417,13 @@ function nodeStatus(n) {
 function reference(n, full = false) {
   if (!n) return ''
   const item = entities.claim(n.key)
-  const longer =
-    full === true && item.label.endsWith('…') && item.fullLabel?.startsWith(item.label.slice(0, -1))
-  return `<button class="ref" data-node="${esc(n.key)}" title="${esc(n.statement)}">${entity(longer ? { ...item, label: item.fullLabel } : item)}</button>`
+  const label =
+    full === true && item.label.endsWith('…')
+      ? item.fullLabel?.startsWith(item.label.slice(0, -1))
+        ? item.fullLabel
+        : n.statement
+      : ''
+  return `<button class="ref" data-node="${esc(n.key)}" title="${esc(n.statement)}">${entity(label ? { ...item, label } : item)}</button>`
 }
 // Most tree and library views do not need a reconstruction of every task.
 let pendingFlow
@@ -492,8 +531,9 @@ function phrasesIn(text) {
 function blockLink(b, cls = 'ref') {
   return `<button class="${cls}" data-block="${esc(b.id)}" title="${esc(b.name)}">${entity(b.label)}</button>`
 }
-function fullCode(attrs) {
-  return `<button class="icon readProof" ${attrs} aria-label="${tr('阅读完整代码', 'Read full code')}" title="${tr('阅读完整代码', 'Read full code')}">${ic('external', 16)}</button>`
+function fullCode(attrs, restricted = false) {
+  const label = restricted ? tr('查看声明', 'View declaration') : tr('阅读完整代码', 'Read full code')
+  return `<button class="icon readProof" ${attrs} aria-label="${label}" title="${label}">${ic('external', 16)}</button>`
 }
 function signature(n, s, which = 'copyHeader') {
   const mod = which.startsWith('module'),
@@ -514,7 +554,7 @@ function signature(n, s, which = 'copyHeader') {
     ? tr('声明已登记，签名暂不可用', 'Declaration registered, signature unavailable')
     : tr('待登记声明', 'Awaiting declaration')
   return `<div class="signature" data-inline data-reader="${esc(b?.id)}"><div class="codeTop">${label}
-    <div class="codeTools">${fullCode(open)}
+    <div class="codeTools">${fullCode(s || (!f.historical && declarationBound) ? open : 'disabled', b?.restricted || (f.historical && !f.final && !b))}
       <button class="icon" aria-label="${tr('复制声明', 'Copy declaration')}" title="${tr('复制声明', 'Copy declaration')}" data-action="${which}" data-key="${esc(n.key)}" ${s ? '' : 'disabled'}>${ic('copy', 16)}</button>
     </div></div>
     ${s ? `<pre dir="ltr"><code>${syntax(typeset(s, n.reader))}</code></pre>` : `<div class="pendingLine">${f.active ? pulse() : ic('lean')}${pending}</div>`}</div>`
@@ -659,13 +699,17 @@ function renderDefinitions(panel, root, scope) {
     for (const b of entries) {
       const branch = [...path, b.id],
         key = scope + '/' + branch.join('/')
+      // Let the row width decide when to elide the name, not the compact tree label.
+      const full = b.label.fullLabel || b.label.label
+      const label = full.endsWith('…') ? b.name.split('.').at(-1) : full
+      const title = label === b.name ? label : label + ' · ' + b.name
       const row = document.createElement('div')
       row.className = 'defBlock'
       row.style.setProperty('--depth', path.length)
       row.innerHTML = `<div class="defLine">
-        <button class="defHead" title="${tr('展开或收起定义', 'Toggle definitions')}" aria-label="${tr('展开或收起', 'Toggle')} ${esc(b.label.label)}">${ic('next', 15)}</button>
-        <button class="ref" title="${esc(b.name)}">${entity(b.label)}</button><small>${esc(b.file)}:${b.line}</small>
-        <div class="codeTools">${fullCode(`data-block="${esc(b.id)}"`)}
+        <button class="defHead" title="${tr('展开或收起定义', 'Toggle definitions')}" aria-label="${tr('展开或收起', 'Toggle')} ${esc(label)}">${ic('next', 15)}</button>
+        <button class="ref" title="${esc(title)}">${entity({ ...b.label, label, description: title })}</button><small>${esc(b.file)}:${b.line}</small>
+        <div class="codeTools">${fullCode(`data-block="${esc(b.id)}"`, b.restricted)}
           <button class="icon copyDef" title="${tr('复制定义', 'Copy definition')}" aria-label="${tr('复制', 'Copy')} ${esc(b.name)} ${tr('的定义', 'definition')}">${ic('copy', 15)}</button>
         </div></div><div class="defBody" id="definition-${++nextDefinition}" hidden></div>`
       list.append(row)
@@ -704,6 +748,27 @@ function cue(role, text, busy = false) {
   const task = collaboration().tasks.findLast((t) => (isManager(role) ? isManager(t.role) : t.role === role))
   return `<button class="cue" ${task ? `data-focus-task="${task.id}"` : 'data-action="journal"'}>${entity(entities.actor(role, role, task?.level))}${busy ? pulse() : ''}<span class="message">${esc(text)}</span>${ic('next', 15)}</button>`
 }
+function budgetPause() {
+  if (!budgetStop(f.state, f.detail)) return
+  const b = !f.historical && run.budget
+  const left = b?.max_turns - b?.turns
+  const ready = b?.hit?.length === 0 && (!b.max_turns || left > 0) && !quotaIssue(f.state, f.detail)
+  const detail = ready
+    ? left > 0
+      ? tr(
+          `剩余 ${left.toLocaleString()} 次请求`,
+          left === 1 ? '1 request left' : `${left.toLocaleString()} requests left`,
+        )
+      : tr('可手动继续', 'Resume manually')
+    : !f.historical && candidateRecheck(run)
+      ? tr('可本地重验，不消耗请求', 'Local recheck available without model calls')
+      : budgetMessage(b?.reason || f.detail, f.historical)
+  return {
+    title: ready ? tr('预算已调整', 'Budget updated') : tr('预算暂停', 'Budget pause'),
+    detail,
+    resume: ready && run.interactive && run.actions?.includes('resume'),
+  }
+}
 function interruption() {
   if (f.state === 'failed' && codexProtocolIssue(f.detail)) {
     const setup = !f.historical && run.interactive && capabilities?.onboarding
@@ -722,14 +787,19 @@ function interruption() {
   }
   if (issue)
     return `<button class="attention" data-action="journal">${ic('gauge')}<strong>${tr('额度读取失败', 'Could not read quota')}</strong><span>${esc(issue)}</span>${ic('next', 15)}</button>`
-  if (!f.historical && run.budget && budgetStop(f.state, f.detail)) {
-    if (!f.scope && run.owner === 'llm') {
+  const pause = budgetPause()
+  if (pause && (f.historical || run.budget)) {
+    if (!f.historical && !pause.resume && !f.scope && run.owner === 'llm') {
       const intake = collaboration().tasks.findLast((task) => task.key === 'owner:intake')
       if (intake && taskOutcome(intake, f).warning)
         return `<button class="attention" data-focus-task="${intake.id}">${ic('gauge')}<strong>${tr('预算暂停', 'Budget reached')}</strong><span>${tr('委托尚未交给 Manager', 'Not yet assigned to Manager')}</span>${ic('next', 15)}</button>`
     }
-    if (studio && run.interactive) return ''
-    return `<button class="attention" data-action="budget">${ic('gauge')}<strong>${tr('预算暂停', 'Budget reached')}</strong>${ic('next', 15)}</button>`
+    const action = pause.resume
+      ? 'data-studio="resume"'
+      : f.historical
+        ? 'data-action="journal"'
+        : 'data-action="budget"'
+    return `<button class="attention" ${action}>${ic('gauge')}<strong>${pause.title}</strong><span>${esc(pause.detail)}</span>${pause.resume ? tr('继续', 'Resume') : ''}${ic('next', 15)}</button>`
   }
   if (!f.historical && run.interactive) {
     if (['waiting', 'pausing', 'stopping'].includes(f.state)) return ''
@@ -799,10 +869,15 @@ function environments() {
   </details>`
 }
 const manage = () => !!(projects && run?.manageable && through == null)
-function material(file, line = 0, label = file) {
+function material(file, line = 0, label = file, end = 0) {
+  const pages = run.input?.pages?.[file]
+  if (file && /\.pdf\.txt$/i.test(file)) {
+    label = label.replace(file, () => file.slice(0, -4))
+    if (!line && pages) label += ' · ' + pages + tr(' 页', pages === 1 ? ' page' : ' pages')
+  }
   if (!manage() || !file || (!run.input?.files?.includes(file) && run.input?.kind !== 'paper'))
     return esc(label)
-  return `<button class="pmSource" data-project="preview" data-file="${esc(file)}" data-line="${line || ''}">${esc(label)}</button>`
+  return `<button class="pmSource" data-project="preview" data-file="${esc(file)}" data-line="${line || ''}" data-end="${end || ''}">${esc(label)}</button>`
 }
 let rawRequest = '',
   rawGoal = ''
@@ -814,8 +889,7 @@ const renderText = chatMarkdown(
 function revisionButton(cls = '') {
   if (
     !manage() ||
-    run.owner !== 'llm' ||
-    !['problem', 'paper'].includes(run.input?.kind) ||
+    !(run.can_revise ?? (run.owner === 'llm' && ['problem', 'paper'].includes(run.input?.kind))) ||
     !references ||
     (run.can_edit && !(run.revision > 1))
   )
@@ -901,15 +975,6 @@ function source() {
       </div>
     </div>
     <div class="localCue" id="requestCue"></div></article>`
-}
-const setupLabels = {
-  files: tr('准备工程文件', 'Preparing project files'),
-  environment: tr('检查环境配置', 'Checking configuration'),
-  claim: tr('核对预热环境', 'Checking warm environment'),
-  copy: tr('复制依赖', 'Copying dependencies'),
-  import: tr('检查 Lean 导入', 'Check Lean Import'),
-  ready: tr('环境就绪', 'Environment ready'),
-  project: tr('写入工程文件', 'Writing project files'),
 }
 function setupProgress(compact = false) {
   const first = f.events[0]
@@ -1006,9 +1071,10 @@ function replanBranch(n) {
 }
 function goalProgress(n) {
   const index = n.children.length && !n.archived ? (explorer?.indexFor(f) ?? proofIndex(f)) : null
+  const evidence = index && planEvidence(run, f, [n.key])
   const ids = index?.premises(n.key) ?? [],
     done = ids.filter((k) => f.nodes.get(k).status === 'accepted').length
-  const counts = `${tr('直接依赖', 'Direct dependencies')} ${tr('已核验', 'Verified')} ${done} ${tr('未核验', 'Unverified')} ${ids.length - done}`
+  const counts = `${tr('直接依赖', 'Direct dependencies')} ${claimCountLabel(f)} ${done} ${tr('其余', 'Other')} ${ids.length - done}`
   const leaves = index?.trace(n.key).leaves ?? []
   const first = f.nodes.get(
     leaves.find((k) => ['blocked', 'refuted', 'failed'].includes(f.nodes.get(k).status)) ?? leaves[0],
@@ -1016,7 +1082,7 @@ function goalProgress(n) {
   return `<div class="goalProgress">
     <button data-node="${esc(n.key)}" title="${tr('查看目标详情', 'View goal details')}">${goalState(n, true)}</button>
     ${ids.length ? `<button data-node="${esc(n.key)}" title="${counts}" aria-label="${counts}">${tr('直接依赖', 'Depends')} ${done}/${ids.length}</button>` : ''}
-    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="${tr('所有未证明叶子依赖', 'Unproved leaves')}">${tr('依赖缺口', 'Gaps')} ${leaves.length}${ic('next', 13)}</button>` : ''}
+    ${leaves.length ? `<button data-node="${esc(n.key)}" data-gaps title="${tr('所有未证明叶子依赖', 'Unproved leaves')}">${n.verdict === 'conditional' ? tr('前提待补', 'Awaiting premises') : tr('依赖缺口', 'Gaps')} ${leaves.length}${ic('next', 13)}</button>` : ''}
     ${
       first
         ? `<button class="goalGap" data-node="${esc(first.key)}" title="${esc(first.statement)}">
@@ -1024,6 +1090,7 @@ function goalProgress(n) {
         : ''
     }
     ${replanBranch(n)}
+    ${evidence && (evidence.total !== ids.length || evidence.conditional || evidence.definitions) ? `<span class="proofUpdate">${esc(dependencySummary(evidence))}</span>` : ''}
   </div>`
 }
 function switcher() {
@@ -1038,6 +1105,7 @@ function switcher() {
     })
     .join('')}</div>`
 }
+const sourceLocation = /^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行(.*)$/
 function origin(n) {
   return run.input?.kind === 'paper' && run.input.file
     ? n.source?.replace(/^paper\.tex/, () => run.input.file)
@@ -1051,10 +1119,17 @@ function sourceLink(n) {
       '<button class="pmSource" data-page="source">提交委托</button>',
       '<button class="pmSource" data-page="source">Submit request</button>',
     )
-  const lines = source.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
+  const lines = source.match(sourceLocation)
   if (!lines) return material(source)
   const ranges = run.input?.ranges || []
-  if (!ranges.length || !/^paper\.tex$/i.test(lines[1])) return material(lines[1], parseInt(lines[2]), source)
+  if (!ranges.length || !/^paper\.tex$/i.test(lines[1])) {
+    const [start, end = start] = lines[2]
+      .split(/[、,，]/)[0]
+      .split(/[–—-]/)
+      .map(Number)
+    const file = lines[1] || (run.input?.files?.length === 1 ? run.input.files[0] : run.input?.file)
+    return material(file, start, source, end)
+  }
   const links = []
   for (const part of lines[2].split(/[、,，]/)) {
     const [a, b = a] = part.split(/[–—-]/).map(Number)
@@ -1068,16 +1143,17 @@ function sourceLink(n) {
           r.name,
           first,
           `${r.name} ${tr('第', 'Line ')} ${first}${end > start ? '–' + (end - r.start + 1) : ''} ${tr('行', '')}`,
+          end - r.start + 1,
         ),
       )
     }
   }
-  return links.join(tr('、', ', ')) || esc(source)
+  return links.length ? links.join(tr('、', ', ')) + esc(lines[3]) : esc(source)
 }
 function statementBody(text) {
   // Keep unmarked legacy statements literal: e.g. * and _ in products
   // and Lean names must not become emphasis.
-  if (hasMath(text) || /\*\*|^```|^[-#] /m.test(text)) return renderText(text)
+  if (hasMath(text) || /\*\*|^```|`[^`\n]+`|^[-#] /m.test(text)) return renderText(text)
   return '<p>' + prose(goalMath(text)) + '</p>'
 }
 function goals() {
@@ -1141,25 +1217,47 @@ function result() {
           : `<button class="primary" data-action="journal">${tr('查看运行日志', 'Open run log')} ${ic('next', 15)}</button>`
       }</div>
   </article>`
-  const message = f.final
-    ? tr('证明已通过 Lean 核验', 'Verified by Lean')
-    : f.refuted
-      ? total > 1
-        ? tr('存在已反驳的结论', 'Some claims were refuted')
-        : tr('原命题已证伪', 'Original claim refuted')
-      : f.targets.some((k) => f.nodes.get(k)?.status === 'accepted')
-        ? tr('已交付部分结果', 'Partial delivery')
-        : tr('交付目标受阻', 'Delivery blocked')
+  const budgetPaused = budgetPause()
+  const reuseError = !f.historical && run.delivery?.reuse_error
+  const proved = f.targets.filter((k) => f.nodes.get(k)?.status === 'accepted').length
+  const message = budgetPaused
+    ? budgetPaused.title
+    : f.final
+      ? f.receipt?.accepted
+        ? tr('交付已验收', 'Delivery accepted')
+        : f.historical
+          ? tr('历史记录 · 已完成', 'Completed in history')
+          : tr('交付结果待核对', 'Delivery needs review')
+      : f.refutationDelivery
+        ? total > 1
+          ? tr('已交付，含已证伪目标', 'Delivered with refuted targets')
+          : tr('原命题已证伪', 'Original claim refuted')
+        : f.refutationReview
+          ? tr('证伪交付待复核', 'Refutation delivery needs review')
+          : f.refuted
+            ? f.historical
+              ? tr('历史证伪记录', 'Recorded refutation')
+              : tr('有目标已证伪，交付未完成', 'Refuted target, delivery incomplete')
+            : total && proved === total
+              ? tr(
+                  `${proved}/${total} 标记已证 · ${reuseError ? '委托要求未通过' : '待整体验收'}`,
+                  `${proved}/${total} marked proved · ${reuseError ? 'Task requirements unmet' : 'Pending final review'}`,
+                )
+              : proved
+                ? tr('部分目标标记已证', 'Some targets marked proved')
+                : tr('交付目标受阻', 'Delivery blocked')
   const can = manage(),
     done = f.final
   const blocked =
+    !budgetPaused &&
     !done &&
     !f.refuted &&
-    (n?.reason ? n : f.tasks.find((t) => !t.archived && t.status === 'blocked' && t.reason))
+    !f.refutationReview &&
+    (n?.reason ? n : !n && f.tasks.find((t) => !t.archived && t.status === 'blocked' && t.reason))
   const action = (op, icon, text, cls = '') =>
     `<button class="${cls}" data-project="${op}">${ic(icon, 17)}${text}</button>`
   return `<article class="paper outcome pmResult">
-    ${mark(f.final ? 'result' : f.refuted ? 'refuted' : 'warn')}
+    ${mark(f.receipt?.accepted ? 'result' : f.refutationDelivery ? 'refuted' : 'warn')}
     <h1>${esc(message)}</h1>${switcher()}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
       ${runElapsed(f) === '--:--:--' ? '' : `<time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time>`}</div>
@@ -1167,28 +1265,32 @@ function result() {
       blocked
         ? `<button class="pmBlocker" data-node="${esc(blocked.key)}">
       <b>${ic('alert', 15)}${esc(entities.claim(blocked.key).id)} ${tr('受阻', 'Blocked')}</b>
-      <span>${mathText(mathSummary(messageText(blocked.reason), 85), esc, true)}</span>${ic('next', 16)}</button>`
-        : !done && f.detail && !((offline || run.delivery?.example_summary) && f.note && f.refuted)
-          ? `<p class="${f.refuted ? 'resultDetail' : 'warning'}">${esc(systemMessage(f.detail))}</p>`
+      <span>${mathText(mathSummary(blockerSummary(messageText(blocked.reason)), 85), esc, true)}</span>${ic('next', 16)}</button>`
+        : !done &&
+            !f.refutationReview &&
+            f.detail &&
+            !((offline || run.delivery?.example_summary) && f.note && f.refuted)
+          ? `<p class="${f.refuted ? 'resultDetail' : 'warning'}">${esc(budgetPaused?.detail || systemMessage(f.detail))}</p>`
           : ''
     }
     ${
       can
         ? `<div class="actions">
-      ${done ? action('workspace', 'goal', tr('打开 Lean 工程', 'Open Lean Project'), 'primary') : `<button class="primary" data-page="tree">${ic('tree')}${tr('查看证明', 'View proof')}</button>`}
+      ${budgetPaused?.resume ? `<button class="primary" data-studio="resume">${ic('play')}${tr('继续', 'Resume')}</button>` : budgetPaused && run.budget_editable ? `<button class="primary" data-action="budget">${ic('gauge')}${tr('调整预算', 'Adjust budget')}</button>` : done ? action('workspace', 'goal', tr('打开 Lean 工程', 'Open Lean Project'), 'primary') : `<button class="primary" data-page="tree">${ic('tree')}${tr('查看证明', 'View proof')}</button>`}
       ${action('export', 'download', tr('导出', 'Export'), 'secondary')}</div>`
         : ''
     }
-    ${!f.historical && run.delivery?.reuse_error ? `<p class="warning">${esc(run.delivery.reuse_error)}</p>` : ''}
+    ${reuseError && !(blocked?.reason || f.detail || '').includes(reuseError) ? `<p class="warning">${esc(reuseError)}</p>` : ''}
     ${can && deliveryTools ? deliveryTools.retry(run, f) : ''}
     ${can && done && presets ? `<button class="savePreset subtle" data-ps="save">${ic('library', 16)}${tr('整理为 Lean 预设', 'Save as Lean Preset')}</button>` : ''}
     ${(offline || run.delivery?.example_summary) && f.note ? `<p class="exampleNote">${esc(f.note)}</p>` : ''}
+    ${n ? proofOutline(n, true) : ''}
     <div class="pmLinks">
       ${can && deliveryTools ? deliveryTools.audit(run) : ''}
       <button data-action="report">${ic('shield', 16)}${tr('核验详情', 'Verification')}</button>
-      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('证明详情', 'Proof')}</button>` : ''}
+      ${n ? `<button data-node="${esc(n.key)}">${ic('lean', 16)}${tr('命题详情', 'Claim details')}</button>` : ''}
       ${can ? action('summary', 'gauge', tr('运行报告', 'Run report')) : ''}
-      ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}${tr('查看证明', 'View proof')}</button>` : ''}
+      ${(done || !can) && f.pages.includes('tree') ? `<button data-page="tree">${ic('tree', 16)}${tr('证明图', 'Proof graph')}</button>` : ''}
       ${revisionButton()}${can ? action('copy', 'copy', tr('以此新建', 'Use as template')) : ''}
     </div>
   </article>`
@@ -1906,10 +2008,216 @@ let following = true,
   focusedTask = '',
   focusBefore = null
 const empty = (text) => `<p class="quiet">${esc(text)}</p>`
+const logTools = $('logTools')
+let logPage = 0,
+  logCache,
+  logTimer,
+  logSpot = 0,
+  logTop = 0
+const logStamp = (stamp) => localDay(stamp) + ' ' + time(stamp)
+function logDate(first, previous) {
+  const day = localDay(first?.time)
+  return day && day !== localDay(previous?.time) ? `<div class="logDate">${day}</div>` : ''
+}
+function logButton() {
+  const toggle = $('logFind')
+  toggle.hidden = dialog !== 'journal'
+  if (toggle.hidden) return
+  toggle.title = toggle.ariaLabel = tr('搜索运行日志', 'Search run log')
+  toggle.setAttribute('aria-expanded', String(!logTools.hidden))
+  set('logFind', ic('search', 17))
+}
+function resetLog() {
+  logCache = undefined
+  clearTimeout(logTimer)
+  logTools.hidden = true
+  logTools.replaceChildren()
+  logPage = logSpot = logTop = 0
+}
+function filterJournal(metric = 'all', saved) {
+  stopFollowing()
+  logPage = logSpot = logTop = 0
+  logTools.hidden = false
+  const prompt = tr('编号、声明或关键词', 'ID, declaration or keyword')
+  logTools.innerHTML = `<button class="icon" data-action="logBack" title="${tr('返回匹配记录', 'Back to results')}" hidden>${ic('prev', 16)}</button>
+    <input type="search" aria-label="${prompt}" placeholder="${prompt}" maxlength="160" autocomplete="off" />
+    <select aria-label="${tr('事件类型', 'Event type')}">${Object.entries(logFilters)
+      .map(([key, value]) => `<option value="${key}" ${metric === key ? 'selected' : ''}>${value}</option>`)
+      .join('')}</select>`
+  const input = logTools.querySelector('input')
+  function filter() {
+    clearTimeout(logTimer)
+    logSpot = logPage = 0
+    focusedTask = ''
+    box.scrollTop = 0
+    drawJournal()
+    updateURL()
+  }
+  input.oninput = () => {
+    clearTimeout(logTimer)
+    logTimer = setTimeout(filter, 150)
+  }
+  logTools.querySelector('select').onchange = filter
+  // Returning from a linked claim must not run the input handler: it resets the hit.
+  if (saved) {
+    input.value = saved.query
+    logPage = saved.page
+    logTop = saved.top
+    if (saved.spot && f.events.some((e) => e.id === saved.spot)) {
+      logSpot = saved.spot
+      details.add(logSpot)
+    } else if (saved.spot) focusedTask = ''
+    return
+  }
+  logButton()
+  updateFollow()
+  filter()
+  if (run.historyDeferred) loadHistory(false)
+  if (metric === 'all') input.focus()
+}
+async function openJournal(id, metric) {
+  if (id !== run?.id || through != null) await select(id, 'journal')
+  else openSheet('journal')
+  if (run?.id === id && dialog === 'journal') filterJournal(metric)
+}
+const logQuery = () => logTools.querySelector('input')?.value.trim() || ''
+function historyButton() {
+  return `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>${run.historyLoading ? tr('<i class="spinner"></i>读取中', '<i class="spinner"></i>Loading') : tr('读取完整记录', 'Load full history')}</button>`
+}
+function logResults(tasks) {
+  if (logTools.hidden) return ''
+  logTools.querySelector('[data-action=logBack]').hidden = !logSpot
+  const category = logTools.querySelector('select').value
+  const query = logQuery()
+  if (logSpot || (category === 'all' && !query)) return ''
+  if (run.historyDeferred || run.events_truncated) return historyButton()
+  const describe = (key) => {
+    const item = entities.claim(key)
+    return [item.id, item.fullLabel, key, f.nodes.get(key)?.decl].join(' ')
+  }
+  if (
+    logCache?.frame !== f ||
+    logCache.tasks !== tasks ||
+    logCache.category !== category ||
+    logCache.query !== query
+  ) {
+    const tokens = words(query)
+    const rows = logMatches(
+      f,
+      tasks,
+      category,
+      query ? (...fields) => matches(tokens, ...fields) : null,
+      describe,
+    )
+    logCache = { frame: f, tasks, category, query, rows }
+  }
+  const { rows } = logCache
+  const tokens = words(query)
+  const highlight = marker(query, esc)
+  const snippet = query && searchSnippet(query, esc, 90)
+  if (logPage >= rows.length) logPage = 0
+  const end = Math.min(logPage + historySize, rows.length)
+  const page = rows.slice(logPage, end)
+  function batchTitle(batch) {
+    // Keep the hit in view even when it is the last member of a long batch.
+    const hits = new Set(batch.filter((key) => tokens.some((t) => fold(describe(key)).includes(t))))
+    const order = batch.length > 4 ? [...hits, ...batch.filter((key) => !hits.has(key))] : batch
+    const ids = order.slice(0, 4).map((key) => {
+      const id = esc(entities.claim(key).id)
+      return hits.has(key) ? `<mark>${id}</mark>` : id
+    })
+    return (
+      highlight(tr('联合核验 ', 'Batch verification ')) +
+      ids.join(tr('、', ', ')) +
+      (batch.length > 4 ? tr(` 等 ${batch.length} 项`, ` of ${batch.length}`) : '')
+    )
+  }
+  const content = page
+    .map(({ event: e, task, type, goal, body }, i) => {
+      const ref = goal && entities.claim(goal)
+      const action = e.label || issueOutcome(e)?.label || logFilters[type] || e.kind
+      const hit = body && query && matches(tokens, body)
+      const detail = e.kind === 'delivery_note' && !hit ? deliverySummary(e) : body
+      const name = ref ? ref.id + ' ' + ref.fullLabel : task?.title
+      const title = task?.batch ? batchTitle(task.batch) : name && name !== action ? highlight(name) : ''
+      const full = !task && details.has(e.id)
+      const text = String(detail || '')
+      const preview = (
+        e.kind === 'delivery_note' && hit
+          ? text.replace(/^\s*\|[-: |]+\|\s*$/gm, '').replace(/^\s*#+\s+|^\s*\|\s*|\s*\|\s*$|\s+\|\s+/gm, ' ')
+          : text
+      )
+        .replace(/`/g, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .trim()
+      const description = preview.startsWith(action + '\n') ? preview.slice(action.length).trim() : preview
+      return (
+        logDate(e, page[i - 1]?.event) +
+        `<div class="logHit">
+      <button data-log-event="${e.id}" data-log-task="${esc(task?.id)}" ${!task ? `aria-expanded="${full}"` : ''}>
+        <b>${highlight(action)}</b>${title ? '<span>' + title + '</span>' : ''}
+        ${hit && !full ? '<small>' + snippet(preview) + '</small>' : description && description !== action ? '<small>' + highlight(full ? description : mathSummary(description, 180)) + '</small>' : ''}
+      </button>${jump(e)}</div>`
+      )
+    })
+    .join('')
+  const pager =
+    rows.length > historySize
+      ? historyPager(logPage, end, rows.length, 'log-page')
+      : `<small role="status">${rows.length} ${tr('条记录', 'events')}</small>`
+  return `<div class="timeline logHits">${pager}${content || empty(tr('没有匹配的记录', 'No matching events'))}${rows.length > historySize ? pager : ''}</div>`
+}
+// Mark visible words after rendering. Never splice markup into Markdown,
+// links, KaTeX or attributes. Only the selected event is walked.
+function markLogHit() {
+  const row = box.querySelector(`.entry[data-entry="${logSpot}"]`)
+  const query = logQuery()
+  if (!row || !query) return
+  const highlight = marker(query, esc)
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  const template = document.createElement('template')
+  for (let node = walker.nextNode(); node;) {
+    const text = node
+    node = walker.nextNode()
+    if (text.parentElement.closest('svg,time,.mdMath,[hidden],mark')) continue
+    const html = highlight(text.data)
+    if (html.includes('<mark>')) {
+      template.innerHTML = html
+      text.replaceWith(template.content)
+    }
+  }
+}
+function locateLog(id, task) {
+  if (logCache?.query !== logQuery()) return // Previous results during input debounce.
+  const row = collaboration().tasks.find((t) => t.id === task)
+  if (!row) {
+    if (details.has(id)) details.delete(id)
+    else details.add(id)
+    drawJournal()
+    box.querySelector('[data-log-event="' + id + '"]')?.focus({ preventScroll: true })
+    return
+  }
+  logTop = box.scrollTop
+  logSpot = id
+  details.add(id)
+  if (row.queries?.total >= 3) details.add(queryKey(row))
+  focusedTask = row.verifier || row.id
+  folds.set(focusedTask, true)
+  folds.set('history', true)
+  drawJournal()
+  const el = box.querySelector(`[data-entry="${id}"]`)
+  if (el) {
+    const first = el.querySelector('mark') || el
+    first.scrollIntoView({ block: 'center', behavior: 'instant' })
+    el.querySelector('.jump')?.focus({ preventScroll: true })
+  } else focusTask(focusedTask)
+  updateURL()
+}
+
 const jump = (e) =>
   run.events_truncated
-    ? `<time>${time(e.time)}</time>`
-    : `<button class="jump" data-event="${e.id}" title="${tr('从此处回放', 'Replay from here')}" aria-label="${tr('回到', 'Back to')} ${time(e.time)}">${time(e.time)} ${ic('rewind', 13)}</button>`
+    ? `<time title="${logStamp(e.time)}">${time(e.time)}</time>`
+    : `<button class="jump" data-event="${e.id}" title="${tr('从此处回放', 'Replay from here')} · ${logStamp(e.time)}" aria-label="${tr('回到', 'Back to')} ${logStamp(e.time)}">${time(e.time)} ${ic('rewind', 13)}</button>`
 const roleTaskKey = (t) => run.goals[t.goal]?.refutes || t.goal
 const isDone = (t) => ['completed', 'accepted'].includes(t.status)
 function eventIcon(e) {
@@ -1931,6 +2239,7 @@ function eventIcon(e) {
     return 'alert'
   return (
     {
+      receipt_note: 'history',
       assigned: 'branch',
       building: 'layers',
       accepted: 'shield',
@@ -1992,7 +2301,7 @@ function taskTime(t) {
     const point = t.events[0]
     if (!Number.isFinite(point?.ms))
       return point?.time
-        ? `<time class="instant" title="${tr('发生时间', 'Event time')}">${time(point.time)}</time>`
+        ? `<time class="instant" title="${logStamp(point.time)}">${time(point.time)}</time>`
         : ''
     ms = point.ms
   }
@@ -2018,12 +2327,15 @@ function updateElapsed() {
 // the source page and the journal. Never extrapolate a replay or offline view.
 function updateTimers() {
   clearTimeout(clockTimer)
-  if (!connected || !run || !f || f.historical || document.hidden) return clocks.clear()
+  if (!isCurrentFrame() || !run || !f || document.hidden) return clocks.clear()
   const now = Date.now(),
     second = Math.floor(now / 1000)
   if (f.active && second !== dockSecond) {
     dockSecond = second
     updateElapsed()
+    if (dialog === 'journal')
+      for (const el of box.querySelectorAll('[data-wait-start]'))
+        el.textContent = waitDuration(Number(el.dataset.waitStart), now)
   }
   if (!clocks.size && !f.active && run.state !== 'preparing') return
   const cue = page === 'source' && run.state === 'preparing' && $('requestCue')
@@ -2052,7 +2364,12 @@ function updateTimers() {
   }
   clocks = next
 }
-const longEvent = (e) => e.detail && (e.kind === 'assigned' || e.detail.length > 130)
+const longEvent = (e) =>
+  !!e.data?.diagnostic ||
+  (e.kind !== 'delivery_note' &&
+    e.kind !== 'checkpoint_verified' &&
+    e.detail &&
+    (e.kind === 'assigned' || e.detail.length > 130))
 function eventLabel(e) {
   const d = e.data
   let title = e.label
@@ -2060,7 +2377,10 @@ function eventLabel(e) {
     title = title.replace(isEnglish() ? / failed$/i : /未通过$/, '')
     if (d.tool === 'proof.edit')
       title =
-        d.revision != null ? tr('保存草稿 v', 'Save draft v') + d.revision : tr('保存草稿', 'Save draft')
+        d.outcome === 'success' && Number.isSafeInteger(d.revision) && d.revision > 0
+          ? tr('编辑草稿 v', 'Edit draft v') + d.revision
+          : tr('编辑草稿', 'Edit draft')
+    if (d.tool === 'proof.submit') title = tr('提交证明', 'Submit proof')
   }
   if (!longEvent(e)) return `<strong>${esc(title)}</strong>`
   return `<button class="eventInfo" data-detail="${e.id}" aria-expanded="${details.has(e.id)}" title="${tr('展开或收起任务说明', 'Toggle task details')}">
@@ -2099,7 +2419,7 @@ function messageText(text) {
   // turning the generated suffix into a dangling fragment after a link.
   return String(text)
     .replace(/\[\[(?:(?:claim|block|role|def):)?([^\]\n]+)\]\]/g, '$1')
-    .replace(/原声明的否定 (\S+-refutation) 已通过正式核验/g, (line, key) =>
+    .replace(/原声明的否定 (\S+-refutation) 已通过正式核验。?/g, (line, key) =>
       run.goals[key]?.refutes
         ? tr('原声明的否定已通过正式核验。', 'The negation passed verification.')
         : line,
@@ -2258,7 +2578,8 @@ function taskResult(t, phase, open) {
   if (open && t.batch && (isDone(t) || (t.active && t.lease !== 'lean_wait'))) return ''
   const { label, text, refs, compact, warning } = taskOutcome(t, f)
   const outcome = label || (t.active ? phase : '')
-  const summary = clean(!open && compact ? compact : text)
+  const note = t.role === 'owner' && t.events.findLast((e) => e.kind === 'delivery_note' && e.detail)
+  const summary = clean(note ? (open ? '' : deliverySummary(note)) : !open && compact ? compact : text)
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\s+/g, ' ')
   const keys = refs.filter((key) => f.nodes.has(key))
@@ -2281,10 +2602,28 @@ function taskResult(t, phase, open) {
     ${short && !open ? `<div class="revision resultRefs">${short}${extra}</div>` : ''}
   </div>`
 }
+function waitDuration(start, end) {
+  const elapsed = end - start
+  return elapsed < 1000 ? tr('不到 1 秒', '<1 s') : duration(Math.floor(elapsed / 1000) * 1000)
+}
+function pressureWait(e) {
+  const start = Date.parse(e.time)
+  const end = connected && !f.historical ? Date.now() : Date.parse(f.events.at(-1)?.time)
+  const sampled = !f.historical && run.resources?.lean?.pressure_checked_at
+  const parts = []
+  if (end >= start)
+    parts.push(
+      tr('已等 ', 'Waited ') + `<time data-wait-start="${start}">${esc(waitDuration(start, end))}</time>`,
+    )
+  if (sampled >= start && sampled <= end) parts.push(tr('最近检查 ', 'Last check ') + time(sampled))
+  parts.push(tr('自动复查，不计入 Lean 排队', 'Rechecked automatically, outside the Lean queue'))
+  return `<p>${parts.join(' · ')}</p>`
+}
 function stepRow(t, e, previous) {
   const answer = stepOutcome(e)
   const route = e.kind === 'model_request' && e.data.model
   const model = route && (run.models?.labels?.[route] || route.replace(/^api:[^:]+:/, 'API '))
+  const guarded = e === t.dispatch && e.data.resource === '内存保护'
   const ms = e === t.dispatch ? '' : duration(e.ms)
   const target = e.data.goal || e.data.task
   const object =
@@ -2292,9 +2631,13 @@ function stepRow(t, e, previous) {
       ? reference(f.nodes.get(run.goals[target]?.refutes || target))
       : ''
   const icon = eventIcon(e)
-  const info = e.detail && previous?.detail !== e.detail && (!longEvent(e) || details.has(e.id))
+  const diagnostic = e.data?.diagnostic
+  const info =
+    diagnostic ||
+    (e.detail &&
+      (e.id === logSpot || (previous?.detail !== e.detail && (!longEvent(e) || details.has(e.id)))))
   const now = t.active && e.phase && e.phase === t.phase
-  return `<div class="entry step-${icon}" data-entry="${e.id}"${now ? ' aria-current="step"' : ''}>
+  return `<div class="entry step-${icon}${e.id === logSpot ? ' logChosen' : ''}" data-entry="${e.id}"${now ? ' aria-current="step"' : ''}>
     <i>${ic(icon, 14)}</i>
     <div class="eventTitle">
       <div class="eventAction">${eventLabel(e)}${object}${answer ? `<span class="stepAnswer">${esc(answer)}</span>` : ''}</div>
@@ -2302,30 +2645,56 @@ function stepRow(t, e, previous) {
     </div>
     ${model ? `<div class="cnNotice">${esc([model, e.data.effort].filter(Boolean).join(' '))}</div>` : ''}
     ${eventLinks(e)}
-    ${info ? `<p>${mentions(e.detail, e.id)}</p>` : ''}
+    ${guarded ? pressureWait(e) : !info ? '' : e.kind === 'delivery_note' ? journalNote(e.detail) : `<p>${diagnostic ? esc(details.has(e.id) ? diagnostic : e.data.detail) : mentions(e.detail, e.id)}</p>`}
+    ${e.draftReview ? `<p>${draftReviewNote()}</p>` : ''}
   </div>`
 }
-function proofStats(work) {
-  if (!work?.requests) return ''
-  const { requests, reads, revision, clipped, progress, lookup } = work
-  const last = progress || lookup
-  const action =
-    last && draftCheck(last.data.tool) && typeof last.data.ok === 'boolean'
+function draftReviewNote() {
+  return tr(
+    '待确认　可取历史版本 · 辅助内容完整性 · 恢复结果 · 对应版本验收',
+    'Unconfirmed · Available versions, completeness of supporting content, recovery and final acceptance',
+  )
+}
+function proofStats(task) {
+  const work = task.work
+  if (!work) return ''
+  const { requests, reads, revision, clipped, progress, lookup, edit, saved } = work
+  const uncertain =
+    edit?.kind === 'tool_started'
+      ? !task.active
+      : edit?.data.outcome === 'failed' && (edit.trial || edit.data.error_type === 'DraftChanged')
+  const review = task.status !== 'accepted' && (work.review || uncertain)
+  const receipt = work.lastEdit
+  if (!requests && !review && !receipt) return ''
+  const version = review ? saved : revision
+  const caption = review ? tr('最近保存记录', 'Last recorded save') : tr('草稿', 'Draft')
+  const last = receipt || progress || lookup
+  const action = receipt
+    ? stepOutcome(receipt)
+    : last && draftCheck(last.data.tool) && typeof last.data.ok === 'boolean'
       ? last.data.ok
         ? tr('试检通过', 'Trial passed')
         : tr('试检未通过', 'Trial failed')
       : last?.label
   return `<div class="proofStats">
-    <span>${clipped ? tr('近期请求', 'Recent requests') : tr('本次请求', 'Requests this attempt')} ${requests}</span>
+    ${requests ? `<span>${clipped ? tr('近期请求 ', 'Recent requests ') + requests : tr(`任务累计 ${requests} 次请求`, `Task total · ${requests} requests`)}</span>` : ''}
     ${reads ? `<span>${tr('连续查阅', 'Consecutive lookups')} ${reads}</span>` : ''}
-    ${revision > 0 ? `<span>${tr('草稿', 'Draft')} v${revision}</span>` : revision === 0 ? `<span>${tr('尚无草稿', 'No draft')}</span>` : ''}
-    ${last ? `<span class="proofUpdate">${progress ? tr('最近进展', 'Last progress') : tr('最近操作', 'Last action')} ${esc(action)} <time>${time(last.time)}</time></span>` : ''}
+    ${version > 0 ? `<span>${caption} v${version}</span>` : version === 0 && !edit ? `<span>${tr('尚无草稿', 'No draft')}</span>` : ''}
+    ${review ? `<span class="proofUpdate">${draftReviewNote()}</span>` : ''}
+    ${last ? `<span class="proofUpdate">${progress ? tr('最近进展', 'Last progress') : tr('最近操作', 'Last action')} ${esc(action)} <time title="${logStamp(last.time)}">${time(last.time)}</time></span>` : ''}
   </div>`
 }
+function queryKey(t) {
+  return -t.events.find((e) => e.kind === 'tool_call' && t.queries.counts.has(e.label)).id
+}
 function taskEvents(t) {
-  const rows = () => t.events.map((e, i) => stepRow(t, e, t.events[i - 1])).join('')
+  const stepsWithNotes = t.receiptNotes
+    ? [...t.events, ...t.receiptNotes].sort((a, b) => a.id - b.id)
+    : t.events
+  const rows = (steps = stepsWithNotes) =>
+    steps.map((e, i) => logDate(e, steps[i - 1]) + stepRow(t, e, steps[i - 1])).join('')
   if (!(t.queries?.total >= 3)) return rows()
-  const key = -t.events.find((e) => e.kind === 'tool_call' && t.queries.counts.has(e.label)).id
+  const key = queryKey(t)
   const counts = [...t.queries.counts].map(([label, n]) => `<span>${esc(label)} ${n}</span>`).join('')
   const expanded = details.has(key)
   return `<div class="proofStats">${counts}
@@ -2334,17 +2703,27 @@ function taskEvents(t) {
     </button></div>${
       expanded
         ? rows()
-        : t.events
-            .filter(
+        : rows(
+            stepsWithNotes.filter(
               (e) =>
                 !['model_request', 'model_result', 'task_queued', 'tool_call'].includes(e.kind) ||
                 e.detail ||
                 e.modelSuccess === false ||
                 (e.kind === 'tool_call' && !t.queries.counts.has(e.label)),
-            )
-            .map((e) => stepRow(t, e))
-            .join('')
+            ),
+          )
     }`
+}
+function taskTarget(t, n, open) {
+  const link = reference(n, open)
+  if (!t.rechecks) return link
+  const check = t.rechecks.get(n.key) || t.rechecks.get(n.key + '-refutation')
+  const status = check?.status || tr('待复核', 'Awaiting recheck')
+  const follow =
+    check?.task && check.task !== t.id
+      ? `<button data-focus-task="${check.task}" class="subtle" aria-label="${esc(entities.claim(n.key).id + ' ' + status)}">${esc(status)}${ic('next', 12)}</button>`
+      : `<span>${esc(status)}</span>`
+  return `<div class="recheck">${link}${follow}</div>`
 }
 function taskRow(t) {
   const key = roleTaskKey(t),
@@ -2432,7 +2811,7 @@ function taskRow(t) {
               ? '<i class="spinner"></i>'
               : ic(done ? 'tick' : halted ? 'pause' : 'alert', 12)
   const parent = open && t.parent && collaboration().tasks.find((task) => task.id === t.parent)
-  const actor = entities.actor(t.agent, t.role, t.level)
+  const actor = entities.actor(t.key === 'owner:delivery' ? 'reporter' : t.agent, t.role, t.level)
   const targets = objects.map((n) => entities.claim(n.key).id).join(tr('、', ', '))
   const result = taskResult(t, label, open)
   const receipt = t.batch && t.events.at(-1)?.data
@@ -2454,14 +2833,14 @@ function taskRow(t) {
           aria-label="${esc([actor.label, title, targets, count].filter(Boolean).join(' '))}" aria-describedby="time-${t.id}${result ? ' result-' + t.id : ''}">
           ${entity(actor)} <b>${esc(title)}</b>
         </button>
-        ${objects.length ? `<div class="taskGoal${objects.length > 1 ? ' several' : ''}">${objects.map((n) => reference(n, open)).join('')}${count ? `<span class="taskCount">${count}</span>` : ''}</div>` : ''}
+        ${objects.length ? `<div class="taskGoal${objects.length > 1 ? ' several' : ''}">${objects.map((n) => taskTarget(t, n, open)).join('')}${count ? `<span class="taskCount">${count}</span>` : ''}</div>` : ''}
         <span class="taskMeta" id="time-${t.id}">${taskTime(t)}${ic('next', 14)}</span>
       </div>
       ${result}
-      ${open && !t.batch ? proofStats(t.work) : ''}
+      ${open && !t.batch ? proofStats(t) : ''}
       ${
         open && (!t.batch || waits)
-          ? `<div class="taskSteps">${t.batch ? '' : '<span>' + t.events.length + tr(' 个步骤</span>', ' steps</span>')}
+          ? `<div class="taskSteps">${t.batch ? '' : '<span>' + (t.events.length + (t.receiptNotes?.length || 0)) + tr(' 个步骤</span>', ' steps</span>')}
         ${t.queueMs ? `<span>${tr('等待模型', 'Waiting for model')} ${esc(duration(t.queueMs))}</span>` : waits}
         ${parent ? `<button class="originTask" data-focus-task="${parent.id}">${ic('branch', 14)}${tr('来自', 'From')}${esc(parent.title)}${ic('next', 13)}</button>` : ''}
       </div>`
@@ -2476,7 +2855,9 @@ function taskRow(t) {
 // Mount one page of task rows. Keep the anchor by task ID as new work arrives.
 const historySize = 50
 function historyRows(items) {
-  if (items.length <= historySize) return items.map(taskRow).join('')
+  const rows = (page) =>
+    page.map((t, i) => logDate(t.events.at(-1), page[i - 1]?.events.at(-1)) + taskRow(t)).join('')
+  if (items.length <= historySize) return rows(items)
   const anchor = folds.get('historyAnchor')
   let start = anchor
     ? Math.max(
@@ -2489,15 +2870,35 @@ function historyRows(items) {
     start = Math.floor(focus / historySize) * historySize
   const end = Math.min(items.length, start + historySize)
   folds.set('historyAnchor', start ? items[start].id : null)
-  const pager = `<div class="historyPager">
-    <button data-offset="${Math.max(0, start - historySize)}" ${start ? '' : 'disabled'}>${ic('prev', 14)}${tr('较新', 'Newer')}</button>
-    <span>${start + 1}–${end} / ${items.length}</span>
-    <button data-offset="${end}" ${end === items.length ? 'disabled' : ''}>${tr('更早', 'Older')}${ic('next', 14)}</button>
+  const pager = historyPager(start, end, items.length, 'offset')
+  return pager + rows(items.slice(start, end)) + pager
+}
+function historyPager(start, end, total, attr) {
+  return `<div class="historyPager">
+    <button data-${attr}="${Math.max(0, start - historySize)}" ${start ? '' : 'disabled'}>${ic('prev', 14)}${tr('较新', 'Newer')}</button>
+    <span>${start + 1}–${end} / ${total}</span>
+    <button data-${attr}="${end}" ${end === total ? 'disabled' : ''}>${tr('更早', 'Older')}${ic('next', 14)}</button>
   </div>`
-  return pager + items.slice(start, end).map(taskRow).join('') + pager
+}
+function journalProgress(ready) {
+  if (f.historical || f.integrity || f.final) return ''
+  const evidence = f.evidence
+  const state = progressState(f, ready)
+  if (!evidence && !f.receipt && !(state && f.pages.includes('tree'))) return ''
+  const latest = evidence?.latest
+  const blocked = f.receipt?.counts.blocked === 1 && run.delivery.items.find((i) => i.status === 'blocked')
+  return `<div class="proofStats journalProgress">
+    ${state ? `<strong>${esc(state)}</strong>` : ''}
+    ${f.receipt ? `<span>${esc(receiptSummary(f.receipt))}</span>` : ''}
+    ${blocked && f.nodes.get(blocked.goal)?.reason ? `<button class="originTask" data-node="${esc(blocked.goal)}" data-reason-link>${esc(entities.claim(blocked.goal).id)} ${tr('受阻原因', 'Blocker')}${ic('next', 12)}</button>` : ''}
+    ${evidence ? `<span class="proofUpdate">${esc(dependencySummary(evidence, f.receipt))}</span>` : ''}
+    ${latest ? `<button class="originTask" data-node="${esc(latest.data.goal)}">${tr('最近验收记录', 'Latest acceptance record')} ${esc(entities.claim(latest.data.goal).id)} <time title="${logStamp(latest.time)}">${time(latest.time, true)}</time>${ic('next', 12)}</button>` : ''}
+  </div>`
 }
 function journal() {
   const { queue, leanQueue, resources, ready, submitted, running, history, waiting, tasks } = collaboration()
+  const filtered = logResults(tasks)
+  if (filtered) return filtered
   const batch = focusedTask && tasks.find((t) => t.id === focusedTask)?.verifier
   if (batch) {
     focusedTask = batch
@@ -2610,26 +3011,23 @@ function journal() {
   </section>`
     : ''
   const latest = !past && !folds.has('history') && history[0]
-  const older = run.historyDeferred
-    ? `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>
-    ${run.historyLoading ? tr('<i class="spinner"></i>读取中', '<i class="spinner"></i>Loading') : tr('读取完整记录', 'Load full history')}</button>`
-    : ''
+  const older = run.events_truncated ? historyButton() : ''
   const log = history.length
     ? `<section class="past">
-    ${heading('history', 'history', run.historyDeferred ? tr('近期记录', 'Recent activity') : tr('历史记录', 'History'), history.length, past)}
+    ${heading('history', 'history', run.events_truncated ? tr('近期记录 · 历史记录不完整', 'Recent activity · Incomplete history') : tr('历史记录', 'History'), history.length, past)}
     ${latest ? taskRow(latest) : ''}
     <div id="historyList" ${past ? '' : 'hidden'}>${past ? historyRows(history) + older : ''}</div>
   </section>`
     : older
-  return `<div class="timeline">${meter}${f.state === 'preparing' ? setup : ''}
+  return `<div class="timeline">${meter}${journalProgress(ready)}${f.state === 'preparing' ? setup : ''}
     ${queues.join('')}
     ${liveTasks}${backlog('submitted', submitted, 'delivered')}${backlog('ready', ready, 'ready')}
-    ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup ? '' : empty(tr('暂无运行日志', 'No events yet'))}
+    ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup || older ? '' : empty(tr('暂无运行日志', 'No events yet'))}
   </div>`
 }
 function updateFollow() {
   const el = $('follow')
-  el.hidden = dialog !== 'journal' || (!f?.active && !playing)
+  el.hidden = dialog !== 'journal' || !logTools.hidden || !isCurrentFrame() || !f?.active
   if (el.hidden) return
   el.setAttribute('aria-pressed', String(following))
   el.title = following ? tr('停止自动滚动', 'Stop following') : tr('跟随最新任务', 'Follow latest task')
@@ -2657,6 +3055,12 @@ function drawJournal() {
     pool = wasFocused?.parentNode?.dataset?.pool
   const top = box.scrollTop
   set('sheetBody', html)
+  for (const link of box.querySelectorAll('.reportNote[data-hint] :is([data-node],[data-block])')) {
+    const hint = link.closest('.reportNote').dataset.hint
+    link.title = link.title ? hint + '\n' + link.title : hint
+    link.setAttribute('aria-description', hint)
+  }
+  if (logSpot) markLogHit()
   const timeline = box.querySelector('.timeline')
   if (!timeline) return
   updateTimers()
@@ -2698,10 +3102,20 @@ function drawJournal() {
     if (Number(row.dataset.entry) > previous) row.classList.add('arriving')
   }
 }
-function report() {
-  const note = f.note || ''
-  const earlier = references?.earlierProofs()
-  const render = chatMarkdown(
+// Link only explicit, unambiguous identifiers in report code spans. Keep the
+// original wording and number in the adjacent title column.
+function reportCode(key) {
+  const claim = (mentionCache ??= mentionIndex()).claims.get(key)
+  const b = lib?.byName.get(key)
+  if (claim === null || b === null) return
+  const target =
+    claim && (claim.key === key || claim.decl === key)
+      ? `data-node="${esc(claim.key)}"`
+      : b && `data-block="${esc(b.id)}"`
+  if (target) return `<button class="reportCode" ${target}><code>${esc(key)}</code></button>`
+}
+function reportMarkdown() {
+  return chatMarkdown(
     f.nodes,
     {
       entities,
@@ -2711,10 +3125,28 @@ function report() {
       blockLink,
       actorRef,
       earlier: references?.claim,
+      code: reportCode,
     },
     esc,
   )
-  const body = `<div class="chatBody">${render(note)}</div>`
+}
+function journalNote(text) {
+  const hint =
+    through != null
+      ? tr('查看回放时的命题', 'View claim at replay time') + ' · ' + logStamp(f.events.at(-1).time)
+      : run.events_truncated
+        ? tr('查看当前命题', 'View current claim')
+        : tr(
+            '查看当前命题，点记录时间可回放当时状态',
+            'View the current claim. Select the event time to replay its original state.',
+          )
+  return `<div class="chatBody reportNote" data-hint="${esc(hint)}">${reportMarkdown()(text)}</div>`
+}
+function report() {
+  const note = f.note || ''
+  const earlier = references?.earlierProofs()
+  const render = reportMarkdown()
+  const body = `<div class="chatBody reportNote">${render(note)}</div>`
   return `${deliveryTools && manage() ? deliveryTools.summary(run, f, stateName) : ''}
     ${earlier ? sectionTitle('clock', tr('修订与复用', 'Revision and reuse')) + `<div class="earlierProofs">${earlier}</div>` : ''}
     ${note ? sectionTitle('journal', tr('交付说明', 'Delivery notes')) + body : ''}
@@ -2724,7 +3156,7 @@ function report() {
 }
 function info(n, assigned, planner) {
   const original = n.reused ? n.source : origin(n)
-  const lines = original?.match(/^(.*?)\s*第\s*([\d\s\-,–—、，]+)\s*行$/)
+  const lines = original?.match(sourceLocation)
   const fields = [
     [
       n.definition ? tr('实现者', 'Implementer') : tr('证明者', 'Prover'),
@@ -2750,8 +3182,62 @@ function relation(icon, title, links) {
     ? `<section class="relation">${sectionTitle(icon, title)}<div class="references">${links.join('')}</div></section>`
     : ''
 }
+function proofBlock(n) {
+  if (!n || f.integrity || !['accepted', 'refuted'].includes(n.status)) return
+  const b = lib?.byGoal.get(n.status === 'refuted' ? n.key + '-refutation' : n.key)
+  if (b && !b.restricted && !b.stale && ['accepted', 'verified'].includes(b.status)) return b
+}
+stage.addEventListener(
+  'toggle',
+  (e) => {
+    const id = e.target.dataset.readProof
+    if (id && e.target.open) {
+      const b = proofBlock(current())
+      if (b?.id === id) readBlock(b)
+    }
+  },
+  true,
+)
+function proofOutline(n, delivery = false) {
+  const b = proofBlock(n)
+  if (!b || n.definition || (!delivery && (n.via || n.steps?.length) && !b.mathlib_refs?.length)) return ''
+  const positive = n.status === 'accepted'
+  const route = positive && (n.via || n.steps?.[0])
+  const links =
+    delivery && positive
+      ? n.children
+          .slice(0, 4)
+          .map((k) => reference(f.nodes.get(k)))
+          .join('')
+      : ''
+  // An older verified file may have neither a plan nor a recorded dependency list.
+  // Show literal source only, without treating tactic text as evidence of a call.
+  let example = ''
+  const needsSource =
+    !f.historical && !route && !links && !b.mathlib_refs?.length && f.targets.includes(n.key)
+  if (needsSource) {
+    if (!delivery) readBlock(b)
+    const source = contents.get(b.id)?.code || ''
+    const proof = source.match(/:=\s*by\b([\s\S]+)/u)?.[1]?.trim()
+    if (proof)
+      example = `<pre dir="ltr"><code>${syntax(proof.split('\n', 3).join('\n').slice(0, 160))}</code></pre>`
+  }
+  const read = `<button class="subtle" data-block="${esc(b.id)}">${ic('lean', 15)}${positive ? tr('查看 Lean 证明', 'Read Lean proof') : tr('查看否定证明', 'Read refutation')}</button>`
+  const title = delivery && route ? tr('证明路线', 'Proof plan') : tr('证明依据', 'Proof sources')
+  const body = `${delivery && route ? '<p>' + mentions(mathSummary(route, 140)) + '</p>' : ''}
+    ${links ? '<div class="references">' + links + '</div>' : ''}
+    ${example}
+    ${b.mathlib_refs?.length ? '<div>Mathlib · <code>' + b.mathlib_refs.slice(0, 3).map(esc).join(' · ') + '</code></div>' : ''}`
+  if (delivery && !route)
+    return `<details class="proofOutline" data-reading="proof-${esc(n.key)}" ${needsSource ? `data-read-proof="${esc(b.id)}"` : ''}>
+    <summary class="planHeading">${ic('next', 14)}${title}${read}</summary>${body}
+  </details>`
+  return `<section class="proofOutline">
+    <div class="planHeading">${sectionTitle('route', title)}${read}</div>${body}
+  </section>`
+}
 function planView(n) {
-  if (!n.manager && !n.via && !n.issues.length) return ''
+  if (!n.via && !n.steps?.length && !n.routes.length && !n.issues.length) return ''
   const steps = (list) =>
     list?.length
       ? `<ol class="planSteps">${list.map((s) => `<li><p>${mentions(s)}</p></li>`).join('')}</ol>`
@@ -2868,6 +3354,13 @@ function nodeView(n) {
     if (index.checks.get(key)?.includes(n.key)) checkedBy.push(caller)
     else usedBy.push(caller)
   }
+  const code = lib?.byGoal.get(n.key)
+  const sources =
+    code && !code.stale && !code.restricted
+      ? [...new Set(code.refs.map((edge) => lib.byId.get(edge.id)))].filter(
+          (b) => b && !b.stale && !b.goals.length && !b.owners?.length && !b.reused,
+        )
+      : []
   const summary = `<section class="goalText">${sectionTitle('target', tr('目标', 'Goal'))}
     <div class="prose chatBody"${n.reused ? '' : ` data-quote-claim="${esc(n.key)}"`}>${statementBody(n.statement)}</div></section>`
   return `${summary}
@@ -2885,11 +3378,17 @@ function nodeView(n) {
         : ''
     }
     ${planView(n)}
+    ${proofOutline(n)}
     <div class="relations">${relation(
       'alert',
       tr('反例检验', 'Counterexample check'),
       (n.checks || []).map((c) => reference(f.nodes.get(c))),
     )}${relation('alert', tr('检验对象', 'Tested claim'), checkedBy.map(reference))}
+      ${relation(
+        'lean',
+        tr('外部源码引用', 'External source references'),
+        sources.map((b) => blockLink(b)),
+      )}
       ${relation('dependencies', n.children.some((c) => f.nodes.get(c)?.definition) ? tr('本层依赖', 'Direct') : tr('依赖命题', 'Depends'), n.children.map((c) => reference(f.nodes.get(c))).filter(Boolean))}${relation('shared', usedBy.some((t) => t.definition) ? tr('使用此项', 'Used') : tr('用于证明', 'Used'), usedBy.map(reference))}</div>
     ${!n.reused && references && run.manageable && !through ? references.citations(n.key, n.source) : ''}
     ${n.reused ? info(n, []) : '<div id="nodeInfo"></div>'}`
@@ -2940,6 +3439,7 @@ const projectStates = {
   stopped: ['stop', 'quiet'],
   completed: ['tick', 'done'],
   refuted: [verdictIcon.refuted, 'refuted', tr('已证伪', 'Refuted')],
+  refutationRecord: ['history', 'quiet', tr('证伪记录', 'Refutation recorded')],
   review: ['alert', 'hold', tr('待复核', 'Needs review')],
   blocked: ['alert', 'hold', tr('受阻', 'Blocked')],
   failed: ['alert', 'error', tr('失败', 'Failed')],
@@ -2947,18 +3447,38 @@ const projectStates = {
 }
 function projectDisplayState(project) {
   const current = project.id === run?.id
+  // The stored receipt can still match its files after an actual call or premise is lost.
+  // Use only an explicit live invalidation of a delivered goal, even during replay.
   if (current && run?.integrity) return 'review'
-  // A verified counterexample closes a project even when its original goal is blocked.
-  const verdict = project.verdict || (project === run && index.find((r) => r.id === project.id)?.verdict)
-  if (verdict === 'refuted' && ['completed', 'blocked'].includes(project.state)) return 'refuted'
-  if ((current ? f?.state === 'prepared' : project.prepared) && project.state === 'paused') return 'prepared'
+  if (
+    current &&
+    run?.state === 'completed' &&
+    run.delivery?.accepted &&
+    Array.isArray(run.delivery.items) &&
+    run.delivery.items.some((i) => i.status === 'proved' && run.goals[i.goal]?.proof_current === false)
+  )
+    return 'review'
+  // The list records a receipt. Only the live frame also checks the current bindings.
+  const listed = project === run ? index.find((r) => r.id === project.id) : project
+  if (current && !f?.historical && f?.refutationDelivery) return 'refuted'
+  if (current && !f?.historical && f?.refutationReview) return 'review'
+  if (
+    project.state === 'blocked' &&
+    (!current || f?.historical) &&
+    (listed?.refutation_record === true || listed?.verdict === 'refuted')
+  )
+    return 'refutationRecord'
+  if (project.state === 'blocked' && (!current || f?.historical) && listed?.refutation_record === false)
+    return 'review'
+  if (project.budget_paused && project.state === 'blocked') return 'paused'
+  const prepared = project === run && !f?.historical ? f?.state === 'prepared' : listed?.prepared
+  if (project.state === 'paused' && prepared) return 'prepared'
   return project.state
 }
 function projectStatus(project, format = esc, compact = false) {
   const state = projectDisplayState(project)
-  const [icon, tone, label = stateName[state]] = Object.hasOwn(projectStates, state)
-    ? projectStates[state]
-    : ['info', 'quiet', tr('未知', 'Unknown')]
+  const [icon, tone, label = project.budget_paused ? tr('预算暂停', 'Budget pause') : stateName[state]] =
+    Object.hasOwn(projectStates, state) ? projectStates[state] : ['info', 'quiet', tr('未知', 'Unknown')]
   const mark = icon === 'activity' ? activityGlyph() : ic(icon, 16)
   const text =
     compact && state === 'prepared'
@@ -2991,12 +3511,19 @@ function savedFilter() {
   }
   return 'all'
 }
-let filter = savedFilter(),
+let filter = 'all',
   searchTimer,
+  pendingOpen = null,
   pendingPick = null
 // null means idle. The empty ID is the explicit “follow current run” choice.
-function showPendingPick(id = pendingPick) {
+function showPendingPick(id, open = null) {
+  pendingOpen = open
   pendingPick = id
+  if (id !== null && run && !refreshing) {
+    refreshing = true
+    refreshIndicators()
+  }
+  if (id !== null && id !== run?.id) projects?.syncRun(null)
   for (const row of document.querySelectorAll('[data-select][aria-busy=true]')) {
     if (row.dataset.select === pendingPick) continue
     row.removeAttribute('aria-busy')
@@ -3023,19 +3550,22 @@ function markCurrentProject() {
 }
 
 // Drawer and home use identical project rows. Only the drawer participates in multi-select and drag.
-function projectRow(r, { hl = esc, drawer = false, context = '', status = projectStatus(r, hl, true) } = {}) {
-  const label = projectName(r)
+function projectRow(
+  r,
+  { hl = esc, drawer = false, context = '', status = projectStatus(r, hl, true), suffixes } = {},
+) {
+  const label = projectName(r),
+    suffix = suffixes?.get(r.id) || ''
   const group = drawer ? collections : null
-  const check = group?.check(r) || ''
+  const check = group?.check(r, suffix) || ''
   return `<div class="pmItem"${group && filter === 'groups' ? ` data-cl-id="${esc(r.id)}" draggable="true"` : ''}>
     ${check}<button class="choice" data-select="${esc(r.id)}" aria-pressed="false"${context ? ` data-match="${esc(context)}"` : ''}>
-      <span class="choiceTitle">${hl(label)}</span>
+      <span class="choiceTitle">${suffix ? `<span>${hl(label)}</span><span class="pmSuffix">${hl(suffix)}</span>` : hl(label)}</span>
       <span class="pmStatus">${status.html}</span>
-    </button>${check ? '' : projects?.tools(r, label) || ''}</div>`
+    </button>${check ? '' : projects?.tools(r, label + suffix) || ''}</div>`
 }
 function setProjectTab(key) {
   if (!$('choices')) return
-  if (filter !== key) collections?.resetSelection()
   filter = key
   try {
     localStorage.setItem(filterKey, key)
@@ -3048,13 +3578,15 @@ function setProjectTab(key) {
     .querySelector('[data-filter][aria-pressed=true]')
     ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   refreshChoices()
-  box.scrollTop = 0
+  $('projectList').scrollTop = 0
 }
 function refreshChoices() {
   const query = $('search').value.trim().toLowerCase(),
     terms = words(query),
     hl = marker(query, esc)
   const matchesHere = []
+  const suffixes = projects?.projectSuffixes()
+  let archivedHits = 0
   const source =
     filter === 'all'
       ? [...index].sort((a, b) => (b.updated || b.created || '').localeCompare(a.updated || a.created || ''))
@@ -3064,7 +3596,7 @@ function refreshChoices() {
     if (
       filter === 'archive'
         ? !r.archived
-        : r.archived ||
+        : (r.archived && !query) ||
           (filter === 'star' && !r.favorite) ||
           (filter === 'live' && !live(r.state)) ||
           (filter === 'held' &&
@@ -3073,6 +3605,7 @@ function refreshChoices() {
               'paused',
               'prepared',
               'blocked',
+              'refutationRecord',
               'review',
               'failed',
               'interrupted',
@@ -3098,16 +3631,20 @@ function refreshChoices() {
       ]
       const claim = projects?.match(r.id, query)
       if (!claim && !matches(terms, label, ...fields)) continue
+      if (r.archived && filter !== 'archive') {
+        archivedHits++
+        continue
+      }
       if (!matches(terms, label, mode?.label, status.label)) {
         const match = claim
-          ? query.toUpperCase()
+          ? claim
           : fields.find((s) => s && terms.some((t) => matches([t], s) && !matches([t], label)))
         if (match) context = excerpt(match, terms, 64)
       }
     }
     matchesHere.push({ r, status, context })
   }
-  const renderRow = ({ r, status, context }) => projectRow(r, { drawer: true, status, context, hl })
+  const renderRow = ({ r, status, context }) => projectRow(r, { drawer: true, status, context, hl, suffixes })
   const rows = collections
     ? collections.render(matchesHere, filter, terms, hl, renderRow)
     : matchesHere.map(renderRow).join('')
@@ -3126,30 +3663,38 @@ function refreshChoices() {
     capabilities?.purge && filter === 'archive' && !query && rows && !collections?.selecting()
       ? `<div class="purgeBar"><button data-project="clearArchive" aria-haspopup="dialog">${ic('trash', 15)}${tr('清空项目归档', 'Clear project archive')}</button></div>`
       : ''
+  const archived = archivedHits
+    ? `<button type="button" data-archive-results>${tr(`归档中有 ${archivedHits} 项，查看`, `View ${archivedHits} in archive`)}${ic('next', 14)}</button>`
+    : ''
   const html = rows
     ? clear + rows
-    : `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}</div>`
+    : `<div class="noResults" role="status">${ic(query ? 'search' : 'goal', 24)}${noMatch}${archived}</div>`
   const liveNow = filter === 'all' && !collections?.selecting() && index.some((r) => live(r.state))
   set('followRun', ic('target') + tr('跟随当前运行', 'Follow active run') + (!selected ? ic('tick') : ''))
   if ($('choices')._html === html && $('followRun').hidden === !liveNow) return markCurrentProject()
-  const edge = Math.max(
-    box.getBoundingClientRect().top,
-    box.querySelector('.shelfControls').getBoundingClientRect().bottom,
-  )
+  const scroller = $('projectList')
+  const edge = scroller.getBoundingClientRect().top
   const anchor =
-    box.scrollTop > 0 &&
-    [...$('choices').querySelectorAll('.choice')].find(
-      (el) => !el.closest('[inert]') && el.getBoundingClientRect().bottom > edge,
-    )
+    $('choices').querySelector('.pmItem:has(.pmMore[aria-expanded=true]) .choice') ||
+    (scroller.scrollTop > 0 &&
+      [...$('choices').querySelectorAll('.choice')].find(
+        (el) => !el.closest('[inert]') && el.getBoundingClientRect().bottom > edge,
+      ))
   const before = anchor && anchor.getBoundingClientRect().top
   $('followRun').hidden = !liveNow
   set('choices', html)
+  const archiveLink = scroller.querySelector('[data-archive-results]')
+  if (archiveLink)
+    archiveLink.onclick = () => {
+      setProjectTab('archive')
+      $('search').focus({ preventScroll: true })
+    }
   markCurrentProject()
-  showPendingPick()
+  showPendingPick(pendingPick, pendingOpen)
   if (anchor) {
     const next = $('choices').querySelector(`[data-select="${CSS.escape(anchor.dataset.select)}"]`)
     if (next && !next.closest('[inert]') && next.getClientRects().length)
-      box.scrollTop += next.getBoundingClientRect().top - before
+      scroller.scrollTop += next.getBoundingClientRect().top - before
   }
   projects?.syncMenu()
   if (
@@ -3172,7 +3717,7 @@ let shelf
 const claimTabs = {
   all: tr('全部', 'All'),
   blocked: tr('受阻', 'Blocked'),
-  accepted: tr('已证明', 'Proved'),
+  accepted: tr('标记已证', 'Marked proved'),
   conditional: tr('条件证明', 'Conditional'),
   refuted: tr('已证伪', 'Refuted'),
   pending: tr('未证明', 'Open'),
@@ -3252,10 +3797,14 @@ function showClaims() {
     $('proofQuery').value = shelf.query
   const { query, tab, limit } = shelf,
     tokens = words(query),
-    hl = marker(query, esc),
+    formula = formulaMatch(query, esc),
+    hl = formula?.mark || marker(query, esc),
     q = fold(query.trim())
-  for (const b of box.querySelectorAll('[data-claim-tab]'))
+  for (const b of box.querySelectorAll('[data-claim-tab]')) {
+    if (b.dataset.claimTab === 'accepted' && b.textContent !== claimCountLabel(f))
+      b.textContent = claimCountLabel(f)
     b.setAttribute('aria-pressed', String(b.dataset.claimTab === tab))
+  }
   box.querySelector('[data-claim-tab="blocked"]').hidden =
     tab !== 'blocked' && !f.tasks.some((t) => t.status === 'blocked')
   $('claimShared').hidden = index.roots.length < 2
@@ -3273,9 +3822,10 @@ function showClaims() {
       }
     }
   }
-  const rows = []
+  const rows = [],
+    hits = new Map()
   for (const [key, n] of f.nodes) {
-    if (n.archived && (!q || tab !== 'all')) continue
+    if (n.archived && !q && tab !== 'refuted') continue
     if (n.group || (shared && !common.has(key))) continue
     if (
       tab === 'blocked'
@@ -3287,10 +3837,18 @@ function showClaims() {
       continue
     const ref = entities.claim(key),
       label = ref.fullLabel || ref.label
-    if (q && !matches(tokens, ref.id, label, key, n.decl, n.statement)) continue
+    const aliases = n.negativeCase
+      ? entities.negatives.get(key) || [run.goals[key + '-refutation']?.decl]
+      : []
+    if (formula) {
+      const hit = formula.claim(n, label)
+      if (!hit) continue
+      hits.set(key, hit)
+    } else if (q && !matches(tokens, ref.id, label, key, n.decl, n.statement, ...aliases)) continue
     if (q && fold(ref.id) === q) rows.unshift(key)
     else rows.push(key)
   }
+  if (formula) rows.sort((a, b) => hits.get(b).score - hits.get(a).score)
   if (shared && !q) rows.sort((a, b) => index.parents.get(b).length - index.parents.get(a).length)
   $('claimCount').textContent = rows.length + tr(' 项', ' items')
   const html = rows
@@ -3299,14 +3857,22 @@ function showClaims() {
       const n = f.nodes.get(key),
         ref = entities.claim(key),
         label = ref.fullLabel || ref.label
-      const detail = q && [n.decl, key, n.statement].find((s) => s && tokens.some((t) => matches([t], s)))
-      const description = detail
-        ? hl(excerpt(detail, tokens, 68))
-        : tab === 'blocked' && n.reason
-          ? shortText(n.reason, 80)
-          : shared
-            ? index.parents.get(key).length + tr(' 处引用', ' uses')
-            : esc(n.decl || n.key)
+      const alias = n.negativeCase && entities.negatives.get(key)
+      const viaNegative =
+        q && alias && matches(tokens, ...alias) && !matches(tokens, ref.id, label, key, n.decl, n.statement)
+      const detail =
+        !formula && q && [n.decl, key, n.statement].find((s) => s && tokens.some((t) => matches([t], s)))
+      const description = formula
+        ? formula.mark(hits.get(key).text, 68)
+        : viaNegative
+          ? tr('否定声明 ', 'Negation ') + hl(alias.join(' · '))
+          : detail
+            ? hl(excerpt(detail, tokens, 68))
+            : tab === 'blocked' && n.reason
+              ? shortText(n.reason, 80)
+              : shared
+                ? index.parents.get(key).length + tr(' 处引用', ' uses')
+                : esc(n.decl || n.key)
       const status = nodeStatus(n),
         tone = n.active ? 'busy' : n.status === 'blocked' ? 'blocked' : claimBucket(n)
       return `<button class="claimResult" data-node="${esc(key)}" title="${esc(n.statement)}">
@@ -3331,15 +3897,24 @@ function showClaims() {
             ? tr('暂无受阻项', 'No blocked claims')
             : tab === 'definition'
               ? tr('暂无定义', 'No definitions')
-              : tr('暂无命题', 'No claims yet'),
+              : tab === 'refuted'
+                ? tr(
+                    '暂无已证伪命题。否定检验的尝试见运行日志。',
+                    'No refuted claims. See the log for negation checks.',
+                  )
+                : tr('暂无命题', 'No claims yet'),
       ),
   )
 }
 function updateSelection() {
   const open = !rail.hidden
   $('references')?.setAttribute('aria-expanded', String(open && dialog === 'references'))
+  $('pilotToolbar')
+    ?.querySelector('[data-pilot=search]')
+    ?.setAttribute('aria-expanded', String(open && dialog === 'search'))
   const inClaims = dialog === 'claims' || dialog === 'node'
   $('claims').setAttribute('aria-expanded', String(open && inClaims))
+  logButton()
   $('journal').setAttribute('aria-expanded', String(open && dialog === 'journal'))
   $('library').setAttribute('aria-expanded', String(open && (inLibrary() || dialog === 'presets')))
   $('newProject').hidden = !studio || dialog !== 'pick'
@@ -3368,7 +3943,10 @@ function refreshSheet() {
   if (
     run &&
     (inLibrary() ||
+      (dialog === 'search' && f?.historical) ||
       dialog === 'journal' ||
+      dialog === 'claims' ||
+      (dialog === 'references' && f?.tasks.some((n) => n.negativeCase)) ||
       dialog === 'node' ||
       dialog === 'report' ||
       dialog === 'owner' ||
@@ -3390,14 +3968,14 @@ function refreshSheet() {
     const b = currentBlock()
     const title = {
       claims: ['layers', tr('命题库', 'Claims')],
-      references: ['book', tr('文献库', 'Papers')],
+      references: ['book', references?.heading(keyInSheet) || tr('文献库', 'Papers')],
       presets: ['library', tr('Lean 库', 'Lean')],
       owner: [
         'chat',
         pilot
           ? tr('对话助手', 'Pilot')
           : run?.owner === 'llm'
-            ? 'Owner'
+            ? 'Manager M0'
             : tr('待确认事项', 'Awaiting confirmation'),
       ],
       journal: ['journal', tr('运行日志', 'Logs')],
@@ -3407,6 +3985,7 @@ function refreshSheet() {
       proof: ['lean', tr('完整代码', 'Source')],
       report: ['shield', tr('核验详情', 'Verification')],
       pick: ['goal', tr('选择项目', 'Projects')],
+      search: ['search', tr('搜索结论', 'Search results')],
     }[dialog]
     const state = n ? tag(nodeStatus(n), verdictIcon[n.status] || '', n.verdict) : ''
     set(
@@ -3426,13 +4005,19 @@ function refreshSheet() {
         `<button data-action="projectLibrary" aria-pressed="${dialog === 'library'}">${tr('本项目', 'This project')}</button><button data-action="presets" aria-pressed="${dialog === 'presets'}">${tr('预设', 'Preset')}</button>
         ${dialog === 'library' && manage() && f?.final && !f.integrity ? `<button data-project="export">${ic('download', 15)}${tr('导出', 'Export')}</button>` : ''}`,
       )
-    $('back').hidden = !historyStack.length && dialog !== 'node' && (!inLibrary() || dialog === 'library')
-    $('back').title = historyStack.length
-      ? tr('返回', 'Back')
-      : dialog === 'node'
-        ? tr('返回命题库', 'Back to claims')
-        : tr('返回 Lean 库', 'Back to Lean')
+    const prev = historyStack.at(-1)
+    const backToShelf = dialog === 'references' && keyInSheet
+    $('back').hidden = !prev && !backToShelf && dialog !== 'node' && (!inLibrary() || dialog === 'library')
+    $('back').title =
+      prev?.type === 'references' || (!prev && backToShelf)
+        ? prev?.reference?.label || tr('返回文献库', 'Back to papers')
+        : prev
+          ? tr('返回', 'Back')
+          : dialog === 'node'
+            ? tr('返回命题库', 'Back to claims')
+            : tr('返回 Lean 库', 'Back to Lean')
     $('back').innerHTML = ic('prev')
+    $('back').setAttribute('aria-label', $('back').title)
     $('close').innerHTML = ic('close')
     $('close').title = tr('关闭侧栏', 'Close sidebar')
     $('close').setAttribute('aria-label', tr('关闭侧栏', 'Close sidebar'))
@@ -3463,6 +4048,65 @@ function refreshSheet() {
     restoreTop = null
   }
 }
+let searchOrigin
+function refreshProjectSearch() {
+  if (dialog === 'search' && $('pilotScope')?.value === 'project') $('pilotQ')?.oninput()
+}
+function sheetPosition() {
+  return {
+    type: dialog,
+    ...(dialog === 'journal' &&
+      !logTools.hidden && {
+        log: {
+          run: run.id,
+          through,
+          metric: logTools.querySelector('select').value,
+          query: logQuery(),
+          page: logPage,
+          spot: logSpot,
+          top: logTop,
+        },
+      }),
+    ...(dialog === 'search' && {
+      searchOrigin,
+      searchResult: history.state?.result,
+      search: {
+        q: $('pilotQ').value,
+        scope: $('pilotScope').value,
+        row: $('pilotResults').querySelector('.queryActive')?.dataset.row,
+        top: $('pilotResults').scrollTop,
+      },
+    }),
+    key: keyInSheet,
+    top: box.scrollTop,
+    task: focusedTask,
+    wide,
+    fileMode,
+    ownerTop: $('ownerList')?.scrollTop,
+    reference: dialog === 'references' ? references?.position() : null,
+    filters: dialog === 'library' ? { ...filters, folds: new Map(filters.folds) } : null,
+    expanded: [...box.querySelectorAll('details')].map((el) => el.open),
+  }
+}
+function rememberSheet() {
+  if (!dialog) return () => closeSheet()
+  const saved = sheetPosition(),
+    folded = rail.hidden,
+    trail = historyStack.slice(),
+    claims = dialog === 'claims' ? { ...shelf } : null,
+    picker = dialog === 'pick' ? { query: $('search').value, top: $('projectList').scrollTop } : null
+  return () => {
+    if (claims) shelf = { ...claims }
+    historyStack.splice(0, historyStack.length, ...trail)
+    openSheet(saved.type, saved.key, { ...saved, back: true, restore: true })
+    if (picker) {
+      $('search').value = picker.query
+      $('search').oninput()
+      $('projectList').scrollTop = picker.top
+    }
+    if (folded) splitter.collapse()
+  }
+}
 function openSheet(type, key = '', opts = {}) {
   if (dialog === 'owner' && type !== 'owner') pilot?.watch?.()
   if (type === 'pick' && run && through == null && dialog !== 'pick') {
@@ -3476,21 +4120,13 @@ function openSheet(type, key = '', opts = {}) {
   if (!dialog) focusBefore = document.activeElement
   if (dialog === 'library') filters.top = box.scrollTop
   if (!opts.back && !opts.keepTrail) {
-    if (opts.link && dialog && (!same || (opts.task && opts.task !== focusedTask))) {
-      historyStack.push({
-        type: dialog,
-        key: keyInSheet,
-        top: box.scrollTop,
-        task: focusedTask,
-        wide,
-        fileMode,
-        ownerTop: $('ownerList')?.scrollTop,
-        filters: dialog === 'library' ? { ...filters, folds: new Map(filters.folds) } : null,
-        expanded: [...box.querySelectorAll('details')].map((el) => el.open),
-      })
+    if (opts.link && dialog && (!same || opts.reference || (opts.task && opts.task !== focusedTask))) {
+      historyStack.push(sheetPosition())
       if (historyStack.length > 24) historyStack.shift()
     } else if (!opts.link) historyStack.length = 0
   }
+  searchOrigin = type === 'search' ? (opts.back ? opts.searchOrigin : dialog ? rememberSheet() : null) : null
+  if (!logTools.hidden && (type !== 'journal' || opts.task || opts.initial || opts.log)) resetLog()
   dialog = type
   keyInSheet = key
   copyString = ''
@@ -3509,6 +4145,10 @@ function openSheet(type, key = '', opts = {}) {
   rail.className = type + (wide ? ' wide' : '')
   splitter.show()
   focusedTask = opts.task || ''
+  if (type === 'journal' && opts.log) {
+    if (opts.log.run === run?.id && opts.log.through === through) filterJournal(opts.log.metric, opts.log)
+    else focusedTask = ''
+  }
   following = !focusedTask && !opts.back
   if (focusedTask) {
     folds.set(focusedTask, true)
@@ -3534,14 +4174,14 @@ function openSheet(type, key = '', opts = {}) {
               .join('')}</div>`
           : ''
       }${collections ? '<div id="clShelf"></div>' : ''}</div>
-      ${collections ? '<div id="clBrowse"></div>' : ''}<button class="follow" id="followRun" data-select=""></button><div id="choices"></div>`,
+      <div id="projectList">${collections ? '<div id="clBrowse"></div>' : ''}<button class="follow" id="followRun" data-select=""></button><div id="choices"></div></div>`,
     )
     $('search').value = ''
     collections?.opened()
     refreshChoices()
     $('search').oninput = (e) => {
       if (e?.isComposing) return
-      box.scrollTop = 0
+      $('projectList').scrollTop = 0
       refreshChoices()
       clearTimeout(searchTimer)
       const q = $('search').value.trim()
@@ -3564,6 +4204,8 @@ function openSheet(type, key = '', opts = {}) {
       )
     }
   }
+  if (type === 'search') pilot.search(opts.search)
+  if (type === 'references' && opts.reference) references?.mount(key, opts.reference)
   if (run && page === 'tree' && type === 'node' && $('explorer')) {
     explorer.draw()
     refreshSheet()
@@ -3571,11 +4213,14 @@ function openSheet(type, key = '', opts = {}) {
   else refreshSheet()
   if (opts.expanded?.length)
     box.querySelectorAll('details').forEach((el, i) => (el.open = !!opts.expanded[i]))
-  if (opts.top != null && restoreTop == null) box.scrollTop = opts.top
-  else if (focusedTask && !opts.back) focusTask(focusedTask)
+  if (opts.top != null && (restoreTop == null || type === 'journal')) {
+    restoreTop = null
+    box.scrollTop = opts.log?.spot && !logSpot ? logTop : opts.top
+  } else if (focusedTask && !opts.back) focusTask(focusedTask)
   else if (!same && !opts.back && type !== 'library' && !(type === 'journal' && (playing || f?.active)))
     box.scrollTop = 0
-  if (type === 'claims') $('proofQuery').focus({ preventScroll: true })
+  if (type === 'search') $('pilotQ').focus({ preventScroll: true })
+  else if (type === 'claims') $('proofQuery').focus({ preventScroll: true })
   else if (type === 'pick') $('search').focus({ preventScroll: true })
   else if (type === 'owner') {
     studio?.focusChat(!opts.initial && !opts.back)
@@ -3586,10 +4231,13 @@ function openSheet(type, key = '', opts = {}) {
 }
 function closeSheet(reflow = true) {
   if (!dialog) return
+  if (reflow && searchOrigin) return searchOrigin()
+  searchOrigin = null
   if (dialog === 'owner') pilot?.watch?.()
   if (dialog === 'library') filters.top = box.scrollTop
   wide = fileMode = false
   restoreTop = null
+  if (!logTools.hidden) resetLog()
   dialog = keyInSheet = copyString = focusedTask = ''
   historyStack.length = 0
   splitter.hide()
@@ -3715,7 +4363,36 @@ const contents = new Map(),
 const libraryTools = { ic, esc, entity, marker, excerpt }
 const inLibrary = () => ['library', 'block', 'proof'].includes(dialog)
 const libraryPath = (id) => '/api/runs/' + id + '/library'
-function resetLibrary() {
+// A block id identifies a declaration, not the version of its file. Do not
+// reuse its body (or an in-flight request) across a change in proof evidence.
+function libraryChanged(next) {
+  if (!inventory && !libLoading && !goalPreview) return false
+  if (
+    next.state !== run.state ||
+    next.delivery?.fingerprint !== run.delivery?.fingerprint ||
+    next.integrity !== run.integrity ||
+    next.evidence_scope !== run.evidence_scope
+  )
+    return true
+  const changed = (key) => {
+    const before = run.goals[key],
+      after = next.goals[key]
+    return (
+      before?.proof !== after?.proof ||
+      before?.proof_status !== after?.proof_status ||
+      before?.proof_current !== after?.proof_current ||
+      before?.header !== after?.header ||
+      before?.path !== after?.path
+    )
+  }
+  if (goalPreview && changed(goalPreview.key)) return true
+  // A changed premise can affect a closed row through an unlisted helper.
+  // Invalidate an in-flight index too, before it can populate the new view.
+  for (const key in run.goals) if (changed(key) || !Object.hasOwn(next.goals, key)) return true
+  for (const key in next.goals) if (!Object.hasOwn(run.goals, key)) return true
+  return false
+}
+function resetLibrary(sameProject = false) {
   libRequest++
   libVersion++
   clearTimeout(libRetry)
@@ -3723,8 +4400,13 @@ function resetLibrary() {
   libValidator = {}
   goalPreview = null
   inventory = lib = null
-  libLoading = libFailed = wide = fileMode = false
-  filters = newFilters()
+  libLoading = libFailed = false
+  if (!sameProject) {
+    lastRead = 0
+    wide = fileMode = false
+    filters = newFilters()
+  }
+  copyString = ''
   contents.clear()
   failedBlocks.clear()
   openDefinitions.clear()
@@ -3759,7 +4441,9 @@ async function fetchLibrary(force = false) {
     libFailures = 0
     if (response !== null) {
       inventory = response
+      goalPreview = null
       libVersion++
+      copyString = ''
       contents.clear()
       failedBlocks.clear()
     }
@@ -3777,6 +4461,7 @@ async function fetchLibrary(force = false) {
     if (request === libRequest) {
       libLoading = false
       lastRead = Date.now()
+      if (!inventory && libFailed && f?.historical) refreshProjectSearch()
     }
   }
   render()
@@ -3839,13 +4524,28 @@ function refilter() {
   updateURL()
 }
 function readBlock(b) {
-  if (contents.has(b.id) || failedBlocks.has(b.id)) return
+  if (b.restricted || contents.has(b.id) || failedBlocks.has(b.id)) return
+  // Replay can hide fields or map accepted to verified. The detail endpoint
+  // always describes the raw index, regardless of the playhead at either end.
   const key = b.id,
-    rev = libVersion
+    rev = libVersion,
+    original = inventory?.blocks.find((item) => item.id === key)
+  if (!original) {
+    failedBlocks.add(key)
+    return
+  }
   contents.set(key, null)
   read(libraryPath(run.id) + '/' + encodeURIComponent(key), null, 30000)
     .then((data) => {
       if (rev !== libVersion) return
+      if (blockChanged(original, data) || typeof data.code !== 'string') {
+        // The file changed between the index and body requests. Never show
+        // a proof under an unrelated verdict, even for a single frame.
+        contents.delete(key)
+        failedBlocks.add(key)
+        if (currentBlock()?.id === key) copyString = ''
+        return fetchLibrary(true)
+      }
       contents.set(key, data)
       if (contents.size > 12) contents.delete(contents.keys().next().value)
     })
@@ -3856,7 +4556,13 @@ function readBlock(b) {
       }
     })
     .finally(() => {
-      if (rev === libVersion && currentBlock()?.id === key) refreshSheet()
+      if (rev !== libVersion) return
+      if (page === 'result' && proofBlock(current())?.id === key) render()
+      else if (
+        currentBlock()?.id === key ||
+        (dialog === 'node' && proofBlock(f.nodes.get(keyInSheet))?.id === key)
+      )
+        refreshSheet()
     })
 }
 function currentBlock() {
@@ -3866,6 +4572,7 @@ function currentBlock() {
 function previewGoal() {
   if (
     dialog !== 'proof' ||
+    (lastRead && !goalPreview) ||
     through != null ||
     f.historical ||
     f.nodes.get(keyInSheet)?.reused ||
@@ -3904,6 +4611,29 @@ function blockLinks(icon, title, blocks, owner) {
     ${definitions ? `<div class="signature" data-inline data-incoming data-reader="${esc(owner.id)}"></div>` : ''}
   </section>`
 }
+function replayDraft(b) {
+  if (!b.restricted || offline || !run.manageable || b.goals.length !== 1) return ''
+  const goal = b.goals[0]
+  const event = f.events.findLast((e) => e.kind === 'rejected' && e.data.goal === goal)
+  if (!event) return ''
+  const key = 'rejected/' + event.id
+  if (!contents.has(key)) {
+    const rev = libVersion
+    contents.set(key, null)
+    if (contents.size > 12) contents.delete(contents.keys().next().value)
+    read(libraryPath(run.id) + '/' + key)
+      .then((data) => {
+        if (rev !== libVersion || data.event !== event.id || data.goal !== goal || !data.proof) return
+        contents.set(key, data)
+        if (currentBlock()?.id === b.id && through >= event.id) refreshSheet()
+      })
+      .catch(() => {}) // No verified historical snapshot. Keep the declaration.
+  }
+  const body = contents.get(key)?.proof
+  return body
+    ? `<details class="rejectedDraft"><summary>${tr('查看当时草稿 · 未通过', 'View submitted draft · Rejected')}</summary><pre class="blockCode" dir="ltr"><code>${esc(body)}</code></pre></details>`
+    : ''
+}
 function blockBody(b) {
   copyString = ''
   if (!lib) return previewGoal() || libraryPlaceholder()
@@ -3927,17 +4657,23 @@ function blockBody(b) {
   const reverse = related.map((k) => reference(f.nodes.get(k))).filter(Boolean)
   const body = b.restricted ? b : contents.get(b.id)
   const error = failedBlocks.has(b.id)
-  const status = lib.past ? b.status : body?.status || b.status
+  const status = b.status ?? body?.status
   const checked = ['verified', 'accepted'].includes(status)
   const statusLabel =
-    status === 'draft' && b.revision
+    evidenceLabel(b) ||
+    (status === 'draft' && b.revision
       ? tr('草稿 v', 'Draft v') + b.revision + tr(' 未核验', ' Unverified')
-      : stateText[status]
+      : neg && checked
+        ? tr('否定已核验', 'Negation verified')
+        : status === 'source' && lib.scopes.dependencies.includes(b)
+          ? tr('外部源码', 'External source')
+          : stateText[status])
+  const origin = presetOrigin(b.preset)
   const codeStatus = `<span class="blockStatus ${checked ? 'pass' : status === 'draft' ? 'issueLabel' : status === 'conditional' ? 'conditional' : ''}">${checked ? ic('shield', 15) : ic(status === 'draft' ? 'alert' : status === 'conditional' ? 'dependencies' : 'file', 14)}${esc(statusLabel)}</span>`
   const intro = `<section class="blockIntro"><div class="blockLine"><code>${esc(b.name)}</code>${codeStatus}</div>
-    <div class="location">${esc(b.workspace + ' / ' + b.file)}${b.line && !b.restricted ? ' ' + b.line + (b.end > b.line ? '–' + b.end : '') + tr(' 行', '') : ''}</div>
+    <div class="location">${origin ? esc(origin) + ' · ' : ''}${esc(b.workspace + ' / ' + b.file)}${b.line && !b.restricted ? ` <span>${esc(b.line + (b.end > b.line ? '–' + b.end : '') + tr(' 行', ''))}</span>` : ''}</div>
     ${relation('target', neg ? tr('原命题', 'Original claim') : bound.length ? (b.kind === 'definition' ? tr('对应任务', 'Related task') : tr('对应命题', 'Related claim')) : tr('所属命题', 'Parent claim'), reverse)}</section>`
-  if (error && !body)
+  if (error && !body && !libLoading)
     return (
       intro +
       empty(tr('源码读取失败', 'Could not load source')) +
@@ -3954,7 +4690,7 @@ function blockBody(b) {
       intro + `<div class="mutedLoad"><i class="spinner"></i>${tr('正在读取代码…', 'Loading code…')}</div>`
     )
   }
-  const context = !lib.past && body.file_code && body.file_code.trim() !== body.code.trim()
+  const context = !f.historical && body.file_code && body.file_code.trim() !== body.code.trim()
   const file = context && fileMode
   copyString = file ? body.file_code : body.code
   let source = `<code>${syntax(body.code)}</code>`
@@ -3967,14 +4703,20 @@ function blockBody(b) {
       ? syntax(text.slice(0, at)) + source + syntax(text.slice(at + body.code.length))
       : syntax(text)
   }
+  const draft = replayDraft(b)
   const notice = b.stale
     ? tr('依赖已变更，仅显示声明', 'Dependencies changed. Showing declaration only.')
     : b.restricted
-      ? tr('回放仅显示声明', 'Declaration only during replay')
+      ? draft
+        ? ''
+        : tr('回放仅显示声明', 'Declaration only during replay')
       : status === 'conditional'
         ? tr('依赖通过后复核实际引用', 'Recheck references after dependencies pass')
-        : lib.past && status === 'source'
-          ? tr('当前源码 无历史快照', 'Current source No snapshot')
+        : f.historical && status !== 'signature'
+          ? tr(
+              '此处展示当前源码，未保存该时刻的源码快照。',
+              'Showing current source. No source snapshot is available for this point in time.',
+            )
           : ''
   const refs = [...new Set(b.refs.map((r) => lib.byId.get(r.id)))].filter(Boolean)
   const incoming = lib.incoming.get(b.id) || []
@@ -3989,7 +4731,9 @@ function blockBody(b) {
       </div></div>
       <pre class="blockCode" dir="ltr" ${file ? 'data-file' : ''}>${source}</pre>
     </div>
+    ${draft}
     ${blockLinks('dependencies', tr('引用', 'References'), refs)}
+    ${b.mathlib_refs?.length ? sectionTitle('dependencies', tr('Mathlib 直接引用', 'Direct Mathlib references')) + '<div class="mathlibRefs">' + b.mathlib_refs.map((name) => '<code>' + esc(name) + '</code>').join('') + '</div>' : ''}
     ${blockLinks('shared', tr('被引用', 'Referenced by'), incoming, b)}`
   )
 }
@@ -4025,7 +4769,7 @@ function controls() {
   const dock = $('dock')
   dock.hidden = !run
   if (!run) return
-  if (connected) updateElapsed()
+  if (isCurrentFrame() || f.historical) updateElapsed()
   const replay = through != null
   const action =
     override && override !== f.stage
@@ -4055,7 +4799,7 @@ function controls() {
     }
     set(
       'dockBody',
-      `<div class="rest">${f.active ? `<span class="live">${pulse()}${tr('实时', 'Live')}</span>` : ''}${action}${footer}
+      `<div class="rest">${f.active && isCurrentFrame() ? `<span class="live">${pulse()}${tr('实时', 'Live')}</span>` : ''}${action}${footer}
       ${button('link', 'link', tr('复制当前页面链接', 'Copy page link'))}</div>`,
     )
     return
@@ -4077,13 +4821,23 @@ function controls() {
     )
     $('seek').oninput = (e) => seek(marks[Number(e.target.value)].id)
   }
-  $('moment').textContent = marks[idx]?.id === through ? marks[idx].label : tr('事件 ', 'Event ') + through
-  $('clock').textContent = time(event?.time)
+  const subject = marks[idx]?.goal
+  $('moment').textContent =
+    marks[idx]?.id === through
+      ? momentTitle(marks, idx, subject && f.nodes.has(subject) && entities.claim(subject).id)
+      : tr('事件 ', 'Event ') + through
+  const date = logStamp(event?.time)
+  $('clock').textContent = time(
+    event?.time,
+    localDay(f.events[0]?.time) !== localDay(run.events.at(-1)?.time),
+  )
+  $('clock').title = date
+  $('clock').setAttribute('aria-label', date)
   $('speed').textContent = speed + '×'
   $('seek').max = Math.max(1, marks.length - 1)
   $('seek').value = idx
   $('seek').style.setProperty('--done', (100 * idx) / Number($('seek').max) + '%')
-  $('seek').setAttribute('aria-valuetext', $('moment').textContent + ' ' + $('clock').textContent)
+  $('seek').setAttribute('aria-valuetext', $('moment').textContent + ' ' + date)
   const b = (k) => dock.querySelector('[data-action="' + k + '"]')
   b('prev').disabled = through <= marks[0].id
   b('next').disabled = last
@@ -4103,7 +4857,7 @@ function refreshBudget() {
     return
   }
   if (budgetPanel) {
-    budgetPanel.update(run, through != null, connected)
+    budgetPanel.update(run, through != null, connected, through)
     return
   }
   if (loadingBudget) return
@@ -4113,7 +4867,7 @@ function refreshBudget() {
   document.head.append(style)
   loadingBudget = import('./budget.js')
     .then(({ installBudget }) => {
-      budgetPanel = installBudget({ ic, esc, poll, copy, budgetStop, addLanguageSwitch })
+      budgetPanel = installBudget({ ic, esc, poll, addLanguageSwitch, act: (key) => studio?.act(key) })
       refreshBudget()
       if (params.get('settings') === '1' && run?.budget) budgetPanel.open()
       else if (params.get('budget') === '1' && run?.budget) budgetPanel.usage()
@@ -4161,6 +4915,40 @@ function renderStages(pages) {
   requestAnimationFrame(revealStage)
 }
 
+// A historical frame can contain an active task. Only a checked live frame
+// can advertise the state of the running project.
+function isCurrentFrame() {
+  return connected && !refreshing && !offline && through == null
+}
+function updateRunBadge() {
+  const current = isCurrentFrame()
+  document.body.toggleAttribute('data-snapshot', !current)
+  const label =
+    through != null
+      ? tr('回放', 'Replay')
+      : offline || !connected
+        ? tr('快照', 'Snapshot')
+        : tr('正在同步', 'Syncing')
+  const status = current
+    ? projectStatus(run).html
+    : `<em class="projectState" title="${label}" aria-label="${label}">${ic(through != null ? 'rewind' : 'clock', 16)}</em>`
+  set(
+    'pick',
+    entity({
+      ...entities.project,
+      label: entities.project.fullLabel,
+      description: entities.project.fullLabel,
+    }) +
+      status +
+      ic('down', 15),
+  )
+}
+function refreshIndicators() {
+  if (!run || !f) return
+  updateRunBadge()
+  updateFollow()
+  if (!studio || !run.interactive) controls()
+}
 function render() {
   if (!run) return
   if (document.hidden) {
@@ -4168,7 +4956,12 @@ function render() {
     return
   }
   deferredRender = false
-  const priorFrame = observedId === run.id ? f : null
+  const priorFrame =
+    observedId === run.id &&
+    projection?.run?.created === run.created &&
+    projection?.run?.revision === run.revision
+      ? f
+      : null
   // A sheet resize or a different selection uses the same immutable frame.
   const frameChanged = projection?.run !== run || projection.through !== through
   const catalogChanged = projection?.run !== run || projection.inventory !== inventory
@@ -4179,9 +4972,14 @@ function render() {
     pendingFlow = undefined
   }
   if (catalogChanged) entities = catalog(run, index, inventory?.blocks)
+  if (catalogChanged && dialog === 'references') $('refClaims')?.oninput?.()
   if (frameChanged || catalogChanged) {
     lib = inventory ? libraryView(run, f, inventory.blocks, entities) : null
     mentionCache = null
+    // A project search can remain open across a seek, a library load, or exit
+    // from replay. Invalidate pending live requests before the next paint.
+    if (projection?.through !== through || (f.historical && projection?.inventory !== inventory))
+      refreshProjectSearch()
     projection = { run, through, inventory }
   }
   if (!f.pages.includes(override)) override = ''
@@ -4216,7 +5014,7 @@ function render() {
     through == null &&
     f.stage === 'result' &&
     !f.integrity &&
-    (f.final || (f.refuted && run.delivery?.all_answered))
+    (f.final || f.refutationDelivery)
   if (completed) override = ''
   page = completed ? 'result' : override || (hold ? 'goals' : f.stage)
   const switched = oldPage !== page
@@ -4228,16 +5026,7 @@ function render() {
   document.body.toggleAttribute('data-frozen', !connected || (through != null && !playing))
   document.title =
     (through != null ? tr('回放 ', 'Replay ') : '') + stages[page] + ' ' + entities.project.label + ' | Tenon'
-  set(
-    'pick',
-    entity({
-      ...entities.project,
-      label: entities.project.fullLabel,
-      description: entities.project.fullLabel,
-    }) +
-      projectStatus(run).html +
-      ic('down', 15),
-  )
+  updateRunBadge()
   $('claims').hidden = $('journal').hidden = $('library').hidden = false
   set('claims', ic('layers', 18) + tr('<span>命题库</span>', '<span>Claims</span>'))
   set('library', ic('library', 18) + tr('<span>Lean 库</span>', '<span>Lean</span>'))
@@ -4251,6 +5040,7 @@ function render() {
     const opened = switched
       ? []
       : [...stage.querySelectorAll('[data-reading][open]')].map((el) => el.dataset.reading)
+    const readingProof = !switched && document.activeElement?.matches('.proofOutline > summary')
     const targetTop = switched ? 0 : stage.querySelector('.targets')?.scrollTop || 0
     set('stage', content)
     // A live refresh is not a page entrance.
@@ -4258,6 +5048,7 @@ function render() {
       stage.firstElementChild.style.animation = 'none'
     if (opened.length)
       for (const d of stage.querySelectorAll('[data-reading]')) d.open = opened.includes(d.dataset.reading)
+    if (readingProof) stage.querySelector('.proofOutline > summary')?.focus({ preventScroll: true })
     const choice = stage.querySelector('.targets .current')
     if (choice) {
       const list = choice.parentElement
@@ -4279,11 +5070,20 @@ function render() {
   }
   refreshSheet()
 }
+function setConnected(value) {
+  if (connected === value) return
+  connected = value
+  $('newProject').disabled = !connected
+  pilot?.connectionChanged?.()
+}
 function renderAlert() {
   refreshBudget()
+  $('panelUpdate').hidden = !connected || !pendingBuild
   const warning =
     !connected && (run || $('pilotHome'))
-      ? `<button data-action="retry" class="attention bad">${ic('alert')}${tr('连接中断', 'Disconnected')}<span>${tr('重新连接', 'Reconnect')}</span></button>`
+      ? waitingCore
+        ? `<button data-action="retry" class="attention">${ic('clock')}${waitingMessage()}</button>`
+        : `<button data-action="retry" class="attention bad">${ic('alert')}${tr('连接中断', 'Disconnected')}<span>${tr('重新连接', 'Reconnect')}</span></button>`
       : f
         ? interruption()
         : ''
@@ -4291,12 +5091,22 @@ function renderAlert() {
   set('alert', warning)
 }
 function updateURL() {
+  // Keep the explicit destination across a slow first load or a missing project.
+  if (!run && selected) return
   const u = new URL(offline ? location.pathname : '/', location.href)
   if (offline && demoFlags.has('install')) u.searchParams.set('install', '1')
   if (offline && demoFlags.has('workspace')) u.searchParams.set('workspace', '1')
-  if (run && (selected || through != null || override || target || dialog)) u.searchParams.set('run', run.id)
-  else if (!run && pilot) u.searchParams.set('scene', 'home')
-  else if (pilot) u.searchParams.set('follow', '1')
+  const follow =
+    run &&
+    !selected &&
+    through == null &&
+    !override &&
+    !target &&
+    (!dialog || dialog === 'pick') &&
+    !(page === 'tree' && explorer?.selecting())
+  if (follow) u.searchParams.set('follow', '1')
+  else if (run) u.searchParams.set('run', run.id)
+  else if (pilot) u.searchParams.set('scene', 'home')
   if (dialog === 'presets') u.searchParams.set('panel', 'presets')
   if (through != null) u.searchParams.set('event', through)
   if (override) u.searchParams.set('scene', override)
@@ -4316,7 +5126,7 @@ function updateURL() {
   if (dialog === 'node') u.searchParams.set('node', keyInSheet)
   if (dialog === 'journal' && focusedTask) u.searchParams.set('task', focusedTask)
   if (target && f?.targets.includes(target)) u.searchParams.set('target', target)
-  if (page === 'tree' && run) explorer?.write(u.searchParams)
+  if (page === 'tree' && run && !follow) explorer?.write(u.searchParams)
   if (document.body.dataset.practice === 'true') u.searchParams.set('practice', '1')
   history.replaceState(history.state, '', keepLanguage(u))
 }
@@ -4327,7 +5137,9 @@ function pause() {
   updateFollow()
 }
 function seek(id, advance = false) {
+  if (!marks.length) return
   if (!advance) pause()
+  if (logSpot && id !== logSpot) logSpot = 0
   override = ''
   through = id
   target = ''
@@ -4375,6 +5187,14 @@ function rememberPlace() {
   updateURL()
   readingPlaces.set(run.id, { url: location.search, view: page === 'tree' ? explorer?.bookmark() : null })
 }
+function restorePlace(place, keepPicker = false) {
+  params = new URLSearchParams(place?.url || '')
+  initialPage = params.get('scene') || ''
+  initialTarget = params.get('target') || ''
+  initialPanel = keepPicker ? '' : params.get('panel') || ''
+  panelKey = params.get('node') || ''
+  explorer?.restoreView(params, place?.view)
+}
 function prepareSelection(id, open = '', keepPicker = false) {
   if (pilot && run && through == null && dialog !== 'pick') {
     rememberPlace()
@@ -4390,21 +5210,36 @@ function prepareSelection(id, open = '', keepPicker = false) {
   target = ''
   through = null
   releaseGoals()
-  if (id && id !== run?.id) {
-    const place = readingPlaces.get(id)
-    params = new URLSearchParams(place?.url || '')
-    initialPage = params.get('scene') || ''
-    initialTarget = params.get('target') || ''
-    initialPanel = keepPicker ? '' : params.get('panel') || ''
-    panelKey = params.get('node') || ''
-    explorer?.restoreView(params, place?.view)
-  }
+  if (id !== run?.id) restorePlace(readingPlaces.get(id), keepPicker)
   if (open) initialPanel = open
-  history.replaceState(history.state, '', id ? '/?run=' + encodeURIComponent(id) : '/?follow=1')
 }
+// Search uses same-document Back/Forward entries. Invalidate a superseded
+// click before the result callbacks run, even when Back needs no new request.
+function alignHistory() {
+  const cancel = pendingPick !== null
+  if (cancel) {
+    showPendingPick(null)
+    ++sequence
+    clearTimeout(pollTimer)
+  }
+  const id = new URL(location.href).searchParams.get('run')
+  const moved = id !== (run?.id || null) && (run || homeView)
+  if (!cancel && !moved) return
+  if (moved) updateURL()
+  const code = sequence
+  // A search callback normally owns this navigation. If its in-memory entry
+  // expired, still honour an explicit destination. Never follow the catalog.
+  setTimeout(() => {
+    if (code !== sequence) return
+    if (id && id !== run?.id) select(id)
+    else if (cancel) poll()
+  }, 0)
+}
+window.addEventListener('popstate', alignHistory, true)
 function select(id, open = '') {
-  showPendingPick(null)
-  prepareSelection(id, open)
+  // The same commit point as the picker: leave the old URL and frame together
+  // until the requested detail and (if needed) history have been checked.
+  showPendingPick(id, open)
   return poll()
 }
 const actions = {
@@ -4428,6 +5263,23 @@ const actions = {
   copyRequest: () => copy($('requestText').value),
   claims: () => togglePanel('claims'),
   pick: () => togglePanel('pick'),
+  logFind: () => {
+    if (logTools.hidden) return filterJournal()
+    resetLog()
+    logButton()
+    drawJournal()
+    updateFollow()
+    $('logFind').focus()
+  },
+  logBack: () => {
+    const id = logSpot
+    logSpot = 0
+    focusedTask = ''
+    drawJournal()
+    box.scrollTop = logTop
+    box.querySelector(`[data-log-event="${id}"]`)?.focus({ preventScroll: true })
+    updateURL()
+  },
   journal: () => togglePanel('journal'),
   report: () => togglePanel('report'),
   back: () => {
@@ -4441,6 +5293,7 @@ const actions = {
     }
     const prev = historyStack.pop()
     if (prev) openSheet(prev.type, prev.key, { ...prev, back: true })
+    else if (dialog === 'references' && keyInSheet) openSheet('references')
     else if (dialog === 'node') openSheet('claims')
     else if (inLibrary()) openSheet('library')
   },
@@ -4495,6 +5348,23 @@ const actions = {
   },
   close: () => closeSheet(),
   retry: () => poll(),
+  dismissBuild: () => {
+    dismissedBuild = pendingBuild
+    pendingBuild = ''
+    $('panelUpdate').hidden = true
+  },
+  refreshBuild: () => {
+    if (!connected || !pendingBuild) return
+    if (
+      $('settings')?.hasAttribute('data-draft') ||
+      document.querySelector('dialog[open]') ||
+      studio?.hasPendingAttachments?.() ||
+      (pilot && !pilot.prepareReload?.())
+    )
+      return toast(tr('请先处理未保存的编辑或附件', 'Resolve unsaved changes or attachments first'))
+    if (run) updateURL()
+    location.reload()
+  },
   setupCodex: () => pilot?.preferences('environment').catch((err) => toast(err.message)),
   minus: () => scaleBy(1 / 1.16),
   plus: () => scaleBy(1.16),
@@ -4526,6 +5396,7 @@ const actions = {
   link: () => {
     updateURL()
     const u = new URL(location.href)
+    u.searchParams.delete('follow')
     u.searchParams.set('run', run.id)
     copy(u.href)
   },
@@ -4545,6 +5416,14 @@ document.addEventListener('click', (e) => {
   }
   const d = b.dataset,
     a = d.action
+  if (d.logEvent) return locateLog(Number(d.logEvent), d.logTask)
+  if (d.logPage != null) {
+    logPage = Number(d.logPage)
+    drawJournal()
+    box.scrollTop = 0
+    box.querySelector('.historyPager button:enabled')?.focus({ preventScroll: true })
+    return
+  }
   if (d.locate) return locateClaim(d.locate)
   if (d.earlier) return references?.history(Number(d.earlier), b.value)
   if (run && explorer && page === 'tree') {
@@ -4583,12 +5462,14 @@ document.addEventListener('click', (e) => {
       followResult(
         async () => {
           if (origin !== run?.id) await select(origin)
+          if (origin !== run?.id) return
           if (historyStack.at(-1)?.searchResult) historyStack.pop()
           openSheet('library', '', { filters: { ...search }, top: search.top, back: true })
           $('librarySearch')?.focus({ preventScroll: true })
         },
         async () => {
           if (origin !== run?.id) await select(origin)
+          if (origin !== run?.id) return
           openSheet('block', id, { link })
           if (historyStack.at(-1)?.type === 'library')
             historyStack.at(-1).searchResult = history.state?.result
@@ -4639,12 +5520,14 @@ document.addEventListener('click', (e) => {
       return followResult(
         async () => {
           if (search.run !== run?.id) await select(search.run)
+          if (search.run !== run?.id) return
           if (historyStack.at(-1)?.searchResult) historyStack.pop()
           shelf = { ...search }
           openSheet('claims', '', { top, back: true })
         },
         async () => {
           if (search.run !== run?.id) await select(search.run)
+          if (search.run !== run?.id) return
           if (f.nodes.has(key)) openSheet('node', key, { link: true })
           if (historyStack.at(-1)?.type === 'claims') historyStack.at(-1).searchResult = history.state?.result
         },
@@ -4657,7 +5540,7 @@ document.addEventListener('click', (e) => {
       requestAnimationFrame(() =>
         box.querySelector('.nodeTrace summary')?.scrollIntoView({ block: 'nearest' }),
       )
-    if (b.classList.contains('pmBlocker'))
+    if (b.classList.contains('pmBlocker') || d.reasonLink != null)
       requestAnimationFrame(() => {
         const reason = box.querySelector('[data-reason]')
         reason?.focus({ preventScroll: true })
@@ -4719,6 +5602,21 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const waitingMessage = () =>
+  tr('等待 Tenon Core 就绪，将自动重连', 'Waiting for Tenon Core. Reconnecting automatically.')
+let pendingBuild = '',
+  dismissedBuild = ''
+function observeBuild(build) {
+  const current = document.documentElement.dataset.tenonBuild
+  if (!current || !build || build === pendingBuild) return
+  pendingBuild = build === dismissedBuild || build === current ? '' : build
+  $('panelUpdate').hidden = !connected || !pendingBuild
+  if (!pendingBuild) return
+  set(
+    'panelUpdate',
+    `${tr('新版已就绪', 'Update available')}<button data-action="refreshBuild">${tr('刷新', 'Refresh')}</button>${button('dismissBuild', 'close', tr('关闭提示', 'Dismiss update'))}`,
+  )
+}
 async function read(path, version, timeout = 6000) {
   if (offline) {
     if (path === '/api/capabilities') return {}
@@ -4727,13 +5625,26 @@ async function read(path, version, timeout = 6000) {
       const res = await apiFetch('/recordings.json')
       if (!res.ok) throw new Error('Missing recordings')
       recordings = (await res.json())[language]
+      for (const row of recordings['/api/runs'] || []) {
+        const view = recordings['/api/runs/' + row.id]
+        if (!view?.goals) continue
+        view.example_through = view.events?.at(-1)?.id
+        const refs = catalog(view)
+        const blocks = recordings[libraryPath(row.id)]?.blocks || []
+        row.files = [
+          ...(row.files || []),
+          ...Object.entries(view.goals).flatMap(([key, g]) => [refs.claim(key).id, g.decl, g.file]),
+          ...blocks.flatMap((b) => [b.name, b.file]),
+        ].filter(Boolean)
+      }
     }
     if (!Object.hasOwn(recordings, key)) throw Object.assign(new Error('Not recorded'), { status: 404 })
     if (version?.recording === key) return null
     if (version) version.recording = key
     return structuredClone(recordings[key])
   }
-  const ctrl = new AbortController(),
+  const started = sequence,
+    ctrl = new AbortController(),
     timer = setTimeout(() => ctrl.abort(), timeout)
   try {
     const headers = version?.etag ? { 'If-None-Match': version.etag } : {}
@@ -4742,22 +5653,38 @@ async function read(path, version, timeout = 6000) {
       headers,
       signal: ctrl.signal,
     })
-    if (res.status === 304 && version?.etag) return null
-    if (!res.ok) throw Object.assign(new Error('request failed'), { status: res.status })
+    const build = res.headers.get('X-Tenon-Build')
+    const detail = version && /^\/api\/runs\/[^/?]+(?:\?|$)/.test(path)
+    // Only the accepted detail may change the build notice while viewing a run.
+    if (detail) version.build = build
+    else if (started === sequence && !run && !selected && pendingPick === null && res.ok) observeBuild(build)
+    if (res.status === 304 && version?.etag) {
+      const tag = res.headers.get('ETag')
+      if (tag && tag !== version.etag) throw new Error('Unexpected validator')
+      return null
+    }
+    if (!res.ok) {
+      const error = await res.json().catch(() => null)
+      throw Object.assign(new Error('request failed'), { status: res.status, code: error?.code })
+    }
     if (version) {
       const tag = res.headers.get('ETag')
-      if (tag && tag === version.etag) return null
+      if (!detail && tag && tag === version.etag) return null
       version.etag = tag
       if (!tag) {
         // A legacy server may return different messages or goals at the same event ID.
         const text = await res.text()
         if (text === version.text) return null
         version.text = text
-        return JSON.parse(text)
+        const data = JSON.parse(text)
+        if (detail && !data) throw new Error('Unexpected project snapshot')
+        return data
       }
       delete version.text
     }
-    return await res.json()
+    const data = await res.json()
+    if (detail && !data) throw new Error('Unexpected project snapshot')
+    return data
   } finally {
     clearTimeout(timer)
   }
@@ -4789,6 +5716,7 @@ async function loadStudio() {
         }
         studio = installStudio({
           $,
+          projectName,
           set,
           ic,
           esc,
@@ -4833,6 +5761,8 @@ async function loadStudio() {
             .then(({ resumeCleanup }) => resumeCleanup({ post, ic, esc, toast }))
             .catch(() => {})
         projects = pm?.installProjects({
+          openJournal,
+          canTransfer: capabilities.transfer && !capabilities.preview,
           canPurge: capabilities.purge,
           onDeleted: (result) => {
             const removed = new Set(result.projects)
@@ -4855,8 +5785,14 @@ async function loadStudio() {
           projectName,
           projectStatus,
           refreshChoices,
-          view: () => ({ run, index, collections }),
+          view: () => ({ run, index, collections, references }),
         })
+        // The picker can open before the project tools arrive. Its basic list has no tabs.
+        if (projects) filter = savedFilter()
+        if (projects && dialog === 'pick' && !box.querySelector('.pmFilters')) {
+          const restore = rememberSheet()
+          restore()
+        }
         if (capabilities?.workspace) {
           const [{ installPilot }, { installPresets }] = await Promise.all([
             import('./pilot.js'),
@@ -4883,6 +5819,11 @@ async function loadStudio() {
           references = refModule?.installReferences({ ...shared, refreshSheet })
           pilot = installPilot({
             ...shared,
+            nodeStatus,
+            statementBody,
+            proofDistribution: (frame) => (explorer?.indexFor(frame) ?? proofIndex(frame)).distribution,
+            rememberSheet,
+            togglePanel,
             addLanguageSwitch,
             canPurge: capabilities.purge,
             navigate,
@@ -4893,6 +5834,7 @@ async function loadStudio() {
           $('home').onclick = goHome
         }
         $('newProject').innerHTML = ic('plus', 16) + tr('新建项目', 'New project')
+        if (dialog === 'pick') updateSelection()
       })
       .catch((err) => {
         loadingStudio = null
@@ -4903,16 +5845,13 @@ async function loadStudio() {
   await loadingStudio
 }
 function goHome() {
-  if (pendingPick !== null) {
-    showPendingPick(null)
-    ++sequence
-    if (!run) poll()
-  }
-  if (!run) {
+  if (!run && homeView && pendingPick === null && params.get('follow') !== '1') {
     closeSheet()
     return pilot.start()
   }
-  if (through == null && dialog !== 'pick') {
+  // Even before the first snapshot, leaving a project must invalidate its pending reads.
+  if (pendingPick !== null) showPendingPick(null)
+  if (run && through == null && dialog !== 'pick') {
     rememberPlace()
   }
   pause()
@@ -4925,6 +5864,7 @@ function goHome() {
   initialId = 0
   through = null
   params = new URLSearchParams()
+  projects?.syncRun(null)
   run = f = projection = snapshotVersion = entities = null
   budgetPanel?.update(null)
   useMathMacros()
@@ -5001,15 +5941,22 @@ function offerCreate() {
 }
 function blank(message, extra) {
   if (run) {
+    if (selected) {
+      restorePlace({ url: location.search })
+      initialId = Number(params.get('event'))
+    }
     pause()
     closeSheet(false)
   }
   if (!run && dialog === 'pick' && connected && !index.length) return
+  projects?.syncRun(null)
   run = f = projection = snapshotVersion = null
   oldPage = ''
   through = null
   dialog = ''
   override = ''
+  document.title = message + ' | Tenon'
+  $('follow').hidden = true
   document.body.dataset.page = 'empty'
   $('dock').hidden = $('claims').hidden = $('journal').hidden = $('library').hidden = true
   set('nav', '')
@@ -5033,37 +5980,77 @@ function blank(message, extra) {
 // after a long disconnect. Polls can then cross the window edge during replay.
 async function fillHistory(data, code, progress) {
   if (!data.events_truncated) return
-  const same = run?.id === data.id && run.created === data.created && !run.events_truncated
-  const cached = same ? run.events : []
-  const pages = [data.events]
+  // Event numbers restart on revision. Validate each page and stage declarations
+  // privately until the entire chain is contiguous and the request is still current.
+  const identified = (item) =>
+    typeof item?.id === 'string' &&
+    !!item.id.trim() &&
+    typeof item.created === 'string' &&
+    !!item.created.trim() &&
+    Number.isSafeInteger(item.revision) &&
+    item.revision > 0
+  const same = (item) =>
+    item?.id === data.id && item.created === data.created && item.revision === data.revision
+  if (!identified(data) || code !== sequence) return
+  const cached = same(run) && !run.events_truncated && run.events.length === run.event_count ? run.events : []
+  const pages = [data.events],
+    declarations = new Map()
   let prefix = 0
   const declared = (key, id) => {
-    const goal = Object.hasOwn(data.goals, key) && data.goals[key]
-    if (goal && id != null && (goal.declared_event == null || goal.declared_event > id))
-      data.goals[key] = { ...goal, declared_event: id }
+    if (Object.hasOwn(data.goals, key) && Number.isSafeInteger(id) && id >= 0)
+      declarations.set(key, Math.min(declarations.get(key) ?? Infinity, id))
   }
   let before = data.events[0]?.id
+  if (!Number.isSafeInteger(before) || before < 1 || data.events.at(-1)?.id !== data.event_count) return
   try {
     while (before > 1) {
       if (cached.length >= before - 1 && cached[before - 2]?.id === before - 1) {
         prefix = before - 1
-        for (const [key, g] of Object.entries(run.goals)) declared(key, g.declared_event)
+        for (const [key, g] of Object.entries(run.goals))
+          if (g.declared_event <= prefix) declared(key, g.declared_event)
         break
       }
       const page = await read('/api/runs/' + encodeURIComponent(data.id) + '/events/' + before)
-      if (code !== sequence || page.events?.at(-1)?.id !== before - 1 || !(page.events[0].id < before)) return
-      for (const [key, id] of Object.entries(page.declarations || {})) declared(key, id)
+      if (code !== sequence || !identified(page)) return
+      if (!same(page)) {
+        data.historyChanged = true
+        return
+      }
+      const first = page.events?.[0]?.id
+      if (
+        !Array.isArray(page.events) ||
+        !Number.isSafeInteger(first) ||
+        first < 1 ||
+        first >= before ||
+        page.events.length !== before - first ||
+        page.events.at(-1)?.id !== before - 1
+      )
+        return
+      for (const [key, id] of Object.entries(page.declarations || {})) {
+        if (id !== 0 && (!Number.isSafeInteger(id) || id < first || id >= before)) return
+        declared(key, id)
+      }
       pages.push(page.events)
-      before = page.events[0].id
+      before = first
       progress?.(Math.floor((100 * (data.event_count - before + 1)) / data.event_count))
     }
   } catch {
     return
   } // Still render live progress and retry on the next poll.
-  // Only a previously validated, immutable prefix may bypass the gap check.
   const tail = pages.length === 1 ? data.events : pages.reverse().flat()
-  if (prefix + tail.length !== data.event_count || tail.some((e, i) => e.id !== prefix + i + 1)) return
+  if (
+    code !== sequence ||
+    prefix + tail.length !== data.event_count ||
+    tail.some((e, i) => e?.id !== prefix + i + 1)
+  )
+    return
+  for (const [key, id] of declarations) {
+    const goal = data.goals[key]
+    if (goal && (goal.declared_event == null || goal.declared_event > id))
+      data.goals[key] = { ...goal, declared_event: id }
+  }
   data.events = prefix ? cached.slice(0, prefix).concat(tail) : tail
+  delete data.historyChanged
   data.task_prefix = []
   data.events_truncated = false
 }
@@ -5073,7 +6060,7 @@ function focusEarlierTask(task) {
   }
 }
 async function loadHistory(play, task) {
-  if (!run?.historyDeferred || run.historyLoading) return
+  if (!run || (!run.historyDeferred && !run.events_truncated) || run.historyLoading) return
   const current = run,
     code = ++sequence
   clearTimeout(pollTimer)
@@ -5094,9 +6081,14 @@ async function loadHistory(play, task) {
     return
   }
   if (data.events_truncated) {
+    if (data.historyChanged) {
+      snapshotVersion = null
+      refreshing = true
+      refreshIndicators()
+    }
     controls()
     if (dialog === 'journal') drawJournal()
-    toast(tr('记录读取失败，可重试', 'Could not read the log. Try again.'))
+    toast(tr('历史记录不完整，请重试', 'Incomplete history. Try again.'))
   } else {
     run = { ...data, historyLoading: false, historyDeferred: false }
     snapshotVersion = { joined: true }
@@ -5115,9 +6107,9 @@ async function poll() {
   try {
     // A clicked row already carries its ID. Don't serialize its snapshot behind the catalog.
     if (!pick) {
-      const pinnedProject = !!selected
+      const pinnedProject = pick === null && !!selected
       const runs = read('/api/runs').catch((err) => {
-        if (!run && !pinnedProject) throw err
+        if (pick !== null || (!run && !pinnedProject)) throw err
         return index
       })
       const update = (rows) => {
@@ -5131,8 +6123,15 @@ async function poll() {
       else update(await runs)
       if (code !== sequence) return
     }
-    if (!capabilities) capabilities = await read('/api/capabilities').catch(() => ({}))
-    if (code !== sequence) return
+    if (!capabilities) {
+      const options = await read('/api/capabilities').catch((error) => {
+        // Older read-only monitors do not expose a capabilities endpoint.
+        if (document.documentElement.dataset.tenonBuild || error.code === 'setup_pending') throw error
+        return {}
+      })
+      if (code !== sequence) return
+      capabilities = options
+    }
     if (capabilities.preview) {
       document.body.dataset.practice = 'true'
       try {
@@ -5171,7 +6170,7 @@ async function poll() {
     }
     if (code !== sequence) return
     if (pick === null && pilot && homeView && params.get('follow') !== '1') {
-      connected = true
+      setConnected(true)
       showHome()
       return
     }
@@ -5190,21 +6189,24 @@ async function poll() {
     const id = pick !== null ? pick || recent?.id : selected || ((pinned || absent) && run?.id) || recent?.id
     if (!id) {
       if (pick !== null) throw new Error('Project unavailable')
-      if (!studio) {
-        capabilities ??= await read('/api/capabilities').catch(() => ({}))
-        if (capabilities.interactive) await loadStudio()
-        if (code !== sequence) return
-      }
-      connected = true
+      if (!studio && capabilities.interactive) await loadStudio()
+      if (code !== sequence) return
+      setConnected(true)
       blank(tr('暂无委托', 'No requests yet'))
       return
     }
+    if (id !== run?.id) projects?.syncRun(null)
     // One validator for the current snapshot. Never cache failed history assembly.
     const version = pick === null && connected && run?.id === id ? { ...snapshotVersion } : {}
     const cursor = version.joined ? '?after=' + run.events.length : ''
     const data = await read('/api/runs/' + encodeURIComponent(id) + cursor, version, 15000).catch((err) => {
-      if (err.status === 404 && pick === null && code === sequence) {
-        connected = true
+      if (
+        err.status === 404 &&
+        (offline || err.code === 'project_not_found') &&
+        pick === null &&
+        code === sequence
+      ) {
+        setConnected(true)
         blank(tr('未找到项目', 'Project not found'))
         return null
       }
@@ -5212,12 +6214,26 @@ async function poll() {
     })
     if (code !== sequence) return
     if (data === null && pick === null) {
+      if (!run) return // Explicit not-found response has already cleared the frame.
+      observeBuild(version.build)
+      if (refreshing) {
+        refreshing = false
+        refreshIndicators()
+      }
+      projects?.syncRun(run)
       if (inLibrary() && (libFailed ? !libRetry : Date.now() - lastRead > 3500)) fetchLibrary(true)
       if (deferredRender) render()
       return
     }
     if (data?.id !== id || !data.goals || !Array.isArray(data.events))
       throw new Error('Unexpected project snapshot')
+    // Only an intact detail response can become the prefix of a later poll.
+    if (
+      !data.events_truncated &&
+      data.event_count != null &&
+      (data.events.length !== data.event_count || data.events.some((e, i) => e?.id !== i + 1))
+    )
+      data.events_truncated = true
     version.joined = data.events_truncated
     // Live snapshots include open tasks. Opening a side panel never requires
     // preloading hundreds of pages of history. Replay still needs a gap-free prefix.
@@ -5243,11 +6259,14 @@ async function poll() {
     if (data.interactive) await loadStudio()
     if (code !== sequence) return
     if (pick !== null) {
-      prepareSelection(pick, '', dialog === 'pick')
+      prepareSelection(pick, pendingOpen || '', pendingOpen === null && dialog === 'pick')
       showPendingPick(null)
     }
-    const changed = run?.id !== id || data.revision !== run?.revision
-    connected = true
+    const changed = run?.id !== id || data.created !== run?.created || data.revision !== run?.revision
+    const leftReplay = through != null && (changed || data.events_truncated)
+    refreshing = !!data.historyChanged
+    setConnected(true)
+    observeBuild(version.build)
     if (changed) {
       resetLibrary()
       pause()
@@ -5261,6 +6280,7 @@ async function poll() {
       details.clear()
       if (dialog !== 'pick') closeSheet(false)
     }
+    if (!changed && libraryChanged(data)) resetLibrary(true)
     if (
       !changed &&
       inventory &&
@@ -5279,7 +6299,8 @@ async function poll() {
       pause()
       through = null
     }
-    if (changed && initialId) {
+    const requestedMoment = changed && initialId
+    if (requestedMoment) {
       const event = run.events.find((e) => e.id === initialId)
       if (marks.length && event) through = event.id
       else
@@ -5292,6 +6313,7 @@ async function poll() {
       initialId = 0
     }
     render()
+    projects?.syncRun(run)
     if (dialog === 'pick' && (pick !== null || changed)) refreshChoices()
     if (initialPanel) {
       if (initialPanel === 'owner' && through == null && studio?.canOpenOwner())
@@ -5329,6 +6351,7 @@ async function poll() {
       }
       initialPanel = ''
     }
+    if (pick !== null || leftReplay || (requestedMoment && through == null)) updateURL()
     if (changed && page === 'source' && f.state === 'preparing')
       $('requestCue')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     offerCreate()
@@ -5341,6 +6364,7 @@ async function poll() {
       await fillHistory(data, code)
       if (code !== sequence) return
       snapshotVersion = data.events_truncated ? null : version
+      refreshing = !!data.historyChanged
       run = data
       marks = moments(run)
       render()
@@ -5348,17 +6372,24 @@ async function poll() {
     }
   } catch (err) {
     if (code !== sequence) return
+    projects?.syncRun(run)
     if (pendingPick !== null) {
       showPendingPick(null)
       toast(tr('项目加载失败，请重新点击', 'Could not load the project. Try again.'))
       return
     }
-    connected = false
+    setConnected(false)
+    waitingCore = err.code === 'setup_pending'
     snapshotVersion = null
     if (!run && $('pilotHome')) renderAlert()
-    else if (!run) blank(tr('暂时无法读取委托', 'Request unavailable'), tr('正在重新连接…', 'Reconnecting…'))
+    else if (!run)
+      blank(
+        waitingCore ? waitingMessage() : tr('暂时无法读取委托', 'Request unavailable'),
+        waitingCore ? '' : tr('正在重新连接…', 'Reconnecting…'),
+      )
     else {
       pause()
+      updateRunBadge()
       renderAlert()
       controls()
       document.body.setAttribute('data-frozen', '')
@@ -5375,6 +6406,7 @@ function visibility() {
   clearTimeout(clockTimer)
   if (document.hidden) {
     clocks.clear()
+    if (run && !offline) refreshing = true
     // Invalidate late GETs without touching commands already sent to the runner.
     sequence++
     clearTimeout(pollTimer)
@@ -5385,6 +6417,7 @@ function visibility() {
     }
     return
   }
+  if (refreshing) refreshIndicators()
   poll()
   auto()
 }

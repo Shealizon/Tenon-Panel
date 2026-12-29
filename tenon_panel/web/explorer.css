@@ -1,12 +1,12 @@
 /* Reading a proof at different scales. The blue accent belongs to the current
    selection. Violet, teal and ochre convey verification state independently. */
 #explorer {
-  --shade: #f4f7fd;
-  --dim: #596b88;
-  --ink2: #314468;
-  --stroke: #dce4f2;
-  --px-down: #3056e6;
-  --px-up: #c46b12;
+  --shade: var(--paper);
+  --dim: var(--sub);
+  --ink2: var(--secondary);
+  --stroke: var(--line);
+  --px-down: var(--blue);
+  --px-up: var(--warn);
   --pad: clamp(22px, 3.2cqw, 48px);
   --rim: clamp(18px, 4cqw, 72px);
   width: 100%;
@@ -18,7 +18,7 @@
   flex-direction: column;
   font-size: 14px;
   color: var(--ink);
-  background: #f8faff;
+  background: var(--paper);
   overflow: hidden;
   container: proof / size;
 }
@@ -78,10 +78,10 @@
   line-height: 1.5;
 }
 #explorer h3 > svg {
-  color: #607ba9;
+  color: var(--sub);
 }
 #explorer button:focus-visible {
-  outline: 2px solid #6286ff;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .pxBar {
@@ -95,6 +95,14 @@
   padding: 0 var(--rim);
   flex: none;
 }
+.pxReferenceHint {
+  margin: -2px 0 6px;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .pxNav {
   gap: 0;
 }
@@ -107,17 +115,17 @@
 .pxNav button:hover:not(:disabled),
 .pxTool[aria-expanded='true'],
 .pxTool:hover {
-  background: #eaf0ff;
+  background: var(--soft);
   color: var(--blue);
 }
 .pxTabs {
   gap: 2px;
-  background: #eaf0f9;
+  background: var(--inset-bg);
   padding: 3px;
   border-radius: 11px;
 }
 .pxTabs button:hover {
-  background: #edf2fb;
+  background: var(--inset-bg);
 }
 .pxTabs button,
 .pxTool {
@@ -130,7 +138,7 @@
 }
 .pxTabs button[aria-pressed='true'] {
   color: var(--blue);
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 4px #213d781f;
   font-weight: 610;
 }
@@ -157,8 +165,8 @@
 }
 .pxTool kbd {
   font: 12px var(--mono);
-  color: #71819e;
-  border: 1px solid #d5dfef;
+  color: var(--sub);
+  border: 1px solid var(--line);
   border-radius: 4px;
   width: 17px;
   padding-block: 1px;
@@ -170,7 +178,7 @@
   min-height: 0;
   display: flex;
   margin: 0 auto 15px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--stroke);
   border-radius: 19px;
   overflow: hidden;
@@ -199,7 +207,7 @@
 }
 #explorer [data-scroll] {
   scrollbar-width: thin;
-  scrollbar-color: #d2dcec transparent;
+  scrollbar-color: var(--line) transparent;
   overscroll-behavior: contain;
   overflow: auto;
   overflow-anchor: none;
@@ -220,13 +228,13 @@
   height: 14px;
 }
 .pxState.hold {
-  color: #7145be;
+  color: var(--violet);
 }
 .pxState.pass {
   color: var(--green);
 }
 .pxState.busy {
-  color: #244dd9;
+  color: var(--blue-dark);
 }
 .pxState.refuted {
   color: var(--refuted);
@@ -247,7 +255,7 @@
   font-size: 15px;
 }
 .pxRow:hover {
-  background: #f5f8fe;
+  background: var(--paper);
 }
 .pxItem {
   position: static;
@@ -260,7 +268,7 @@
   min-height: 50px;
 }
 .pxRow .pxChevron {
-  color: #7b8daa;
+  color: var(--sub);
   display: grid;
   place-items: center;
   flex: 0 0 22px;
@@ -283,7 +291,7 @@
 }
 .pxDetail:is(:hover, :focus-visible) {
   color: var(--blue-dark);
-  background: #eef3fb;
+  background: var(--inset-bg);
 }
 .pxEmpty {
   color: var(--sub);
@@ -296,10 +304,10 @@
   border-radius: 8px;
 }
 .pxTool[aria-pressed='true'] {
-  background: #e7edff;
+  background: var(--soft);
   color: var(--blue);
 }
-.pxTool[data-px='definitions'] {
+.pxTools .pxTool[data-px='definitions'] {
   order: 1;
 }
 .pxTool[data-px='search'] {
@@ -378,16 +386,16 @@
   flex-wrap: wrap;
   line-height: 1.65;
   margin: 4px 0;
-  color: #8291ae;
+  color: var(--sub);
 }
 .pxPath button {
   font: 550 13px var(--mono);
   padding: 3px 4px;
-  color: #455d87;
+  color: var(--secondary);
 }
 .pxPath button:last-child {
   color: var(--blue);
-  background: #edf2ff;
+  background: var(--soft);
 }
 #pxPopover {
   position: absolute;
@@ -400,7 +408,7 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow:
     0 14px 38px #22386b18,
@@ -429,7 +437,7 @@
   min-height: 38px;
 }
 #pxResults .pxRow + .pxRow {
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 #pxResults .pxCaption {
   margin-bottom: 8px;
@@ -590,7 +598,10 @@
   }
 }
 @container proof (max-height:380px) and (max-width:450px) {
-  .pxTools .claimMeter,
+  .pxTools .claimMeter {
+    width: 44px;
+    min-width: 38px;
+  }
   .pxTabs svg {
     display: none;
   }
@@ -605,7 +616,7 @@
 #explorer .proofMap {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  background: #fbfcff;
+  background: var(--paper);
 }
 .proofMap:before {
   opacity: 0.5;
@@ -632,7 +643,7 @@
   padding: 12px 21px;
   gap: 16px;
   justify-content: space-between;
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .proofMap .canvasTitle {
@@ -651,6 +662,7 @@
   font-weight: 540;
 }
 .proofMap .zoom {
+  flex: none;
   gap: 4px;
   white-space: nowrap;
   color: var(--dim);
@@ -667,11 +679,21 @@
   gap: 8px;
   white-space: nowrap;
 }
+#mapRange .mapSubset {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.proofMap .zoom [data-px='definitions'] {
+  padding-inline: 7px;
+  min-width: 28px;
+  font-size: 13px;
+}
 #mapDensity {
   font-size: 13px;
   padding-inline: 9px;
   gap: 5px;
 }
+.mapSubset,
 .viaKey {
   font-size: 12px;
   margin-right: 12px;
@@ -697,7 +719,7 @@
 .mapVia,
 .mapIndirect {
   stroke-dasharray: 4 5;
-  stroke: #7b8caf;
+  stroke: var(--wire-color);
 }
 .viaKey:before {
   content: '';
@@ -705,7 +727,7 @@
   vertical-align: middle;
   width: 20px;
   margin-right: 5px;
-  border-top: 2px dashed #879abd;
+  border-top: 2px dashed var(--accent-line);
 }
 .proofMap .viewport:has(#map:not(:has(button))):after {
   content: '无可见命题';
@@ -744,12 +766,12 @@
   border-radius: 50%;
 }
 #map .edges {
-  stroke: #b7c7e3;
+  stroke: var(--wire-color);
   stroke-width: 1.65;
   stroke-linecap: round;
 }
 #map[data-display='dots'] .edges {
-  stroke: #c8d5e9;
+  stroke: var(--wire-color);
   stroke-width: 1;
 }
 #map .edges path {
@@ -767,7 +789,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: #fbfcff;
+  background: var(--paper);
   opacity: 0;
   z-index: 1;
 }
@@ -805,7 +827,7 @@
   height: var(--point);
   border-radius: 50%;
   background: var(--status);
-  box-shadow: 0 0 0 1.5px white;
+  box-shadow: 0 0 0 1.5px var(--surface);
   position: relative;
 }
 #map.labelled .proofTopoDot > span {
@@ -815,8 +837,8 @@
   padding: 0 5px;
   border-radius: 7px;
   font: 600 12px var(--mono);
-  background: color-mix(in srgb, var(--status) 14%, white);
-  color: color-mix(in srgb, var(--status) 62%, #15213a);
+  background: color-mix(in srgb, var(--status) 14%, var(--surface));
+  color: color-mix(in srgb, var(--status) 62%, var(--ink));
   border: 1px solid var(--status);
 }
 #map .proofTopoDot.hot > span:after {
@@ -830,13 +852,13 @@
 #map .proofTopoDot.caller > span,
 #map .caller .branch {
   box-shadow:
-    0 0 0 1.5px white,
+    0 0 0 1.5px var(--surface),
     0 0 0 3.5px var(--px-up);
 }
 #map .proofTopoDot.need > span,
 #map .need .branch {
   box-shadow:
-    0 0 0 1.5px white,
+    0 0 0 1.5px var(--surface),
     0 0 0 3.5px var(--px-down);
 }
 #map .proofTopoDot:is([aria-current='true'], [data-over], :focus-visible) {
@@ -848,13 +870,13 @@
 #map .proofTopoDot:is([aria-current='true'], [data-over], :focus-visible) > span,
 #map .branch[aria-current='true'] {
   box-shadow:
-    0 0 0 2px white,
+    0 0 0 2px var(--surface),
     0 0 0 4px var(--blue),
     0 0 0 9px #3054ed25;
 }
 #map .branch[aria-pressed='true']:not([aria-current]) {
-  background: #edf2ff;
-  border-color: #a3b9f9;
+  background: var(--soft);
+  border-color: var(--accent-line);
 }
 #map .proofTopoDot[aria-pressed='true']:not([aria-current]) {
   z-index: 3;
@@ -867,8 +889,8 @@
   font-size: 15px;
 }
 #map .branch[data-verdict='refuted'] .symbol {
-  background: #fbe6ea;
-  color: #ba2735;
+  background: var(--negative-bg);
+  color: var(--refuted);
 }
 #map .branch .entityName {
   display: -webkit-box;
@@ -913,9 +935,9 @@
   max-width: min(360px, 100% - 10px);
   width: max-content;
   padding: 13px 16px;
-  border: 1px solid #d6e0f3;
+  border: 1px solid var(--line);
   border-radius: 13px;
-  background: #fff;
+  background: var(--surface);
   box-shadow:
     0 12px 34px #2a426f20,
     0 2px 4px #2a426f0a;
@@ -927,7 +949,7 @@
 }
 #mapHint > div + div {
   margin-top: 9px;
-  border-top: 1px solid #e9eef8;
+  border-top: 1px solid var(--line);
   padding-top: 8px;
 }
 #explorer #mapHint h3 {
@@ -990,6 +1012,7 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   #mapRange {
     gap: 5px;
   }
+  .mapSubset,
   .viaKey {
     display: none;
   }
@@ -1098,7 +1121,7 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
 .claimMeter .claimMeterButton .claimMeterPart.lit:before {
   height: 13px;
   box-shadow:
-    0 0 0 1px white,
+    0 0 0 1px var(--surface),
     0 2px 6px #15243a20;
   border-radius: 3px;
 }
@@ -1107,7 +1130,9 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   top: calc(100% + 4px);
   z-index: 12;
   pointer-events: none;
-  max-width: calc(100cqw - 12px);
+  max-width: min(320px, calc(100cqw - 12px));
+  max-height: max(72px, calc(100cqh - 92px));
+  overflow-y: auto;
   width: max-content;
   font-size: 12px;
   color: #e6eaf2;
@@ -1124,7 +1149,7 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   display: flex;
   align-items: center;
   gap: 9px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .claimMeterRow b {
   font-size: 13px;
@@ -1132,6 +1157,43 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   margin-left: auto;
 }
 .claimMeterRow em {
+  color: #c7cedb;
+  white-space: nowrap;
+}
+.claimMeterButton[aria-expanded='true'] + .claimMeterTip {
+  pointer-events: auto;
+}
+.claimMeterTip [data-meter-detail] {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #ffffff26;
+  border-radius: 0;
+  justify-content: space-between;
+  color: #dce7ff;
+}
+.claimMeterTip [data-meter-detail]:not(:disabled):hover {
+  color: white;
+}
+.claimMeterTip [data-meter-detail]::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: 0 3px 3px;
+}
+.claimMeterTip [data-meter-detail][aria-expanded='true']::after {
+  transform: rotate(225deg);
+  margin-block: 3px 0;
+}
+.claimMeterNote {
+  display: block;
+  margin-block: 4px;
+  overflow-wrap: anywhere;
   color: #c7cedb;
 }
 .claimMeterRow:not(:first-child) > span:before {
@@ -1143,16 +1205,16 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   border-radius: 50%;
   margin: 0 7px 1px 0;
 }
-.claimMeterButton[aria-expanded='true'] + .claimMeterTip .claimMeterRow:first-child {
+.claimMeterTip .claimMeterRow:first-child {
   padding: 2px 0 6px;
   border-bottom: 1px solid #ffffff26;
   margin-bottom: 4px;
 }
-.claimMeterButton[aria-expanded='true'] + .claimMeterTip em {
+.claimMeterTip em {
   text-align: right;
   min-width: 46px;
 }
-.claimMeterButton[aria-expanded='true'] + .claimMeterTip .claimMeterRow {
+.claimMeterTip .claimMeterRow {
   padding-block: 3px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1251,10 +1313,10 @@ body[data-frozen] #map .proofTopoDot.hot > span:after {
   color: var(--green);
 }
 .claimStatus[data-tone='conditional'] {
-  color: #7145be;
+  color: var(--violet);
 }
 .claimStatus[data-tone='refuted'] {
-  color: #bd3540;
+  color: var(--refuted);
 }
 .claimStatus[data-tone='blocked'] {
   color: var(--warn);

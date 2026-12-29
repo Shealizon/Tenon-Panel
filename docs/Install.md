@@ -1,8 +1,8 @@
-# Install Tenon 0.22.0
+# Install Tenon 0.23.0
 
 [简体中文](Install.zh-CN.md) · [Build the Mac app](Desktop.md)
 
-The local bundle includes the two Python packages, the Mac app, a Homebrew tap and the agent skill. You only need one installation method. Every interactive launcher opens the workspace selected by `TENON_HOME` or `--home`. The default location is `~/.local/state/tenon` unless you have set `XDG_STATE_HOME`.
+The paired build produces two Python wheels and an optional Windows kit. The Mac app, local Homebrew tap and agent skill are separate distributions. You only need one installation method. Every interactive launcher opens the workspace selected by `TENON_HOME` or `--home`. The default location is `~/.local/state/tenon` unless you have set `XDG_STATE_HOME`.
 
 ## Windows
 
@@ -18,7 +18,7 @@ From the extracted directory, check the files and start the panel. The offline f
 
 ```sh
 (cd wheels && shasum -a 256 -c SHA256SUMS)
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.22.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
 ```
 
 This command installs only the panel. It can open the setup page and browse the bundled read-only examples without Tenon Core. Add the `tenon-lean` core package explicitly when the full CLI is needed.
@@ -26,7 +26,7 @@ This command installs only the panel. It can open the setup page and browse the 
 For a persistent full installation, use the command below. The extra option adds the core package and exposes its `tenon` command alongside `tenon-panel` and `tenon-desktop`. Run `uv tool dir --bin` to find their directory.
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean tenon-panel==0.22.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
 tenon
 ```
 
@@ -34,7 +34,7 @@ The CLI package is named **tenon-lean**. The PyPI project named `tenon` belongs 
 
 ## Install with Homebrew
 
-Homebrew manages its own Python. From the extracted directory, inspect the formula, add the local tap and install.
+This option requires a bundle with a separate `homebrew-local/` directory. Homebrew manages its own Python. From the extracted directory, inspect the formula, add the local tap and install.
 
 ```sh
 cat homebrew-local/Formula/tenon.rb
@@ -64,8 +64,8 @@ Before updating, close the interactive panel and run the installer for the new v
 Keep matching checkouts side by side. Use an environment with Python 3.9+, build, wheel and setuptools 77.0.3 or later. From Tenon-Panel run the following commands with a fresh output directory.
 
 ```sh
-python scripts/build_packages.py --windows --output dist/0.22.0
-uvx twine check --strict dist/0.22.0/wheels/*.whl dist/0.22.0/sdist/*.tar.gz
+python scripts/build_packages.py --windows --output dist/0.23.0
+uvx twine check --strict dist/0.23.0/wheels/*.whl dist/0.23.0/sdist/*.tar.gz
 ```
 
 For a release, preserve these exact wheels when pinning the Skill and generating the Homebrew formula. The build writes checksums and never uploads packages.

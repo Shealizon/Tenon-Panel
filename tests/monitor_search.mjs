@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { run } from './monitor_timeline.mjs'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const threadTitle = '预设中的一段较长的数学说明及引用文件名和行号，高斯配对'
 const p = await chinesePage(browser, { viewport: { width: 1140, height: 740 }, reducedMotion: 'reduce' })
 const project = {
   id: '20261214-001122-0123456789',
@@ -29,6 +30,10 @@ const card = {
 p.setDefaultTimeout(5000)
 p.on('pageerror', (e) => errors.push(e.message))
 const visible = (s) => p.waitForSelector(s)
+let releaseLocal
+const localReady = new Promise((resolve) => {
+  releaseLocal = resolve
+})
 const shot = async (s) => {
   if (process.env.SCREENSHOTS) await p.screenshot({ path: process.env.SCREENSHOTS + '/search-' + s + '.png' })
 }
@@ -38,6 +43,7 @@ try {
     const json = (data) => r.fulfill({ json: data })
     if (path === '/api/capabilities') return json({ interactive: true, workspace: true })
     if (path === '/api/runs') return json([project])
+    if (path === '/api/references') return json({ items: [] })
     if (path === '/api/runs/' + project.id) return json({ ...run, ...project })
     if (path === '/api/pilot') {
       const req = r.request().postDataJSON()
@@ -50,7 +56,72 @@ try {
       }
       if (req.action === 'search') {
         const { query, scope, offset } = req
+        if (scope === 'project' && ['', '命中', 'x+y=z', '末字'].includes(query)) {
+          const statement =
+            '已知 $x>0$，' +
+            '前提'.repeat(32) +
+            '$\\widehat{\\varphi}\\equiv 1$，命中 $x+y=z$。' +
+            '结论'.repeat(60) +
+            '末字'
+          return json({
+            type: 'search',
+            query,
+            scope,
+            total: 1,
+            results: [{ kind: 'claim', key: 'a', run: project.id, label: '摘要', statement }],
+          })
+        }
         if (query === '慢') await p.waitForTimeout(600)
+        if (scope === 'mathlib') return r.fulfill({ status: 400, json: { error: '当前工程未引用 Mathlib' } })
+        if (scope === 'system_mathlib') {
+          await localReady
+          const name = 'Finset.sum_range_succ_mul_sum_range_succ'
+          return json({
+            type: 'search',
+            query,
+            scope,
+            total: 1,
+            results: [{ kind: 'mathlib', label: name, decl: name, statement: 'old signature' }],
+          })
+        }
+        if (query === 'M01')
+          return json({
+            type: 'search',
+            query,
+            scope,
+            total: 1,
+            results: [
+              {
+                kind: 'block',
+                key: 'old',
+                run: project.id,
+                display_id: 'M01',
+                decl: 'Main.refutation',
+                refutes: 'a',
+                status: 'refuted',
+                archived: true,
+                project_title: project.title,
+              },
+            ],
+          })
+        if (query === 'Main.test' || query === 'T02')
+          return json({
+            type: 'search',
+            query,
+            scope,
+            total: 1,
+            results: [
+              {
+                kind: query === 'T02' ? 'block' : 'claim',
+                run: project.id,
+                key: 'a',
+                label: 'Main.test',
+                display_id: 'T02',
+                project_title: project.title,
+                preset: { name: '样本', version: 1 },
+              },
+            ],
+          })
         const total = !query ? 1 : query === '空' ? 0 : 30
         const results = Array.from({ length: Math.min(24, total - offset) }, (_, i) => ({
           kind: 'project',
@@ -62,7 +133,9 @@ try {
         return json({ type: 'search', query, scope, total, results })
       }
       if (req.action === 'list')
-        return json({ threads: [{ id: 'new', title: '预设', match: '消息中的高斯配对', archived: false }] })
+        return json({
+          threads: [{ id: 'new', title: threadTitle, match: '消息中的高斯配对', archived: false }],
+        })
       if (req.action === 'send') {
         sent.push(req)
         messages = [
@@ -129,7 +202,7 @@ try {
   assert.ok(await p.locator('header').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await p.click('#searchReturn')
   await visible('#pilotResults mark')
-  await p.click('#pilotModal [data-pilot=dismiss]')
+  await p.click('#sheet.search #close')
   await p.click('.pilotActions [data-pilot=history]')
   await p.click('[data-pilot=threadSearch]')
   await p.fill('#threadQuery', '高斯')
@@ -137,6 +210,16 @@ try {
   await p.press('#threadQuery', 'Enter')
   await visible('#searchReturn')
   await p.click('#searchReturn')
+  await visible('#threadList .pilotThread mark')
+  assert.match(await p.innerText('#threadList .pilotThread span'), /^….*高斯/)
+  await p.hover('#threadList .pilotThread')
+  await p.click('#threadList [data-pilot=rename]')
+  assert.equal(await p.inputValue('#threadName'), threadTitle)
+  const renamed = p.waitForRequest(
+    (r) => r.url().endsWith('/api/pilot') && r.postDataJSON().action === 'update',
+  )
+  await p.click('#pilotModal [data-pilot=name]')
+  assert.equal((await renamed).postDataJSON().title, threadTitle)
   await visible('#threadList .pilotThread mark')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('#pilotWeb,#webNotice').count(), 0)
@@ -154,6 +237,186 @@ try {
   await p.press('#ownerText', 'Enter')
   await visible('.userLine:has-text("下一条")')
   assert.ok(!sent[1].web_search)
+  const mathRun = structuredClone(run)
+  mathRun.goals.a.statement = '给定自然数 a 和 b，证明 (a + b) + 1 = (b + a) + 1。'
+  mathRun.goals.b.statement = '对任意自然数 a 和 b，a + b = b + a。'
+  const header = 'theorem Main.swap (a b : Nat) : a + b = b + a'
+  mathRun.goals.b.header = header
+  mathRun.goals.b.decl = 'Main.swap'
+  await p.route('**/api/runs/' + project.id, (r) => r.fulfill({ json: { ...mathRun, ...project } }))
+  await p.goto('http://localhost/?run=' + project.id + '&panel=claims&scene=tree&view=map')
+  for (const [query, key] of [
+    ['(a + b) + 1 = (b + a) + 1', 'a'],
+    ['(a+b)+1=(b+a)+1', 'a'],
+    ['（a＋b）＋1＝（b＋a）＋1', 'a'],
+    ['（a＋b）＋１＝（b＋a）＋１', 'a'],
+    ['（a+b）+1=(b+a)+1', 'a'],
+    [header, 'b'],
+    ['（a b：Nat）：a＋b＝b＋a', 'b'],
+    ['a+b=b+a', 'b'],
+    ['a + b = b + a', 'b'],
+  ]) {
+    await p.fill('#proofQuery', query)
+    await visible('#claimResults [data-node=' + key + '] mark')
+    assert.equal(await p.locator('#claimResults [data-node]').count(), 1)
+    const hit = await p.locator('#claimResults mark').first().innerText()
+    assert.equal(hit.replace(/\s/g, ''), query.normalize('NFKC').replace(/\s/g, ''))
+  }
+  await p.fill('#proofQuery', header.replace('Nat', 'Int'))
+  await visible('#claimResults :text("无匹配命题")')
+  await p.fill('#proofQuery', 'a + b = a + b')
+  await visible('#claimResults :text("无匹配命题")')
+  assert.equal(await p.locator('#claimResults [data-node]').count(), 0)
+  const search = () => p.locator('[data-pilot=search]:visible').first().click()
+  const close = () => p.click('#sheet.search #close')
+  await p.click('[data-claim-tab=accepted]')
+  await p.fill('#proofQuery', 'a + b = b + a')
+  for (const before of ['claims', 'folded', 'closed']) {
+    if (before === 'folded') await p.press('#splitter', 'Enter')
+    if (before === 'closed') await p.click('#close')
+    await search()
+    await visible('#sheet.search #pilotQ')
+    assert.equal(await p.isVisible('#pilotModal'), false)
+    if (before === 'claims') {
+      const summary = p.locator('#pilotResults [data-kind=claim] small').last()
+      await summary.locator('.mathCompact').waitFor()
+      assert.doesNotMatch(await summary.innerText(), /[$\\]/)
+      assert.match(await summary.innerText(), /…$/)
+      await input.fill('命中')
+      await summary.locator('mark:has-text("命中")').waitFor()
+      assert.doesNotMatch(await summary.innerText(), /[$\\]/)
+      await input.fill('x+y=z')
+      await summary.locator('mark .mathCompact').waitFor()
+      assert.doesNotMatch(await summary.innerText(), /[$\\]/)
+      await input.fill('末字')
+      await summary.locator('mark:has-text("末字")').waitFor()
+    }
+    await input.fill('M01')
+    await visible('#pilotResults [data-kind=block]')
+    assert.match(await p.innerText('#pilotResults'), /M01 否定 Main.refutation.*加法.*旧方案.*已证伪/s)
+    await input.fill('Main.test')
+    await p.click('#pilotResults [data-kind=claim]')
+    await visible('#sheet.node')
+    await p.click(before === 'claims' ? '#back' : '#searchReturn')
+    await visible('#pilotResults [data-kind=claim]')
+    await close()
+    if (before !== 'claims') assert.equal(await p.isVisible('#sheet'), false)
+    if (before === 'folded') await p.press('#splitter', 'Enter')
+    if (before !== 'closed') {
+      assert.equal(await p.inputValue('#proofQuery'), 'a + b = b + a')
+      assert.equal(await p.getAttribute('[data-claim-tab=accepted]', 'aria-pressed'), 'true')
+    }
+  }
+  await search()
+  await p.selectOption('#pilotScope', 'projects')
+  await input.fill('T02')
+  await visible('#pilotResults [data-kind=block]')
+  assert.match(await p.innerText('#pilotResults'), /样本 v1/)
+  await p.selectOption('#pilotScope', 'mathlib')
+  await input.fill('sum_range_succ')
+  await p.click('[data-pilot=localMathlib]')
+  assert.equal(await p.locator('#pilotResults').textContent(), '')
+  assert.match(await p.innerText('#hitCount'), /本机 Mathlib/)
+  releaseLocal()
+  const title = p.locator('#pilotResults summary > span')
+  await title.waitFor()
+  assert.ok(
+    await p.locator('#sheet.search .tnChoice > span').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  )
+  await shot('mathlib')
+  assert.equal(await title.textContent(), 'Finset.sum_range_succ_mul_sum_range_succ')
+  assert.equal(await title.locator('mark').count(), 2)
+  assert.equal(await title.evaluate((el) => getComputedStyle(el).display === 'flex'), false)
+  await title.click()
+  await visible('#pilotResults details[open]')
+  await input.press('Enter')
+  await title.waitFor()
+  assert.equal(await p.locator('#pilotResults details[open]').count(), 0)
+  await input.fill('Finset.sum_range_succ')
+  assert.equal(await p.locator('#pilotResults').textContent(), '')
+  await title.waitFor()
+  assert.equal(await p.locator('#pilotResults details[open]').count(), 0)
+
+  // Replay starts without a library visit. The query and count follow the
+  // playhead even if a live-index response from an earlier search arrives late.
+  await p.setViewportSize({ width: 1140, height: 740 })
+  const extras = Array.from({ length: 26 }, (_, i) => ({
+    id: 'entry-' + i,
+    name: 'Demo.extra' + i,
+    kind: 'definition',
+    file: 'Demo.lean',
+    workspace: 'demo',
+    goals: [],
+    refs: [],
+  }))
+  const joined = { ...extras[0], kind: 'theorem', name: 'Main.swap', id: 'swap', goals: ['b'] }
+  const libraryReady = Promise.withResolvers()
+  await p.route('**/api/runs/' + project.id + '/library', async (r) => {
+    await libraryReady.promise
+    return r.fulfill({ json: { blocks: [...extras, joined] } })
+  })
+  const projectQueries = []
+  p.on('request', (request) => {
+    if (request.url().endsWith('/api/pilot')) {
+      const body = request.postDataJSON()
+      if (body.action === 'search' && body.scope === 'project') projectQueries.push(body.query)
+    }
+  })
+  await p.goto('http://localhost/?run=' + project.id + '&event=1')
+  await visible('#seek')
+  await search()
+  await visible('#pilotResults .queryEmpty')
+  assert.equal(await p.innerText('#hitCount'), '0 项')
+  await input.fill('Main.swap')
+  await visible('#pilotResults .queryEmpty')
+  assert.equal(await p.innerText('#hitCount'), '0 项结果')
+  const seek = (key) => p.press('#seek', key)
+  await seek('End')
+  await visible('#hitCount:text("检索中")')
+  await seek('Home')
+  libraryReady.resolve()
+  await visible('#pilotResults .queryEmpty')
+  assert.equal(await p.innerText('#hitCount'), '0 项结果')
+  await seek('End')
+  await visible('#pilotResults [data-key="b"]')
+  assert.equal(await p.innerText('#hitCount'), '1 项结果')
+  await input.fill(header)
+  await visible('#pilotResults [data-key="b"] mark')
+  await input.fill('')
+  await visible('#pilotResults .queryMore')
+  assert.equal(await p.innerText('#hitCount'), '29 项')
+  await p.click('#pilotResults .queryMore')
+  await visible('#pilotResults [data-row="28"]')
+  assert.equal(await p.locator('#pilotResults [data-row]').count(), 29)
+  await input.fill('Main.swap')
+  await visible('#pilotResults [data-key="b"]')
+  await p.click('#pilotResults [data-key="b"]')
+  await visible('#sheet.node')
+  await p.click('#searchReturn')
+  await visible('#pilotResults [data-key="b"]')
+  await seek('Home')
+  await visible('#pilotResults .queryEmpty')
+  assert.equal(await p.isVisible('#searchReturn'), false)
+  await p.goForward()
+  await visible('#pilotResults .queryEmpty')
+  assert.equal(await p.isVisible('#searchReturn'), false)
+  assert.equal(new URL(p.url()).searchParams.get('event'), '1')
+  assert.deepEqual(projectQueries, [])
+  await p.selectOption('#pilotScope', 'projects')
+  await input.fill('Main.test')
+  await p.click('#pilotResults [data-kind=claim]')
+  assert.equal(await p.isVisible('#searchReturn'), false)
+  assert.equal(await p.isVisible('#sheet.search'), true)
+  await p.selectOption('#pilotScope', 'project')
+  await p.click('[data-action=exit]')
+  await input.fill('慢')
+  await p.waitForRequest((r) => r.url().endsWith('/api/pilot') && r.postDataJSON()?.query === '慢')
+  await p.click('[data-action=replay]')
+  await seek('Home')
+  await visible('#pilotResults .queryEmpty')
+  await p.waitForTimeout(650)
+  assert.equal(await p.innerText('#hitCount'), '0 项结果')
+  assert.equal(await p.locator('#pilotResults [data-row]').count(), 0)
   assert.deepEqual(errors, [])
   console.log('Stable result geometry, stale replies, paging, history and inline web sources passed')
 } catch (e) {

@@ -182,6 +182,8 @@ def package(work, resources, builder, core, identity="-"):
             "tenon_panel/web/katex/fonts/OFL.txt",
             "tenon_panel/web/pdfjs/*.mjs",
             "tenon_panel/web/pdfjs/LICENSE",
+            "tenon_panel/web/pdfjs/cmaps/LICENSE",
+            "tenon_panel/web/pdfjs/cmaps/*.bcmap",
         ),
     )
     wheel, core_version = stage_wheel(
@@ -215,6 +217,8 @@ def package(work, resources, builder, core, identity="-"):
         "web/guide.css",
         "web/katex/LICENSE",
         "web/pdfjs/LICENSE",
+        "web/pdfjs/cmaps/LICENSE",
+        "web/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap",
         "web/katex/fonts/OFL.txt",
     ):
         require((app / "tenon_panel" / name).stat().st_size, f"Missing panel asset: {name}")

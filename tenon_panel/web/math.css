@@ -25,8 +25,8 @@
   overscroll-behavior-x: contain;
 }
 .mdMath[role='button']:is(:hover, :focus-visible) {
-  background: #6882fe12;
-  color: var(--blue-dark, #17357d);
+  background-color: var(--soft);
+  color: var(--blue-dark);
 }
 .mdMath .katex,
 .mathCompact .katex,
@@ -37,15 +37,26 @@
 .mdMath .katex-display {
   margin: 0;
   width: max-content;
-  min-width: 100%;
+  flex: none;
 }
 .mdMath.mdDisplay {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: safe center;
+  gap: 0.4em 2.28em;
   max-width: 100%;
   margin: 0.55em auto;
   padding-block: 0.4em;
   overflow: auto;
   text-align: center;
+}
+/* Each local gradient covers its edge shadow at the corresponding scroll limit. */
+:is(.goalText, .quotePreview, .mathZoom) .mdDisplay {
+  background:
+    linear-gradient(to right, var(--surface) 45%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 45%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, #204a9c2b, transparent) left / 10px 100% no-repeat,
+    linear-gradient(to left, #204a9c2b, transparent) right / 10px 100% no-repeat;
 }
 .mdMath.mdDisplay .katex {
   font-size: 1.14em;
@@ -60,7 +71,7 @@
 .mathZoom {
   border: 1px solid var(--line);
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   border-radius: 18px;
   max-width: min(900px, 94vw);
   width: fit-content;
@@ -82,7 +93,7 @@
   cursor: text;
 }
 .mathZoom pre {
-  background: #f6f8fc;
+  background: var(--inset-bg);
   padding: 12px;
   border-radius: 9px;
   margin: 14px 0;
@@ -105,7 +116,7 @@
   padding: 7px 10px;
 }
 .mathZoom footer button:hover {
-  background: #f1f4fb;
+  background: var(--inset-bg);
 }
 .mathZoom footer button:last-child {
   color: var(--sub);
@@ -113,7 +124,74 @@
 .chatBody .mdMath[role='button'] {
   font-size: inherit;
 }
+.chatBody {
+  line-height: var(--leading-reading);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.chatBody p {
+  font: inherit;
+  margin: 0;
+}
+.chatBody > * {
+  margin: 0;
+}
+.chatBody > * + :not(.sentFile) {
+  margin-top: var(--paragraph-gap);
+}
+.chatBody .mdTitle {
+  font-size: 1.05em;
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-heading);
+}
+.chatBody > * + .mdTitle {
+  margin-top: 1em;
+}
+.chatBody .mdMath {
+  font-family: 'STIX Two Math', 'Cambria Math', Georgia, serif;
+  font-size: 1.08em;
+  overflow-wrap: anywhere;
+}
+.chatBody a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+.chatBody :is(ul, ol) {
+  padding-left: 1.45em;
+  margin: 0;
+}
+.chatBody li + li {
+  margin-top: 0.2em;
+}
+.chatBody blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-line);
+  color: var(--secondary);
+  white-space: pre-line;
+}
+.chatBody hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.chatBody code {
+  font: 0.87em/1.65 var(--mono);
+  background: var(--inset-bg);
+  color: var(--secondary);
+  border-radius: 4px;
+  padding: 0.08em 0.26em;
+}
+.chatBody pre {
+  overflow: auto;
+  background: var(--inset-bg);
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.chatBody pre code {
+  padding: 0;
+  background: transparent;
+}
 .chatBody .mdTable {
+  scrollbar-width: thin;
   overflow-x: auto;
   max-width: 100%;
 }
@@ -124,8 +202,16 @@
 }
 .chatBody .mdTable :is(th, td) {
   text-align: left;
-  padding: 6px 10px;
+  padding: 0.45em 0.65em;
+  vertical-align: top;
+  line-height: 1.55;
   border-bottom: 1px solid var(--line);
+}
+.chatBody .mdTable th {
+  background: var(--inset-bg);
+  color: var(--secondary);
+  font-weight: var(--weight-heading);
+  word-break: keep-all;
 }
 .chatBody .mdTable .md-center {
   text-align: center;
@@ -148,7 +234,6 @@
   overflow: auto;
 }
 #draftPreview {
-  height: clamp(102px, 19dvh, 160px);
   padding: 0;
   line-height: 1.7;
 }
@@ -188,7 +273,17 @@
   padding-block: 4px 10px;
   border-bottom: 1px solid var(--line);
 }
+#reportCitations {
+  max-height: min(28vh, 180px);
+  overflow: auto;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+#reportCitations label {
+  padding-block: 7px;
+}
 .pmDownloads input[type='checkbox'] {
+  flex: none;
   margin: 0;
   width: 14px;
   accent-color: var(--blue);
@@ -198,7 +293,7 @@
 }
 .pmDownloads summary:hover {
   color: var(--blue);
-  background: #f1f4fb;
+  background: var(--inset-bg);
   border-radius: 10px;
 }
 .pmDownloads details button {

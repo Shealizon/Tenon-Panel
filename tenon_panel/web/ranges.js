@@ -47,6 +47,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     slider,
     input,
     scale,
+    invalid = false,
     direction = '',
     drag = null
   let pending = null,
@@ -77,7 +78,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
           <input inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${tr('显示层级', 'Visible depth')}">
           <button type="button" data-range="plus" aria-label="${tr('增加一层', 'One level more')}">${ic('plus', 14)}</button>
         </div>
-        <span class="rangeCount"></span>
+        <span class="rangeCount" role="status"></span>
       </div>
       <div class="rangeTrack" role="slider" tabindex="0" aria-valuemin="0" aria-labelledby="rangeTitle">
         <div class="rangeRail" aria-hidden="true">
@@ -91,13 +92,18 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     host.addEventListener('click', click)
     host.addEventListener('keydown', keys)
     input.addEventListener('focus', () => input.select())
+    input.addEventListener('input', () => {
+      if (!invalid) return
+      invalid = false
+      paint()
+    })
     input.addEventListener('blur', () => {
       if (!direction) return
-      if (/^\d+$/.test(input.value.trim())) {
-        const depth = Math.min(scale.max, Number(input.value))
-        if (depth !== value()) commit(direction, depth)
-      }
-      input.value = value() === Infinity ? '∞' : String(value())
+      const raw = input.value.trim().replace(/[０-９]/g, (n) => String.fromCharCode(n.charCodeAt(0) - 0xfee0))
+      const depth = raw === '∞' ? Infinity : Number(raw)
+      invalid = raw !== '∞' && (!/^\d+$/.test(raw) || depth > scale.max)
+      if (!invalid && depth !== value()) commit(direction, depth)
+      else paint()
     })
     host.addEventListener('pointerdown', start)
     host.addEventListener('pointermove', move)
@@ -121,8 +127,9 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       const depth = drag && dir === direction ? drag.value : state[dir]
       const shown = depth && limit && depth !== Infinity ? Math.min(depth, limit) : depth || preferred[dir]
       const badge = button.querySelector('b')
-      badge.textContent = depthText(shown)
-      if (isEnglish() && shown !== Infinity) {
+      const off = !depth && direction === dir
+      badge.textContent = off ? tr('关闭', 'Off') : depthText(shown)
+      if (!off && isEnglish() && shown !== Infinity) {
         const unit = document.createElement('span')
         unit.className = 'depthUnit'
         unit.textContent = badge.textContent.slice(String(shown).length)
@@ -130,7 +137,10 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       }
       button.setAttribute('aria-pressed', !!depth)
       const levels = shown === Infinity ? tr('全部层级', 'All levels') : depthText(shown)
-      button.setAttribute('aria-label', descriptions[dir] + ' ' + levels)
+      button.setAttribute(
+        'aria-label',
+        descriptions[dir] + ' ' + (depth ? levels : tr('关闭，再次开启 ', 'Off, enable ') + levels),
+      )
       button.disabled = !limit && !depth
       trigger(dir).disabled = !limit
       button.parentElement.title =
@@ -160,7 +170,11 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
       all = depth === Infinity
     const text = all ? '∞' : String(depth)
     if (document.activeElement !== input) input.value = text
-    find('.rangeCount').textContent = tr('可见 ', '') + state.count.toLocaleString() + tr(' 项', ' visible')
+    const hint = find('.rangeCount')
+    hint.classList.toggle('invalid', invalid)
+    hint.textContent = invalid
+      ? tr(`请输入 0 至 ${scale.max} 的整数或 ∞`, `Enter an integer 0–${scale.max} or ∞`)
+      : tr('可见 ', '') + state.count.toLocaleString() + tr(' 项', ' visible')
     find('[data-range=minus]').disabled = !depth
     find('[data-range=plus]').disabled = all
     slider.setAttribute('aria-valuenow', all ? scale.max + 1 : depth)
@@ -192,6 +206,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     paint()
   }
   function commit(dir, depth) {
+    invalid = false
     if (depth) {
       preferred[dir] = depth
       try {
@@ -209,6 +224,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     clearPress()
     if (!direction) return false
     const active = direction
+    invalid = false
     direction = ''
     trigger(active).setAttribute('aria-expanded', false)
     if (popup.popover) {
@@ -217,6 +233,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     }
     popup.hidden = true
     abort(restore)
+    if (state?.key && host.isConnected) paint()
     return true
   }
   function open(depth) {
@@ -313,6 +330,7 @@ export function installRanges({ ic, onPreview, onCommit, onCancel, onClear, onCe
     }
   }
   function begin(target, id, x) {
+    invalid = false
     const { left, width } = find('.rangeRail').getBoundingClientRect()
     const quick = target !== slider
     let start = value()

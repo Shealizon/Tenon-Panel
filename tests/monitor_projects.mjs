@@ -27,7 +27,8 @@ const index = states.map((state, i) => ({
   id: 'project-' + state,
   created: run.events[0].time,
   goal: 'root',
-  state,
+  state: state === 'prepared' ? 'paused' : state,
+  prepared: state === 'prepared',
   title: titles[i] || '项目 ' + (i + 1),
   mode: i % 2 ? 'economy' : 'fast',
   statement:
@@ -35,6 +36,7 @@ const index = states.map((state, i) => ({
 }))
 assert.deepEqual(states.toSorted(), Object.keys(stateName).sort())
 const errors = []
+const parent = '20260102-120000-abcdef1234'
 try {
   const p = await chinesePage(browser, { viewport: { width: 1250, height: 840 } })
   p.setDefaultTimeout(5000)
@@ -54,7 +56,39 @@ try {
     if (path === '/api/projects/doctor') return json({ issues: [], warnings: [] })
     if (path === '/api/projects/summary')
       return json({
-        id: 'project-completed',
+        id: route.request().postDataJSON().id,
+        can_export: true,
+        delivery_fingerprint: 'current-fingerprint',
+        calls: 18,
+        charged_calls: 15,
+        blocked_calls: 3,
+        tokens: 23000,
+        missing_usage_calls: 2,
+        partial: true,
+        ...(route.request().postDataJSON().id === 'project-paused' && {
+          usage_scope: 'revision',
+          revision: 2,
+          calls: 27,
+          charged_calls: 2963,
+          blocked_calls: 0,
+          missing_usage_calls: 1,
+          tokens: 618857,
+          cumulative_tokens: 120610715,
+          meter_incomplete: true,
+          issues: 152,
+          project_blocks: 3,
+          budget_stops: 2,
+          quota_stops: 0,
+          pending: 0,
+          fork: {
+            source: parent,
+            inherited_turns: 2963,
+            inherited_tokens: 120610715,
+            turns: 0,
+            tokens: 0,
+            partial: true,
+          },
+        }),
         folder: '/test',
         size_bytes: 1024,
         by_role: {
@@ -68,6 +102,17 @@ try {
         ...run,
         ...item,
         ...(item.state === 'completed' ? {} : { events: run.events.slice(0, parallel), delivery: null }),
+        ...(item.id === 'project-paused' || item.prepared
+          ? {
+              revision: item.prepared ? 1 : 3,
+              interactive: true,
+              actions: ['resume'],
+              messages: [],
+              events: [{ ...run.events[0], kind: 'prepared', data: {} }],
+              started_at: null,
+              jobs: [],
+            }
+          : {}),
       })
     if (path.startsWith('/api/')) return json({ blocks: [] })
     const file = path === '/' ? 'index.html' : path.slice(1)
@@ -118,6 +163,22 @@ try {
     assert.equal(await loading.count(), 0)
     assert.equal(await p.locator('.choice .pmLoading').count(), 0)
   }
+  // A revised, paused project also has an empty journal except for "prepared".
+  // The header and both rows must agree regardless of selection.
+  await p.goto('http://localhost/?run=project-paused')
+  await p.waitForSelector('#pick .projectState[aria-label="已暂停"]')
+  await p.click('#pick')
+  await p.click('[data-filter=held]')
+  for (const [key, status] of [
+    ['prepared', '待启动'],
+    ['paused', '已暂停'],
+  ]) {
+    await p.click(`.choice[data-select=project-${key}]`)
+    await p.waitForSelector(`#pick .projectState[aria-label="${status}"]`)
+    assert.equal(await p.textContent('.choice[data-select=project-prepared] .projectState'), '待启动')
+    assert.equal(await p.textContent('.choice[data-select=project-paused] .projectState'), '已暂停')
+  }
+  await p.click('[data-filter=all]')
   await p.goto('http://localhost/?run=project-completed')
   await p.waitForSelector('#pick .projectState[data-tone=done]')
   await p.click('#pick')
@@ -196,12 +257,91 @@ try {
     messages: [],
     title: titles[1] + '，包括交换律、结合律和加法对不等式的保序性',
   })
-  Object.assign(index[2], { favorite: true, archived: true })
+  Object.assign(index[2], { favorite: true, archived: true, copy_source: parent })
+  index[3].copy_source = parent
   index[3].verdict = 'refuted'
   await p.goto('http://localhost/?run=project-completed&scene=result')
   await p.waitForSelector('.pmResult [data-project=export]')
   assert.match(await p.innerText('.finding time'), /^\d+:\d\d:\d\d$/)
   assert.doesNotMatch(await p.innerText('.pmResult'), /项目标|个命题已证明/)
+  // A transition suspends the current delivery, including late responses.
+  const delivery = 'http://localhost/?run=project-completed&scene=result'
+  const reportButton = p.locator('.pmResult [data-project=summary]')
+  const exportButton = p.locator('.pmResult [data-project=export]')
+  const popup = p.locator('#projectDialog[open]')
+  await p.setViewportSize({ width: 1190, height: 740 })
+  await p.click('#pick')
+  const failedSwitch = await slowPick('project-blocked')
+  assert.ok(await reportButton.isDisabled())
+  assert.ok(await exportButton.isDisabled())
+  await failedSwitch(false)
+  await p.waitForSelector('.pmResult [data-project=export]:enabled')
+  await checkIdle()
+  const switchWhileOpen = async () => {
+    // Simulate programmatic navigation while the dialog is modal.
+    await p.dispatchEvent('.choice[data-select=project-blocked]', 'click')
+    await p.waitForSelector('.choice[data-select=project-blocked][aria-pressed=true]')
+    await popup.waitFor({ state: 'hidden' })
+  }
+  const intercept = async (endpoint, action) => {
+    let finish
+    const held = new Promise((resolve) => {
+      finish = resolve
+    })
+    const path = '**/api/projects/' + endpoint
+    await p.route(
+      path,
+      async (route) => {
+        await held
+        if (endpoint === 'summary') await local(route)
+        else await route.fulfill({ contentType: 'application/zip', body: 'late file' })
+      },
+      { times: 1 },
+    )
+    const [request] = await Promise.all([p.waitForRequest(path), action.click()])
+    return async () => {
+      finish()
+      await (await request.response()).finished()
+      await afterPaint()
+      assert.equal(await popup.count(), 0)
+      return request.postDataJSON()
+    }
+  }
+  const lateReport = await intercept('summary', reportButton)
+  await switchWhileOpen()
+  await lateReport()
+  await p.click('.choice[data-select=project-completed]')
+  await exportButton.waitFor()
+  await exportButton.click()
+  await p.waitForSelector('.pmDownloads')
+  assert.ok((await popup.innerText()).includes(index[1].title))
+  await shot('export-lock')
+  const downloads = []
+  p.on('download', (download) => downloads.push(download.suggestedFilename()))
+  const lateArchive = await intercept('export', popup.locator('[data-project=full]'))
+  await switchWhileOpen()
+  const data = await lateArchive()
+  assert.equal(data.id, 'project-completed')
+  assert.equal(data.expected_revision, 1)
+  assert.equal(data.expected_fingerprint, 'current-fingerprint')
+  assert.deepEqual(downloads, [])
+  // The picker still allows explicit reports for another project.
+  await p.hover('.choice[data-select=project-completed]')
+  await p.click('#choices .pmMore[data-id=project-completed]')
+  await p.click('#projectMenu [data-project=summary]')
+  await popup.locator('table').waitFor()
+  assert.ok((await popup.innerText()).includes(index[1].title))
+  await p.goto(delivery)
+  await exportButton.waitFor()
+  // A revised delivery under the same ID also invalidates the original dialog.
+  await exportButton.click()
+  await popup.locator('.pmDownloads').waitFor()
+  index[1].revision = 2
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await popup.waitFor({ state: 'hidden' })
+  delete index[1].revision
+  await p.goto(delivery)
+  await exportButton.waitFor()
   const item = p.locator('.pmItem:has([data-select=project-completed])')
   const more = item.locator('.pmMore')
   const menu = p.locator('#projectMenu[popover]:popover-open')
@@ -213,17 +353,25 @@ try {
     await p.setViewportSize({ width, height: 740 })
     const singleRow = (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size === 1
     assert.equal(
-      await p.locator('.pmLinks button').evaluateAll((els) => {
-        const boxes = els.map((el) => el.getBoundingClientRect())
-        return (
-          boxes.length > 0 &&
-          boxes.every(
-            (r, i) =>
-              r.left === boxes[i % 3].left &&
-              Math.round(r.top) === Math.round(boxes[3 * Math.floor(i / 3)].top) &&
-              (i < 3 || r.top >= boxes[i - 3].bottom),
-          )
-        )
+      await p.locator('.pmLinks').evaluate((row) => {
+        const buttons = [...row.querySelectorAll('button')].filter((b) => b.offsetWidth)
+        const { left, right } = row.getBoundingClientRect()
+        try {
+          for (let count = buttons.length; count; count--) {
+            const boxes = buttons.slice(0, count).map((b) => b.getBoundingClientRect())
+            for (let i = 0; i < count; i += 3) {
+              const group = boxes.slice(i, i + 3)
+              if (Math.abs(group[0].left + group.at(-1).right - left - right) > 1) return false
+              if (i && group[0].top < boxes[i - 1].bottom) return false
+              if (!group.every((r) => r.top === group[0].top && Math.abs(r.width - boxes[0].width) < 1))
+                return false
+            }
+            buttons[count - 1].hidden = true
+          }
+          return buttons.length >= 3
+        } finally {
+          for (const b of buttons) b.hidden = false
+        }
       }),
       true,
       'delivery actions at ' + width,
@@ -232,7 +380,7 @@ try {
     if (width === 1190) {
       await item.locator('.choice').hover()
       // The drawer may finish scrolling a frame after the pointer enters.
-      await p.locator('#sheetBody').dispatchEvent('scroll')
+      await p.locator('#projectList').dispatchEvent('scroll')
       await preview.waitFor()
       assert.match(await preview.innerText(), /经济/)
       assert.match(await preview.innerText(), /未收藏/)
@@ -249,12 +397,23 @@ try {
       await preview.waitFor({ state: 'hidden' })
     }
     await p.click('[data-filter=done]')
+    await afterPaint()
+    assert.ok(
+      await p.evaluate(() => {
+        const top = document.querySelector('.shelfControls').getBoundingClientRect().bottom
+        const row = document.querySelector('#choices .choice')
+        const rect = row.getBoundingClientRect()
+        return rect.top >= top && row.contains(document.elementFromPoint(rect.left + 12, rect.top + 5))
+      }),
+      'first result must not be covered by filters',
+    )
+    // A catalog-only legacy verdict cannot establish that its evidence is still current.
+    assert.equal(await p.locator('#choices .choice[data-select=project-blocked]').count(), 0)
+    await p.click('[data-filter=held]')
     assert.equal(
       await p.locator('#choices .choice[data-select=project-blocked] .projectState').textContent(),
-      '已证伪',
+      '证伪记录',
     )
-    await p.click('[data-filter=held]')
-    assert.equal(await p.locator('#choices .choice[data-select=project-blocked]').count(), 0)
     await p.click('[data-filter=star]')
     assert.equal(await p.locator('.pmFilters button').evaluateAll(singleRow), true, 'filters at ' + width)
     const empty = p.locator('#choices .noResults')
@@ -383,16 +542,20 @@ try {
     await shot('menu-' + width)
     if (width === 1190) {
       // A poll can replace the trigger while a menu is open.
+      const details = menu.locator('[data-project=info]')
+      await details.focus()
       index[0].state = 'paused'
       await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await p.waitForSelector('[data-select=project-running] .projectState[data-tone=hold]')
       assert.ok(await menu.isVisible())
+      assert.ok(await details.evaluate((el) => el === document.activeElement))
       assert.equal(await more.getAttribute('aria-expanded'), 'true')
       const resize = (key) => p.dispatchEvent('#splitter', 'keydown', { key, shiftKey: true })
       await resize('ArrowRight')
       await menu.locator('[data-project=favorite]').waitFor()
       await resize('ArrowLeft')
       await menu.locator('[data-project=favorite]').waitFor({ state: 'detached' })
+      assert.ok(await details.evaluate((el) => el === document.activeElement))
       index[0].state = 'running'
     }
     await p.keyboard.press('Escape')
@@ -405,6 +568,9 @@ try {
     await menu.locator('[data-project=summary]').click()
     const report = p.locator('#projectDialog table')
     await report.waitFor()
+    assert.match(await report.locator('tr:has-text("请求尝试")').innerText(), /18 · 计入预算 15 · 本地拦截 3/)
+    assert.match(await report.innerText(), /23,000 · 2 次缺计量/)
+    await shot('requests-' + width)
     const prover = report.locator('tr:has-text("Prover")')
     await prover.scrollIntoViewIfNeeded()
     assert.match(await prover.innerText(), /15 次.*00:01:05.*23,000 Token.*¥0.34/)
@@ -413,6 +579,38 @@ try {
     assert.doesNotMatch(missing, /¥/)
     assert(await report.evaluate((table) => table.parentNode.scrollWidth <= table.parentNode.clientWidth))
     await shot('role-usage-' + width)
+    await p.keyboard.press('Escape')
+    await item.hover()
+    await more.click()
+    await menu.locator('[data-project=compare]').click()
+    const compare = p.locator('#projectDialog [name=compare]')
+    for (const q of [parent, parent.slice(-6)]) {
+      await compare.fill(q)
+      assert.equal(await p.locator('.pmList [data-project=pair]').count(), 2)
+      assert.match(await p.innerText('.pmList [data-id=project-paused]'), /已归档.*继承自 51c72e/)
+      assert.doesNotMatch(await p.innerText('.pmList [data-id=project-blocked]'), /已归档/)
+    }
+    await shot('origins-' + width)
+    assert.ok(await p.locator('.pmList [data-id=project-paused]').evaluate((el) => el.offsetHeight < 105))
+    await p.click('.pmList [data-id=project-paused]')
+    await report.waitFor()
+    assert.match(await report.locator('thead').innerText(), /已归档/)
+    const result = await report.innerText()
+    assert.match(result, /累计计入预算.*2,963/)
+    assert.match(result, /累计 Token.*≥ 120,610,715/)
+    assert.match(result, /本版 27/)
+    assert.match(result, /本版 618,857 · 1 次缺计量/)
+    assert.match(result, /运行效率[\s\S]*项目受阻.*3/)
+    assert.match(result, /目标问题记录.*152/)
+    assert.doesNotMatch(result, /历史受阻事件|额度读取失败/)
+    for (const [key, n] of Object.entries({ issues: 152, project_blocks: 3, budget_stops: 2 })) {
+      const link = report.locator('[data-project=journal][data-metric=' + key + ']')
+      assert.equal(await link.getAttribute('data-id'), 'project-paused')
+      assert.equal(await link.textContent(), String(n))
+    }
+    assert.doesNotMatch(result, /已解决/)
+    assert(await report.evaluate((table) => table.parentNode.scrollWidth <= table.parentNode.clientWidth))
+    await shot('compare-' + width)
     await p.keyboard.press('Escape')
     await item.hover()
     await more.click()
@@ -449,7 +647,7 @@ try {
       y: el.getBoundingClientRect().top,
       query: el.querySelector('#search').value,
       filter: el.querySelector('[data-filter][aria-pressed=true]').dataset.filter,
-      top: el.scrollTop,
+      top: el.querySelector('#projectList').scrollTop,
     }))
   const position = await picker(),
     original = p.url()

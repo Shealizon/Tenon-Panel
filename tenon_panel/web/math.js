@@ -79,21 +79,38 @@ export function* spans(s) {
   }
 }
 
+// Only let a pair of independent equations wrap at an explicit wide space.
+// Keep the original TeX on a single control for zoom, keyboard use and copy.
+function displayPair(body) {
+  if (!body.includes('\\qquad') || /%|\\(?:begin|tag|color|def|gdef|global|(?:re)?newcommand)\b/.test(body))
+    return
+  const parts = body.split(/(?<=[^\\],)\s*\\qquad\b\s*/)
+  if (parts.length === 2 && parts.every((part) => part.includes('=') && balanced(part))) return parts
+}
+
 function formula({ body, display }, compact = false) {
   if (!globalThis.katex || !body.trim()) return '<span class="mdMath">' + escape(body) + '</span>'
   const key = (display && !compact ? 'D' : 'I') + body
   let html = cache.get(key)
   if (!html) {
     try {
-      html = globalThis.katex.renderToString(body, {
-        displayMode: display && !compact,
-        throwOnError: true,
-        trust: false,
-        maxExpand: 500,
-        maxSize: 15,
-        strict: 'ignore',
-        macros: { ...projectMacros },
-      })
+      const render = (source) =>
+        globalThis.katex.renderToString(source, {
+          displayMode: display && !compact,
+          throwOnError: true,
+          trust: false,
+          maxExpand: 500,
+          maxSize: 15,
+          strict: 'ignore',
+          macros: { ...projectMacros },
+        })
+      const pair = display && !compact && displayPair(body)
+      if (pair) {
+        try {
+          html = pair.map(render).join('')
+        } catch {} // A delimiter or macro may span the two halves.
+      }
+      html ||= render(body)
       if (html.length > 360000) throw new Error()
     } catch {
       html = '<code class="texRaw">' + escape(body) + '</code>'
@@ -124,16 +141,34 @@ function mathSpan(span, compact = false) {
   return span.punctuation ? '<span class="mathUnit">' + html + span.punctuation + '</span>' : html
 }
 
-export function mathText(text, plain = escape, compact = false) {
+export function mathText(text, plain = escape, compact = false, highlight) {
   const s = String(text ?? '')
   if (!hasMath(s)) return plain(s)
   let at = 0,
     out = ''
   for (const span of spans(s)) {
-    out += plain(s.slice(at, span.start)) + mathSpan(span, compact)
+    const html = mathSpan(span, compact)
+    out += plain(s.slice(at, span.start)) + (highlight?.(span.raw) ? '<mark>' + html + '</mark>' : html)
     at = span.end
   }
   return out + plain(s.slice(at))
+}
+
+// Convert only script runs. NFKC on the entire formula would turn ℝ into R.
+const subs = '₀-₉₊₋₌₍₎ₐ-ₜᵢⱼᵣᵤᵥ'
+const supers = '⁰¹²³⁴-⁹⁺⁻⁼⁽⁾ⁱⁿᵃᵇᶜᵈᵉᶠᵍʰʲᵏˡᵐᵒᵖʳˢᵗᵘᵛʷˣʸᶻᵀ'
+const scripts = new RegExp('([' + subs + ']+)|[' + supers + ']+(?:ᐟ[' + supers + ']+)?', 'gu')
+const symbols = { '∂': '\\partial', Δ: '\\Delta ', '∈': '\\in ', ℝ: '\\mathbb{R}', ℂ: '\\mathbb{C}' }
+
+function balanced(expr) {
+  const closing = { '(': ')', '[': ']', '{': '}' }
+  const stack = []
+  for (const ch of expr) {
+    if (closing[ch]) stack.push(closing[ch])
+    else if (')]}'.includes(ch) && stack.pop() !== ch) return false
+    else if (ch === ';' && !stack.length) return false
+  }
+  return stack.length === 0
 }
 
 // Old goals can contain bare Unicode notation. Only typeset short runs
@@ -143,11 +178,13 @@ export function goalMath(text) {
   if (!globalThis.katex || hasMath(text) || /[\\\x60$]/.test(text)) return text
   let budget = 64
   return text.replace(
-    /[A-Za-z\dα-ωΑ-Ωℕℤℚℝℂ𝔸-𝕫₀-₉⁰¹²³⁴-⁹_(){}\[\]^+×÷\/−=≤≥<>≠∈∩∪⊆∧∨→∑⋃∞|,# \t-]+/gu,
-    (part) => {
+    /[A-Za-z\dα-ωΑ-Ωℕℤℚℝℂ𝔸-𝕫\p{Lm}₀-ₜ⁰-ⁿ¹²³ᐟ_(){}\[\]^+×÷\/−=≤≥<>≠∈∩∪⊆∧∨→∑⋃∞∂|,;# \t-]+/gu,
+    (part, offset) => {
       const expr = part.trim()
-      if (!budget || expr.length > 128 || !/[α-ωΑ-Ωℕℤℚℝℂ𝔸-𝕫∈∩∪⊆∑⋃∞]/u.test(expr)) return part
+      if (!budget || expr.length > 128 || !/[α-ωΑ-Ωℕℤℚℝℂ𝔸-𝕫∈∩∪⊆∑⋃∞∂₀-ₜ⁰-ⁿ¹²³]/u.test(expr)) return part
       if (
+        !balanced(expr) ||
+        /[\p{Sm}\p{M}]/u.test((text[offset - 1] || '') + (text[offset + part.length] || '')) ||
         /[A-Za-z]{3}/.test(expr.replace(/\b(?:max|min|inf|sup)(?![a-zA-Z])/g, '')) ||
         /[{}]/.test(expr.replace(/[_^]\{[^{}]+\}/g, '')) ||
         /[_^](?:\d\d|\([^()]*$)/.test(expr)
@@ -157,6 +194,14 @@ export function goalMath(text) {
         .replace(/([_^])(\([^()]+\))/g, '$1{$2}')
         .replaceAll('#', '\\#')
         .replace(/\b(max|min|inf|sup)(?![a-zA-Z])/g, '\\mathrm{$1}')
+        .replace(
+          scripts,
+          (s, sub) =>
+            (sub ? '_' : '^') + '{' + s.normalize('NFKC').replaceAll('−', '-').replace('ᐟ', '/') + '}',
+        )
+        .replace(/[∂Δ∈ℝℂ]/gu, (c, i, s) =>
+          c === '∂' && /[a-zA-Z]/.test(s[i + 1] || '') ? '\\partial ' : symbols[c],
+        )
       budget--
       return part.replace(expr, () => '$' + tex + '$')
     },
@@ -183,18 +228,25 @@ export function prepareMath(text) {
   }
 }
 
-export function mathSummary(text, limit) {
+export function mathSummary(text, limit, hit) {
   if (!text || text.length <= limit) return text || ''
-  let n = limit - 1
+  const at = hit?.start || 0
+  let start = Math.max(0, Math.min(text.length - limit + 1, at - 14))
+  let end = Math.max(start + limit - 1, hit?.end || 0)
+  // Cut outside each formula. Keep the entire formula when it contains
+  // the search hit (or when a summary starts with one long equation).
   if (hasMath(text))
     for (const span of spans(text)) {
-      if (span.start >= n) break
-      if (span.end > n) {
-        n = span.start || span.end
+      if (span.start >= end) break
+      if (span.start < start && start < span.end) start = span.end <= at ? span.end : span.start
+      if (span.end > end) {
+        end = span.start <= at || span.start < (hit?.end || 0) ? span.end : span.start
         break
       }
     }
-  return text.slice(0, n) + (n < text.length ? '…' : '')
+  if (/[\uDC00-\uDFFF]/.test(text[start])) start--
+  if (/[\uDC00-\uDFFF]/.test(text[end])) end++
+  return (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '')
 }
 
 function zoom(target) {
@@ -212,6 +264,7 @@ function zoom(target) {
   dialog.querySelector('.mdMath').removeAttribute('role')
   dialog.querySelector('[data-tex]').removeAttribute('title')
   const [copy, close] = dialog.querySelectorAll('button')
+  if (target.querySelector('.texRaw')) copy.textContent = tr('复制原文', 'Copy source')
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(code)

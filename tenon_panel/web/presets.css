@@ -196,7 +196,7 @@
 }
 .psBlock b,
 #psOptions b {
-  color: #7144b9;
+  color: var(--violet);
   font-variant-numeric: tabular-nums;
 }
 .psBlock.def b {
@@ -297,13 +297,13 @@
   padding: 8px 9px;
   border: 1px solid var(--line);
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   border-radius: 8px;
   font: inherit;
   font-size: 13px;
 }
 #intakePreset:focus {
-  outline: 2px solid #829eff;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -318,7 +318,87 @@
   height: min(385px, 82dvh);
 }
 #savePreset[data-state='audit'] {
-  height: min(456px, 82dvh);
+  width: min(544px, calc(100% - 28px));
+  max-height: 88dvh;
+  margin-block: min(8dvh, 76px) auto;
+  overflow: hidden;
+}
+#savePreset[data-state='audit'] .spaceBody {
+  padding-top: 0;
+  scroll-padding-block: 12px;
+}
+.psAuditHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  flex: none;
+}
+#savePreset .psAuditHead h3 {
+  flex: 1;
+  min-width: 0;
+  max-height: 3em;
+  line-height: 1.5;
+  margin: 0;
+  overflow: auto;
+}
+#savePreset .psAuditHead .tnChoice {
+  width: auto;
+  max-width: 50%;
+  font-size: 12px;
+  padding: 6px 9px;
+  min-height: 32px;
+}
+#savePreset > #psScope {
+  flex: none;
+  margin-inline: 20px;
+}
+#savePreset:has(.psOutcome[data-ok='true']):not(:has(#psAudit[hidden])) #psScopeNote {
+  display: none;
+}
+@media (max-height: 560px) {
+  #savePreset[data-state='audit'] {
+    overflow: auto;
+  }
+  #savePreset[data-state='audit'] > .spaceBody {
+    flex: none;
+  }
+}
+#psScope .psRadios {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 11px;
+}
+#savePreset #psScope .psRadios label {
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  min-height: 34px;
+  color: var(--sub);
+  border-radius: 8px;
+  position: relative;
+}
+#savePreset #psScope .psRadios label:has(:checked) {
+  color: var(--blue);
+  background: var(--surface);
+  box-shadow: 0 1px 5px #14327316;
+}
+#savePreset #psScope .psRadios input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#psScope .psRadios label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+}
+#savePreset #psTarget[aria-invalid='true'] ~ #psScopeNote {
+  color: var(--refuted);
 }
 #savePreset[data-state='install'] {
   height: min(245px, 82dvh);
@@ -378,6 +458,13 @@
 #psPick .psHead {
   margin-bottom: 10px;
 }
+#psAllLabel {
+  white-space: nowrap;
+}
+#psCount {
+  text-align: right;
+  text-wrap: balance;
+}
 #psOptions {
   max-height: clamp(90px, 24dvh, 265px);
   scrollbar-gutter: stable;
@@ -413,6 +500,9 @@
 #savePreset .spaceBody:has(#psPreview) .spaceField {
   margin: 0 0 10px;
 }
+#savePreset:has(#psName[aria-invalid='true']) #psMethod {
+  color: var(--warn);
+}
 #psMethod {
   margin-right: auto;
 }
@@ -447,7 +537,7 @@
   flex: none;
   height: 36px;
   margin: 0 14px 8px;
-  background: white;
+  background: var(--surface);
 }
 #psPaths {
   min-height: 0;
@@ -479,13 +569,19 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+#psPaths [data-path] > span:has(small),
+#psPaths [data-path] small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #psPaths [data-path]:hover,
 #psPaths summary:hover {
-  background: #eff3fd;
+  background: var(--inset-bg);
 }
 #psPaths [aria-pressed='true'],
 #psPaths [aria-pressed='true']:hover {
-  background: #e6edff;
+  background: var(--soft);
   font-weight: 570;
   color: var(--blue-dark);
 }
@@ -556,7 +652,7 @@
   outline-offset: -3px;
 }
 #psSource pre:focus-visible {
-  outline: 2px solid #829eff;
+  outline: 2px solid var(--focus);
 }
 #psSource code {
   display: block;
@@ -568,7 +664,7 @@
   content: attr(data-line);
   position: absolute;
   inset: 0 auto auto 0;
-  color: #7d8fae;
+  color: var(--sub);
   width: 3.8em;
   text-align: right;
   user-select: none;
@@ -579,7 +675,7 @@
   box-shadow: inset 3px 0 var(--blue);
 }
 #psSource .psMatch {
-  background: #ffefbf;
+  background: var(--mark);
   box-shadow: inset 3px 0 #d48329;
 }
 @media (max-width: 730px) {
@@ -743,9 +839,9 @@
   text-align: center;
 }
 .psOutcome {
-  padding-top: 18px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
-  margin-top: 18px;
+  margin-top: 8px;
 }
 .psOutcome strong {
   display: flex;
@@ -772,6 +868,9 @@
 .psOutcome strong + small {
   margin-top: 5px;
 }
+.psOutcome time {
+  white-space: nowrap;
+}
 #savePreset .psOutcome p {
   font-size: 14px;
   margin: 8px 0;
@@ -796,8 +895,32 @@
   flex: none;
   align-self: center;
 }
+.psOutcome .psFold > div {
+  padding-left: 32px;
+  font-size: 13px;
+  color: var(--sub);
+}
 .psOutcome .psFold span {
   min-width: 0;
+}
+.psOutcome .psFold > .psHash {
+  padding: 0 8px 8px;
+  align-items: center;
+  container-type: inline-size;
+}
+.psHash code {
+  font:
+    12px/1.65 ui-monospace,
+    monospace;
+  color: var(--ink);
+  width: 32ch;
+  word-break: break-all;
+  user-select: all;
+}
+@container (max-width: 300px) {
+  .psHash code {
+    width: 16ch;
+  }
 }
 .psOutcome .psFold > small {
   padding: 0 8px 8px;

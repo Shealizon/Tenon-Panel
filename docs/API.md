@@ -1,6 +1,6 @@
 # Tenon Panel 命令与本机 HTTP API
 
-适用于 `tenon-panel 0.22.0` 与 `tenon-lean 0.22.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+适用于 `tenon-panel 0.23.0` 与 `tenon-lean 0.23.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
 
 [启动](#启动) · [工作区进程](#工作区面板进程) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [公理审计](#公理审计与交付说明) · [配置与示例](#首次配置与示例) · [永久删除](#永久删除) · [错误处理](#错误处理)
 
@@ -46,6 +46,8 @@ tenon-panel --detach --json
 | `--interactive` | 新建项目、Pilot、模型设置、运行控制、报告和导出，包含预算修改 |
 
 ## 读取运行
+
+桌面版等待 Core 时，`/api/capabilities`、`/api/runs` 和项目读取接口会返回 503 和 `setup_pending`。保留当前项目及草稿，等待服务恢复。只有项目详情接口的 404 带有 `project_not_found` 时才显示项目不存在。上述接口的 200、304 响应通过 `X-Tenon-Build` 标明界面构建。构建改变时可提示用户刷新，未保存的编辑和本地附件须先处理。
 
 以下 Python 示例使用标准库，在独立目录创建暂停的基础 Lean 示例，启动只读面板，输出可访问的链接和运行状态。需已安装 Lean、Lake、核心与面板。示例保留运行目录和面板供浏览，不请求模型。
 
@@ -183,11 +185,24 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 }
 ```
 
-每次新提交使用新的 `request_id`，由 16 至 80 个英文字母、数字、下划线或连字符组成。若请求超时，原样重发相同编号和内容会返回已有项目。更改内容后换新编号。
+每次新提交使用新的 `request_id`，由 16 至 80 个英文字母、数字、下划线或连字符组成。若请求超时，原样重发相同编号和内容会返回已有项目。更改内容后换新编号。补传同一份 PDF 导致本地凭据变化时，Core 核对新旧原件与提取文本，再比对整个请求。
 
 - `system_env` 可选 `basic` 或 `mathlib`。使用现有 Lake 工程 `environment`、预设 `preset` 或复用已有运行 `reuse` 时，省略 `system_env`。
 - `strategy` 可选 `auto`、`solo`、`grouped`、`hierarchical`。`mode` 可选 `economy`（合并相关任务）或 `fast`（优先并行与备选路线）。
-- 文本附件放在 `files` 数组中，每项如 `{"name":"paper.tex","content":"…"}`。支持 TeX、Lean、Markdown 与纯文本，至多 8 个文件，单个不超过 10 MiB，合计不超过 20 MiB。PDF 原件由 `/api/documents` 或 `/api/references/pdf` 接收，使用 `application/pdf`，上限 32 MiB。
+- 文本附件放在 `files` 数组中，每项如 `{"name":"paper.tex","content":"…"}`。支持 TeX、Lean、Markdown 与纯文本，至多 8 个文件，单个不超过 10 MiB，合计不超过 20 MiB。PDF 原件由 `/api/documents` 或 `/api/references/pdf` 接收，使用 `application/pdf`，上限 32 MiB。解析响应中的 `rawDigest` 为 PDF 原件的 SHA-256，模板响应的 `rawDigests` 按文件名索引可核对的原件。两者仅用于比对版本，不替代上传凭据。
+
+### 选用项目资料
+
+- 自动解析 TeX 时，`upload` 与 `stage` 的 `file.bibfiles` 可携带同批书目的 `name`、`text` 和可选的 `keys`。Core 按原件声明与实际引用键在本地关联。上传结果的 `existing` 和 `newFile` 分别标明是否复用资料、是否新增原件。书目结果单独看 `bibfiles`。联网识别仅在用户主动选择时发起。
+- 书目有冲突或需改选时，`bibpreview` 接收资料 `id`、原件 `digest`、`name`、`text` 和可选的 `keys`。按 `changes` 显示差异。补充书目默认只选新增项。仅在当前弹窗内按 `revision` 恢复选择，`linked` 项重新核对匹配。确认后向 `bibfile` 发送同一文件、选择的键与 `revision`。新增和替换分别计入 `added` 和 `updated`。
+- `edited` 条目默认保留。只有 `restorable: true` 的人工校正项可恢复，须将用户明确选中的键同时加入 `keys` 和 `restore_keys`。来源不同或标识不唯一时保持保护。详情的 `annotations` 按时间展示校正、替换、恢复来源与补录，空的 `bibliography` 记录表示清空补录。
+- 文献详情的 `matchedSources` 提供已匹配资料的题名和文件概要。项目内的 `list` 可带 `match_source` 和 `match_key` 请求同稿另一格式的已确认候选。可选的 `suggestion` 仅供排序，须由用户选择并通过 `match` 确认。
+- 支持 `bibliographyReview` 的资料在修改 `fields.bibliography` 时随 `annotate` 提交 `review:true`，空字符串清空补录。若返回 `review`，所有字段均未写入。再次提交时带上 `revision` 和 `corrections` 数组，只列出用户选择校正的可编辑项 `token`，其余新增行保持独立。修改过期需重新核对。
+- 附件用量按 UTF-8 文本统计，包含 PDF 提取文本。原件大小单独限制。显示名称保留本次选定的别名及 PDF 后缀，传输和校对仍使用内部名称。
+- 新建项目时，向 `/api/references` 请求全局库 `list` 和 `attachment`，均传 `intake: true`。在 `files` 之外可提交 `reference_sources`，以实际附件名为键，值为来源条目的 `id` 和附件响应的 `review`。仅完整且版本一致的来源可保留校对信息，仅重建本次一同选入的匹配。省略该字段时只导入文件。
+- 跨项目添加前，`list` 传 `editions: true` 可比较原件版本。复制结果中的 `existing: true` 表示已存在，保留本地标注。
+- 编辑文献时，`annotate` 可同时提交 `fields` 和 `expected_fields`。后者只含本次修改的覆盖型字段，值取自编辑前的详情，作者保留数组。追加注释 `note` 和补充正文 `text` 不参与比较。若返回 `conflict: true`，本次修改均未写入，`current` 包含冲突字段的最新值。用户确认后以这些值为基准再提交。
+- 在项目内编辑一条书目时，`match` 以 `match_key` 定位提取条目，以 `entry` 定位手填条目。提交 `target` 时用 `expected_target` 携带打开编辑器时的匹配，空串表示无匹配。若返回 `conflict: true`，服务端未覆盖该条目。显示最新的 `current` 并等待用户确认后再提交。
 
 ### 调整预算、模型与调度
 
@@ -208,7 +223,7 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 {"action":"drain","expected_state":"running"}
 ```
 
-- `pause` 请求暂停，`drain` 等当前步骤完成后暂停，`resume` 继续，`stop` 终止。`recheck` 只重验已有成果，不派发新任务。收到 `{"ok":true}` 后重新读取状态，等待实际转换完成。
+- `pause` 请求暂停，`drain` 等当前步骤完成后暂停，`resume` 继续，`stop` 终止。仅在 `actions` 含 `recheck` 时可本地重验已有成果、可恢复的候选或修订后的复用要求，全程不调用模型。收到 `{"ok":true}` 后重新读取状态，等待实际转换完成。
 - `approve`、`reject` 必须附上待决项的整数 `number`，取 `decisions[].id`，可加 `note`。先把原问题及选项交给用户确认。
 - `chat` 用 `message` 向受委托的 LLM Owner 发送消息。`queued:true` 表示已入队，可通过 `/owner` 跟踪。该调用可能消耗模型额度。
 
@@ -224,9 +239,17 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 
 对话使用 `list` 获取线程，`send` 发送 `message`，续聊时附上 `thread`。同一消息重试沿用 `request_id`。以返回的 `thread.id` 请求 `read`。若响应有 `stream` 与 `offset`，下一次读取原样回传两者。收到 `delta` 时追加到预览，收到完整视图时替换当前视图。以 `status`、`messages` 和 `error` 判断结果。
 
+`list` 仅返回已有消息的线程，以及当前工作区、账号和项目对应的空白对话 `draft_scope`。面板据此在历史列表中显示本标签页的未发送草稿。切换草稿不会创建线程或调用模型。刷新后可重新加载文献库附件，本地文件和图片需要重选。
+
+发送前可向 `read` 传入 `thread` 和 `scope_only: true`，仅获取目标对话的 `draft_scope`。若与原草稿不符，面板保留原稿并停止发送。服务端在处理 `send` 时再次校验该值。
+
 项目草案、预算调整和调度修改会涉及确认步骤。让用户核对面板中的提案及影响范围，按界面流程确认。以项目快照和操作回执判断结果。模型连接由 `/api/connections` 管理，密钥在本机设置中录入。预设、文献和委托修订分别使用 `/api/presets`、`/api/references`、`/api/revisions`。
 
 ## 项目报告与导出
+
+交互式项目列表的 `copy_source` 表示副本的直接来源编号，可在当前工作区按完整编号或尾号查找同源项目。只读列表不提供此字段。同区可直接创建项目副本。跨工作区使用项目包，入口取决于服务端的 `transfer` 能力。
+
+摘要中的 `calls`、`tokens` 和角色用量来自明细，`charged_calls` 与 `cumulative_tokens` 来自累计计量。修订后 `usage_scope=revision` 表示本版明细，`recorded` 表示仅能统计留存记录。`meter_incomplete` 为真时累计 Token 只代表已知下限。`issues` 按本版历史受阻事件计数，当前未证明数见 `pending`。
 
 交互模式下，下列 `POST` 接口按项目所有者权限工作。
 
@@ -236,11 +259,26 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | `/api/projects/summary` | `{"id":"…"}` | 返回运行指标、`can_export` 与 `export_error` |
 | `/api/projects/export` | `{"id":"…","kind":"project"}` | 成功时返回二进制附件，文件名取 `Content-Disposition` |
 
+### 项目包
+
+1. `POST /api/projects/transfer` 传 `{"id":"…"}` 查询可分享的 `parts`。只允许交互式工作区的项目所有者操作。运行中请先暂停。
+2. `POST /api/projects/export` 传 `{"id":"…","kind":"copy"}` 导出完整备份，返回 `.tenon` 文件和 `X-Tenon-SHA256`。加入 `"parts":["request","lean"]` 等非空选择可生成 `.share.tenon` 只读包。可选值为 `request` 委托、`lean` 源码、`results` 交付摘要、`references` 参考资料与论文附件、`chat` 对话文本、`log` 事件时间线。无法选择空内容。
+3. `POST /api/projects/transfer` 以 `application/octet-stream` 发送文件，提供 `Content-Length`。本机没有该导出回执时，需通过独立可信渠道取得完整摘要，用 `X-Tenon-SHA256` 提交。摘要只核对内容一致性，请核实发送者。
+4. 打开 `.share.tenon` 或 `.share.zip` 时传 `X-Tenon-Read-Only: 1`，完整备份会被拒绝。文件类型不明时同时传 `X-Tenon-Inspect: 1`，核对来源、格式和目录。完整备份预检可返回原项目名 `source_title`，缺失时界面使用文件名。两种操作都不会创建项目。
+5. 同一地址以 JSON 提交 `{"job":"…"}` 查询进度。`running=false` 时，检查 `error`、`shared`、`confirm` 或新项目 `id`。只读清单的 `entries` 只含校验通过的相对文件名。`versions` 仅为重名资料提供字节数，提取文本含连续页标时附页数，同大小时附展示用短标识。分享包可原样另存为 ZIP，无法恢复运行。
+6. 完整备份检查返回 `confirm=true` 后，提交 `{"job":"…","confirm":true,"title":"…","collection":"…"}` 确认导入，名称和项目集可省略。确认时使用原备份重新核对项目名，无需回传 `source_title`。提交 `{"job":"…","confirm":false}` 取消。临时文件在取消、被下一次上传替换或等待 10 分钟后释放。确认后用返回的任务编号查询进度，响应丢失时仍可用原编号查询。重复确认只返回同一次导入的状态。`transcript=true` 表示项目文件夹中含 `project-chat.txt`。
+
+旧客户端直接导入时不传以上两个检查头，可用 `X-Tenon-Title`（百分号编码）和 `X-Tenon-Collection` 指定名称和项目集。
+
+完整备份保留运行日志、计量、证明材料、附件和项目对话文本，可能包含私人信息。导入不会启动模型、复用活动会话或编译 Lean。旧版 v1 项目包仍可导入。每份文件上限 2 GiB，展开后上限 8 GiB，含清单最多 32,768 个文件。
+
 **比较运行。** 分别请求两个项目的摘要，核对 `question_key`、`environment_key` 与 `partial`。`active_s` 是运行时长，`elapsed_s` 为总跨度。`model_s`、`lean_s`、`lean_wait_s` 和 `verify_s` 是累计量，并发任务的时间可重叠。`targets` 统计委托项，`proved` 等统计当前依赖图中的命题，共享节点只计一次。
 
 **选择导出内容。** `report` 提供 Markdown 与 JSON 压缩包，`tex` 和 `pdf` 提供单文件报告。`can_export` 为真时还可选 `project`（Lean 工程）、`bundle`（工程与 Markdown、JSON 报告）或 `full`（工程与排版报告）。`tex`、`pdf`、`full` 均可追加 `-stats` 包含运行统计。
 
 ### 公理审计与交付说明
+
+导入副本缺少本地构建目录时，复核会对照已验收快照、Lean 版本和锁文件，匹配本机预设。依赖不匹配时返回 `unavailable=mathlib`，可从面板检查环境。复核在隔离目录中进行，不执行导入工程的 Lake 脚本，不改写验收记录。
 
 当 `GET /api/capabilities` 返回 `deliveryTools: true` 时，交互面板支持以下请求。项目运行状态、Lean 核验和 Owner 的交付说明分别展示。说明生成失败不改变核验结论。
 
@@ -248,11 +286,15 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | --- | --- | --- |
 | `POST /api/projects/delivery` | `{"id":"运行ID","action":"axioms"}` | 只读核对交付清单与同一版工程的 Lean 验证记录，返回可导出的 JSON 报告 |
 | `POST /api/projects/delivery` | `{"id":"运行ID","action":"axioms","goal":"目标键","axiom":"Classical.choice","fingerprint":"交付指纹"}` | 按需读取目标至该公理的一条最短直接引用路径。目标和公理必须来自匹配的审计报告 |
+| `POST /api/projects/delivery` | `{"id":"运行ID","action":"axiom-status","goal":"目标键","fingerprint":"交付指纹"}` | 当报告含 `path_progress: true` 时，可查询同一进程内的复核阶段、模块与累计秒数。省略 `goal` 只查询本项目这份交付的手动复核。当前无复核时 `progress` 为 `null` |
+| `POST /api/projects/delivery` | `{"id":"运行ID","action":"axiom-cancel","goal":"目标键","fingerprint":"交付指纹","check":"本次复核标识"}` | 仅中止 `progress.check` 对应的手动复核，同目标各公理共用。过期标识无法取消后续复核。关闭窗口不取消 |
 | `POST /api/projects/delivery` | `{"id":"运行ID","action":"note","fingerprint":"交付指纹"}` | 单独请求 Owner 生成缺失的交付说明，成功返回 `{"ok":true}` |
 
 **读审计报告。** `method` 为 `Lean.collectAxioms`，来源是上次 Lean 核验收集的传递依赖。核对 `checked` 和 `total`，只有存在匹配记录的条目才计入已检查数。`flagged` 统计含自定义公理或占位证明的条目。逐项读取 `items[].standard`、`custom`、`sorry` 与 `paths`。路径末步可能经过间接引用。反证项读取否定命题的证明。对话助手可以只读查询这份报告。
 
 **路径追踪。** 选择审计报告中的公理后，核心在本机受支持的隔离环境中读取 Lean 内核引用。`path` 中每项包含 `decl`、`module`、`source` 和 `via`。界面导出的 JSON 附带本次已展开的路径。查询失败不改变验收结果。
+
+路径来自本地记录时，`reused` 为真，`traced_at` 是上次路径提取时间，与证明验收时间分开。路径请求返回 `unavailable: "cache"` 时，可用 `cache_reason`、`module_count`、`last_seconds` 分别显示记录失效原因、编译模块数和上次耗时。用户选择「本地复核」后，在原路径请求中加入 `rebuild: true`，仅重编译所选目标的依赖。重复打开会接续同一目标的检查。复核不调用模型，不写入工程。
 
 **重新生成说明。** 仅在用户确认后，对由模型担任 Owner、已完成或受阻且没有说明的项目使用 `note`。从最新 `GET /api/runs/{id}` 的 `delivery.fingerprint` 读取指纹。该调用使用项目模型预算和新的 Owner 上下文，保留原有证明与 Lean 核验记录。
 

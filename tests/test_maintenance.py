@@ -15,6 +15,11 @@ from tenon import portable
 from tenon_runtime import protocol
 from tenon_panel import maintenance, setup_service as service
 
+if __package__:
+    from .web_fixtures import file_alias
+else:
+    from web_fixtures import file_alias
+
 
 class ComponentTests(unittest.TestCase):
     def setUp(self):
@@ -104,14 +109,13 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(rows["mathlib"]["version"], protocol.MATHLIB_REVISION[:12])
         self.assertEqual(self.cache()["count"], 0)
 
-    @unittest.skipIf(os.name == "nt", "Unprivileged symlinks require developer mode on Windows")
     def test_size_skips_links_and_does_not_count_hardlinks_twice(self):
         inside = self.root / "include"
         inside.mkdir()
         (self.root / "secret").write_bytes(b"outside")
         (inside / "exact").write_bytes(b"one")
         os.link(inside / "exact", inside / "copy")
-        (inside / "link").symlink_to(self.root, target_is_directory=True)
+        portable.mount_directory(self.root, inside / "link")
         self.assertEqual(maintenance._size([inside]), 3)
 
     def test_no_known_cache_rejects_token_and_creates_nothing(self):
@@ -178,7 +182,7 @@ class ComponentTests(unittest.TestCase):
 
     def test_cleanup_rejects_paths_and_unconfirmed_requests(self):
         download = self.download()
-        self.stack.enter_context(patch.object(service, "core_ready", return_value="0.22.0"))
+        self.stack.enter_context(patch.object(service, "core_ready", return_value="0.23.0"))
         self.stack.enter_context(patch.object(self.setup, "show", return_value=False))
         token = self.setup.dispatch(dict(action="components"))["cache"]["token"]
         with self.assertRaises(ValueError):
@@ -190,17 +194,16 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(self.setup.dispatch(dict(action="cleanup", token=token))["removed"], 1)
         self.assertTrue(self.home.exists())
 
-    @unittest.skipIf(os.name == "nt", "Unprivileged symlinks require developer mode on Windows")
     def test_symlinks_and_shared_inodes_are_never_reclaimed(self):
         a, b, c, _prior, _latest = [self.build(n) for n in range(5)]
         (a / "tenon/portable.py").unlink()
-        (a / "tenon/portable.py").symlink_to(self.root / "file")
         os.link(b / "tenon/portable.py", self.root / "file")
-        (c / "sub").symlink_to(self.home, target_is_directory=True)
+        file_alias(self.root / "file", a / "tenon/portable.py")
+        portable.mount_directory(self.home, c / "sub")
         download = self.download()
         external = self.root / "elsewhere"
         download.rename(external)
-        download.symlink_to(external)
+        file_alias(external, download)
         self.assertEqual(self.cache()["count"], 0)
         self.assertTrue(external.is_file())
 

@@ -32,6 +32,7 @@ const view = {
   budget_editable: true,
 }
 const writes = [],
+  actions = [],
   errors = []
 try {
   const p = await chinesePage(browser, { reducedMotion: 'reduce' })
@@ -41,6 +42,10 @@ try {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/runs') return route.fulfill({ json: [view] })
     if (path === '/api/runs/demo') return route.fulfill({ json: view })
+    if (path === '/api/runs/demo/action') {
+      actions.push(route.request().postDataJSON())
+      return route.fulfill({ json: { ok: true } })
+    }
     if (path === '/api/runs/demo/budget') {
       const body = route.request().postDataJSON()
       writes.push(body)
@@ -133,8 +138,14 @@ try {
     }
   }
   assert.equal(writes.length, 0)
-  view.budget = b
   await p.setViewportSize({ width: 1280, height: 720 })
+  view.budget = { ...b, turns: 3, max_turns: 3, hit: ['max_turns'] }
+  await p.goto(url)
+  await p.waitForSelector('#budget-max_turns:visible')
+  await addAtRest('max_turns', 1, ['4', '5'])
+  await addAtRest('max_turns', 2, ['5'])
+  await addAtRest('max_turns', 5, ['8'])
+  view.budget = b
   await p.goto('http://localhost/?run=demo&budget=1')
   await p.waitForSelector('#usageTip:visible')
   assert.equal(await p.innerText('#budget'), '')
@@ -283,7 +294,150 @@ try {
   await p.goto(url)
   await p.waitForSelector('#budgetPanel:visible')
   assert.ok(await p.isHidden('[data-limit="min_remaining_percent"]'))
+  // Saved limits change the present action, never an earlier pause or its replay.
+  const detail = '本轮已用完 4 次模型调用。可用 resume --extra-turns N 追加'
+  const events = run.events.slice(0, 8)
+  const cut = events.push({ kind: 'state', id: 9, data: { state: 'blocked', detail }, time: events[0].time })
+  Object.assign(view, {
+    state: 'blocked',
+    detail,
+    events,
+    event_count: cut,
+    delivery: { items: [{ goal: 'root', status: 'blocked' }] },
+    actions: ['resume'],
+    interactive: true,
+    manageable: true,
+    budget: { ...b, max_turns: 4, turns: 4, in_flight: 0, hit: ['max_turns'], reason: detail },
+  })
+  await p.goto('http://localhost/?run=demo&scene=result')
+  await p.waitForSelector('#alert [data-action=budget]')
+  assert.match(await p.innerText('#alert'), /已用完 4 次/)
+  events.push({
+    kind: 'budget_changed',
+    time: events[0].time,
+    id: ++view.event_count,
+    data: { previous: { max_turns: 4 }, changes: { max_turns: 6 } },
+  })
+  Object.assign(view.budget, { max_turns: 6, hit: [], reason: null, version: b.version + 1 })
+  await poll()
+  await p.waitForSelector('#alert [data-studio=resume]')
+  for (const selector of ['#alert', '.pmResult']) {
+    assert.match(await p.innerText(selector), /剩余 2 次请求/)
+    assert.doesNotMatch(await p.innerText(selector), /已用完|调整预算后/)
+  }
+  assert.deepEqual(actions, [])
+  await Promise.all([p.waitForResponse('**/api/runs/demo/action'), p.click('#alert [data-studio=resume]')])
+  assert.deepEqual(actions, [{ action: 'resume', expected_state: 'blocked' }])
+  // Prior requests only acquire an account label after a real start. A new
+  // profile requires confirmation, including when the budget button resumes.
+  const last_account = 'codex:' + 'a'.repeat(20)
+  const next_account = 'codex:' + 'b'.repeat(20)
+  view.models = {
+    editable: true,
+    version: 1,
+    default: 'astra',
+    roles: {},
+    choices: ['astra'],
+    last_account,
+    next_account,
+  }
+  await poll()
+  await p.click('#budget')
+  await p.waitForSelector('#usageTip:visible')
+  assert.match(await p.innerText('#usageTip'), /上次请求 Codex · AAAAAA/)
+  assert.match(await p.innerText('#usageTip'), /下次 Codex · BBBBBB/)
+  await p.keyboard.press('Escape')
+  const resume = '#alert [data-studio=resume]'
+  await p.click(resume)
+  await p.waitForSelector('[data-studio=confirmAccount]')
+  assert.equal(actions.length, 1)
+  await p.click('[data-studio=cancelStop]')
+  assert.equal(actions.length, 1)
+  await p.click(resume)
+  view.models.next_account = 'codex:' + 'c'.repeat(20)
+  await poll()
+  await p.click('[data-studio=confirmAccount]')
+  assert.equal(actions.length, 1)
+  view.models.next_account = next_account
+  await poll()
+  await p.click(resume)
+  await Promise.all([p.waitForResponse('**/api/runs/demo/action'), p.click('[data-studio=confirmAccount]')])
+  assert.deepEqual(actions.at(-1), {
+    action: 'resume',
+    expected_state: 'blocked',
+    expected_account: next_account,
+  })
+  view.models.last_account = next_account
+  await poll()
+  await Promise.all([p.waitForResponse('**/api/runs/demo/action'), p.click(resume)])
+  assert.equal(actions.length, 3)
+  delete view.models
+  Object.assign(view.budget, { hit: ['max_tokens'], reason: 'Token 已用 500，达到上限 500。' })
+  await poll()
+  assert.match(await p.innerText('#alert'), /Token 已用 500/)
+  assert.equal(await p.locator('#alert [data-studio=resume]').count(), 0)
+  await p.goto(url)
+  await p.waitForSelector('#budgetPanel:visible')
+  assert.ok(await p.isHidden('#pmResume'))
+  view.actions.push('recheck')
+  view.progress = { ...view.progress, ready: [{ id: 'root', action: 'prove' }] }
+  await poll()
+  await p.waitForSelector('#pmResume:visible')
+  assert.equal(await p.innerText('#pmResume'), '仅重验已有候选')
+  assert.equal(await p.innerText('#dock [data-studio=recheck]'), '仅重验已有候选')
+  assert.equal(await p.locator('#runMenu [data-studio=recheck]').count(), 0)
+  assert.match(await p.innerText('#alert'), /不消耗请求/)
+  await Promise.all([p.waitForResponse('**/api/runs/demo/action'), p.click('#pmResume')])
+  assert.deepEqual(actions.at(-1), { action: 'recheck', expected_state: 'blocked' })
   assert.equal(writes.length, 2)
+  await p.goto('http://localhost/?run=demo&event=' + cut)
+  await p.waitForSelector('#alert [data-action=journal]')
+  assert.match(await p.innerText('#alert'), /已用完 4 次/)
+  assert.equal(writes.length, 2)
+  // A rejected candidate keeps its first diagnostic visible inside a collapsed budget history.
+  const summary = 'Main/Target.lean:5:20  Function expected at'
+  const diagnostic = summary + '\n  even_odd_gap x k\n  <b>value</b>'
+  const candidate = (kind, data) => {
+    const id = ++view.event_count
+    events.push({
+      kind,
+      data: { job: 9, goal: 'root', ...data },
+      agent: 'prover:root',
+      id,
+      time: events[0].time,
+    })
+    return id
+  }
+  candidate('assigned', {})
+  const failed = candidate('rejected', { detail: summary, diagnostic })
+  await p.goto('http://localhost/?run=demo&panel=journal')
+  const entry = p.locator(`[data-entry="${failed}"]`)
+  if (!(await entry.isVisible())) {
+    await p
+      .locator('.task')
+      .filter({ hasText: 'Function expected at' })
+      .first()
+      .locator('.taskHeader')
+      .click()
+  }
+  assert.equal(await entry.locator('p').textContent(), summary)
+  await entry.locator('[data-detail]').click()
+  assert.equal(await entry.locator('p').textContent(), diagnostic)
+  assert.equal(await entry.locator('p b').count(), 0)
+  await entry.locator('[data-detail]').click()
+  assert.equal(await entry.locator('p').textContent(), summary)
+  Object.assign(view, {
+    state: 'paused',
+    actions: ['recheck', 'stop', 'chat'],
+    progress: { state: 'done', ready: [], blocked: [] },
+    budget: { ...view.budget, hit: [], reason: null },
+    detail: '',
+  })
+  await p.goto('http://localhost/?run=demo')
+  assert.equal(await p.innerText('#dock [data-studio=recheck]'), '重验已有成果')
+  assert.equal(await p.locator('#dock [data-studio=resume]').count(), 0)
+  await Promise.all([p.waitForResponse('**/api/runs/demo/action'), p.click('#dock [data-studio=recheck]')])
+  assert.deepEqual(actions.at(-1), { action: 'recheck', expected_state: 'paused' })
   assert.deepEqual(errors, [])
   console.log('Budget editor and responsive playback passed')
 } finally {

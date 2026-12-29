@@ -29,7 +29,8 @@ const blocks = [
     name: 'Main.lemma',
     kind: 'theorem',
     public: true,
-    statement: '对所有 $n$ 成立',
+    source_id: 'T01',
+    statement: '对所有 $n$ 成立，调用 `Main.keep`',
     refs: [core],
     code: 'theorem Main.lemma : True := trivial',
     label: '加法结合律',
@@ -89,11 +90,12 @@ try {
         animations: 'disabled',
       })
   }
+  const projectList = [project]
   await p.route('**/*', (route) => {
     const path = new URL(route.request().url()).pathname
     const json = (data) => route.fulfill({ json: data })
     if (path === '/api/capabilities') return json({ interactive: true, workspace: true })
-    if (path === '/api/runs') return json([project])
+    if (path === '/api/runs') return json(projectList)
     if (path === '/api/runs/' + project.id) return json({ ...run, ...project })
     // Keep this test scoped to the shelf. The workspace tests run a real Pilot.
     if (path === '/pilot.js')
@@ -102,6 +104,8 @@ try {
         body: `
       export function installPilot({view,studio}){
         window.shelf=view().presets
+        window.createProject=initial=>studio.newProject({initial})
+        window.editProject=edit=>studio.newProject({edit})
         window.intake=initial=>studio.newProject({initial,onDraft:async data=>{window.saved=data}})
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s}}})
         return {home(){},mount(){},start(){},organize:async(request,thread)=>{window.submitted={request,thread}}}
@@ -135,6 +139,25 @@ try {
         systems[0].ready = true
         return json({ systems })
       }
+      if (d.action === 'audit_status') {
+        const history = [
+          { receipt: 1, state: 'passed', created, mode: 'full', target: '' },
+          { receipt: 2, state: 'passed', created, mode: 'target', target: blocks[0].name },
+        ]
+        const report = history[(d.receipt || 1) - 1]
+        const names = blocks.map((b) => b.name)
+        if (report.mode === 'target') names.push('generated._proof_1', 'generated._proof_2')
+        return json({
+          ...report,
+          history,
+          digest: 'a'.repeat(64),
+          constants: 5,
+          passed: 5,
+          checked: 3,
+          scope: 3,
+          rows: names.map((name) => ({ name, state: 'ok', axioms: [] })),
+        })
+      }
       if (d.action === 'detail') {
         const item = shelf.find((r) => r.id === d.id)
         const versions = Array.from({ length: item.version }, (_, i) => ({
@@ -153,7 +176,15 @@ try {
         })
       }
       if (d.action === 'preview')
-        return json({ ...info, ...(d.goals ? { selected: d.goals, dependencies: ['b'] } : {}) })
+        return json({
+          ...info,
+          ...(d.goals
+            ? {
+                selected: d.goals,
+                dependencies: d.goals.includes('a') && !d.goals.includes('b') ? ['b'] : [],
+              }
+            : {}),
+        })
       if (d.action === 'contents' && d.token === 'expired')
         return route.fulfill({ status: 400, json: { error: '预览已过期，请重新整理' } })
       if (d.action === 'contents') return json({ blocks, files })
@@ -201,19 +232,45 @@ try {
   await p.click('#psTitle [aria-label="返回项目搜索"]')
   assert.equal(await p.inputValue('#psSourceQuery'), '加法')
   await p.click('[data-ps=source]')
-  await p.click('#savePreset input[value=direct]')
+  assert.ok(await p.isChecked('#savePreset input[value=direct]'))
+  assert.equal(await p.inputValue('#psDestination'), 'new')
+  assert.match(await p.textContent('#psMethod'), /仅 Lean 核验/)
   const field = p.locator('#psFilter'),
     row = await field.boundingBox()
   await field.fill('XYZ不存在')
+  assert.ok(await p.isDisabled('#psAll'))
   assert.deepEqual(await field.boundingBox(), row)
   await field.fill('')
   await p.selectOption('#psDestination', 'new')
+  await p.fill('#psName', `  ${latest.name} `)
+  await p.waitForSelector('#psName[aria-invalid=true]')
+  assert.ok(await p.isDisabled('[data-ps=prepare]'))
+  assert.match(await p.innerText('#psMethod'), /名称已存在/)
   await p.fill('#psName', added.name)
   await p.waitForSelector('[data-ps=prepare]:enabled')
   assert.match(await p.textContent('#psMethod'), /仅 Lean 核验/)
+  await p.uncheck('#psOptions input[value=a]')
+  assert.equal(await p.$eval('#psAll', (el) => el.indeterminate), true)
+  await p.check('#psOptions input[value=a]')
+  assert.ok(await p.isChecked('#psAll'))
   await p.uncheck('#psAll')
+  assert.ok(await p.isDisabled('[data-ps=prepare]'))
+  await field.fill('L01')
+  assert.equal(await p.locator('#psOptions input').count(), 1)
+  assert.equal(await p.textContent('#psAllLabel'), '全选匹配项')
+  await p.check('#psAll')
+  await field.fill('T01')
+  assert.match(await p.innerText('#psCount'), /隐藏 1/)
+  await p.check('#psAll')
+  await p.uncheck('#psAll')
+  await field.fill('')
+  assert.equal(await p.locator('#psOptions input:checked:enabled').count(), 1)
+  await p.uncheck('#psOptions input[value=a]')
   await p.check('#psOptions input[value=a]')
   await p.waitForSelector('#psOptions input[value=b]:disabled:checked')
+  await field.fill('L02')
+  assert.ok(await p.isDisabled('#psAll'))
+  await field.fill('')
   await p.click('#psPreview summary')
   assert.match(await p.innerText('#psPreview'), /加法结合律 · 条件证明/)
   assert.doesNotMatch(await p.innerText('#psPreview'), /TenonCore/)
@@ -240,6 +297,10 @@ try {
   assert.equal(await p.getAttribute('.psMatch', 'data-line'), '7')
   await p.press('#psNeedle', 'Escape')
   assert.ok(await p.isHidden('#psFindBar'))
+  await p.fill('#psLookup', 'main.lemma')
+  assert.equal(await p.textContent('#psPaths [data-path] small'), 'Main.lemma')
+  await p.fill('#psLookup', 'Main/lemma.lean')
+  assert.equal(await p.textContent('#psPaths [data-path] small'), blocks[0].file)
   await p.fill('#psLookup', '条件证明')
   await p.click('#psPaths [data-path]')
   await p.waitForSelector('#psSource pre')
@@ -266,9 +327,37 @@ try {
   assert.equal(await p.locator('#psSource').count(), 0)
   await p.keyboard.press('Escape')
   shelf.push(added)
+  blocks.push({ ...blocks[1], name: 'Main.even', label: '偶数' })
   await p.evaluate((item) => shelf.jump(item.id, item.version), added)
   await p.waitForSelector('#psContent .psBlock')
   assert.match(await p.textContent('.psName'), /自然数基础/)
+  await p.setViewportSize({ width: 1210, height: 808 })
+  await p.click('[data-ps=audit]')
+  for (const receipt of [1, 2]) {
+    if (receipt === 2) {
+      await p.click('.psAuditHead .tnChoice')
+      await p.click('#tnList [role=option]:has-text("指定目标")')
+      await p.waitForSelector('.psOutcome:has-text("指定目标")')
+    }
+    await p.click('#psAudit summary:has-text("已核验声明 3")')
+    await p.click('#psAudit summary:has-text("核验依据")')
+    assert.equal(await p.locator('#psAudit [data-ps=location]').count(), 3)
+    assert.match(await p.innerText('#psAudit'), /另有 2 个辅助常量已核验/)
+    const lines = await p.locator('.psHash code').evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return [...range.getClientRects()].map((r) => r.width)
+    })
+    assert.equal(lines.length, 2)
+    assert.equal(lines[0], lines[1])
+    const scope = await p.locator('#psScope').boundingBox()
+    const history = await p.locator('.psAuditHead').boundingBox()
+    assert.ok(scope.y >= history.y + history.height - 1)
+    await shot('five-' + receipt)
+  }
+  await p.keyboard.press('Escape')
+  blocks.pop()
+
   await p.click('[data-ps=browse]')
   await p.waitForSelector('#psShelf h3')
   assert.match(await p.textContent('#psShelf'), /当前使用.*可用新版 v2/s)
@@ -277,6 +366,10 @@ try {
   await p.click('[data-ps=detail][data-version="2"]')
   await p.waitForSelector('#psContent .psBlock')
   assert.doesNotMatch(await p.textContent('#psContent'), /TenonCore/)
+  await p.fill('#psQuery', 'T01')
+  assert.equal(await p.locator('#psContent .psBlock').count(), 1)
+  await p.fill('#psQuery', '')
+  assert.equal(await p.innerText('#psContent .psBlock code'), 'Main.keep')
   await shot('detail')
   const file = p.waitForEvent('download')
   await p.click('[data-ps=export]')
@@ -401,6 +494,97 @@ try {
   assert.equal(calls.filter((c) => c.action === 'install_mathlib').length, 3)
   finishInstall()
   await p.waitForSelector('#tgMathlib strong:has-text("已就绪")')
+  // A delayed receipt can be put away. Explicit retry keeps the original
+  // idempotency key, never starts a model and never switches the active project.
+  const submissions = []
+  const before = p.url()
+  let release
+  await p.route('**/api/projects', async (route) => {
+    submissions.push(route.request().postDataJSON())
+    if (submissions.length === 1) return route.fulfill({ status: 400, json: { error: '稍后重试' } })
+    await new Promise((resolve) => {
+      release = resolve
+    })
+    if (submissions.length === 2) return route.abort()
+    const id = '20261225-100000-0123456789'
+    projectList.push({ ...project, id, title: '准备测试', state: 'setup_failed' })
+    await route.fulfill({ json: { id, preparing: true } })
+  })
+  await p.evaluate(() =>
+    window.createProject({ title: '准备测试', problem: '证明测试', system_env: 'mathlib' }),
+  )
+  await p.click('#createSubmit')
+  await p.waitForSelector('#intakeError:not(:empty)')
+  await p.click('#createSubmit')
+  await p.waitForSelector('#closeCreate:enabled')
+  await p.click('#closeCreate')
+  await p.waitForSelector('.tgNotices .setupOpen')
+  await shot('background-setup')
+  assert.equal(submissions.length, 2)
+  assert.ok(submissions[0].request_id)
+  assert.deepEqual(submissions[1], submissions[0])
+  assert.equal(submissions[1].start, undefined)
+  await p.click('.tgNotices .setupOpen')
+  assert.ok(await p.isDisabled('#createSubmit'))
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#createSubmit', { state: 'hidden' })
+  release()
+  await p.waitForSelector('[data-ml-stage]:text("检查并重试")')
+  await p.click('.tgNotices .setupOpen')
+  await p.waitForSelector('#intakeError:text("未收到确认")')
+  await p.click('#createSubmit')
+  await p.waitForSelector('#closeCreate:enabled')
+  await p.click('#closeCreate')
+  await p.waitForSelector('.tgNotices .setupOpen')
+  assert.equal(submissions.length, 3)
+  assert.deepEqual(submissions[2], submissions[0])
+  const accepted = p.waitForResponse((r) => r.url().endsWith('/api/projects'))
+  release()
+  await accepted
+  await p.waitForSelector('[data-ml-stage]:text("准备失败")', { timeout: 9500 })
+  await shot('failed-setup')
+  await p.click('[id^="setup-"] .icon')
+  assert.equal(p.url(), before)
+  assert.deepEqual(errors, [])
+  await p.route('**/api/projects/template', async (route) => {
+    const { request_id } = route.request().postDataJSON()
+    if (request_id) {
+      assert.equal(request_id, submissions.at(-1).request_id)
+      return route.fulfill({ json: { phase: 'claim' } })
+    }
+    return route.fulfill({
+      json: { title: '追加原稿', problem: '核对 PDF', editable: true, system_env: 'mathlib' },
+    })
+  })
+  await p.route('**/api/projects', async (route) => {
+    const req = route.request().postDataJSON()
+    submissions.push(req)
+    await new Promise((resolve) => {
+      release = resolve
+    })
+    if (submissions.length === 4) return route.fulfill({ status: 409, json: { error: '项目状态发生变化' } })
+    await route.fulfill({ json: { id: req.edit } })
+  })
+  await p.evaluate((id) => window.editProject(id), project.id)
+  await p.fill('#commissionText', '核对 PDF 和 TeX')
+  await p.click('#createSubmit')
+  await p.waitForSelector('#createProject', { state: 'hidden' })
+  await p.waitForSelector('[data-ml-stage]:text("核对已有环境")')
+  await shot('edit-progress')
+  await p.click('.tgNotices .setupOpen')
+  assert.ok(await p.isDisabled('#createSubmit'))
+  await p.keyboard.press('Escape')
+  release()
+  await p.click('[data-ml-stage]:text("检查并重试")')
+  assert.equal(await p.inputValue('#commissionText'), '核对 PDF 和 TeX')
+  await p.click('#createSubmit')
+  await p.waitForSelector('[data-ml-stage]:text("核对已有环境")')
+  assert.deepEqual(submissions[3], submissions[4])
+  assert.equal(submissions[4].edit, project.id)
+  assert.equal(submissions[4].start, undefined)
+  release()
+  await p.waitForSelector('.tgNotices .setupOpen', { state: 'detached' })
+  assert.equal(p.url(), before)
   assert.deepEqual(errors, [])
   console.log('PASS first use, background progress and no double installation')
   console.log('Preset shelf, Pilot handoff, reconfiguration, file previews, versions and pin passed')

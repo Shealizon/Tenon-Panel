@@ -77,7 +77,7 @@
   text-decoration: none;
 }
 #tgModal .tgPrimary {
-  background: var(--blue);
+  background: var(--solid);
   color: white;
 }
 #tgModal .tgPrimary:hover {
@@ -94,7 +94,7 @@
 }
 .tgChoices label:has(:enabled):hover,
 .tgChoices label.tgWorking {
-  background: #f0f4ff;
+  background: var(--soft);
 }
 .tgChoices input {
   width: 16px;
@@ -144,7 +144,7 @@
   background: var(--blue);
 }
 .tgChoices label:has(:disabled) > small:not(:empty) {
-  color: var(--green, #078066);
+  color: var(--green);
 }
 @media (max-height: 480px) {
   #tgModal {
@@ -185,13 +185,30 @@
   gap: 10px;
   pointer-events: none;
 }
+/* Let the split view reserve the sidebar and dock, including on stacked screens. */
+#workspace > .tgNotices {
+  position: absolute;
+  grid-area: 2 / 1 / 3 / 2;
+  bottom: 14px;
+  max-height: calc(100% - 24px);
+  width: min(288px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+}
+#workspace > .tgNotices .tgProgress {
+  flex: 0 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .tgNotices .tgProgress:not([hidden]) {
   pointer-events: auto;
   padding: 12px 15px 16px;
   margin: 0;
   border: 1px solid var(--line);
   border-radius: 15px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 6px 26px #1e304414;
 }
 .tgNotices [hidden] {
@@ -201,6 +218,18 @@
   color: var(--ink);
   font-size: 13px;
   font-weight: 580;
+}
+.tgNotices .setupOpen {
+  min-width: 0;
+  padding: 0;
+  text-align: start;
+}
+.tgNotices .setupOpen strong {
+  display: block;
+  color: var(--blue);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tgNotices .icon {
   width: 24px;
@@ -212,11 +241,11 @@
   border-radius: 8px;
   color: var(--blue);
   font-weight: 550;
-  background: #eef3ff;
+  background: var(--soft);
   padding: 5px 10px;
 }
 #tgStatus [data-tg='retry']:hover {
-  background: #e3ebff;
+  background: var(--highlight);
 }
 @media (prefers-reduced-motion: no-preference) {
   .tgNotices .tgProgress:not([hidden]) {
@@ -240,7 +269,7 @@
   color: var(--ink);
 }
 @media (max-width: 740px) {
-  body:not(:has(#pilotHome.pilotLanding)) .tgNotices {
+  body:not(:has(#pilotHome.pilotLanding)) > .tgNotices {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }
@@ -295,12 +324,64 @@
   padding: 8px 15px;
 }
 .setupDialogFoot .primary {
-  background: var(--blue);
+  background: var(--solid);
   color: white;
+}
+#packages {
+  container-type: inline-size;
+}
+#package-codex .codexSource {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--inset-bg);
+  gap: 2px;
+}
+#package-codex .codexSource button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  padding: 5px 10px;
+  min-height: 30px;
+  border-radius: 8px;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 540;
+  white-space: nowrap;
+}
+#package-codex .codexSource button:enabled:hover {
+  background: var(--highlight);
+}
+#package-codex .codexSource [aria-pressed='true'] {
+  color: var(--green);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #17244918;
+  opacity: 1;
+}
+@container (max-width: 470px) {
+  #package-codex:has(.codexSource) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  #package-codex .ops:has(.codexSource) {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  #package-codex .codexSource {
+    width: 100%;
+  }
+  #package-codex .codexSource button {
+    flex: 1;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
 }
 #packages .busy {
   height: 4px;
-  background: #ecf0f8;
+  background: var(--inset-bg);
   border-radius: 10px;
   overflow: hidden;
   margin: 8px 0 0;

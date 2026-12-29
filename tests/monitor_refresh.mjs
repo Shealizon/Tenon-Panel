@@ -236,6 +236,11 @@ try {
   assert.equal(await p.locator('body[data-frozen]').count(), 0)
   await p.route('**/api/runs/sample', (route) => route.fulfill({ status: 404 }))
   await p.evaluate(() => window.sameFrame())
+  assert.ok(await p.locator('#task-115').isVisible(), 'An old setup server may also return a bare 404')
+  await p.route('**/api/runs/sample', (route) =>
+    route.fulfill({ status: 404, json: { code: 'project_not_found' } }),
+  )
+  await p.evaluate(() => window.sameFrame())
   await p.getByText('未找到项目').waitFor()
 
   // A cold deep link must show the live source before either the global
@@ -317,6 +322,87 @@ try {
   await click('.replay:enabled')
   await p.locator('#seek').waitFor()
   assert.equal(older, 2)
+  // A completed run reuses the declaration id. A pending body from a paused
+  // revision must not be copied or overwrite the final source when it arrives.
+  await p.unroute('**/library')
+  await p.unroute('**/library/goal/a')
+  await p.route('**/library/goal/a', (route) => route.fulfill({ status: 404 }))
+  let block = { ...shelf.blocks[0], goals: ['a'], status: 'signature', line: 4, end: 4 }
+  // The theorem index omits code. Only the detail response carries the revision body.
+  delete block.code
+  const signature = 'theorem Aux : True'
+  let unlock
+  const acceptanceGate = new Promise((resolve) => {
+    unlock = resolve
+  })
+  await p.route('**/library', async (route) => {
+    if (block.status === 'accepted') await acceptanceGate
+    return route.fulfill({ json: { blocks: [block] } })
+  })
+  await p.route('**/library/aux', (route) => {
+    const code = block.status === 'accepted' ? source.code : signature
+    return route.fulfill({ json: { ...block, code, file_code: 'import Init\n' + code } })
+  })
+  Object.assign(sample, {
+    state: 'paused',
+    goals: { ...run.goals, a: { ...run.goals.a, proof: null } },
+    events: run.events.slice(0, parallel),
+    event_count: parallel,
+    events_truncated: false,
+  })
+  etag = '"signature"'
+  await p.goto('http://tenon.test/?run=sample&panel=proof&goal=a')
+  await p.locator('#sheet .blockStatus').filter({ hasText: '仅声明' }).waitFor()
+  await click('[data-action=context]')
+  await p.locator('.blockCode[data-file]').waitFor()
+  assert.doesNotMatch(await p.innerText('.blockCode'), /trivial/)
+  block = { ...block, status: 'accepted', end: 11 }
+  Object.assign(sample, run, { id: 'sample', event_count: run.events.length })
+  etag = '"accepted"'
+  await p.evaluate(() => window.sameFrame())
+  assert.equal(await p.locator('.blockCode, [data-action=copyProof]').count(), 0)
+  await p.locator('#sheet .mutedLoad').waitFor()
+  unlock()
+  await p.locator('.blockCode[data-file]').filter({ hasText: 'trivial' }).waitFor()
+  assert.match(await p.innerText('#sheet .blockIntro'), /已验收[\s\S]*4–11/)
+  // A response from an earlier read may arrive after acceptance. Keep the current
+  // file even if its id and source name are identical.
+  const paused = { ...block, status: 'signature', end: 4 }
+  let finishOld
+  const oldBody = new Promise((resolve) => {
+    finishOld = resolve
+  })
+  let waiting
+  const requested = new Promise((resolve) => {
+    waiting = resolve
+  })
+  await p.route(
+    '**/library/aux',
+    async (route) => {
+      waiting()
+      await oldBody
+      return route.fulfill({ json: { ...paused, code: signature } })
+    },
+    { times: 1 },
+  )
+  const finalBlock = block
+  block = paused
+  sample.state = 'paused'
+  sample.delivery = null
+  etag = '"paused-again"'
+  await p.evaluate(() => window.sameFrame())
+  await requested
+  block = finalBlock
+  sample.state = 'completed'
+  sample.delivery = run.delivery
+  etag = '"final"'
+  await p.evaluate(() => window.sameFrame())
+  await p.locator('.blockCode[data-file]').filter({ hasText: 'trivial' }).waitFor()
+  const late = p.waitForResponse('**/library/aux')
+  finishOld()
+  await (await late).finished()
+  await p.evaluate(() => window.sameFrame())
+  assert.match(await p.innerText('.blockCode'), /trivial/)
   assert.deepEqual(errors, [])
   console.log('Paused polling, wake-up, conditional requests and replay passed')
 } finally {

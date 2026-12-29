@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { localDesktop } from './local_desktop.mjs'
 const { home, server: proc } = localDesktop(true)
@@ -16,7 +17,8 @@ try {
     ['en', 1200, 795],
     ['zh-CN', 375, 723],
   ]) {
-    const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' })
+    const p = await context.newPage()
     p.setDefaultTimeout(9000)
     const errors = [],
       calls = []
@@ -43,6 +45,50 @@ try {
     assert.equal(await p.inputValue('#turns'), '37')
     assert.equal(await p.inputValue('#agents'), '4')
     await p.click('#language')
+    await p.waitForSelector('#turns')
+    // A second tab browsing the recordings while setup is open must not
+    // revoke the first tab's completed Lean check.
+    const other = await context.newPage()
+    other.setDefaultTimeout(9000)
+    await other.goto(base + '?setup=1&lang=' + lang)
+    await other.waitForSelector('[data-do=advance]:enabled')
+    await other.click('#browse')
+    await other.waitForSelector('#nav button')
+    await other.close()
+    const setupState = async (action = 'state') => {
+      const response = await p.request.post(base + 'api/setup', {
+        headers: { Origin: new URL(base).origin },
+        data: { action },
+      })
+      assert.ok(response.ok())
+      return response.json()
+    }
+    assert.equal((await setupState()).verified, true, 'browsing examples reset the shared Lean check')
+    if (lang === 'zh-CN') {
+      // An explicit recheck is allowed to invalidate a previous smoke proof.
+      // Keep a non-default choice and budget, and require another confirmation.
+      await p.click('label:has(#model) > .tnChoice')
+      await p.getByRole('option', { name: 'gpt-5-mini', exact: true }).click()
+      await p.fill('#turns', '8')
+      let snapshot = await setupState('check')
+      for (let i = 0; snapshot.busy && i < 100; i++) {
+        await delay(30)
+        snapshot = await setupState()
+      }
+      assert.equal(snapshot.busy, false)
+      assert.equal(snapshot.verified, false)
+      await click('finish')
+      await p.waitForSelector('#notice:visible')
+      assert.match(await p.innerText('#notice'), /重新核验.*已保留/)
+      assert.deepEqual(errors.splice(0), [base + 'api/setup 400'])
+      await click('advance')
+      await p.waitForSelector('#turns')
+      assert.ok((await setupState()).verified)
+      assert.equal(await p.inputValue('#turns'), '8')
+      assert.equal(await p.inputValue('#agents'), '4')
+      assert.equal(await p.inputValue('#model'), 'gpt-5-mini')
+      await p.fill('#turns', '37')
+    }
     await click('finish')
 
     await p.waitForSelector('#homePrompts')
@@ -123,7 +169,7 @@ try {
       ),
       false,
     )
-    await p.close()
+    await context.close()
   }
   console.log(
     'Desktop and mobile onboarding, language, starter prompts and drafts, draft insertion and no model calls passed',

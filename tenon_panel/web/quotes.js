@@ -115,6 +115,34 @@ function excerpt(root, range, messages) {
   return { kind: 'message', role: message.role, at, quote: picked(root, range, message.text) }
 }
 
+// Keep both endpoints and direction. A refreshed reader must not inherit an old selection.
+export function readerSelection() {
+  const input = document.activeElement
+  if (input instanceof HTMLTextAreaElement) {
+    const { value, selectionStart, selectionEnd, selectionDirection, scrollTop } = input
+    return () => {
+      if (document.activeElement !== input || input.value !== value) return
+      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+      input.scrollTop = scrollTop
+    }
+  }
+  const selection = getSelection()
+  if (!selection?.rangeCount || selection.isCollapsed) return
+  const root = element(selection.getRangeAt(0).commonAncestorContainer)
+  if (!root?.closest(sourceSelector + ',.pdfTextLayer')) return
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  const valid = (node, offset) =>
+    node.isConnected && offset <= (node.nodeType === 3 ? node.length : node.childNodes.length)
+  return () => {
+    if (
+      !document.querySelector('dialog[open]') &&
+      valid(anchorNode, anchorOffset) &&
+      valid(focusNode, focusOffset)
+    )
+      selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+  }
+}
+
 export function enableQuoting({ ic, messages, attach, toast }) {
   const tool = document.createElement('button')
   tool.type = 'button'
@@ -154,7 +182,7 @@ export function enableQuoting({ ic, messages, attach, toast }) {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (!tool.hidden && e.key === 'Escape') {
+      if (!tool.hidden && e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         hide()
         e.stopPropagation()
       }

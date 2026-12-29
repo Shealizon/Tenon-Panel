@@ -1,11 +1,44 @@
 """HTTP transport shared by the desktop and lower-permission local monitors."""
 
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import socket
 from socketserver import TCPServer
 import subprocess
 import threading
+import time
+
+
+class LoopbackHandler(BaseHTTPRequestHandler):
+    _rejected_post = False
+
+    def send_response(self, code, message=None):
+        if self.command == "POST" and code >= 400:
+            self.close_connection = True
+            self._rejected_post = True
+        super().send_response(code, message)
+
+    def finish(self):
+        super().finish()
+        if not self._rejected_post:
+            return
+        # Closing with a POST body in flight can reset the reply on Windows.
+        # Send EOF first, then discard a bounded tail without trusting framing.
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            deadline = time.monotonic() + 0.1
+            remaining = 64 * 1024
+            while remaining:
+                timeout = deadline - time.monotonic()
+                if timeout <= 0:
+                    break
+                self.connection.settimeout(timeout)
+                data = self.connection.recv(min(remaining, 8192))
+                if not data:
+                    break
+                remaining -= len(data)
+        except OSError:
+            pass
 
 
 class LoopbackServer(ThreadingHTTPServer):

@@ -109,6 +109,7 @@ class SetupTests(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, env, clear=True))
         stack.enter_context(patch.object(setup, "ROOT", self.tools))
         stack.enter_context(patch.object(setup, "CODEX_APP", str(self.codex)))
+        stack.enter_context(patch.object(setup, "CODEX_APPS", ()))
         self.open = stack.enter_context(
             patch.object(setup, "urlopen", side_effect=AssertionError("no network"))
         )
@@ -145,6 +146,59 @@ class SetupTests(unittest.TestCase):
         server = DesktopServer(("127.0.0.1", 0), Bootstrap)
         server.setup, server.home, server.interactive = self.setup, self.home, True
         self.port = self.serve(server)
+        return server
+
+    def capabilities(self, status=200):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=8)
+        try:
+            conn.request("GET", "/api/capabilities")
+            response = conn.getresponse()
+            self.assertEqual(response.status, status)
+            return json.loads(response.read())
+        finally:
+            conn.close()
+
+    def test_desktop_transfer_on_cold_start_and_first_install(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.panel()
+        self.assertTrue(self.capabilities()["transfer"])
+        with patch("tenon_panel.launcher.core_ready", return_value=False):
+            server = self.panel()
+            self.assertEqual(self.capabilities(503), {"code": "setup_pending"})
+            for path in ("/api/runs", "/api/runs/20261214-001122-0123456789?after=8"):
+                conn = HTTPConnection("127.0.0.1", self.port, timeout=3)
+                try:
+                    conn.request("GET", path)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 503)
+                    self.assertEqual(json.loads(response.read()), {"code": "setup_pending"})
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+                finally:
+                    conn.close()
+            self.assertFalse(hasattr(server, "library"))
+        with ThreadPoolExecutor(4) as pool:
+            states = list(pool.map(lambda _: (self.capabilities(), server.transfers), range(4)))
+        self.assertTrue(all(s["transfer"] and service is server.transfers for s, service in states))
+        self.assertTrue(server.purge and server.library)
+        self.post("import", endpoint="projects/transfer", expected=409)
+
+    def test_migration_unavailable_for_preview_participant_and_old_core(self):
+        from tenon_runtime import transfer
+        from tenon_panel.server import listener
+
+        self.setup.preview = True
+        self.panel()
+        self.assertNotIn("transfer", self.capabilities())
+        self.setup.preview = False
+        with patch.dict(os.environ, TENON_TOKEN_FILE="participant"):
+            self.panel()
+            self.assertNotIn("transfer", self.capabilities())
+        with patch.object(transfer, "available", None, create=True):
+            self.panel()
+            self.assertNotIn("transfer", self.capabilities())
+        with listener(self.home, 0) as readonly:
+            self.assertFalse(hasattr(readonly, "transfers"))
 
     def post(self, action, *, endpoint="setup", expected=200, origin=None, **data):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=8)
@@ -161,6 +215,28 @@ class SetupTests(unittest.TestCase):
             return json.loads(raw)
         finally:
             conn.close()
+
+    def test_deferred_account_allows_local_import_only_after_verification(self):
+        self.panel()
+        self.post("defer", prefs=PREFS, expected=400)
+        self.setup.verified = True
+        with patch.dict(os.environ, TENON_TOKEN_FILE="participant"):
+            self.post("defer", prefs=PREFS, expected=400)
+        self.assertTrue(self.post("state")["canDefer"])
+        self.post("defer", prefs=PREFS)
+        self.assertTrue(self.capabilities()["needsSetup"])
+        self.assertTrue(self.capabilities()["transfer"])
+        self.assertFalse((self.home / "connections.json").exists())
+        restarted = setup.Setup(self.home)
+        self.assertFalse(restarted.show(""))
+        self.assertTrue(restarted.needs_model())
+        self.assertTrue(restarted.show("setup=1"))
+        self.post("save_preferences", prefs=PREFS, expected=400)
+        self.post("defer", prefs=PREFS, expected=400)
+        self.post("create", endpoint="projects", expected=409)
+        self.post("send", endpoint="pilot", expected=409)
+        self.post("resume", endpoint="runs/20261214-001122-0123456789/action", expected=409)
+        self.post("refresh", endpoint="projects/quota", expected=409)
 
     def test_browsing_before_setup_cannot_start_a_live_task(self):
         self.panel()
@@ -366,6 +442,95 @@ class SetupTests(unittest.TestCase):
         self.open.assert_not_called()
         self.vault.assert_not_called()
 
+    def test_finder_can_find_mactex_without_overriding_user_tools(self):
+        texbin = str(Path("/Library/TeX/texbin"))
+        with patch.object(setup, "WINDOWS", False), patch.object(sys, "platform", "linux"):
+            setup.environment()
+            self.assertNotIn(texbin, os.get_exec_path())
+        with patch.object(setup, "WINDOWS", False), patch.object(sys, "platform", "darwin"):
+            setup.environment()
+            setup.environment()
+            paths = os.get_exec_path()
+            self.assertEqual(paths.count(texbin), 1)
+            self.assertLess(paths.index(str(self.bin)), paths.index(texbin))
+
+    def test_panel_only_local_cli_when_managed_path_is_stale(self):
+        self.codex.write_text("#!/bin/sh\necho 'codex-cli 1'\n")
+        self.codex.chmod(0o700)
+        os.environ["TENON_CODEX"] = str(setup.managed_codex())
+        with (
+            patch.object(setup, "core_ready", return_value=""),
+            patch.object(self.setup, "verify_lean") as lean,
+        ):
+            self.panel()
+            self.post("check")
+            row = self.wait()["rows"]["codex"]
+            self.assertEqual(row["status"], "missing")
+            self.assertTrue(row["has_local"])
+            self.post("install", keys=["codex"], source="local")
+            row = self.wait()["rows"]["codex"]
+            self.assertEqual((row["source"], row["status"]), ("local", "ready"))
+            self.assertEqual(setup.codex(), str(self.codex))
+            self.assertTrue((self.tools / "use-local-codex").is_file())
+            self.assertFalse(setup.managed_codex().exists())
+            os.environ["TENON_CODEX"] = str(setup.managed_codex())
+            setup.environment()
+            self.assertEqual(setup.codex(), str(self.codex))
+            self.assertFalse((self.root / "cli").exists())
+            self.open.assert_not_called()
+            self.vault.assert_not_called()
+            lean.assert_not_called()
+
+    def test_windows_local_cli_probe_before_switch_is_offline_and_isolated(self):
+        from tenon_runtime.codex import CodexError
+
+        self.setup.preview = True
+        self.setup.checked = self.setup.verified = True
+        local = self.root / "Programs/Codex/codex.exe"
+        managed = self.tools / "bin/codex.exe"
+        os.environ.update(LOCALAPPDATA=str(self.root), TENON_CODEX=str(managed))
+        for tool in (managed, local):
+            tool.parent.mkdir(parents=True)
+            tool.write_text("#!/bin/sh\necho 'codex-cli 1'\n")
+            tool.chmod(0o700)
+        with (
+            patch.object(setup, "WINDOWS", True),
+            patch("tenon_runtime.codex.Codex") as ctor,
+            patch.object(self.setup, "verify_lean") as lean,
+        ):
+            client = ctor.return_value.__enter__.return_value
+            self.setup.check_codex(True)
+            self.assertTrue(self.setup.rows["codex"]["has_local"])
+            client._open_thread.side_effect = CodexError("old", "unsupported_protocol")
+            for failed, expected in ((True, managed), (False, local)):
+                self.setup.dispatch(dict(action="install", keys=["codex"], source="local"))
+                state = self.wait()
+                self.assertEqual(state["rows"]["codex"].get("switch_failed", False), failed)
+                self.assertEqual(setup.codex(), str(expected))
+                self.assertEqual((self.tools / "use-local-codex").exists(), not failed)
+                self.assertTrue(state["verified"])
+                client._open_thread.side_effect = None
+            self.assertEqual(ctor.call_count, 3)
+            self.assertFalse(Path(ctor.call_args.kwargs["home"]).exists())
+            self.assertFalse((self.root / "cli").exists())
+            client.turn.assert_not_called()
+            lean.assert_not_called()
+        self.open.assert_not_called()
+        self.vault.assert_not_called()
+
+    def test_explicit_cli_overrides_persisted_source(self):
+        self.tools.mkdir()
+        (self.tools / "use-local-codex").touch()
+        admin = self.bin / "admin"
+        for tool in (self.codex, admin, setup.managed_codex()):
+            tool.parent.mkdir(exist_ok=True)
+            tool.write_text("#!/bin/sh\nexit 1\n")
+            tool.chmod(0o700)
+        for selection in (str(admin), "admin"):
+            os.environ["TENON_CODEX"] = selection
+            setup.environment()
+            self.assertEqual(setup.codex(), str(admin))
+
     def test_install_only_the_named_executable(self):
         buf = io.BytesIO()
         script = b"#!/bin/sh\necho offline-codex\n"
@@ -560,6 +725,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(route["choices"], ["gpt-5.4", "gpt-5.1-mini"])
         self.assertEqual(route["levels"]["gpt-5.4"], ["high"])
         self.setup.verified = True
+        self.post("defer", prefs=PREFS)
         self.post("save", model="gpt-6.3-astra", version=account["version"], prefs=PREFS, expected=400)
         self.prepare_example.assert_not_called()
         self.post(
@@ -572,6 +738,7 @@ class SetupTests(unittest.TestCase):
         )
         self.prepare_example.assert_not_called()
         self.assertFalse((self.home / "collections.json").exists())
+        self.assertFalse(self.capabilities()["needsSetup"])
         self.assertEqual(connections.defaults(self.home)["model"], "gpt-5.4")
         for name in ("preferences.json", "connections.json"):
             self.assertNotIn("scientist+lab", (self.home / name).read_text())
@@ -718,6 +885,59 @@ class SetupTests(unittest.TestCase):
             cmd.assert_not_called()
             self.open.assert_not_called()
 
+    def test_mathlib_retry_label_is_scoped(self):
+        read = self.setup.read_mathlib_progress
+        read(io.BytesIO(b'{"stage":"deps","retry":true,"secret":"hidden"}\n'))
+        self.assertEqual(self.setup.rows["mathlib"], dict(status="installing", stage="deps", retry=True))
+        for line in (b'{"stage":"build","retry":true}', b'{"stage":"deps","retry":1}'):
+            read(io.BytesIO(line))
+            self.assertNotIn("retry", self.setup.rows["mathlib"])
+
+    def test_mathlib_uses_selected_core_and_cancel_is_private(self):
+        import tenon_runtime
+
+        def fake(root, code):
+            folder = root / "tenon_runtime"
+            folder.mkdir(parents=True)
+            (folder / "__init__.py").touch()
+            (folder / "presets.py").write_text(code)
+            return str(folder / "__init__.py")
+
+        stale = self.root / "stale"
+        os.environ["PYTHONPATH"] = str(stale)
+        bad = "raise AssertionError('unexpected import')"
+        fake(stale, bad)
+        fake(self.tools, bad)
+        src = fake(
+            self.root / "selected",
+            """
+def dispatch(home, data, *, cancel, progress):
+    assert data == {"action": "install_mathlib"}
+    progress(dict(stage='deps', retry=True))
+    assert cancel.wait(5)
+    (home / 'clean').touch()
+""",
+        )
+        with (
+            patch.object(tenon_runtime, "__file__", src),
+            patch.object(self.setup, "update", wraps=self.setup.update) as update,
+        ):
+
+            def observe(key, status, **details):
+                if details.get("retry"):
+                    self.setup.cancel.set()
+
+            update.side_effect = observe
+            with self.assertRaises(InterruptedError):
+                self.setup.install("mathlib")
+        self.assertTrue((self.home / "clean").exists())
+        self.assertIsNone(self.setup.process)
+        self.setup.cancel.clear()
+        old = fake(self.root / "old", "def dispatch(home, data): (home / 'old').touch()")
+        with patch.object(tenon_runtime, "__file__", old):
+            self.setup.install("mathlib")
+        self.assertTrue((self.home / "old").exists())
+
     def test_mathlib_progress_is_live_and_only_publish_marks_it_ready(self):
         self.setup.checked = True
         for key in ("core", "lean", "elan"):
@@ -787,6 +1007,105 @@ print('{"stage":"verify"}',flush=True)
         self.setup.update("mathlib", "optional")
         state = self.setup.state()
         self.assertEqual(state["rows"]["mathlib"], {"status": "queued", "stage": "prepare"})
+
+    def test_mathlib_cleanup_reports_only_lake_diagnostics_and_clears_on_retry(self):
+        self.setup.checked = True
+
+        def fail(*args, **kwargs):
+            raw = dict(stage="unpack", cleaning=True, done=5, total=8, log=SECRET, **diagnostic)
+            self.setup.read_mathlib_progress(io.BytesIO(json.dumps(raw).encode()))
+            self.assertNotIn(SECRET, json.dumps(self.setup.rows))
+            raise setup.CommandError(1, io.BytesIO(b"permission denied C:\\private"))
+
+        with patch.object(self.setup, "command", side_effect=fail):
+            for diagnostic in (
+                dict(reason="path_too_long", exit_code=206),
+                dict(reason="space", exit_code=0xC0000005),
+                dict(reason="timeout"),
+                dict(reason="io"),
+            ):
+                self.setup.worker(["mathlib"], False)
+                self.assertEqual(
+                    self.setup.rows["mathlib"],
+                    dict(status="error", stage="unpack", code="command", **diagnostic),
+                )
+
+        with (
+            patch.object(self.setup, "command"),
+            patch.object(
+                self.setup, "check_mathlib", side_effect=lambda: self.setup.update("mathlib", "ready")
+            ),
+        ):
+            self.setup.worker(["mathlib"], False)
+        self.assertEqual(self.setup.rows["mathlib"], {"status": "ready"})
+
+    def test_mathlib_diagnostic_rejects_unsafe_fields(self):
+        for reason in ("private-path", [], {}, None):
+            self.assertEqual(setup.mathlib_diagnostic(dict(stage="unpack", reason=reason)), {})
+        for code in (True, 0, "42", 1 << 32, -(1 << 31) - 1):
+            row = dict(stage="unpack", reason="locked")
+            self.assertEqual(setup.mathlib_diagnostic(dict(row, exit_code=code, trace=SECRET)), row)
+
+    def test_mathlib_dependency_diagnostic_survives_cleanup_without_private_data(self):
+        self.setup.checked = True
+        row = dict(
+            stage="deps",
+            reason="command",
+            git_step="clone",
+            detail_code="certificate",
+            git_exit_code=128,
+            exit_code=1,
+        )
+        self.assertEqual(setup.mathlib_diagnostic(dict(row, trace=SECRET)), row)
+
+        def fail(*args, **kwargs):
+            data = json.dumps(dict(row, cleaning=True, log=SECRET)).encode() + b"\n"
+            self.assertLess(len(data), 256)
+            self.setup.read_mathlib_progress(io.BytesIO(data))
+            raise setup.CommandError(2, io.BytesIO(b"private wrapper"))
+
+        with patch.object(self.setup, "command", side_effect=fail):
+            self.setup.worker(["mathlib"], False)
+        self.assertEqual(self.setup.rows["mathlib"], dict(row, status="error", code="command"))
+        for code in (True, 0, -1, 256, "128", []):
+            diagnostic = setup.mathlib_diagnostic(
+                dict(row, git_step=SECRET, detail_code=SECRET, git_exit_code=code)
+            )
+            self.assertEqual(diagnostic, dict(stage="deps", reason="command", exit_code=1))
+        self.assertEqual(
+            setup.mathlib_diagnostic(dict(row, stage="unpack")),
+            dict(stage="unpack", reason="command", exit_code=1),
+        )
+
+    def test_dependency_legacy_wrapper_exit_is_not_lake(self):
+        self.setup.checked = True
+
+        def fail(*args, **kwargs):
+            self.setup.read_mathlib_progress(io.BytesIO(b'{"stage":"deps"}\n'))
+            raise setup.CommandError(2, io.BytesIO(b"private wrapper"))
+
+        with patch.object(self.setup, "command", side_effect=fail):
+            self.setup.worker(["mathlib"], False)
+        self.assertEqual(
+            self.setup.rows["mathlib"],
+            dict(
+                status="error", code="command", stage="deps", exit_origin="installer", exit_code=2, reason=""
+            ),
+        )
+
+    def test_localized_windows_errors_keep_only_a_reason(self):
+        with patch.object(setup, "WINDOWS", True):
+            for code, reason in (
+                (32, "locked"),
+                (33, "locked"),
+                (206, "path_too_long"),
+                (112, "space"),
+                (5, "access"),
+            ):
+                log = io.BytesIO(f"[WinError {code}] 操作失败 C:\\Users\\{SECRET}".encode())
+                error = setup.CommandError(1, log)
+                self.assertEqual(error.reason, reason)
+                self.assertNotIn(SECRET, repr(vars(error)))
 
     def test_mathlib_progress_cannot_publish_or_expose_logs(self):
         self.setup.read_mathlib_progress(

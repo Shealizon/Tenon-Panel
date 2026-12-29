@@ -144,6 +144,8 @@ class InteractiveMonitorTests(unittest.TestCase):
         view = self.request(self.path)
         self.assertTrue(view["planning"]["replan"])
         req = dict(goal="answer", revision=view["revision"])
+        self.act("resume", expected_state="blocked", replan=req, expected_account="codex:stale", status=409)
+        self.act("resume", expected_state="blocked", replan=req, expected_account=[], status=400)
 
         def events():
             return self.run.rows("SELECT * FROM events WHERE kind='brief'")
@@ -158,8 +160,23 @@ class InteractiveMonitorTests(unittest.TestCase):
         self.assertFalse(events())
         self.start.assert_not_called()
         self.start.side_effect = RunError("预算不足")
-        failed = self.act("resume", expected_state="blocked", replan=req, status=409)
+        failed = self.act(
+            "resume",
+            expected_state="blocked",
+            replan=req,
+            expected_account=view["models"]["next_account"],
+            status=409,
+        )
         self.assertIn("已记录规划请求", failed["error"])
+        view = self.request(self.path)
+        self.assertTrue(view["planning"]["pending_replan"])
+        self.assertFalse(view["planning"]["replan"])
+        brief, failure = [e for e in view["events"] if e["kind"] in ("brief", "resume_failed")]
+        self.assertEqual(brief["data"]["operation"], "replan")
+        self.assertNotIn("pilot", brief["data"])
+        self.assertEqual(failure["data"]["detail"], "预算不足")
+        self.assertEqual(failure["data"]["goal"], "answer")
+        self.assertFalse(self.run.rows("SELECT id FROM events WHERE kind='brief_status'"))
         self.start.side_effect = None
         self.act("resume", expected_state="blocked", replan=req)
         (event,) = events()
@@ -169,6 +186,10 @@ class InteractiveMonitorTests(unittest.TestCase):
             ("local", "local", "replan", "answer"),
         )
         self.assertEqual(self.start.call_count, 2)
+        self.run.event(
+            "brief_status", "system:scheduler", pilot=brief["pilot"], operation="replan", status="skipped"
+        )
+        self.assertFalse(self.request(self.path)["planning"]["pending_replan"])
         self.run.state("paused")
         self.act("resume", expected_state="paused", replan=dict(req, goal=""))
         self.assertEqual(len(events()), 2)
@@ -542,6 +563,7 @@ class InteractiveMonitorTests(unittest.TestCase):
                     version=0,
                     default="custom-x",
                     editable=True,
+                    next_account="codex:local",
                     choices=["custom-x"],
                     roles=dict(owner=None, manager=None, prover=None, doctor=None, curator=None),
                 ),
