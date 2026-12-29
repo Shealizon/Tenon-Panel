@@ -522,7 +522,7 @@ export function installStudio({
       (view().pilot || (run.owner === 'llm' && Array.isArray(run.messages)) || has(run, 'approve'))
     )
   }
-  const empty = () => `<article class="firstProject"><img src="/mark.svg" width="42" height="42" alt="">
+  const empty = () => `<article class="firstProject"><img src="/mark.svg?v=outline1" width="42" height="42" alt="">
     <h1>${t('提交第一份委托', 'Submit your first task')}</h1><button class="primary" data-action="newProject">${ic('plus')}${t('新建项目', 'New project')}</button></article>`
   function controls(back, replay, share) {
     const { run, f, connected } = view(),

@@ -29,7 +29,7 @@ export const btn = (key, label, cls = '', disabled = false) =>
   `<button type="button" data-do="${key}" class="${cls}" ${disabled ? 'disabled' : ''}>${label}</button>`
 export const state = (s, type = '') => `<span class="state ${type}">${s}</span>`
 export const spin = `<i class="spinner"></i>`
-const marks = { core: 'mark.svg', lean: 'lean.svg', codex: 'codex.png', mathlib: 'community.svg' }
+const marks = { core: 'mark.svg?v=outline1', lean: 'lean.svg', codex: 'codex.png', mathlib: 'community.svg' }
 export const tiles = (k) =>
   `<div class="tile ${k}" aria-hidden="true">${k === 'elan' ? 'elan' : `<img src="/${marks[k]}" alt="">`}</div>`
 const rows = {

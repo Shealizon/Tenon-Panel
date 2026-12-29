@@ -10,8 +10,8 @@ static NSString *label(NSString *en, NSString *zh) {
 static NSImage *menuIcon(void) {
     NSImage *icon = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:YES
                            drawingHandler:^BOOL(NSRect rect) {
-        NSPoint cap[] = {{1,5}, {9,0.7}, {17,5}, {17,8.5}, {9,4.3}, {1,8.5}};
-        NSPoint post[] = {{5.5,8.5}, {9,6.6}, {12.5,8.5}, {12.5,15.5}, {9,17.5}, {5.5,15.5}};
+        NSPoint cap[] = {{1.5,8.3}, {1.5,5}, {9,1.25}, {16.5,5}, {16.5,8.3}, {9,4.55}};
+        NSPoint post[] = {{6.2,9.1}, {9,7.65}, {11.8,9.1}, {11.8,15.3}, {9,16.75}, {6.2,15.3}};
         NSBezierPath *path = [NSBezierPath bezierPath];
         [path moveToPoint:cap[0]];
         [path appendBezierPathWithPoints:cap + 1 count:5];
@@ -19,8 +19,15 @@ static NSImage *menuIcon(void) {
         [path moveToPoint:post[0]];
         [path appendBezierPathWithPoints:post + 1 count:5];
         [path closePath];
-        [NSColor.blackColor setFill];
-        [path fill];
+        [path moveToPoint:NSMakePoint(6.5, 9.3)];
+        [path lineToPoint:NSMakePoint(9, 10.6)];
+        [path lineToPoint:NSMakePoint(11.5, 9.3)];
+        [path moveToPoint:NSMakePoint(9, 10.6)];
+        [path lineToPoint:NSMakePoint(9, 16.35)];
+        path.lineWidth = 1.45;
+        path.lineJoinStyle = NSLineJoinStyleRound;
+        [NSColor.blackColor setStroke];
+        [path stroke];
         return YES;
     }];
     icon.template = YES;
