@@ -50,37 +50,42 @@ export function panelPicture(details = false) {
   const range = new Range()
   // Use the browser's actual line fragments, including soft wraps. Never
   // paint text outside the fragment or the ancestor's clipping rectangle.
-  function lineText(node,style,start,end,depth=0) {
-    if(start>=end || depth>20) return
-    range.setStart(node,start)
-    range.setEnd(node,end)
-    const rects=Array.from(range.getClientRects())
-    if(!rects.some(hasBox)) return
-    if(rects.length>1 && end-start>1){
-      let mid=(start+end)>>1
-      if(mid>start && /[\uDC00-\uDFFF]/.test(node.data[mid])) mid--
-      if(mid>start){
-        lineText(node,style,start,mid,depth+1)
-        lineText(node,style,mid,end,depth+1)
+  function lineText(node, style, start, end, depth = 0) {
+    if (start >= end || depth > 20) return
+    range.setStart(node, start)
+    range.setEnd(node, end)
+    const rects = Array.from(range.getClientRects())
+    if (!rects.some(hasBox)) return
+    if (rects.length > 1 && end - start > 1) {
+      let mid = (start + end) >> 1
+      if (mid > start && /[\uDC00-\uDFFF]/.test(node.data[mid])) mid--
+      if (mid > start) {
+        lineText(node, style, start, mid, depth + 1)
+        lineText(node, style, mid, end, depth + 1)
         return
       }
     }
-    const r=rects[0]
+    const r = rects[0]
     ctx.save()
     ctx.beginPath()
-    ctx.rect(r.x,r.y,r.width,r.height)
+    ctx.rect(r.x, r.y, r.width, r.height)
     ctx.clip()
-    ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily
-    ctx.fillStyle=style.color
-    ctx.textBaseline='middle'
-    ctx.fillText(node.data.slice(start,end),r.x,r.y+r.height/2,r.width)
+    ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+    ctx.fillStyle = style.color
+    ctx.textBaseline = 'middle'
+    ctx.fillText(node.data.slice(start, end), r.x, r.y + r.height / 2, r.width)
     ctx.restore()
   }
   function text(node, style, control) {
     if (!node.nodeValue.trim()) return
-    if(details && node.length<16384 && !node.parentElement.closest(
-      '[data-private],.cnLogin,.cnAccount,.cnLocation,.cnScroll:is([data-page="edit"],[data-page="connections"]),.spaceError,[aria-hidden=true]'
-    )) return lineText(node,style,0,node.length)
+    if (
+      details &&
+      node.length < 16384 &&
+      !node.parentElement.closest(
+        '[data-private],.cnLogin,.cnAccount,.cnLocation,.cnScroll:is([data-page="edit"],[data-page="connections"]),.spaceError,[aria-hidden=true]',
+      )
+    )
+      return lineText(node, style, 0, node.length)
     range.selectNodeContents(node)
     const rows = range.getClientRects()
     const label = control && rows.length === 1 && node.length <= 18 ? node.nodeValue.trim() : ''
@@ -178,7 +183,7 @@ export function panelPicture(details = false) {
         ctx.clip()
       }
     }
-    if (el.matches(privateBox)) {
+    if (el.matches(privateBox) && !(details && el.matches('pre,code'))) {
       if (hasBox(r)) mask(r, style)
     } else if (el.localName === 'svg') {
       if (hasBox(r) || el.matches('.edges')) icon(el, r, style)
@@ -352,11 +357,12 @@ export function capture(context, allowImage) {
       (el) => el.selectedIndex,
     )
   }
-  let image = null, redacted = null
+  let image = null,
+    redacted = null
   if (allowImage)
     try {
       redacted = panelPicture()
-      if(redacted) image = panelPicture(true)
+      if (redacted) image = panelPicture(true)
     } catch {
       /* Keep field-level evidence even without a drawing context. */
     }

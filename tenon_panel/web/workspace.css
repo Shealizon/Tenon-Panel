@@ -2440,7 +2440,9 @@ details.pilotFold {
   max-width: min(440px, 100vw - 20px);
   border: 1px solid var(--edge);
   border-radius: 13px;
-  box-shadow: 0 6px 24px #172a4821, 0 1px 4px #172a480b;
+  box-shadow:
+    0 6px 24px #172a4821,
+    0 1px 4px #172a480b;
   color: var(--ink);
   background: var(--surface);
   overflow: hidden;
@@ -2455,8 +2457,12 @@ details.pilotFold {
   overflow: auto;
   overscroll-behavior: contain;
 }
-#quotePeek .quotePreview > :first-child { margin-top: 0; }
-#quotePeek .quotePreview > :last-child { margin-bottom: 0; }
+#quotePeek .quotePreview > :first-child {
+  margin-top: 0;
+}
+#quotePeek .quotePreview > :last-child {
+  margin-bottom: 0;
+}
 #quotePeek pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2471,8 +2477,10 @@ details.pilotFold {
   font-size: 13px;
   font-weight: 550;
 }
-#quotePeek #quoteBack:is(:hover,:focus-visible) { background: var(--soft); }
-:is(#ownerHistory,#ownerClips) .quoteChip[aria-expanded='true'] {
+#quotePeek #quoteBack:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+:is(#ownerHistory, #ownerClips) .quoteChip[aria-expanded='true'] {
   color: var(--blue);
   background: var(--soft);
 }
@@ -2546,27 +2554,27 @@ details.pilotFold {
 
 /* A single background spans both siblings on the empty home screen. */
 body[data-page='home']:has(#pilotHome.pilotLanding) {
-  isolation:isolate;
-  position:relative;
-  background:radial-gradient(ellipse 65% 65% at 50% 44%,var(--surface) 20%,transparent);
+  isolation: isolate;
+  position: relative;
+  background: radial-gradient(ellipse 65% 65% at 50% 44%, var(--surface) 20%, transparent);
 }
 body[data-page='home']:has(#pilotHome.pilotLanding) > header {
-  background:transparent;
-  border-color:transparent;
+  background: transparent;
+  border-color: transparent;
 }
 body[data-page='home']:has(#pilotHome.pilotLanding) #stage {
-  background:transparent;
+  background: transparent;
 }
 :root[data-home-motion] body[data-page='home']:has(#pilotHome.pilotLanding)::before {
-  content:'';
-  position:absolute;
-  inset:0;
-  z-index:-1;
-  pointer-events:none;
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background:
-    radial-gradient(ellipse 57% 62% at var(--origin),var(--glow),transparent),
-    radial-gradient(ellipse 53% 58% at var(--end),var(--echo),transparent);
-  opacity:.11;
+    radial-gradient(ellipse 57% 62% at var(--origin), var(--glow), transparent),
+    radial-gradient(ellipse 53% 58% at var(--end), var(--echo), transparent);
+  opacity: 0.11;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-home-motion] body[data-page='home']:has(#pilotHome.pilotLanding)::before {
@@ -2586,43 +2594,79 @@ body[data-page='home']:has(#pilotHome.pilotLanding) #stage {
 }
 
 #focusEditor {
-  color:var(--sub);
-  width:30px;
-  height:32px;
-  flex:none;
-  border-radius:8px;
+  color: var(--sub);
+  width: 30px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
 }
-#focusEditor:hover {color:var(--blue);background:var(--soft)}
-#ownerText:placeholder-shown:not(:focus) + #focusEditor:not(:focus):not([aria-expanded=true]) {display:none}
+#focusEditor:hover {
+  color: var(--blue);
+  background: var(--soft);
+}
+#ownerText:placeholder-shown:not(:focus) + #focusEditor:not(:focus):not([aria-expanded='true']) {
+  display: none;
+}
 
 /* Preserve the composer and its control row. Only the editable area grows. */
-:is(#pilotHome,#sheet.owner,#pilotPanel) #ownerComposeBox.writingTall #ownerText {
-  height:clamp(150px,48dvh,510px);
-  max-height:none;
-  overflow-y:auto;
+:is(#pilotHome, #sheet.owner, #pilotPanel) #ownerComposeBox.writingTall #ownerText {
+  height: clamp(150px, 48dvh, 510px);
+  max-height: none;
+  overflow-y: auto;
 }
 #pilotHome.pilotLanding:has(.writingTall) {
-  margin-block-start:0;
+  margin-block-start: 0;
 }
-#pilotHome.pilotLanding #homePrompts {max-height:230px;overflow:clip;}
-#pilotHome.pilotLanding:has(.writingTall) #homePrompts {max-height:0;margin-bottom:0;visibility:hidden;}
+#pilotHome.pilotLanding #homePrompts {
+  max-height: 230px;
+  overflow: clip;
+}
+#pilotHome.pilotLanding:has(.writingTall) #homePrompts {
+  max-height: 0;
+  margin-bottom: 0;
+  visibility: hidden;
+}
 #pilotHome.pilotLanding:has(.writingTall) .pilotGreeting {
-  margin-bottom:12px;
+  margin-bottom: 12px;
 }
-#ownerComposeBox.writingTall #focusEditor {color:var(--blue);background:var(--soft)}
-@media(max-height:560px){
-  :is(#pilotHome,#sheet.owner,#pilotPanel) #ownerComposeBox.writingTall #ownerText {height:42dvh}
+#ownerComposeBox.writingTall #focusEditor {
+  color: var(--blue);
+  background: var(--soft);
 }
-@media(prefers-reduced-motion:no-preference) {
-  #focusEditor svg {transition:transform .2s ease}
-  #focusEditor:active svg {transform:scale(.88)}
-  .pilotGreeting{transition:margin-bottom .23s ease}
-  #pilotHome.pilotLanding #homePrompts {transition:max-height .23s ease,margin-bottom .23s ease}
-
+@media (max-height: 560px) {
+  :is(#pilotHome, #sheet.owner, #pilotPanel) #ownerComposeBox.writingTall #ownerText {
+    height: 42dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #focusEditor svg {
+    transition: transform 0.2s ease;
+  }
+  #focusEditor:active svg {
+    transform: scale(0.88);
+  }
+  .pilotGreeting {
+    transition: margin-bottom 0.23s ease;
+  }
+  #pilotHome.pilotLanding #homePrompts {
+    transition:
+      max-height 0.23s ease,
+      margin-bottom 0.23s ease;
+  }
 }
 
 @container (max-width:490px) {
-  #ownerComposeBox.writingTall .ownerTools {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
-  #ownerComposeBox.writingTall #ownerText {grid-column:1/-1;grid-row:1;width:100%}
-  #ownerComposeBox.writingTall #focusEditor {justify-self:end}
+  #ownerComposeBox.writingTall .ownerTools {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  #ownerComposeBox.writingTall #ownerText {
+    grid-column: 1/-1;
+    grid-row: 1;
+    width: 100%;
+  }
+  #ownerComposeBox.writingTall #focusEditor {
+    justify-self: end;
+  }
 }

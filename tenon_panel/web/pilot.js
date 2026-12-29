@@ -226,16 +226,26 @@ export function installPilot({
         `<button type="button" ${['preferences', 'search'].includes(op) ? 'class="panelLink"' : ''} data-pilot="${op}" title="${label}" aria-label="${label}">${ic(glyph, 18)}${['preferences', 'search'].includes(op) ? '<span>' + (op === 'search' ? tr('搜索结论', 'Search') : label) + '</span>' : ''}</button>`,
     )
     .join('')
-  const feedback = view().connections && !view().preview ? installFeedback({
-    toolbar, ic, esc, post, previewImage, view, toast, park,
-  }) : null
+  const feedback =
+    view().connections && !view().preview
+      ? installFeedback({
+          toolbar,
+          ic,
+          esc,
+          post,
+          previewImage,
+          view,
+          toast,
+          park,
+        })
+      : null
   const historyButton = toolbar.querySelector('[data-pilot=history]')
   const newButton = toolbar.querySelector('[data-pilot=start]')
   const preferencesButton = toolbar.querySelector('[data-pilot=preferences]')
   preferencesButton.setAttribute('aria-haspopup', 'dialog')
-  if(feedback){
-    preferencesButton.title+=tr(' · 右键快速反馈',' · Right-click to capture feedback')
-    preferencesButton.oncontextmenu=(e)=>{
+  if (feedback) {
+    preferencesButton.title += tr(' · 右键快速反馈', ' · Right-click to capture feedback')
+    preferencesButton.oncontextmenu = (e) => {
       e.preventDefault()
       feedback.take()
     }
@@ -634,110 +644,149 @@ export function installPilot({
   // Continue a list only at a real line boundary. Selections, composition,
   // decimals and fenced code are left to the native text editor.
   function numberedLine(el) {
-    const end=el.selectionEnd
-    if (el.selectionStart!==end || (end<el.value.length && el.value[end]!=='\n')) return
-    const before=el.value.slice(0,end)
-    const start=before.lastIndexOf('\n')+1
-    const m=/^([ \t]*)(\d{1,9})([.．、])([ \t]*)(.*)$/.exec(before.slice(start))
-    if(!m || (!m[4] && /^\d/.test(m[5]))) return
-    let fence=''
-    for(const line of before.slice(0,start).split('\n')) {
-      const mark=/^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-      if(!mark)continue
-      if(!fence)fence=mark
-      else if(mark.startsWith(fence))fence=''
+    const end = el.selectionEnd
+    if (el.selectionStart !== end || (end < el.value.length && el.value[end] !== '\n')) return
+    const before = el.value.slice(0, end)
+    const start = before.lastIndexOf('\n') + 1
+    const m = /^([ \t]*)(\d{1,9})([.．、])([ \t]*)(.*)$/.exec(before.slice(start))
+    if (!m || (!m[4] && /^\d/.test(m[5]))) return
+    let fence = ''
+    for (const line of before.slice(0, start).split('\n')) {
+      const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+      if (!mark) continue
+      if (!fence) fence = mark
+      else if (mark.startsWith(fence)) fence = ''
     }
-    if(fence) return
-    const empty=!m[5].trim() && (m[4] || start>0 && /^\s*\d+[.．、]/.test(before.slice(0,start-1).split('\n').at(-1)))
-    return empty ? {start,text:''} : {start:end,text:'\n'+m[1]+(Number(m[2])+1)+m[3]+(m[4]||' ')}
+    if (fence) return
+    const empty =
+      !m[5].trim() &&
+      (m[4] ||
+        (start > 0 &&
+          /^\s*\d+[.．、]/.test(
+            before
+              .slice(0, start - 1)
+              .split('\n')
+              .at(-1),
+          )))
+    return empty
+      ? { start, text: '' }
+      : { start: end, text: '\n' + m[1] + (Number(m[2]) + 1) + m[3] + (m[4] || ' ') }
   }
-  function continueList(event,el){
-    const line=numberedLine(el)
-    if(!line)return false
+  function continueList(event, el) {
+    const line = numberedLine(el)
+    if (!line) return false
     event.preventDefault()
-    const end=el.selectionEnd
-    const prior=el.value
-    if(el.value.length-(end-line.start)+line.text.length>el.maxLength)return true
-    el.setSelectionRange(line.start,end)
+    const end = el.selectionEnd
+    const prior = el.value
+    if (el.value.length - (end - line.start) + line.text.length > el.maxLength) return true
+    el.setSelectionRange(line.start, end)
     // Keep a newline and its number in a single native undo transaction.
-    if(!document.execCommand?.(line.text?'insertText':'delete',false,line.text)){
-      el.setRangeText(line.text,line.start,end,'end')
-      el.dispatchEvent(new Event('input',{bubbles:true}))
+    if (!document.execCommand?.(line.text ? 'insertText' : 'delete', false, line.text)) {
+      el.setRangeText(line.text, line.start, end, 'end')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
     }
     // Some native editors group insertText with all preceding typing.
     // Keep only the boundary of the last generated edit until the next input.
-    return {before:prior,after:el.value,from:line.start,at:end,next:el.selectionEnd,undone:false}
+    return { before: prior, after: el.value, from: line.start, at: end, next: el.selectionEnd, undone: false }
   }
-  function editorControls(el,frame){
-    const toggle=$('focusEditor')
-    let expanded=false, animation, prior,step
-    el.addEventListener('input',()=>{step=null})
-    function listBreak(e){
-      const result=continueList(e,el)
-      if(result && result!==true)step=result
+  function editorControls(el, frame) {
+    const toggle = $('focusEditor')
+    let expanded = false,
+      animation,
+      prior,
+      step
+    el.addEventListener('input', () => {
+      step = null
+    })
+    function listBreak(e) {
+      const result = continueList(e, el)
+      if (result && result !== true) step = result
       return !!result
     }
-    function history(redo){
-      const last=step
-      if(!last || last.undone!==redo || el.value!==(redo?last.before:last.after))return false
-      const [source,target,text]=redo?[last.at,last.next,last.after]:[last.next,last.at,last.before]
-      el.setRangeText(text.slice(last.from,target),last.from,source,'end')
-      el.dispatchEvent(new Event('input',{bubbles:true}))
-      last.undone=!redo
-      step=last
+    function history(redo) {
+      const last = step
+      if (!last || last.undone !== redo || el.value !== (redo ? last.before : last.after)) return false
+      const [source, target, text] = redo
+        ? [last.at, last.next, last.after]
+        : [last.next, last.at, last.before]
+      el.setRangeText(text.slice(last.from, target), last.from, source, 'end')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      last.undone = !redo
+      step = last
       return true
     }
-    function expand(show){
-      const from=el.selectionStart,to=el.selectionEnd,direction=el.selectionDirection
-      const top=el.scrollTop
-      const height=el.getBoundingClientRect().height
+    function expand(show) {
+      const from = el.selectionStart,
+        to = el.selectionEnd,
+        direction = el.selectionDirection
+      const top = el.scrollTop
+      const height = el.getBoundingClientRect().height
       animation?.cancel()
-      if(show) prior={top,from,to,value:el.value}
-      expanded=show
-      frame.classList.toggle('writingTall',show)
-      toggle.setAttribute('aria-expanded',String(show))
-      toggle.title=show?tr('收起编辑','Collapse editor'):tr('展开编辑','Expand editor')
-      toggle.setAttribute('aria-label',toggle.title)
-      toggle.innerHTML=ic(show?'shrinkEditor':'expandEditor',17)
+      if (show) prior = { top, from, to, value: el.value }
+      expanded = show
+      frame.classList.toggle('writingTall', show)
+      toggle.setAttribute('aria-expanded', String(show))
+      toggle.title = show ? tr('收起编辑', 'Collapse editor') : tr('展开编辑', 'Expand editor')
+      toggle.setAttribute('aria-label', toggle.title)
+      toggle.innerHTML = ic(show ? 'shrinkEditor' : 'expandEditor', 17)
       fit()
-      const endHeight=el.getBoundingClientRect().height
-      el.focus({preventScroll:true})
-      el.setSelectionRange(from,to,direction)
-      const target=!show && prior?.value===el.value && prior.from===from && prior.to===to ? prior.top : to===el.value.length ? Infinity : top
-      if(!show)prior=null
-      const restore=()=>{
-        if (el.selectionEnd===to && el.selectionStart===from)el.scrollTop=Math.min(target,el.scrollHeight)
+      const endHeight = el.getBoundingClientRect().height
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(from, to, direction)
+      const target =
+        !show && prior?.value === el.value && prior.from === from && prior.to === to
+          ? prior.top
+          : to === el.value.length
+            ? Infinity
+            : top
+      if (!show) prior = null
+      const restore = () => {
+        if (el.selectionEnd === to && el.selectionStart === from)
+          el.scrollTop = Math.min(target, el.scrollHeight)
       }
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches && Math.abs(height-endHeight)>1){
-        animation=el.animate([{height:height+'px'},{height:endHeight+'px'}],{duration:230,easing:'cubic-bezier(.2,.8,.25,1)'})
-        animation.onfinish=restore
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && Math.abs(height - endHeight) > 1) {
+        animation = el.animate([{ height: height + 'px' }, { height: endHeight + 'px' }], {
+          duration: 230,
+          easing: 'cubic-bezier(.2,.8,.25,1)',
+        })
+        animation.onfinish = restore
       }
       restore()
     }
-    toggle.onmousedown=e=>e.preventDefault()
-    toggle.onclick=()=>expand(!expanded)
-    el.onbeforeinput=e=>{
-      if(e.isComposing || !e.cancelable)return
-      if(e.inputType==='insertLineBreak')listBreak(e)
-      if((e.inputType==='historyUndo'||e.inputType==='historyRedo') && history(e.inputType==='historyRedo')) e.preventDefault()
+    toggle.setAttribute('aria-controls', el.id)
+    toggle.onmousedown = (e) => e.preventDefault()
+    toggle.onclick = () => expand(!expanded)
+    el.onbeforeinput = (e) => {
+      if (e.isComposing || !e.cancelable) return
+      if (e.inputType === 'insertLineBreak') listBreak(e)
+      if (
+        (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') &&
+        history(e.inputType === 'historyRedo')
+      )
+        e.preventDefault()
     }
     el.onkeydown = (e) => {
-      if(e.isComposing || e.keyCode===229)return
-      if((e.metaKey||e.ctrlKey) && !e.altKey && e.key.toLowerCase()==='z' && history(e.shiftKey)){
+      if (e.isComposing || e.keyCode === 229) return
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z' && history(e.shiftKey)) {
         e.preventDefault()
         return
       }
-      if(e.key==='Escape' && expanded){
+      if (e.key === 'Escape' && expanded) {
         e.preventDefault()
         e.stopPropagation()
         expand(false)
         return
       }
-      if(e.key!=='Enter'|| e.repeat)return
-      if(!e.ctrlKey && !e.metaKey && !e.altKey && listBreak(e))return
-      if(!e.shiftKey){
+      if (e.key !== 'Enter' || e.repeat) return
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (listBreak(e)) return
+        // Editing inside a list item is still editing, never a send shortcut.
+        const before = el.value.slice(0, el.selectionStart)
+        if (/^[ \t]*\d+[.．、](?!\d)/.test(el.value.slice(before.lastIndexOf('\n') + 1))) return
+      }
+      if (!e.shiftKey) {
         e.preventDefault()
-        if(!pending(current))$('sendOwner').click()
+        if (!pending(current)) $('sendOwner').click()
       }
     }
   }
@@ -761,7 +810,7 @@ export function installPilot({
       saveDraft(d)
       fit()
     }
-    editorControls(el,frame)
+    editorControls(el, frame)
     files.onchange = () => {
       addFiles([...files.files])
       files.value = ''
@@ -1156,12 +1205,12 @@ export function installPilot({
   function fit() {
     const el = $('ownerText')
     if (!el) return
-    if(el.closest('.writingTall')) el.style.removeProperty('height')
+    if (el.closest('.writingTall')) el.style.removeProperty('height')
     else {
-      const top=el.scrollTop
+      const top = el.scrollTop
       el.style.height = 'auto'
       el.style.height = Math.min(120, el.scrollHeight) + 'px'
-      el.scrollTop=top
+      el.scrollTop = top
     }
     updatePromptVisibility()
     const preparing = current?.status === 'preparing',
@@ -1190,8 +1239,9 @@ export function installPilot({
       ? tr('整理完成后可发送', 'You can send a message when preparation finishes')
       : waiting
         ? tr('停止回复', 'Stop response')
-        : numberedLine(el)?tr('Enter 续号或退出列表，点击发送','Enter continues or ends list. Click to send.')
-        : tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')
+        : numberedLine(el)
+          ? tr('Enter 续号或退出列表，点击发送', 'Enter continues or ends list. Click to send.')
+          : tr('Enter 发送，Shift + Enter 换行', 'Enter to send, Shift + Enter for a new line')
     set('sendOwner', ic(waiting && !running(current?.preset) ? 'stop' : 'send', 18))
   }
   function updateIntro(run, f) {
@@ -3371,7 +3421,7 @@ export function installPilot({
       const { connectionSettings } = await import('./connections.js')
       return connectionSettings({
         initialPage,
-        feedbackButton:feedback?.button,
+        feedbackButton: feedback?.button,
         onboarding: view().onboarding,
         ic,
         esc,

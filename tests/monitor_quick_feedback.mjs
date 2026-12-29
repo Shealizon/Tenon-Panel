@@ -98,7 +98,7 @@ try {
     el.textContent = 'Detail sample'
     document.body.append(el)
   }, marker)
-  await btn.click({button:'right'})
+  await btn.click({ button: 'right' })
   await p.locator('#transient').evaluate((e) => e.remove())
   await card.waitFor()
   await p.waitForTimeout(360)
@@ -121,12 +121,12 @@ try {
   )
   await p.fill('.fbForm [name=title]', '图形短暂跳动')
   await p.fill('.fbForm [name=detail]', '每次刷新后左侧图形会闪动。')
-  const full = await picture.evaluate(c=>c.toDataURL())
-  assert.ok(await p.evaluate(()=>window.drawn.join('').replaceAll(' ','').includes('Detailsample')))
+  const full = await picture.evaluate((c) => c.toDataURL())
+  assert.ok(await p.evaluate(() => window.drawn.join('').replaceAll(' ', '').includes('Detailsample')))
   await p.click('[data-mark=auto]')
-  assert.notEqual(await picture.evaluate(c=>c.toDataURL()),full)
+  assert.notEqual(await picture.evaluate((c) => c.toDataURL()), full)
   await p.click('[data-mark=undo]')
-  assert.equal(await picture.evaluate(c=>c.toDataURL()),full)
+  assert.equal(await picture.evaluate((c) => c.toDataURL()), full)
   await picture.scrollIntoViewIfNeeded()
   const pos = await picture.boundingBox()
   const mark = async (x, y) => {
@@ -137,10 +137,10 @@ try {
   }
   const raw = await picture.evaluate((c) => c.toDataURL())
   await p.click('[data-mark=pixelate]')
-  await mark(0.1,0.24)
-  assert.notEqual(await picture.evaluate(c=>c.toDataURL()),raw)
+  await mark(0.1, 0.24)
+  assert.notEqual(await picture.evaluate((c) => c.toDataURL()), raw)
   await p.click('[data-mark=undo]')
-  assert.equal(await picture.evaluate(c=>c.toDataURL()),raw)
+  assert.equal(await picture.evaluate((c) => c.toDataURL()), raw)
   await p.click('[data-mark=outline]')
   await mark(0.1, 0.24)
   assert.ok(await picture.evaluate((c, s) => c.toDataURL() !== s, raw))
@@ -205,6 +205,37 @@ try {
   )
   await shot('receipt')
 
+  // Annotate an original PNG from the user's device without capturing the workspace.
+  await p.click('#feedbackPage [data-new]')
+  await p.fill('.fbForm [name=title]', '原图复核')
+  await p.fill('.fbForm [name=detail]', '保留边界，只遮挡选区。')
+  await p
+    .locator('.fbPicture input[type=file]')
+    .setInputFiles({
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(full.split(',')[1], 'base64'),
+    })
+  await picture.waitFor()
+  const restored = await picture.evaluate((c) => c.toDataURL())
+  await p.click('[data-mark=auto]')
+  assert.notEqual(await picture.evaluate((c) => c.toDataURL()), restored)
+  await p.click('[data-mark=undo]')
+  assert.equal(await picture.evaluate((c) => c.toDataURL()), restored)
+  await p.click('[data-mark=remove]')
+  await p.locator('.fbForm').evaluate(async (form, uri) => {
+    const data = new DataTransfer()
+    const image = await (await fetch(uri)).blob()
+    data.items.add(new File([image], 'paste.png', { type: 'image/png' }))
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: data })
+    form.dispatchEvent(event)
+  }, full)
+  await picture.waitFor()
+  assert.equal(await picture.evaluate((c) => c.toDataURL()), restored)
+  await p.click('.fbForm [data-cancel]')
+  assert.equal(uploads.length, 2)
+  assert.equal(submissions.length, 1)
   await p.click('[data-keys]')
   await p.locator('.fbKeyMenu select').first().selectOption('')
   await p.keyboard.press('Escape')

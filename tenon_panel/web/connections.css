@@ -856,87 +856,226 @@ button.cnConnection:hover span {
   }
 }
 .cnLook {
-  padding:16px 0 9px;
-  border-bottom:1px solid var(--line);
-  color:var(--ink);
-  font-size:14px;
+  padding: 16px 0 9px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
 }
-.cnLook h4 {font-size:14px;font-weight:640;margin:0 0 6px;}
+.cnLook h4 {
+  font-size: 14px;
+  font-weight: 640;
+  margin: 0 0 6px;
+}
 .cnLookRow {
-  display:grid;
-  grid-template-columns:minmax(72px,1fr) minmax(0, 290px);
-  align-items:center;
-  gap:10px;
-  padding:7px 0;
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) minmax(0, 290px);
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
 }
-.cnLook .cnModes {margin:0}
-.cnPalettes {display:flex;gap:4px;justify-content:space-between}
+.cnLook .cnModes {
+  margin: 0;
+}
+.cnPalettes {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+}
 .cnPalettes button {
-  display:flex;flex:1;
-  min-width:0;
-  flex-direction:column;
-  justify-content:center;
-  gap:5px;
-  font-size:12px;
-  padding:4px 0;
-  color:var(--sub);
-  border-radius:8px;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 4px 0;
+  color: var(--sub);
+  border-radius: 8px;
 }
-.cnPalettes button[aria-pressed=true] {color:var(--ink);font-weight:600}
+.cnPalettes button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 600;
+}
 .cnPalettes i {
-  display:grid;place-items:center;
-  border-radius:50%;
-  height:25px;width:25px;
-  background:linear-gradient(140deg,var(--glow),var(--day) 67%);
-  box-shadow:inset 0 0 0 1px #1113;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 25px;
+  width: 25px;
+  background: linear-gradient(140deg, var(--glow), var(--day) 67%);
+  box-shadow: inset 0 0 0 1px #1113;
 }
-.cnPalettes [data-palette=custom] i {
-  background:conic-gradient(#d65663,#eca653,#65ba8c,#5391ec,#915fce,#d65663);
+.cnPalettes [data-palette='custom'] i {
+  background: conic-gradient(#d65663, #eca653, #65ba8c, #5391ec, #915fce, #d65663);
 }
-.cnPalettes svg {color:white;opacity:0}
-.cnPalettes [aria-pressed=true] i {outline:1.5px solid var(--day);outline-offset:2px}
-.cnPalettes [aria-pressed=true] svg {opacity:1}
-.cnPalettes [aria-pressed=true][data-palette=custom] i {background:var(--tint);outline-color:var(--ink)}
-.cnPalettes [aria-pressed=true][data-palette=custom] svg {background:var(--day);border-radius:50%;padding:1px}
-.cnScroll .cnMotion {border:0;min-height:43px;padding:7px 0;cursor:pointer}
+.cnPalettes svg {
+  color: white;
+  opacity: 0;
+}
+.cnPalettes [aria-pressed='true'] i {
+  outline: 1.5px solid var(--day);
+  outline-offset: 2px;
+}
+.cnPalettes [aria-pressed='true'] svg {
+  opacity: 1;
+}
+.cnPalettes [aria-pressed='true'][data-palette='custom'] i {
+  background: var(--tint);
+  outline-color: var(--ink);
+}
+.cnPalettes [aria-pressed='true'][data-palette='custom'] svg {
+  background: var(--day);
+  border-radius: 50%;
+  padding: 1px;
+}
+.cnScroll .cnMotion {
+  border: 0;
+  min-height: 43px;
+  padding: 7px 0;
+  cursor: pointer;
+}
 .cnScroll .cnMotion input {
-  appearance:none;position:relative;flex:none;margin:0;
-  height:22px;width:38px;border-radius:14px;background:var(--edge);
+  appearance: none;
+  position: relative;
+  flex: none;
+  margin: 0;
+  height: 22px;
+  width: 38px;
+  border-radius: 14px;
+  background: var(--edge);
 }
-.cnMotion input:checked {background:var(--solid)}
-.cnMotion input::before{
-  content:'';display:block;position:absolute;top:3px;left:3px;
-  width:16px;height:16px;border-radius:50%;background:#fff;
-  box-shadow:0 1px 3px #0002;
+.cnMotion input:checked {
+  background: var(--solid);
 }
-.cnMotion input:checked::before {transform:translateX(16px)}
-.cnLookActions {display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:4px 0 8px}
-.cnLookActions button {font-size:13px;min-height:32px;}
-.cnCustom {margin:6px 0 10px auto;max-width:320px}
-.cnTint {display:flex;gap:7px;align-items:center}
-#pilotModal .cnTint input[type=color] {width:36px;height:36px;padding:2px;background:var(--surface);cursor:pointer;flex:none}
-#pilotModal .cnTint input[type=text] {flex:1;min-width:0;width:100%;font:13px var(--mono);height:36px}
-#pilotModal .cnTint input[aria-invalid=true] {border-color:var(--refuted)}
-#pilotModal #cnTintError {display:block;margin-top:6px;color:var(--refuted)}
-.cnTint button {font-size:13px;white-space:nowrap;padding:6px;color:var(--blue)}
-.cnFavoriteList:not(:empty) {display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:12px 6px 3px}
-.cnFavoriteList button {width:22px;height:22px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 1px #7782}
-.cnFavoriteList [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
-.cnScroll[data-page=general]>.cnLine {min-height:54px}
-.cnScroll[data-page=general]>.cnLine:last-child {border-bottom:0}
-@media(max-width:520px) {
-  .cnLookRow {grid-template-columns:1fr;gap:7px}
-  .cnLookRow>span {font-size:13px;color:var(--sub)}
-  .cnLook .cnCustom {max-width:none}
-  .cnLook .cnPalettes button {font-size:11px}
+.cnMotion input::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0002;
 }
-@media(prefers-reduced-motion:no-preference){
-  .cnMotion input::before,.cnPalettes i {transition:transform .17s ease}
-  .cnPalettes button:hover i {transform:translateY(-2px)}
-  .cnCustom:not([hidden]),.cnLookActions:not([hidden]){animation:cnTintIn .16s ease-out}
-  @keyframes cnTintIn { from{opacity:0;transform:translateY(-3px)} }
+.cnMotion input:checked::before {
+  transform: translateX(16px);
 }
-@media(forced-colors:active){.cnScroll .cnMotion input {appearance:auto}}
+.cnLookActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+.cnLookActions button {
+  font-size: 13px;
+  min-height: 32px;
+}
+.cnCustom {
+  margin: 6px 0 10px auto;
+  max-width: 320px;
+}
+.cnTint {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+#pilotModal .cnTint input[type='color'] {
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  background: var(--surface);
+  cursor: pointer;
+  flex: none;
+}
+#pilotModal .cnTint input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font: 13px var(--mono);
+  height: 36px;
+}
+#pilotModal .cnTint input[aria-invalid='true'] {
+  border-color: var(--refuted);
+}
+#pilotModal #cnTintError {
+  display: block;
+  margin-top: 6px;
+  color: var(--refuted);
+}
+.cnTint button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 6px;
+  color: var(--blue);
+}
+.cnFavoriteList:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex-wrap: wrap;
+  padding: 12px 6px 3px;
+}
+.cnFavoriteList button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px #7782;
+}
+.cnFavoriteList [aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.cnScroll[data-page='general'] > .cnLine {
+  min-height: 54px;
+}
+.cnScroll[data-page='general'] > .cnLine:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 520px) {
+  .cnLookRow {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .cnLookRow > span {
+    font-size: 13px;
+    color: var(--sub);
+  }
+  .cnLook .cnCustom {
+    max-width: none;
+  }
+  .cnLook .cnPalettes button {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cnMotion input::before,
+  .cnPalettes i {
+    transition: transform 0.17s ease;
+  }
+  .cnPalettes button:hover i {
+    transform: translateY(-2px);
+  }
+  .cnCustom:not([hidden]),
+  .cnLookActions:not([hidden]) {
+    animation: cnTintIn 0.16s ease-out;
+  }
+  @keyframes cnTintIn {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+}
+@media (forced-colors: active) {
+  .cnScroll .cnMotion input {
+    appearance: auto;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .cnScroll .cnMotion span > small {
     display: none;

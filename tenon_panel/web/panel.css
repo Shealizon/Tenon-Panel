@@ -128,8 +128,6 @@ header {
   gap: 9px;
   justify-self: start;
 }
-.identity .tenonMark {color:#292a2d;flex:none}
-:root[data-theme='dark'] .identity .tenonMark {color:#e5e5e7}
 .identity > b {
   letter-spacing: -1.15px;
   font-size: 23px;

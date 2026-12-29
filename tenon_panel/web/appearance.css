@@ -117,3 +117,11 @@ mark {
 :root[data-theme='dark'] :is(img[src$='/lean.svg'], img[src$='/community.svg']) {
   filter: invert(1);
 }
+
+.tenonMark {
+  color: #292a2d;
+  flex: none;
+}
+:root[data-theme='dark'] .tenonMark {
+  color: #e5e5e7;
+}

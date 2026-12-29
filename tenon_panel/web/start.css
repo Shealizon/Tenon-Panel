@@ -597,8 +597,9 @@ a {
     font-size: 20px;
     gap: 5px;
   }
-  .brand img {
+  .brand .tenonMark {
     width: 27px;
+    height: 27px;
   }
   #local {
     display: none;

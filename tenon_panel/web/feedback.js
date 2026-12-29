@@ -12,8 +12,8 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
   button.title = title
   button.setAttribute('aria-label', title)
   button.setAttribute('aria-controls', 'feedbackPage')
-  button.setAttribute('aria-haspopup','dialog')
-  button.innerHTML = title + ic('next',16)
+  button.setAttribute('aria-haspopup', 'dialog')
+  button.innerHTML = title + ic('next', 16)
   const page = document.createElement('dialog')
   page.id = 'feedbackPage'
   page.hidden = true
@@ -22,7 +22,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
     <h1 id="feedbackTitle" tabindex="-1">${title}</h1>
     <div class="fbActionsMain"></div>
     <button type="button" class="primary" data-new>${ic('plus', 17)}${t('新建反馈', 'New issue')}</button>
-    <button type="button" class="icon" data-fb-back title="${t('关闭','Close')}" aria-label="${t('关闭','Close')}">${ic('close',18)}</button>
+    <button type="button" class="icon" data-fb-back title="${t('关闭', 'Close')}" aria-label="${t('关闭', 'Close')}">${ic('close', 18)}</button>
   </div><div class="fbBody"></div>`
   document.body.append(page)
   const scroll = page.querySelector('.fbBody')
@@ -65,6 +65,8 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
       origin = document.activeElement
       leave = park?.()
       document.body.dataset.feedbackPage = ''
+      // Keep the capture order aligned with the top layer above Settings.
+      document.body.append(page)
       page.hidden = false
       page.showModal()
       quick.sync()
@@ -302,7 +304,12 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         e.currentTarget.setAttribute('aria-expanded', String(!more.hidden))
       }
       const cancel = form.querySelector('[data-cancel]')
-      const attach = card ? editCapture(form, card, ic) : null
+      const attachment =
+        card ||
+        (creating && view().feedbackImages
+          ? draft?.attachment || { manual: true, fields: [], marks: [], allowImage: true }
+          : null)
+      const attach = attachment ? editCapture(form, attachment, ic) : null
       if (draft) {
         if (liveRevision !== item.revision) markStale(form)
         for (const [name, value] of draft.values) el(name).value = value
@@ -314,6 +321,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
           item,
           quote: Number(form.dataset.quote) || undefined,
           nonce,
+          attachment,
           values: [...new FormData(form)],
           more: !form.querySelector('.fbMore').hidden,
         })
@@ -435,12 +443,22 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         tags: t('标签', 'Tags'),
         links: t('关联', 'Links'),
       }
-      const events=updates.filter(e=>e.note || e.previous_status || Object.keys(e.changes||{}).length).reverse()
-      return events.map((e)=>{
-          const source=names[e.channel] || e.channel || ''
-          const author=e.author || source || t('用户','User')
-          const identity=e.author ? t(e.identity==='verified'?'已验证':'自述',e.identity==='verified'?'Verified':'Self-declared') : ''
-          const quote=e.id?`<button type="button" class="subtle" data-quote="${e.id}" title="${t('引用回复','Quote reply')} #${e.id}" aria-label="${t('引用回复','Quote reply')} #${e.id}">${ic('quote',15)}</button>`:''
+      const events = updates
+        .filter((e) => e.note || e.previous_status || Object.keys(e.changes || {}).length)
+        .reverse()
+      return events
+        .map((e) => {
+          const source = names[e.channel] || e.channel || ''
+          const author = e.author || source || t('用户', 'User')
+          const identity = e.author
+            ? t(
+                e.identity === 'verified' ? '已验证' : '自述',
+                e.identity === 'verified' ? 'Verified' : 'Self-declared',
+              )
+            : ''
+          const quote = e.id
+            ? `<button type="button" class="subtle" data-quote="${e.id}" title="${t('引用回复', 'Quote reply')} #${e.id}" aria-label="${t('引用回复', 'Quote reply')} #${e.id}">${ic('quote', 15)}</button>`
+            : ''
           const changes = Object.entries(e.changes || {})
             .map(
               ([k, [a, b]]) =>
@@ -449,22 +467,37 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
             .join('')
           const quoted = e.quote && updates.find((x) => x.id === e.quote)
           const transition = [
-            e.previous_status && e.previous_status !== e.status && (status[e.previous_status] || e.previous_status) + ' → ' + (status[e.status] || e.status),
-            e.previous_priority && e.previous_priority !== e.priority && e.previous_priority + ' → ' + e.priority,
-          ].filter(Boolean).join(' · ')
-          const edits=changes?`<button class="subtle" data-changes aria-expanded="false">${t('查看修改', 'View edits')}</button><div hidden>${changes}</div>`:''
-          const meta=`<strong title="${esc([author,identity,source].filter(Boolean).join(' · '))}">${esc(author)}</strong>${identity?`<span class="fbIdentity">${identity}</span>`:''}<time>${date(e.time)}</time>`
-          const summary=transition || (!e.note && !changes?t('更新了反馈','updated this issue'):'')
-          const event=summary || edits ? `<div class="fbChange"><i aria-hidden="true">${ic(transition?'history':'pencil',14)}</i><div>${e.note?'':meta} ${esc(summary)} ${edits}</div></div>`:''
+            e.previous_status &&
+              e.previous_status !== e.status &&
+              (status[e.previous_status] || e.previous_status) + ' → ' + (status[e.status] || e.status),
+            e.previous_priority &&
+              e.previous_priority !== e.priority &&
+              e.previous_priority + ' → ' + e.priority,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+          const edits = changes
+            ? `<button class="subtle" data-changes aria-expanded="false">${t('查看修改', 'View edits')}</button><div hidden>${changes}</div>`
+            : ''
+          const meta = `<strong title="${esc([author, identity, source].filter(Boolean).join(' · '))}">${esc(author)}</strong>${identity ? `<span class="fbIdentity">${identity}</span>` : ''}<time>${date(e.time)}</time>`
+          const summary = transition || (!e.note && !changes ? t('更新了反馈', 'updated this issue') : '')
+          const event =
+            summary || edits
+              ? `<div class="fbChange"><i aria-hidden="true">${ic(transition ? 'history' : 'pencil', 14)}</i><div>${e.note ? '' : meta} ${esc(summary)} ${edits}</div></div>`
+              : ''
           return `<div class="fbEvent">
-            ${e.note || quoted?`<div class="fbComment">
+            ${
+              e.note || quoted
+                ? `<div class="fbComment">
               <span aria-hidden="true" class="fbAvatar">${esc(Array.from(author.trim())[0] || '·')}</span>
               <div class="fbCommentHead">${meta}${quote}</div>
               <div class="fbCommentBody">
                 ${quoted ? `<blockquote>#${quoted.id} ${esc(quoted.note || (!quoted.previous_status && title) || status[quoted.status] || '')}</blockquote>` : ''}
-                ${e.note?`<p>${esc(e.note)}</p>`:''}
+                ${e.note ? `<p>${esc(e.note)}</p>` : ''}
               </div>
-            </div>`:''}
+            </div>`
+                : ''
+            }
             ${event}</div>`
         })
         .join('')
@@ -487,24 +520,31 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
       context.textContent = [status[result.status], result.title || row.title].filter(Boolean).join(' · ')
       context.title = context.textContent
       const badge = results.querySelector('[aria-current="true"] .fbStatus')
-      if (badge) badge.dataset.state = result.status
-      if (badge) badge.textContent = status[result.status] || ''
+      if (badge) {
+        badge.dataset.state = result.status
+        badge.textContent = status[result.status] || ''
+      }
       const pictures = Array.from(
         { length: result.images },
         (_, i) =>
           `<button type="button"><img loading="lazy" alt="${t('截图', 'Screenshot')} ${i + 1}" src="${base}/${row.id}/${i}.png"></button>`,
       ).join('')
-      const opener=result.updates.find(e=>!e.previous_status && !e.note && !Object.keys(e.changes||{}).length)
-      const author=opener?.author || ({doctor:'Doctor',pilot:'Pilot',assessment:t('评估','Assessment')})[row.source] || t('用户','User')
-      const replies=result.updates.filter(e=>e.note).length
+      const opener = result.updates.find(
+        (e) => !e.previous_status && !e.note && !Object.keys(e.changes || {}).length,
+      )
+      const author =
+        opener?.author ||
+        { doctor: 'Doctor', pilot: 'Pilot', assessment: t('评估', 'Assessment') }[row.source] ||
+        t('用户', 'User')
+      const replies = result.updates.filter((e) => e.note).length
       box.innerHTML = `<h4>${esc(result.title || row.title)}</h4>
         <div class="fbByline"><strong class="fbStatus" data-state="${esc(result.status)}">${esc(status[result.status] || '')}</strong>
         <span>${esc(result.priority || row.priority || '')}</span>
-        <span>${ic('chat',14)} ${replies} ${t('条回复',replies===1?'reply':'replies')}</span></div>
+        <span>${ic('chat', 14)} ${replies} ${t('条回复', replies === 1 ? 'reply' : 'replies')}</span></div>
         <div class="fbThread"><div class="fbComment fbOriginal">
-        <span class="fbAvatar" aria-hidden="true">${ic('person',17)}</span>
+        <span class="fbAvatar" aria-hidden="true">${ic('person', 17)}</span>
         <div class="fbCommentHead"><strong>${esc(author)}</strong><time>${date(row.created)}</time>
-          ${opener?.id ? `<button class="subtle" data-quote="${opener.id}" title="${t('引用原帖','Quote issue')}" aria-label="${t('引用原帖','Quote issue')}">${ic('quote',15)}</button>` : ''}
+          ${opener?.id ? `<button class="subtle" data-quote="${opener.id}" title="${t('引用原帖', 'Quote issue')}" aria-label="${t('引用原帖', 'Quote issue')}">${ic('quote', 15)}</button>` : ''}
         </div><div class="fbCommentBody">
         <p>${esc(result.detail)}</p>
         ${result.evidence && result.evidence !== result.detail ? `<p><b>${t('依据', 'Evidence')}</b> ${esc(result.evidence)}</p>` : ''}
@@ -513,14 +553,15 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         ${result.tags?.length || result.links?.length ? `<p>${esc([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])].join('  ·  '))}</p>` : ''}
         </div></div>
         ${timeline(result.updates, result.title || row.title)}</div>
-        <div class="fbEditor"><button class="subtle" data-reply>${ic('chat',16)} ${t('回复或编辑', 'Reply or edit')}</button></div>`
+        <div class="fbEditor"><button class="subtle" data-reply>${ic('chat', 16)} ${t('回复或编辑', 'Reply or edit')}</button></div>`
       box.classList.add('fbEnter')
-      const events=Array.from(box.querySelectorAll('.fbEvent'))
-      const activity=events.findLast(e=>e.querySelector('.fbComment')) || events.at(-1)
+      const events = Array.from(box.querySelectorAll('.fbEvent'))
+      const activity = events.findLast((e) => e.querySelector('.fbComment')) || events.at(-1)
+      latest.textContent = replies ? t('最新回复', 'Latest reply') : t('最新动态', 'Latest')
       latest.hidden = !activity
-      if(activity){
-        activity.tabIndex=-1
-        activity.dataset.latestEvent=''
+      if (activity) {
+        activity.tabIndex = -1
+        activity.dataset.latestEvent = ''
       }
       const editor = box.querySelector('.fbEditor')
       if (feedbackDrafts.has(row.id)) edit(editor, row, result)

@@ -38,7 +38,7 @@ const palettes = {
   pine: t('松青', 'Pine'),
   iris: t('紫藤', 'Iris'),
   clay: t('陶红', 'Clay'),
-  custom: t('自定义','Custom'),
+  custom: t('自定义', 'Custom'),
 }
 const parentPage = { defaults: 'connections', components: 'environment' }
 const locationsTitle = t('安装位置与占用', 'Tool storage')
@@ -163,10 +163,10 @@ export async function connectionSettings({
           ? t('编辑连接', 'Edit connection')
           : t('添加连接', 'Add connection')
       : tab === 'components'
-          ? locationsTitle
-          : tab === 'defaults'
-            ? t('模型分配', 'Model defaults')
-            : pages[tab][1]
+        ? locationsTitle
+        : tab === 'defaults'
+          ? t('模型分配', 'Model defaults')
+          : pages[tab][1]
     scroll.dataset.page = editing ? 'edit' : tab
     scroll.scrollTop = 0
     foot.innerHTML = '<small role="status"></small>'
@@ -218,114 +218,150 @@ export async function connectionSettings({
     }
   }
   function appearance(section) {
-    const prefs=window.tenonAppearance
-    let draft=prefs.current()
-    const custom=typeof prefs.color==='function'
-    const group=(name,label,choices)=>`<div class="cnLookRow" role="group" aria-labelledby="cn-${name}">
+    const prefs = window.tenonAppearance
+    let draft = prefs.current()
+    const custom = typeof prefs.color === 'function'
+    const group = (name, label, choices) => `<div class="cnLookRow" role="group" aria-labelledby="cn-${name}">
       <span id="cn-${name}">${label}</span>
-      <div class="${name==='mode'?'cnModes':'cnPalettes'}">
-        ${Object.entries(choices).filter(([id])=>id!=='custom'||custom).map(([id,text])=>
-          `<button type="button" data-${name}="${id}" title="${text}">${name==='palette'?`<i>${ic('tick',14)}</i>`:''}${text}</button>`).join('')}
+      <div class="${name === 'mode' ? 'cnModes' : 'cnPalettes'}">
+        ${Object.entries(choices)
+          .filter(([id]) => id !== 'custom' || custom)
+          .map(
+            ([id, text]) =>
+              `<button type="button" data-${name}="${id}" title="${text}">${name === 'palette' ? `<i>${ic('tick', 14)}</i>` : ''}${text}</button>`,
+          )
+          .join('')}
       </div></div>`
-    section.innerHTML=`<h4 tabindex="-1" id="cnLookTitle">${appearanceTitle}</h4>
-      ${group('mode',t('明暗模式','Mode'),modes)}
-      ${group('palette',t('主题色','Color'),palettes)}
+    section.innerHTML = `<h4 tabindex="-1" id="cnLookTitle">${appearanceTitle}</h4>
+      ${group('mode', t('明暗模式', 'Mode'), modes)}
+      ${group('palette', t('主题色', 'Color'), palettes)}
       <div class="cnCustom" hidden>
         <div class="cnTint">
-          <input type="color" aria-label="${t('选择主色','Choose accent color')}">
-          <input type="text" spellcheck="false" autocomplete="off" maxlength="36" placeholder="HEX / RGB" aria-label="${t('HEX 或 RGB 色值','HEX or RGB color')}" aria-describedby="cnTintError">
+          <input type="color" aria-label="${t('选择主色', 'Choose accent color')}">
+          <input type="text" spellcheck="false" autocomplete="off" maxlength="36" placeholder="HEX / RGB" aria-label="${t('HEX 或 RGB 色值', 'HEX or RGB color')}" aria-describedby="cnTintError">
           <button type="button" class="subtle" data-favorite></button>
         </div>
-        <small id="cnTintError" role="alert" hidden>${t('请输入有效色值，如 #4169E1 或 rgb(65, 105, 225)。','Enter a color such as #4169E1 or rgb(65, 105, 225).')}</small>
-        <div class="cnFavoriteList" role="group" aria-label="${t('常用色','Favorite colors')}"></div>
+        <small id="cnTintError" role="alert" hidden>${t('请输入有效色值，如 #4169E1 或 rgb(65, 105, 225)。', 'Enter a color such as #4169E1 or rgb(65, 105, 225).')}</small>
+        <div class="cnFavoriteList" role="group" aria-label="${t('常用色', 'Favorite colors')}"></div>
       </div>
-      <label class="cnLine cnMotion"><span>${t('首页动效','Home animation')}<small>${t('已按系统设置减少动态效果','Reduced motion is on')}</small></span><input type="checkbox"></label>`
-    const get=q=>section.querySelector(q)
-    const panel=get('.cnCustom'), picker=get('input[type=color]'), input=get('input[type=text]'), star=get('[data-favorite]'), favorites=get('.cnFavoriteList'),hint=get('#cnTintError')
-    const choices=section.querySelectorAll('[data-mode], [data-palette]')
-    const motion=get('.cnMotion input')
-    const actions=document.createElement('div')
-    actions.className='cnLookActions'
-    actions.innerHTML=`<button class="secondary" type="button">${t('取消','Cancel')}</button>
-       <button class="primary" type="button">${t('保存','Save')}</button>`
+      <label class="cnLine cnMotion"><span>${t('首页动效', 'Home animation')}<small>${t('已按系统设置减少动态效果', 'Reduced motion is on')}</small></span><input type="checkbox"></label>`
+    const get = (q) => section.querySelector(q)
+    const panel = get('.cnCustom'),
+      picker = get('input[type=color]'),
+      input = get('input[type=text]'),
+      star = get('[data-favorite]'),
+      favorites = get('.cnFavoriteList'),
+      hint = get('#cnTintError')
+    const choices = section.querySelectorAll('[data-mode], [data-palette]')
+    const motion = get('.cnMotion input')
+    const actions = document.createElement('div')
+    actions.className = 'cnLookActions'
+    actions.innerHTML = `<button class="secondary" type="button">${t('取消', 'Cancel')}</button>
+       <button class="primary" type="button">${t('保存', 'Save')}</button>`
     section.append(actions)
-    const [cancel,save]=actions.querySelectorAll('button')
-    let dirty=false
-    function update(typing=false){
-      const customized=draft.palette==='custom'
-      const invalid=typing&&!prefs.color(input.value)
-      panel.hidden=!customized
-      hint.hidden=!invalid
-      input.setAttribute('aria-invalid',String(invalid))
-      if(custom){
-        if(!typing)input.value=draft.custom.toUpperCase()
-        picker.value=draft.custom
-        star.disabled=invalid
-        const has=draft.favorites.includes(draft.custom)
-        star.textContent=has?t('移除常用','Remove'):t('加入常用','Add favorite')
-        star.setAttribute('aria-pressed',String(has))
-        get('[data-palette=custom]').style.setProperty('--tint',draft.custom)
-        if(favorites.dataset.values!==draft.favorites.join(',')){
-          favorites.dataset.values=draft.favorites.join(',')
-          favorites.replaceChildren(...draft.favorites.map(color=>{
-            const b=document.createElement('button')
-            b.type='button'
-            b.title=color.toUpperCase()
-            b.style.backgroundColor=color
-            b.setAttribute('aria-label',b.title)
-            b.onclick=()=>{draft.custom=color;update()}
-            return b
-          }))
+    const [cancel, save] = actions.querySelectorAll('button')
+    let dirty = false
+    function update(typing = false) {
+      const customized = draft.palette === 'custom'
+      const invalid = typing && !prefs.color(input.value)
+      panel.hidden = !customized
+      hint.hidden = !invalid
+      input.setAttribute('aria-invalid', String(invalid))
+      if (custom) {
+        if (!typing) input.value = draft.custom.toUpperCase()
+        picker.value = draft.custom
+        star.disabled = invalid
+        const has = draft.favorites.includes(draft.custom)
+        star.textContent = has ? t('移除常用', 'Remove') : t('加入常用', 'Add favorite')
+        star.setAttribute('aria-pressed', String(has))
+        get('[data-palette=custom]').style.setProperty('--tint', draft.custom)
+        if (favorites.dataset.values !== draft.favorites.join(',')) {
+          favorites.dataset.values = draft.favorites.join(',')
+          favorites.replaceChildren(
+            ...draft.favorites.map((color) => {
+              const b = document.createElement('button')
+              b.type = 'button'
+              b.title = color.toUpperCase()
+              b.style.backgroundColor = color
+              b.setAttribute('aria-label', b.title)
+              b.onclick = () => {
+                draft.custom = color
+                update()
+              }
+              return b
+            }),
+          )
         }
-        for(const b of favorites.children)b.setAttribute('aria-pressed',String(b.title===draft.custom.toUpperCase()))
+        for (const b of favorites.children)
+          b.setAttribute('aria-pressed', String(b.title === draft.custom.toUpperCase()))
       }
-      for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.mode===draft.mode || b.dataset.palette===draft.palette))
-      motion.checked=draft.motion
-      dirty=JSON.stringify(draft)!==JSON.stringify(prefs.current())
-      prefs.preview(dirty?draft:null)
-      actions.hidden=!dirty&&!invalid
-      save.disabled=invalid||!dirty
-      saved.textContent=dirty?t('预览中','Preview'):''
-      error.textContent=''
+      for (const b of choices)
+        b.setAttribute(
+          'aria-pressed',
+          String(b.dataset.mode === draft.mode || b.dataset.palette === draft.palette),
+        )
+      motion.checked = draft.motion
+      dirty = JSON.stringify(draft) !== JSON.stringify(prefs.current())
+      prefs.preview(dirty ? draft : null)
+      actions.hidden = !dirty && !invalid
+      save.disabled = invalid || !dirty
+      saved.textContent = dirty ? t('预览中', 'Preview') : ''
+      error.textContent = ''
     }
-    for(const b of choices)b.onclick=()=>{
-      if(b.dataset.mode)draft.mode=b.dataset.mode
-      else draft.palette=b.dataset.palette
+    for (const b of choices)
+      b.onclick = () => {
+        if (b.dataset.mode) draft.mode = b.dataset.mode
+        else draft.palette = b.dataset.palette
+        update()
+      }
+    motion.onchange = () => {
+      draft.motion = motion.checked
       update()
     }
-    motion.onchange=()=>{draft.motion=motion.checked;update()}
-    picker.oninput=()=>{draft.custom=picker.value;update()}
-    input.oninput=()=>{
-      const value=prefs.color(input.value)
-      if(value) draft.custom=value
+    picker.oninput = () => {
+      draft.custom = picker.value
+      update()
+    }
+    input.oninput = () => {
+      const value = prefs.color(input.value)
+      if (value) draft.custom = value
       update(true)
     }
-    star.onclick=()=>{
-      draft.favorites=draft.favorites.includes(draft.custom)?
-        draft.favorites.filter(v=>v!==draft.custom):[...draft.favorites,draft.custom]
+    star.onclick = () => {
+      draft.favorites = draft.favorites.includes(draft.custom)
+        ? draft.favorites.filter((v) => v !== draft.custom)
+        : [...draft.favorites, draft.custom]
       update()
     }
-    cancel.onclick=()=>{draft=prefs.current();update();get('h4').focus({preventScroll:true})}
-    save.onclick=()=>{
-      try{prefs.save(draft)}
-      catch{
-        error.textContent=t('无法保存外观，请允许本地存储或取消预览。','Allow local storage to save, or cancel the preview.')
+    cancel.onclick = () => {
+      draft = prefs.current()
+      update()
+      get('h4').focus({ preventScroll: true })
+    }
+    save.onclick = () => {
+      try {
+        prefs.save(draft)
+      } catch {
+        error.textContent = t(
+          '无法保存外观，请允许本地存储或取消预览。',
+          'Allow local storage to save, or cancel the preview.',
+        )
         return
       }
       update()
-      saved.textContent=t('已保存','Saved')
-      get('h4').focus({preventScroll:true})
+      saved.textContent = t('已保存', 'Saved')
+      get('h4').focus({ preventScroll: true })
     }
-    refreshAppearance=()=>{
-      if(!dirty && hint.hidden)draft=prefs.current()
+    refreshAppearance = () => {
+      if (!dirty && hint.hidden) draft = prefs.current()
       update(!hint.hidden)
     }
     update()
   }
   async function general() {
-    scroll.innerHTML=`<div class="cnLine cnLanguage"><span>${t('语言','Language')}<small>${t('界面和新项目','Interface and new projects')}</small></span></div>
-      ${window.tenonAppearance?'<section class="cnLook" aria-labelledby="cnLookTitle"></section>':''}
-      <button class="cnLine" data-tg="manage">${t('示例项目','Examples')}${ic('next',16)}</button>`
+    scroll.innerHTML = `<div class="cnLine cnLanguage"><span>${t('语言', 'Language')}<small>${t('界面和新项目', 'Interface and new projects')}</small></span></div>
+      ${window.tenonAppearance ? '<section class="cnLook" aria-labelledby="cnLookTitle"></section>' : ''}
+      <button class="cnLine" data-tg="manage">${t('示例项目', 'Examples')}${ic('next', 16)}</button>`
     if (lang) find('.cnLanguage').append(lang)
     if (window.tenonAppearance) appearance(find('.cnLook'))
     if (feedbackButton) scroll.append(feedbackButton)
@@ -1313,7 +1349,7 @@ export async function connectionSettings({
   } else if (initialPage && initialPage !== 'components') {
     showList(false)
     render(initialPage === 'appearance' ? 'general' : initialPage)
-    if(initialPage==='appearance' && find('#cnLookTitle'))find('#cnLookTitle').focus()
+    if (initialPage === 'appearance' && find('#cnLookTitle')) find('#cnLookTitle').focus()
     else title.focus()
   } else if (!compact.matches) render('general')
 }

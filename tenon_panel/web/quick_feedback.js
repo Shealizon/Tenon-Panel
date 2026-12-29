@@ -197,8 +197,11 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     take()
   }
   button.onclick = () => {
-    if (held) {held=false;return}
-    button.focus({preventScroll:true})
+    if (held) {
+      held = false
+      return
+    }
+    button.focus({ preventScroll: true })
     open()
   }
   button.onpointerdown = (e) => {
@@ -267,7 +270,7 @@ export function editCapture(form, card, ic) {
   wrap.className = 'fbEvidence'
   const controls = form.querySelector('.fbActions')
   controls.querySelector('[type=submit]').textContent = t('确认提交', 'Confirm')
-  controls.querySelector('[data-cancel]').textContent = t('删除草稿', 'Discard')
+  if (!card.manual) controls.querySelector('[data-cancel]').textContent = t('删除草稿', 'Discard')
   const details = document.createElement('details')
   const summary = document.createElement('summary')
   details.append(summary)
@@ -296,44 +299,51 @@ export function editCapture(form, card, ic) {
   picture.className = 'fbPicture'
   const note = document.createElement('p')
   note.className = 'fbHint'
-  wrap.append(picture, details, note)
+  wrap.append(picture)
+  if (card.fields.length) wrap.append(details)
+  wrap.append(note)
   form.querySelector('[data-more]').before(wrap)
+  let decoding = false
   let preview,
     start,
     mode = 'outline'
   const tools = (label, cmd) => `<button type="button" data-mark="${cmd}" class="subtle">${label}</button>`
   function show() {
     picture.replaceChildren()
+    note.hidden = card.manual && !card.image
     note.textContent = t(
       '仅提交勾选的参数与预览中的图片。',
       'Only checked fields and the previewed image will be sent.',
     )
     if (!card.image) {
       preview = null
-      picture.textContent = card.removed
-        ? t('图片已移除', 'Image removed')
-        : card.allowImage
-          ? t('没能生成快照，仍可发送现场参数。', 'No snapshot. You can still send context.')
-          : t('本版本仅支持现场参数。', 'This version supports context only.')
+      picture.textContent = card.manual
+        ? ''
+        : card.removed
+          ? t('图片已移除', 'Image removed')
+          : card.allowImage
+            ? t('没能生成快照，仍可发送现场参数。', 'No snapshot. You can still send context.')
+            : t('本版本仅支持现场参数。', 'This version supports context only.')
       if (card.allowImage) pasteOption()
       return
     }
     const label = card.pasted ? t('粘贴图片', 'Pasted image') : t('现场预览', 'Preview')
     picture.innerHTML = `<div class="fbCaption"><b>${label}</b>
-      ${tools(card.pasted?t('全图马赛克','Pixelate all'):t('一键脱敏','Redact'),'auto')}
-      ${tools(t('马赛克','Pixelate'),'pixelate')}${tools(t('框选', 'Outline'), 'outline')}${tools(t('遮挡', 'Mask'), 'mask')}${tools(t('撤销', 'Undo'), 'undo')}
+      ${tools(card.pasted ? t('全图马赛克', 'Pixelate all') : t('一键脱敏', 'Redact'), 'auto')}
+      ${tools(t('马赛克', 'Pixelate'), 'pixelate')}${tools(t('框选', 'Outline'), 'outline')}${tools(t('遮挡', 'Mask'), 'mask')}${tools(t('撤销', 'Undo'), 'undo')}
       <button type="button" class="icon" data-mark="remove" aria-label="${t('移除图片', 'Remove image')}" title="${t('移除图片', 'Remove image')}">${ic('trash', 16)}</button></div>`
     const by = (k) => picture.querySelector('[data-mark=' + k + ']')
     const choose = (key) => {
       mode = key
-      for (const k of ['outline', 'mask','pixelate']) by(k).setAttribute('aria-pressed', String(mode === k))
+      for (const k of ['outline', 'mask', 'pixelate']) by(k).setAttribute('aria-pressed', String(mode === k))
     }
-    for (const k of ['outline', 'mask','pixelate']) by(k).onclick = () => choose(k)
+    for (const k of ['outline', 'mask', 'pixelate']) by(k).onclick = () => choose(k)
     choose(mode)
     by('remove').onclick = () => {
       card.image = card.redacted = null
       card.marks = []
       card.removed = true
+      form.oninput?.()
       start = null
       show()
     }
@@ -343,38 +353,46 @@ export function editCapture(form, card, ic) {
     preview.setAttribute('aria-label', t('拖动以标注截图', 'Drag to annotate the snapshot'))
     const ctx = preview.getContext('2d')
     const tiles = document.createElement('canvas')
-    function pixelate(x,y,w,h) {
-      if(!w || !h) return
-      const size=Math.max(12,Math.round(preview.width/85))
-      tiles.width=Math.max(1,Math.floor(w/size))
-      tiles.height=Math.max(1,Math.floor(h/size))
-      const small=tiles.getContext('2d')
-      small.imageSmoothingQuality='high'
-      small.drawImage(preview,x,y,w,h,0,0,tiles.width,tiles.height)
+    function pixelate(x, y, w, h) {
+      if (!w || !h) return
+      const size = Math.max(12, Math.round(preview.width / 85))
+      tiles.width = Math.max(1, Math.floor(w / size))
+      tiles.height = Math.max(1, Math.floor(h / size))
+      const small = tiles.getContext('2d')
+      small.imageSmoothingQuality = 'high'
+      small.drawImage(preview, x, y, w, h, 0, 0, tiles.width, tiles.height)
       ctx.save()
-      ctx.imageSmoothingEnabled=false
-      ctx.drawImage(tiles,x,y,w,h)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(tiles, x, y, w, h)
       ctx.restore()
     }
-    const automatic=()=>card.marks.filter(([k])=>k==='auto').length%2===1
-    by('auto').onclick=()=>{
-      if(card.marks.length<100)card.marks.push(['auto'])
+    const automatic = () => card.marks.filter(([k]) => k === 'auto').length % 2 === 1
+    by('auto').onclick = () => {
+      if (card.marks.length < 100) card.marks.push(['auto'])
       redraw()
     }
     function redraw(temp) {
-      const auto=automatic()
+      const auto = automatic()
       ctx.drawImage(auto && card.redacted ? card.redacted : card.image, 0, 0)
-      if(auto && card.pasted)pixelate(0,0,preview.width,preview.height)
-      by('auto').setAttribute('aria-pressed',String(auto))
-      by('auto').disabled=card.marks.length>=100
-      note.textContent=auto
-        ? t('请核对预览，敏感内容可用实色遮挡。','Review the preview. Use a solid mask for sensitive areas.')
-        :t('保留可见文字。确认后仅提交预览图和勾选的参数。','Visible text is included. Only the confirmed preview and checked fields are sent.')
+      if (auto && card.pasted) pixelate(0, 0, preview.width, preview.height)
+      by('auto').setAttribute('aria-pressed', String(auto))
+      by('auto').disabled = card.marks.length >= 100
+      note.textContent = auto
+        ? t('请核对预览，敏感内容可用实色遮挡。', 'Review the preview. Use a solid mask for sensitive areas.')
+        : card.pasted
+          ? t(
+              '请检查图片并遮挡隐私。只会提交确认后的预览图。',
+              'Review the image and hide private areas. Only the confirmed preview will be sent.',
+            )
+          : t(
+              '保留可见文字。确认后仅提交预览图和勾选的参数。',
+              'Visible text is included. Only the confirmed preview and checked fields are sent.',
+            )
       ctx.strokeStyle = '#ed4c36'
       ctx.lineWidth = Math.max(2, Math.round(preview.width / 360))
       for (const [kind, x, y, w, h] of temp ? [...card.marks, temp] : card.marks) {
-        if(kind==='auto')continue
-        if(kind==='pixelate')pixelate(x,y,w,h)
+        if (kind === 'auto') continue
+        if (kind === 'pixelate') pixelate(x, y, w, h)
         else if (kind === 'mask') {
           ctx.fillStyle = '#273143'
           ctx.fillRect(x, y, w, h)
@@ -385,8 +403,11 @@ export function editCapture(form, card, ic) {
     const point = (event) => {
       const r = preview.getBoundingClientRect()
       return [
-        Math.max(0,Math.min(preview.width,Math.round(((event.clientX - r.x) * preview.width) / r.width))),
-        Math.max(0,Math.min(preview.height,Math.round(((event.clientY - r.y) * preview.height) / r.height))),
+        Math.max(0, Math.min(preview.width, Math.round(((event.clientX - r.x) * preview.width) / r.width))),
+        Math.max(
+          0,
+          Math.min(preview.height, Math.round(((event.clientY - r.y) * preview.height) / r.height)),
+        ),
       ]
     }
     function rect(e) {
@@ -433,14 +454,26 @@ export function editCapture(form, card, ic) {
     const area = document.createElement('button')
     area.className = 'subtle'
     area.type = 'button'
-    area.textContent = t('粘贴图片', 'Paste image')
-    area.onclick = () => {
-      area.textContent = t('请在此粘贴 PNG（需手动遮挡）', 'Paste PNG here. Mask private areas manually.')
-      area.focus()
+    const fileInput = document.createElement('input')
+    fileInput.type = 'file'
+    fileInput.hidden = true
+    fileInput.accept = 'image/png'
+    area.innerHTML = ic('attach', 15) + t('添加或粘贴 PNG', 'Add or paste PNG')
+    area.onclick = () => fileInput.click()
+    fileInput.onchange = () => {
+      const file = fileInput.files?.[0]
+      fileInput.value = ''
+      if (file) load(file)
     }
-    area.onpaste = async (e) => {
-      e.preventDefault()
+    form.onpaste = (e) => {
       const file = e.clipboardData?.files[0]
+      if (!file || card.image || !area.isConnected) return
+      e.preventDefault()
+      load(file)
+    }
+    async function load(file) {
+      if (decoding) return
+      decoding = true
       try {
         if (!file || file.type !== 'image/png' || file.size > 4 * 1024 * 1024) throw Error()
         const image = await createImageBitmap(file)
@@ -456,23 +489,27 @@ export function editCapture(form, card, ic) {
           ctx.drawImage(image, 0, 0, base.width, base.height)
           card.image = base
           card.pasted = true
-          card.delay = Date.now() - card.time.getTime()
+          if (card.time) card.delay = Date.now() - card.time.getTime()
+          form.oninput?.()
           show()
         } finally {
           image.close()
         }
       } catch {
         area.textContent = t('请粘贴 4 MiB 以内的 PNG', 'Paste a PNG up to 4 MiB')
+      } finally {
+        decoding = false
       }
     }
-    picture.append(area)
+    picture.append(area, fileInput)
   }
   show()
   return async (post, base, body) => {
     if (!body.title || !body.detail) throw Error(t('请填写标题和问题描述', 'Enter a title and description'))
+    if (decoding) throw Error(t('图片仍在读取中。', 'Image is still loading.'))
     if (start) throw Error(t('请先完成标注', 'Finish the annotation first'))
     const evidence = card.fields.filter((x) => x.include).map((x) => x.label + '　' + x.value)
-    if (preview && card.pasted && card.fields.find((f) => f.name === 'time').include)
+    if (preview && card.pasted && card.fields.find((f) => f.name === 'time')?.include)
       evidence.push(t('粘贴时间差 ', 'Paste offset ') + card.delay + ' ms')
     if (evidence.length) body.evidence = [body.evidence, ...evidence].filter(Boolean).join('\n')
     if ((body.evidence || '').length > 32768)
