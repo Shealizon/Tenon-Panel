@@ -17,6 +17,10 @@ tenon-panel
 
 Check your environment in Settings before verifying a proof. Verification requires Lean 4. Downloading a missing toolchain or Mathlib requires network access.
 
+## Apple silicon
+
+Download `Tenon-0.23.0-macOS-arm64.zip` and compare the output of `shasum -a 256 Tenon-0.23.0-macOS-arm64.zip` with `SHA256SUMS` on the release page. Extract it with Finder to preserve executable modes and symlinks. This build uses an ad hoc signature and has no Apple notarization. If macOS blocks it, use the Python installation above or the offline bundle below. Keep your macOS security settings in place.
+
 ## Windows
 
 Extract the full native kit and run **Start.cmd** on Windows 10/11 x64 with 64-bit Python 3.12+. The two local wheels run in a dedicated user environment. [Windows checks and upgrade guide](Windows.md)
@@ -56,7 +60,7 @@ brew install shealizon/tenon-local/tenon
 tenon
 ```
 
-If Homebrew requests trust, review the formula first and follow the instructions it prints. The public tap name is reserved for a future release. Keep this directory in place while using the local tap.
+If Homebrew requests trust, review the formula first and follow the instructions it prints. Tenon 0.23.0 is distributed via GitHub and PyPI. These archives omit the Homebrew tap. Keep this directory in place while using the local tap.
 
 ## Reopen, stop or update
 

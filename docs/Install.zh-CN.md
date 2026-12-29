@@ -17,6 +17,10 @@ tenon-panel
 
 首次核验证明需要 Lean 4。请在设置中检查环境。下载缺少的工具链或 Mathlib 需要联网。
 
+## Apple 芯片 Mac
+
+下载 `Tenon-0.23.0-macOS-arm64.zip`，用 `shasum -a 256 Tenon-0.23.0-macOS-arm64.zip` 核对发行页 `SHA256SUMS` 中的值。用访达解压以保留可执行权限和符号链接。本次应用使用临时签名，未经 Apple 公证。如果系统阻止打开，建议使用上面的 Python 安装方式，或使用本页的离线安装包。保留 macOS 的安全设置。
+
 ## Windows
 
 在 Windows 10/11 x64 上安装 64 位 Python 3.12 或更新版本。完整解压 Windows 包后双击 **Start.cmd**。两份本地 wheel 会装入单独的用户环境。[Windows 验收与升级说明](Windows.md)
@@ -56,7 +60,7 @@ brew install shealizon/tenon-local/tenon
 tenon
 ```
 
-如果 Homebrew 要求确认信任，请核对配方后按终端提示操作。公开安装源将在正式发布时启用。使用本地安装源期间，请保留原目录。
+如果 Homebrew 要求确认信任，请核对配方后按终端提示操作。0.23.0 通过 GitHub 和 PyPI 分发，此次发行包不含 Homebrew 安装源。使用本地安装源期间，请保留原目录。
 
 ## 重开、关闭与升级
 
