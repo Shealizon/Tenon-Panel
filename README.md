@@ -14,9 +14,22 @@
 
 The timeline distinguishes a pending edit, a saved draft and a verified result. Replay follows the selected event, including earlier assignments and changes of route. The graph shows which dependencies have current evidence. On Windows the installer checks that the launcher, wheels and loaded Core match.
 
+Open **Settings → My feedback** to review discussions and replies. Right-click **Settings** to capture the panel. Annotate the screenshot, mask sensitive content and check the attachments before submitting. Reloading the tab clears quick feedback drafts. Expand the composer to edit longer messages.
+
 Use the matching 0.23.0 Core. To build both wheels and the Windows kit from source, follow the [package instructions](docs/Install.md#build-the-python-packages).
 
 ## Installation
+
+[Download the Windows kit, Apple silicon app or offline installer](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0). Before upgrading, pause active work, close the old panel and back up the workspace. Keep the previous version for recovery.
+
+**Install from PyPI.** Run these commands in a new, activated Python virtual environment to install both [Panel](https://pypi.org/project/tenon-panel/0.23.0/) and [Core](https://pypi.org/project/tenon-lean/0.23.0/). For the CLI alone, install `tenon-lean==0.23.0`.
+
+```sh
+python -m pip install "tenon-panel[core]==0.23.0"
+tenon-panel
+```
+
+Check your environment in Settings before verifying a proof. Verification requires Lean 4. Downloading a missing toolchain or Mathlib requires network access.
 
 **With Codex.** Send this request to an agent that can use your terminal.
 

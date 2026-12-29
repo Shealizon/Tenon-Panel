@@ -20,6 +20,36 @@ PANEL = Path(__file__).resolve().parents[1]
 DEFAULT_EPOCH = "1781654400"
 
 
+def normalize_wheel(wheel, epoch):
+    """Normalize archive headers, leaving all installed bytes and RECORD intact.
+
+    Setuptools inherits the build directory's file modes. Identical packages
+    built with different umasks must still match the same installer digest.
+    Only call this on fresh, unsigned build output.
+    """
+    stamp = time.gmtime(max(int(epoch), 315532800))[:6]
+    with TemporaryDirectory(dir=wheel.parent) as work:
+        output = Path(work) / wheel.name
+        with ZipFile(wheel) as src, ZipFile(output, "x", ZIP_DEFLATED) as dst:
+            seen = set()
+            for item in src.infolist():
+                name = item.filename
+                if (
+                    name in seen
+                    or "\\" in name
+                    or any(part in ("", ".", "..") for part in name.split("/"))
+                    or (item.external_attr >> 16) & 0o170000 not in (0, 0o100000)
+                ):
+                    raise ValueError(f"Unexpected wheel entry: {name}")
+                seen.add(name)
+                entry = ZipInfo(name, stamp)
+                entry.create_system = 3
+                # Tenon exposes scripts through entry points. It ships no executable payload.
+                entry.external_attr = 0o100644 << 16
+                dst.writestr(entry, src.read(item), compress_type=ZIP_DEFLATED)
+        output.replace(wheel)
+
+
 def verify_package(folder, name):
     (wheel,) = folder.glob(f"{name}-*-py3-none-any.whl")
     version = wheel.name.split("-")[1]
@@ -177,9 +207,13 @@ def pin_core(package, core):
     manifest.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     # The launcher can validate a managed Core after the download is evicted.
     # Keep this reference in the shipped Panel, outside the writable Core slot.
-    with (package / "__init__.py").open("a", encoding="utf-8", newline="\n") as out:
-        pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        out.write(f'\n__core_pair__ = ("{pin}", {json.dumps(payload, sort_keys=True)})\n')
+    init = package / "__init__.py"
+    # A Panel source distribution can already include a generated pin.
+    body = init.read_text(encoding="utf-8")
+    body = re.sub(r"^__core_pair__ = .*\n?", "", body, flags=re.MULTILINE).rstrip()
+    pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    with init.open("w", encoding="utf-8", newline="\n") as out:
+        out.write(f'{body}\n\n__core_pair__ = ("{pin}", {json.dumps(payload, sort_keys=True)})\n')
 
 
 def main():
@@ -207,7 +241,9 @@ def main():
                 env=env,
                 check=True,
             )
-            packages.append(verify_package(work, name))
+            package = verify_package(work, name)
+            normalize_wheel(package[1], env["SOURCE_DATE_EPOCH"])
+            packages.append(package)
         if packages[0][0] != packages[1][0]:
             raise ValueError("Core and panel versions differ")
         for index, kind in enumerate(("wheels", "sdist"), 1):

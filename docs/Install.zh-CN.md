@@ -4,6 +4,19 @@
 
 配套构建会生成两个 Python wheel，并可选生成 Windows 套件。Mac 应用、Homebrew 本地安装源和智能体 Skill 单独分发。选一种方式即可。交互面板按 `TENON_HOME` 或 `--home` 指定的工作区复用。未设置 `XDG_STATE_HOME` 时，默认工作区是 `~/.local/state/tenon`。
 
+## 获取 0.23.0
+
+[下载 Windows 套件、Apple 芯片 Mac 应用或离线安装包](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0)。升级前请暂停运行、关闭旧面板并备份工作区。保留原版本，以便需要时恢复。
+
+**通过 PyPI 安装。** 在新建并激活的 Python 虚拟环境中运行以下命令。它会同时安装[面板](https://pypi.org/project/tenon-panel/0.23.0/)和[内核](https://pypi.org/project/tenon-lean/0.23.0/)。仅使用命令行时可单独安装 `tenon-lean==0.23.0`。
+
+```sh
+python -m pip install "tenon-panel[core]==0.23.0"
+tenon-panel
+```
+
+首次核验证明需要 Lean 4。请在设置中检查环境。下载缺少的工具链或 Mathlib 需要联网。
+
 ## Windows
 
 在 Windows 10/11 x64 上安装 64 位 Python 3.12 或更新版本。完整解压 Windows 包后双击 **Start.cmd**。两份本地 wheel 会装入单独的用户环境。[Windows 验收与升级说明](Windows.md)
@@ -30,7 +43,7 @@ uv tool install --offline --no-index --find-links ./wheels --with-executables-fr
 tenon
 ```
 
-核心包名为 **tenon-lean**。PyPI 的 `tenon` 属于其他项目。两个包正式发布后可用 `uvx tenon-panel`，当前版本使用本地安装包。
+只安装面板并浏览内置示例时，可以运行 `uvx tenon-panel@0.23.0`。安装完整环境时使用上面的双包命令。
 
 ## 使用 Homebrew
 

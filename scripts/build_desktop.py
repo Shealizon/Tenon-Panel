@@ -142,6 +142,7 @@ def stage_wheel(work, builder, repo, name, patterns, *, core_wheel=None):
     env.setdefault("SOURCE_DATE_EPOCH", kit["DEFAULT_EPOCH"])
     run([builder, "-I", "-m", "build", "--wheel", "--no-isolation"], cwd=root, env=env)
     (wheel,) = (root / "dist").glob(f"{name}-*-py3-none-any.whl")
+    kit["normalize_wheel"](wheel, env["SOURCE_DATE_EPOCH"])
     version = wheel.name.split("-")[1]
     require(re.fullmatch(r"\d+\.\d+\.\d+", version), "Expected a stable package version")
     info = f"{name}-{version}.dist-info"

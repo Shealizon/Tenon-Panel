@@ -14,9 +14,22 @@
 
 时间线分别显示等待确认、已保存和已核验。回放按所选事件展示当时的分工与路线，证明图标明哪些依赖仍有有效证据。Windows 安装器会核对启动程序、安装包及实际加载的内核。
 
+打开**设置 → 我的反馈**查看讨论和处理记录。右键点击**设置**可截取面板，提交前可以标注、遮挡敏感内容并检查附件。快速反馈草稿仅在当前标签页保留，刷新会清除。编辑长消息时可以展开输入框。
+
 请使用配套的 0.23.0 内核。从源码生成两个 wheel 和 Windows 套件的方法见[安装说明](docs/Install.zh-CN.md)。
 
 ## 安装
+
+[下载 Windows 套件、Apple 芯片 Mac 应用或离线安装包](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0)。升级前请暂停运行、关闭旧面板并备份工作区。保留原版本，以便需要时恢复。
+
+**通过 PyPI 安装。** 在新建并激活的 Python 虚拟环境中运行以下命令。它会同时安装[面板](https://pypi.org/project/tenon-panel/0.23.0/)和[内核](https://pypi.org/project/tenon-lean/0.23.0/)。仅使用命令行时可单独安装 `tenon-lean==0.23.0`。
+
+```sh
+python -m pip install "tenon-panel[core]==0.23.0"
+tenon-panel
+```
+
+首次核验证明需要 Lean 4。请在设置中检查环境。下载缺少的工具链或 Mathlib 需要联网。
 
 **使用 Codex。** 也可以把下面这句话发给其他能使用本机终端的智能体。
 

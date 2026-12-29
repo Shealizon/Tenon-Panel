@@ -4,6 +4,19 @@
 
 The paired build produces two Python wheels and an optional Windows kit. The Mac app, local Homebrew tap and agent skill are separate distributions. You only need one installation method. Every interactive launcher opens the workspace selected by `TENON_HOME` or `--home`. The default location is `~/.local/state/tenon` unless you have set `XDG_STATE_HOME`.
 
+## Get 0.23.0
+
+[Download the Windows kit, Apple silicon app or offline installer](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0). Before upgrading, pause active work, close the old panel and back up the workspace. Keep the previous version for recovery.
+
+**Install from PyPI.** Run these commands in a new, activated Python virtual environment to install both [Panel](https://pypi.org/project/tenon-panel/0.23.0/) and [Core](https://pypi.org/project/tenon-lean/0.23.0/). For the CLI alone, install `tenon-lean==0.23.0`.
+
+```sh
+python -m pip install "tenon-panel[core]==0.23.0"
+tenon-panel
+```
+
+Check your environment in Settings before verifying a proof. Verification requires Lean 4. Downloading a missing toolchain or Mathlib requires network access.
+
 ## Windows
 
 Extract the full native kit and run **Start.cmd** on Windows 10/11 x64 with 64-bit Python 3.12+. The two local wheels run in a dedicated user environment. [Windows checks and upgrade guide](Windows.md)
@@ -30,7 +43,7 @@ uv tool install --offline --no-index --find-links ./wheels --with-executables-fr
 tenon
 ```
 
-The CLI package is named **tenon-lean**. The PyPI project named `tenon` belongs to another product. Once both packages are published, the short entry point will be `uvx tenon-panel`. Use the local wheels for this build.
+Run `uvx tenon-panel@0.23.0` to browse the examples with just the panel. For a full offline installation, use the two-package command above.
 
 ## Install with Homebrew
 
