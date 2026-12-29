@@ -49,7 +49,10 @@ try {
   assert.equal(await p.getAttribute('html', 'lang'), 'en')
   assert.equal(await p.locator('header :is(#language, .settingsLanguage)').count(), 0)
   assert.equal(await nav.locator('button').count(), 4)
-  assert.equal(await p.locator('header .panelLink:visible').count(), 8)
+  assert.deepEqual(
+    await p.locator('header .panelLink:visible').evaluateAll((links) => links.map((el) => el.getAttribute('aria-label')).sort()),
+    ['Claims', 'Lean library', 'Logs', 'My feedback', 'Papers', 'Pilot chat', 'Search results', 'Settings'],
+  )
   assert.equal(await p.locator('header #myFeedback:visible').count(), 1)
   assert.equal(await p.locator('header #myFeedback').getAttribute('aria-label'), 'My feedback')
 

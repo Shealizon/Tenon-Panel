@@ -1000,9 +1000,8 @@ export function* flowSteps(run, f, batch = Infinity) {
     } else if (k === 'state' && own(halt, d.state)) {
       const issue = quotaIssue(d.state, d.detail)
       const answered =
-        d.state === 'blocked' &&
-        f.refutationDelivery &&
-        !f.events.some((event) => event.id > e.id && event.kind === 'start')
+        f.refutationDelivery && d.state === f.state &&
+        !f.events.some((event) => event.id > e.id && (event.kind === 'start' || event.kind === 'state'))
       const skipped = tasks.at(-1)
       if (answered) notice(e, 'system', tr('交付含已证伪目标', 'Delivery includes refuted targets'), d.detail)
       else if (d.failure)
@@ -2084,7 +2083,7 @@ export function taskOutcome(t, frame) {
     }
   }
   const haltEvent = t.role === 'system' && last('state')?.data
-  if (haltEvent?.state === 'blocked' && t.status === 'completed') return result('', t.summary)
+  if (['blocked', 'paused'].includes(haltEvent?.state) && t.status === 'completed') return result('', t.summary)
   const stop = t.halt || haltEvent
   if (stop) {
     if (['failed','interrupted'].includes(stop.state))
@@ -2428,6 +2427,8 @@ export function dependencySummary(evidence, receipt) {
 // A previous dispatch hold is not the reason for a paused run. Only show
 // reasons that the live task projection still associates with the same job.
 export function progressState(frame, ready) {
+  if (frame.refutationDelivery) return tr('已交付', 'Delivered')
+  if (frame.refutationReview) return tr('交付待复核', 'Review delivery')
   if (budgetStop(frame.state, frame.detail)) return tr('预算暂停', 'Budget pause')
   if (frame.state === 'running') {
     const holds = new Set(ready.map((task) => task.dispatch?.label).filter(Boolean))

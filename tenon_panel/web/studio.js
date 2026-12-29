@@ -561,6 +561,13 @@ export function installStudio({
     } else if (has(run, 'pause')) {
       action = `<button data-studio="pause" class="runPrimary pauseRun" title="${t('按住 2 秒暂停', 'Hold for 2 seconds to pause')}" ${locked ? 'disabled' : ''}>
         ${ic('pause', 15)}<span>${t('长按暂停', 'Hold to pause')}</span></button>`
+    } else if (f.refutationDelivery || f.review) {
+      // Once all targets have a verdict, the held positive branch needs no action.
+      if (back) {
+        const label = f.review ? t('查看复核', 'Review results') : t('查看交付', 'View delivery')
+        action = `<button class="runPrimary" data-page="result">${ic('shield', 15)}${label}</button>`
+        back = ''
+      }
     } else if (reviewReuse(run)) {
       action = primary('recheck', 'shield', t('重验已有成果', 'Recheck results'))
     } else if (candidateRecheck(run)) {

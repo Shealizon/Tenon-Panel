@@ -994,6 +994,12 @@
   font-size: clamp(23px, 4cqw, 30px);
   font-weight: 650;
 }
+.pmResult .deliveryCounts {
+  margin: 8px 0 0;
+  color: var(--sub);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
 .pmResult .finding .ref {
   max-width: 100%;
   font-size: 16px;

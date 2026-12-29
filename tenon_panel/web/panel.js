@@ -780,6 +780,7 @@ function budgetPause() {
   }
 }
 function interruption() {
+  if (f.refutationDelivery || f.review) return ''
   if (f.state === 'failed' && codexProtocolIssue(f.detail)) {
     const setup = !f.historical && run.interactive && capabilities?.onboarding
     const hint = setup
@@ -1227,7 +1228,7 @@ function result() {
           : `<button class="primary" data-action="journal">${tr('查看运行日志', 'Open run log')} ${ic('next', 15)}</button>`
       }</div>
   </article>`
-  const budgetPaused = budgetPause()
+  const budgetPaused = !f.refutationDelivery && !f.review && budgetPause()
   const reuseError = !f.historical && run.delivery?.reuse_error
   const proved = f.targets.filter((k) => f.nodes.get(k)?.status === 'accepted').length
   const message = budgetPaused
@@ -1239,9 +1240,9 @@ function result() {
           ? tr('历史记录 · 已完成', 'Completed in history')
           : tr('交付结果待核对', 'Delivery needs review')
       : f.refutationDelivery
-        ? total > 1
-          ? tr('已交付，含已证伪目标', 'Delivered with refuted targets')
-          : tr('原命题已证伪', 'Original claim refuted')
+        ? f.refuted === total
+          ? tr('已交付 · 全部目标已证伪', 'Delivered · All targets refuted')
+          : tr('已交付 · 含已证伪目标', 'Delivered · Includes refuted targets')
         : f.refutationReview
           ? tr('证伪交付待复核', 'Refutation delivery needs review')
           : f.refuted
@@ -1268,7 +1269,11 @@ function result() {
     `<button class="${cls}" data-project="${op}">${ic(icon, 17)}${text}</button>`
   return `<article class="paper outcome pmResult">
     ${mark(f.receipt?.accepted ? 'result' : f.refutationDelivery ? 'refuted' : 'warn')}
-    <h1>${esc(message)}</h1>${switcher()}
+    <h1>${esc(message)}</h1>
+    ${f.refutationDelivery ? `<p class="deliveryCounts">${tr(
+      `${total}/${total} 已判定 · ${proved} 项已证 · ${f.refuted} 项已证伪`,
+      `${total}/${total} resolved · ${proved} proved · ${f.refuted} refuted`,
+    )}</p>` : ''}${switcher()}
     <div class="finding">${n && total === 1 ? reference(n, true) : ''}
       ${runElapsed(f) === '--:--:--' ? '' : `<time title="${tr('运行时长', 'Runtime')}">${ic('clock', 15)}${runElapsed(f)}</time>`}</div>
     ${
@@ -3485,7 +3490,7 @@ const projectStates = {
   stopping: ['stop', 'hold', tr('停止中', 'Stopping')],
   stopped: ['stop', 'quiet'],
   completed: ['tick', 'done'],
-  refuted: [verdictIcon.refuted, 'refuted', tr('已证伪', 'Refuted')],
+  refuted: [verdictIcon.refuted, 'refuted', tr('已交付 · 含证伪', 'Delivered · Refutation')],
   refutationRecord: ['history', 'quiet', tr('证伪记录', 'Refutation recorded')],
   review: ['alert', 'hold', tr('待复核', 'Needs review')],
   blocked: ['alert', 'hold', tr('受阻', 'Blocked')],
@@ -3509,13 +3514,10 @@ function projectDisplayState(project) {
   const listed = project === run ? index.find((r) => r.id === project.id) : project
   if (current && !f?.historical && f?.refutationDelivery) return 'refuted'
   if (current && !f?.historical && f?.refutationReview) return 'review'
-  if (
-    project.state === 'blocked' &&
-    (!current || f?.historical) &&
-    (listed?.refutation_record === true || listed?.verdict === 'refuted')
-  )
+  if (['blocked', 'paused'].includes(project.state) && (!current || f?.historical) &&
+      (listed?.refutation_record === true || (project.state === 'blocked' && listed?.verdict === 'refuted' && listed.refutation_record == null)))
     return 'refutationRecord'
-  if (project.state === 'blocked' && (!current || f?.historical) && listed?.refutation_record === false)
+  if (['blocked', 'paused'].includes(project.state) && (!current || f?.historical) && listed?.refutation_record === false)
     return 'review'
   if (project.budget_paused && project.state === 'blocked') return 'paused'
   const prepared = project === run && !f?.historical ? f?.state === 'prepared' : listed?.prepared
@@ -5111,7 +5113,8 @@ function render() {
   // after the transition, while a stale override must not pull the view back
   // to the proof graph on the next poll.
   const completed =
-    priorFrame?.active &&
+    priorFrame &&
+    (priorFrame.active || (priorFrame.referenceScope === 'refresh' && f.refutationDelivery)) &&
     !priorFrame.historical &&
     through == null &&
     f.stage === 'result' &&

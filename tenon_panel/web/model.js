@@ -1183,7 +1183,7 @@ export function project(run, through = null) {
     detail = run.detail || ''
     request = run.request
     if (
-      state === 'paused' &&
+      state === 'paused' && !run.delivery?.refutation_record &&
       // Saving a revision resets its journal, not the project's launch history.
       !(run.revision > 1) &&
       !run.budget_paused &&
@@ -1263,10 +1263,7 @@ export function project(run, through = null) {
     failures.set(lastFailure.id,failure)
   }
   const active = live(state),
-    final = state === 'completed' && !integrity,
-    ready =
-      state === 'completed' ||
-      (state === 'blocked' && (!!note || (!historical && run.delivery?.all_answered)))
+    final = state === 'completed' && !integrity
   if (integrity) {
     certified = false
     note = ''
@@ -1524,16 +1521,38 @@ export function project(run, through = null) {
     (!hasOwner && events.filter(isPlan).length > 1)
   )
   const hasTargets = targets.length > 0 || !!scope
-  const stage = ready ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
-  // Keep the proof graph open on blocked runs, while allowing users to inspect
-  // the partial Lean evidence even when the optional Owner note failed.
-  const partialReceipt = !historical && state === 'blocked' && run.manageable && run.delivery?.items?.length
+  // A verified negative closes delivery but never grants positive acceptance.
+  // Older cores have no delivery_status. Still require the receipt and live bindings.
+  const report = !historical && run.delivery
+  const receipt = !integrity && !historical && !active ? targetReceipt(report, targets, nodes, final) : null
+  const refutedCount = targets.filter((k) => nodes.get(k)?.status === 'refuted').length
+  const negativeReport = report?.items?.some((i) => i.status === 'refuted') || report?.counts?.refuted
+  const negativeStop = !historical && (state === 'paused' || state === 'blocked')
+  const refutationDelivery = !!(
+    negativeStop && (run.delivery_status === undefined || run.delivery_status === 'refuted') &&
+    report?.refutation_record === true && report.all_answered === true && report.all_proved === false &&
+    report.fingerprint && !report.reuse_error && receipt && !receipt.accepted && !receipt.open.length &&
+    refutedCount && receipt.counts.refuted === refutedCount && !question && run.reference_scope !== 'refresh' &&
+    targets.every((key) => nodes.get(key)?.planStatus !== 'proved' || goals[key]?.proof_current === true)
+  )
+  const refutationReview = !!(
+    !refutationDelivery && (
+      (negativeStop && run.delivery_status === 'review') ||
+      (negativeReport && (!receipt || !receipt.open.length || report.all_answered === true))
+    )
+  )
+  const review = negativeStop && refutationReview && run.delivery_status === 'review' && !question
+  const ready = state === 'completed' || refutationDelivery || (historical && state === 'blocked' && !!note)
+  const stage = ready || review ? 'result' : route && hasTargets ? 'tree' : opened && hasTargets ? 'goals' : 'source'
+  // Keep partial reports accessible, without sending open work to delivery.
+  const partialReceipt =
+    !historical && state === 'blocked' && (!!note || (run.manageable && report?.items?.length))
   const pages = Object.keys(stages).filter(
     (s) =>
       s === 'source' ||
       (s === 'goals' && opened && hasTargets) ||
       (s === 'tree' && route && hasTargets) ||
-      (s === 'result' && (ready || partialReceipt)),
+      (s === 'result' && (ready || partialReceipt || (negativeStop && refutationReview))),
   )
   const group = root?.kind === 'group' && targets.length > 1
   const lead =
@@ -1548,7 +1567,10 @@ export function project(run, through = null) {
     referenceScope,
     receiptNotes,
     currentEvidence,
-    receipt: !integrity && !historical && !active ? targetReceipt(run.delivery, targets, nodes, final) : null,
+    receipt,
+    refutationDelivery,
+    refutationReview,
+    review,
     stage,
     pages,
     targets: targets.filter((k) => nodes.has(k)),
@@ -1583,26 +1605,8 @@ export function project(run, through = null) {
     occupied,
     calling: new Set(active ? models.keys() : []),
     done: tasks.filter((t) => t.status === 'accepted').length,
-    refuted: targets.filter((k) => nodes.get(k)?.status === 'refuted').length,
+    refuted: refutedCount,
   }
-  const report = !historical && run.delivery
-  const negativeReport = report?.items?.some((i) => i.status === 'refuted') || report?.counts?.refuted
-  frame.refutationDelivery = !!(
-    state === 'blocked' &&
-    report?.refutation_record === true &&
-    report.all_answered === true &&
-    !report.reuse_error &&
-    frame.receipt &&
-    !frame.receipt.accepted &&
-    !frame.receipt.open.length &&
-    frame.refuted &&
-    frame.receipt.counts.refuted === frame.refuted
-  )
-  frame.refutationReview = !!(
-    negativeReport &&
-    !frame.refutationDelivery &&
-    (!frame.receipt || !frame.receipt.open.length || report.all_answered === true)
-  )
   frame.evidence =
     final || (run.delivery && !frame.receipt)
       ? null
