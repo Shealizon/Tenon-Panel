@@ -1,5 +1,7 @@
 # Tenon Panel
 
+**服务器分支** · [部署个人 HTTPS 登录页](server/README.md)，面板仍仅监听本机，注册暂未开放。
+
 [English](README.md) · [挂谷猜想在线回放](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=zh-CN) · [第一次打开](#第一次打开) · [安装](#安装) · [HTTP API](docs/API.md) · [Tenon 仓库合集](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel 是多 Agent 协作的 Lean 4 证明框架 [Tenon](https://github.com/Shealizon/Tenon/blob/main/README.zh-CN.md) 的本地交互面板。** 你可以从一句话开始，和 Pilot 讨论一篇论文，一直追到某条引理的 Lean 证明。

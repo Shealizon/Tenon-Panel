@@ -1,0 +1,35 @@
+[Unit]
+Description=Tenon personal panel (localhost only)
+After=network.target local-fs.target
+StartLimitIntervalSec=90
+StartLimitBurst=4
+
+[Service]
+Type=simple
+User=tenon
+Group=tenon
+WorkingDirectory=/home/tenon
+Environment=HOME=/home/tenon
+Environment=PATH=/opt/tenon/releases/panel-0.23.1/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TENON_HOME=/home/tenon/.local/state/tenon
+Environment=TENON_LANG=zh-CN
+Environment=LANG=C.UTF-8 LC_ALL=C.UTF-8
+Environment=LEAN_NUM_THREADS=2 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+Environment=GIT_TERMINAL_PROMPT=0 PYTHONUNBUFFERED=1
+ExecStart=/opt/tenon/releases/panel-0.23.1/bin/tenon-panel desktop --home /home/tenon/.local/state/tenon --port 7450 --no-browser
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=6s
+TimeoutStopSec=90
+LimitNOFILE=65536
+Nice=3
+TasksMax=2048
+MemoryAccounting=yes
+MemoryHigh=24G
+MemoryMax=27G
+CPUAccounting=yes
+CPUQuota=700%
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,107 @@
+{
+    admin off
+    persist_config off
+    acme_ca https://acme-v02.api.letsencrypt.org/directory
+    servers {
+        protocols h1 h2
+        strict_sni_host on
+        max_header_size 32KB
+        timeouts {
+            read_header 10s
+            idle 2m
+        }
+    }
+}
+
+https://@@HOST@@ {
+    bind @@BIND@@
+    tls {
+        issuer acme https://acme-v02.api.letsencrypt.org/directory
+    }
+
+    @badmethod not method GET HEAD POST
+    @badwrite {
+        method POST
+        not header Origin https://@@HOST@@
+    }
+    @badsite {
+        method POST
+        header Sec-Fetch-Site *
+        not header Sec-Fetch-Site same-origin
+    }
+    @badorigin {
+        header Origin *
+        not header Origin https://@@HOST@@
+    }
+    @unsafeapi {
+        path /api/*
+        header_regexp Sec-Fetch-Site ^(cross-site|same-site)$
+    }
+    @sameorigin header Origin https://@@HOST@@
+    route {
+        header {
+            Strict-Transport-Security "max-age=86400"
+            X-Frame-Options "DENY"
+            X-Content-Type-Options "nosniff"
+            Referrer-Policy "same-origin"
+            -Server
+        }
+        respond @badmethod 405
+        respond @badorigin 403
+        respond @badwrite 403
+        respond @badsite 403
+        respond @unsafeapi 403
+
+        # Route only the login shell and session endpoints to the isolated service.
+        @internal path /_tenon_internal /_tenon_internal/*
+        @entry path / /index.html /start.html /login /favicon.ico /_access /_access/*
+        respond @internal 404
+        request_header -Authorization
+        request_header -Proxy-Authorization
+        request_header -X-Tenon-Client-IP
+        request_header -X-Original-URL
+        request_header -X-Rewrite-URL
+        encode zstd gzip
+        reverse_proxy @entry unix//run/tenon-access/site.sock {
+            header_up Host @@HOST@@
+            header_up X-Tenon-Client-IP {http.request.remote.host}
+            header_up -Upgrade
+            header_down -Server
+            transport http {
+                dial_timeout 2s
+                response_header_timeout 12s
+            }
+        }
+
+        # No allowlist for panel scripts, APIs, uploads or project data.
+        # Auth failure or transport failure must terminate the request.
+        forward_auth unix//run/tenon-access/site.sock {
+            uri /_tenon_internal/check
+            header_up Host @@HOST@@
+            header_up -Upgrade
+            header_up -Content-Length
+            header_up -X-Forwarded-Uri
+            transport http {
+                dial_timeout 2s
+                response_header_timeout 6s
+            }
+        }
+        request_header @sameorigin Origin http://127.0.0.1:7450
+        reverse_proxy 127.0.0.1:7450 {
+            header_up Host 127.0.0.1:7450
+            header_up -Authorization
+            header_up -Proxy-Authorization
+            header_up -Cookie
+            header_up -Forwarded
+            header_up -X-Forwarded-*
+            header_up -X-Real-IP
+            header_up -Upgrade
+            header_down -Server
+            header_down -Set-Cookie
+            transport http {
+                dial_timeout 4s
+                keepalive off
+            }
+        }
+    }
+}

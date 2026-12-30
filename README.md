@@ -1,5 +1,7 @@
 # Tenon Panel
 
+**Server branch** · [Deploy a private HTTPS sign-in page](server/README.md) in front of the loopback panel. Registration is disabled.
+
 [简体中文](README.zh-CN.md) · [Watch the Kakeya proof](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) · [First launch](#first-launch) · [Installation](#installation) · [HTTP API in Chinese](docs/API.md) · [Tenon repositories](https://github.com/stars/Shealizon/lists/tenon)
 
 **Tenon Panel is the local interface for [Tenon](https://github.com/Shealizon/Tenon), a multi-agent Lean 4 proof framework.** You can go from a conversation about a paper to the Lean declaration for a specific lemma in the same workspace.
