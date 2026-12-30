@@ -5940,7 +5940,7 @@ async function read(path, version, timeout = 6000) {
     else if (started === sequence && !run && !selected && pendingPick === null && res.ok) observeBuild(build)
     if (res.status === 304 && version?.etag) {
       const tag = res.headers.get('ETag')
-      if (tag && tag !== version.etag) throw new Error('Unexpected validator')
+      if (tag && tag !== version.etag && tag !== version.originEtag) throw new Error('Unexpected validator')
       return null
     }
     if (!res.ok) {
@@ -5951,6 +5951,12 @@ async function read(path, version, timeout = 6000) {
       const tag = res.headers.get('ETag')
       if (!detail && tag && tag === version.etag) return null
       version.etag = tag
+      // A proxy may suffix the compressed 200, then relay the origin's bare 304.
+      // Keep sending the wire tag. Only accept the same Tenon digest when the
+      // previous response actually used the indicated encoding.
+      const encoded = /^"([0-9a-f]{64})-(gzip|zstd)"$/.exec(tag || '')
+      version.originEtag =
+        encoded && encoded[2] === res.headers.get('Content-Encoding') ? '"' + encoded[1] + '"' : null
       if (!tag) {
         // A legacy server may return different messages or goals at the same event ID.
         const text = await res.text()
