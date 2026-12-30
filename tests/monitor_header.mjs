@@ -80,7 +80,7 @@ try {
         const dy = Math.min(box.bottom, bounds.bottom) - Math.max(box.top, bounds.top)
         if (dx > 1 && dy > 1) issues.push(name + ' overlaps navigation')
       }
-      const step = nav.querySelector('[aria-current=step]')
+      const step = nav.querySelector('[aria-current=step],.tnChoice')
       const rect = step.getBoundingClientRect()
       if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1 || obscured(step, rect))
         issues.push('active stage clipped: ' + step.dataset.page)

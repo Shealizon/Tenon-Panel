@@ -10,22 +10,23 @@
 - **随时调整资源**　对照模型的工作情况和 Lean 核验队列，分别调整并发上限与运行预算。查看 Token 用量、缓存命中率和 API 预估费用。
 - **回放和复用证明**　拖动时间轴回到某次失败，对比修改前后的证明路线，复制链接分享这一刻。你也可以导出核验通过的 Lean 工程，作为下一项研究的基础。
 
-## 0.23.0 主要变化
+## 0.23.1 主要变化
 
-时间线分别显示等待确认、已保存和已核验。回放按所选事件展示当时的分工与路线，证明图标明哪些依赖仍有有效证据。Windows 安装器会核对启动程序、安装包及实际加载的内核。
+- Mac 用户可在**设置 → 证明运行 → 本机共享资源**查看运行数和排队数，设置最多 16 个并发模型请求。资源紧张时面板会显示临时上限及原因。
+- 首页可从最多十个检索结果中逐篇查看文献、打开原始 PDF、选择版本，并在后台创建项目。
+- 窄屏使用两行顶栏和可下拉关闭的底部面板。项目分组、目标详情和报告预览也已更新。
+- 助手不可用时可直接填写反馈。提交前核对正文和附件，未收到确认时可以保留草稿再试。
 
-打开**设置 → 我的反馈**查看讨论和处理记录。右键点击**设置**可截取面板，提交前可以标注、遮挡敏感内容并检查附件。快速反馈草稿仅在当前标签页保留，刷新会清除。编辑长消息时可以展开输入框。
-
-请使用配套的 0.23.0 内核。从源码生成两个 wheel 和 Windows 套件的方法见[安装说明](docs/Install.zh-CN.md)。
+请使用配套的 0.23.1 内核。从源码生成两个 wheel 和 Windows 套件的方法见[安装说明](docs/Install.zh-CN.md)。
 
 ## 安装
 
-[下载 Windows 套件、Apple 芯片 Mac 应用或离线安装包](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0)。升级前请暂停运行、关闭旧面板并备份工作区。保留原版本，以便需要时恢复。
+[下载 Windows 套件、Apple 芯片 Mac 应用或离线安装包](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.1)。升级前请暂停运行、关闭旧面板并备份工作区。保留原版本，以便需要时恢复。
 
-**通过 PyPI 安装。** 在新建并激活的 Python 虚拟环境中运行以下命令。它会同时安装[面板](https://pypi.org/project/tenon-panel/0.23.0/)和[内核](https://pypi.org/project/tenon-lean/0.23.0/)。仅使用命令行时可单独安装 `tenon-lean==0.23.0`。
+**通过 PyPI 安装。** 在新建并激活的 Python 虚拟环境中运行以下命令。它会同时安装[面板](https://pypi.org/project/tenon-panel/0.23.1/)和[内核](https://pypi.org/project/tenon-lean/0.23.1/)。仅使用命令行时可单独安装 `tenon-lean==0.23.1`。
 
 ```sh
-python -m pip install "tenon-panel[core]==0.23.0"
+python -m pip install "tenon-panel[core]==0.23.1"
 tenon-panel
 ```
 
@@ -39,10 +40,10 @@ tenon-panel
 
 **使用 Apple 芯片的 Mac。** 双击 **Tenon.app**。在菜单栏的 Tenon 图标下可以打开工作区、复制地址或退出。再次双击会打开同一工作区。本地版本使用临时签名，未经 Apple 公证。[从源码构建](docs/Desktop.zh-CN.md)
 
-**在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.23.0** 目录运行下面这条命令即可启动。
+**在 macOS 或 Linux 上使用 uv。** 已安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 时，在解压后的 **0.23.1** 目录运行下面这条命令即可启动。
 
 ```sh
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.1
 ```
 
 这条命令只安装面板。即使不安装 Tenon Core，也可以打开初始设置并离线浏览内置只读示例。需要完整 CLI 时，再显式使用下面的核心包选项。
@@ -55,7 +56,7 @@ uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
 在同一目录运行以下命令，将核心与面板安装到同一个隔离环境。确保 uv 工具目录已加入 PATH。
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.1 tenon-panel==0.23.1
 tenon
 ```
 

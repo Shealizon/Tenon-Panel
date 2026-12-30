@@ -88,7 +88,7 @@ function displayPair(body) {
   if (parts.length === 2 && parts.every((part) => part.includes('=') && balanced(part))) return parts
 }
 
-function formula({ body, display }, compact = false) {
+export function formula({ body, display }, compact = false) {
   if (!globalThis.katex || !body.trim()) return '<span class="mdMath">' + escape(body) + '</span>'
   const key = (display && !compact ? 'D' : 'I') + body
   let html = cache.get(key)

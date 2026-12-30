@@ -310,7 +310,7 @@ async function checkDraftFiles(p, folder) {
   await candidate.focus()
   await p.keyboard.press('Enter')
   await p.waitForSelector('.uploadPreview canvas')
-  assert.equal(await p.innerText('.uploadPreview .pdfTitle'), '候选 · couplings.pdf')
+  assert.equal(await p.innerText('.uploadPreview .pdfTitle'), '候选文件 couplings.pdf')
   await p.click('.uploadPreview [data-pdf=plus]')
   await p.click('.uploadPreview [data-pdf=text]')
   assert.match(await p.textContent('.uploadPreview pre'), /early page 1/)

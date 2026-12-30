@@ -18,14 +18,14 @@ class RebuildTests(unittest.TestCase):
         self.home = Path(tmp.name)
 
     def wheel(self, bitmask, value=b"one"):
-        path = self.home / str(bitmask) / "tenon_lean-0.23.0-py3-none-any.whl"
+        path = self.home / str(bitmask) / "tenon_lean-0.23.1-py3-none-any.whl"
         path.parent.mkdir()
         with ZipFile(path, "x") as archive:
             for key, data in (
                 ("tenon/portable.py", b"portable"),
                 ("tenon/_win32.py", b"windows"),
                 ("tenon_runtime/version.py", value),
-                ("tenon_lean-0.23.0.dist-info/RECORD", b"metadata"),
+                ("tenon_lean-0.23.1.dist-info/RECORD", b"metadata"),
             ):
                 info = ZipInfo(key)
                 info.external_attr = (0o100666 & ~bitmask) << 16
@@ -38,7 +38,7 @@ class RebuildTests(unittest.TestCase):
         second = self.wheel(0o022)
         self.assertEqual(first.read_bytes(), second.read_bytes())
         with ZipFile(first) as archive:
-            self.assertEqual(archive.read("tenon_lean-0.23.0.dist-info/RECORD"), b"metadata")
+            self.assertEqual(archive.read("tenon_lean-0.23.1.dist-info/RECORD"), b"metadata")
             self.assertEqual(archive.read("tenon_runtime/version.py"), b"one")
             for info in archive.infolist():
                 self.assertEqual(info.external_attr >> 16, 0o100644)

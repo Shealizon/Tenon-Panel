@@ -375,7 +375,7 @@ export function catalog(run, runs = [], blocks = []) {
       const num = (counters.get(kind) || 0) + 1
       counters.set(kind, num)
       const title = negative
-        ? tr('否定 · ', 'Negation · ') + claim(negative).fullLabel
+        ? tr('否定命题 ', 'Negation of ') + claim(negative).fullLabel
         : display(b) || b.name.split('.').at(-1)
       label = ref(kind, num, title, terms[kind] + ' ' + b.name)
     }

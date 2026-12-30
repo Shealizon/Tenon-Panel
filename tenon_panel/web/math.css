@@ -80,10 +80,6 @@
   max-height: 86dvh;
   box-shadow: 0 20px 90px #15264526;
 }
-.mathZoom::backdrop {
-  background: #21365721;
-  backdrop-filter: blur(7px);
-}
 .mathZoom .formulaPreview {
   font-size: clamp(19px, 3vw, 26px);
   max-height: 45dvh;

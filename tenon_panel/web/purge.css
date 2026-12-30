@@ -50,9 +50,6 @@
   flex-direction: column;
   gap: 12px;
 }
-#purgeDialog::backdrop {
-  background: #17274940;
-}
 #purgeDialog .purgeHeading,
 #purgeDialog .purgeActions {
   display: flex;

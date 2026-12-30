@@ -168,8 +168,8 @@ try {
         proof_status: current ? 'proved' : 'pending',
       }
       await p.goto('http://tenon.test/?run=sample&scene=result')
-      await p.getByRole('heading', { name: current ? '交付已验收' : '交付结果待核对' }).waitFor()
-      assert.equal(await p.locator('#pick .projectState').textContent(), current ? '已完成' : '待复核')
+      await p.getByRole('heading', { name: current ? '目标已证明' : '交付结果待核对' }).waitFor()
+      assert.equal(await p.locator('#pick .projectState').textContent(), current ? '已证明' : '待复核')
     }
     sample.goals.root = original
   }
@@ -450,11 +450,14 @@ try {
     )
     const map = await p.locator('#stage').boundingBox()
     const panel = await p.locator('#sheet').boundingBox()
-    assert.ok(width > 820 ? map.x + map.width <= panel.x + 1 : map.y + map.height <= panel.y + 1)
+    if (width > 820) assert.ok(map.x + map.width <= panel.x + 1)
+    else {
+      assert.ok(panel.height > height * 0.9 && Math.abs(panel.y + panel.height - height) <= 1)
+      assert.ok(map.height > height * 0.5 && map.y < panel.y + panel.height)
+      assert.equal(await p.locator('#stage').evaluate((el) => el.inert), true)
+    }
     assert.ok(map.height > 100 && panel.height > 100)
-    if (width === 437 && height === 615) {
-      // The layer controls need their own space above the stacked inspector.
-      assert.ok(Number(await p.locator('#viewport').getAttribute('data-coverage')) < 0.8)
+    if (width === 437 && (await p.locator('#map[data-display=dots]').count())) {
       const focus = await p.locator('#map[data-display=dots] [data-map-key=a]').boundingBox()
       const ranges = await p.locator('#pxRanges').boundingBox()
       assert.ok(focus.y >= map.y && focus.y + focus.height <= ranges.y)
@@ -578,7 +581,7 @@ try {
   assert.match(await sheet.innerText(), /def Bar := Baz/)
   const definition = sheet.locator('.defLine .ref').filter({ hasText: 'Def fourier support' })
   assert.ok(await definition.isVisible())
-  assert.match(await definition.locator('.entity').getAttribute('title'), /Def fourier support.*Bar/)
+  assert.match(await definition.locator('.entity').getAttribute('title'), /Def fourier support\s+Bar/)
   await sheet.locator('.defLine .readProof:visible').click()
   await expectCode('def Bar := Baz')
   const barURL = p.url()
@@ -738,15 +741,13 @@ try {
   assert.equal(await width(), normal, 'Reset also clears the persisted width')
 
   await p.setViewportSize({ width: 390, height: 800 })
-  const verticalDrag = await grab()
   const height = (await panel.boundingBox()).height
-  await verticalDrag(0, -60)
-  await p.mouse.up()
-  assert.ok(Math.abs((await panel.boundingBox()).height - height - 60) <= 1)
+  assert.ok(await splitter.isHidden())
+  assert.ok(height > 720)
   assert.equal(await width(), 390)
   await p.reload()
   await panel.waitFor()
-  assert.ok(Math.abs((await panel.boundingBox()).height - height - 60) <= 1)
+  assert.ok(Math.abs((await panel.boundingBox()).height - height) <= 1)
   await p.setViewportSize({ width: 1280, height: 800 })
   await p.waitForFunction(() => document.getElementById('sheet').offsetWidth === 480)
   // The same task can move between admission, model work, tool work, and
@@ -856,7 +857,7 @@ try {
   await guarded.locator('.taskHeader').click()
   const age = guarded.locator('[data-wait-start]')
   await age.waitFor()
-  assert.match(await guarded.innerText(), /已等 10 分.*最近检查.*自动复查，不计入 Lean 排队/)
+  assert.match(await guarded.innerText(), /已等 10 分[^\n]*\s*最近检查[^\n]*\s*自动复查，不计入 Lean 排队/)
   const startText = await age.innerText()
   await p.waitForFunction(
     (prev) => document.querySelector('[data-wait-start]')?.textContent !== prev,
@@ -1033,7 +1034,7 @@ try {
   assert.equal(await p.locator('.branch.ok').count(), 3)
   assert.match(await p.locator('.canvasTitle').innerText(), /3 \/ 3/)
   await atFrame(bound + 1)
-  assert.match(await p.locator('.outcome h1').innerText(), /历史记录 · 已完成/)
+  assert.match(await p.locator('.outcome h1').innerText(), /历史记录 已完成/)
   await sheet.locator('.past .taskGoal [data-node=old]').click()
   assert.match(await p.locator('#heading').innerText(), /已证伪/)
   assert.match(await sheet.locator('.warning').first().innerText(), /移出当前证明树/)

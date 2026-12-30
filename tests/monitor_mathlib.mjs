@@ -49,7 +49,7 @@ try {
         core =
           core.code === 'bundle'
             ? { status: 'error', code: 'busy' }
-            : { status: 'ready', source: 'managed', version: '0.23.0' }
+            : { status: 'ready', source: 'managed', version: '0.23.1' }
       } else if (action === 'install' && keys[0] === 'codex') {
         if (codex.status === 'missing') {
           assert.equal(source, 'local')

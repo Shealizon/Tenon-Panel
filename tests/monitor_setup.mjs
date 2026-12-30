@@ -15,8 +15,8 @@ assert.equal(suggestTitle('', 'D:\\private\\引理.pdf.txt'), '引理')
 
 const diagnostic = { stage: 'unpack', reason: 'path_too_long', exit_code: 206 }
 const expected = isEnglish()
-  ? 'Unpacking cache failed · File path too long · Exit code 206'
-  : '解压缓存失败 · 文件路径过长 · 退出码 206'
+  ? 'Unpacking cache failed\nFile path too long\nExit code 206'
+  : '解压缓存失败\n文件路径过长\n退出码 206'
 assert.equal(installFailure(diagnostic), expected)
 const depFailure = {
   stage: 'deps',
@@ -29,8 +29,8 @@ const depFailure = {
 assert.equal(
   installFailure(depFailure),
   isEnglish()
-    ? 'Fetching dependencies failed · Last Git step was clone · Certificate verification failed · Git exit code 128 · Lake exit code 1'
-    : '获取依赖失败 · 最近 Git 步骤为克隆 · 证书校验失败 · Git 退出码 128 · Lake 退出码 1',
+    ? 'Fetching dependencies failed\nLast Git step was clone\nCertificate verification failed\nGit exit code 128\nLake exit code 1'
+    : '获取依赖失败\n最近 Git 步骤为克隆\n证书校验失败\nGit 退出码 128\nLake 退出码 1',
 )
 const unknown = installFailure({
   ...depFailure,

@@ -129,7 +129,7 @@ try {
   assert.deepEqual(await p.locator(toolbar + ' button').evaluateAll((el) => el.map((b) => b.title)), [
     '历史对话',
     '新对话',
-    '设置 · 右键快速反馈',
+    '设置\n右键快速反馈',
     '搜索结论',
   ])
   assert.equal(await p.locator('#pilotHome .pilotActions,#pilotEnvironment,#pilotMode').count(), 0)
@@ -223,7 +223,8 @@ try {
   assert.equal(draft.lean_slots, 5)
   await wait(btn('draftUndo'))
   const preparing = p.waitForResponse((r) => /\/api\/runs\/[^/]+$/.test(r.url()) && r.status() === 200)
-  await click(btn('draftConfirm'))
+  await click('.commissionCard .creationArrow')
+  await click('.attachmentMenu:popover-open button:last-child')
   const preview = await (await preparing).json()
   assert.equal(preview.state, 'preparing')
   assert.equal(preview.lean_slots, 5)
@@ -400,6 +401,13 @@ try {
     await p.mouse.move(1, 1)
     const still = await positions()
     await shot('tools-' + width)
+    if (width <= 820) {
+      assert.deepEqual(await captions(), [])
+      assert.ok(still.every((b) => b.width >= 36 && Math.abs(b.width - still[0].width) < 1))
+      assert.ok(await p.locator('#sheet[aria-modal=true]').isVisible())
+      assert.equal(await p.locator('header').evaluate((el) => el.inert), true)
+      continue
+    }
     const icons = await p
       .locator('header .tools')
       .evaluate((e) => e.clientWidth <= 336 && !!e.querySelector('#searchReturn:not([hidden])'))

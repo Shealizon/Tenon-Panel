@@ -1215,6 +1215,20 @@ class Setup:
 
     def dispatch(self, data):
         action = data.get("action")
+        if action in ("host_resources", "save_host_resources"):
+            if self.preview or not core_ready() or self.show(""):
+                raise ValueError()
+            from tenon_runtime import slots
+
+            manager = getattr(slots, "host_resources", None)
+            if not getattr(manager, "ENABLED", False):
+                raise ValueError()
+            if action == "host_resources" and set(data) == {"action"}:
+                return manager.status()
+            if (action == "save_host_resources" and set(data) == {"action", "settings"}
+                    and isinstance(data["settings"], dict)):
+                return manager.status(data["settings"])
+            raise ValueError()
         if action in ("components", "cleanup"):
             from . import maintenance
 

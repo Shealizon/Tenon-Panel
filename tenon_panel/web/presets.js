@@ -1,4 +1,4 @@
-import { t as tr } from './i18n.js'
+import { metaLine, t as tr } from './i18n.js'
 import { installFailure, mathlibNotice, mathlibPanel, renderMathlib } from './mathlib.js'
 import { downloadArchive } from './projects.js'
 // A single shelf for global and run-scoped browsing. Only the server can
@@ -57,7 +57,7 @@ export function installPresets({
   const compact = (s) => mathText(s, esc, true)
   const title = (b) =>
     b.label || (/(?:^|\.)TenonCore[0-9a-f]+$/i.test(b.name) ? tr('条件证明', 'Conditional proof') : b.name)
-  const origin = (b) => (b.dependency ? tr('随附依赖 · ', 'Dependency · ') : '')
+  const origin = (b) => (b.dependency ? tr('随附依赖 ', 'Dependency ') : '')
   const label = (b) => `<span title="${esc(b.name)}">${compact(title(b))}</span>`
   const keyOf = (name, mod) => (mod ? mod + '#' + name : name)
   const blockAttr = (b) => `data-name="${esc(b.name)}" data-ps-module="${esc(b.module || '')}"`
@@ -512,7 +512,11 @@ export function installPresets({
     const previous = result.history?.find((h) => h.mode === result.mode && h.target === result.target)
     const old = previous && previous.receipt !== result.receipt
     const [mod, decl] = (result.target || '').split('#')
-    const pin = `${old ? tr('历史记录 · ', 'Previous · ') : ''}${modeNames[result.mode] || ''}${result.target ? ' ' + esc(decl || mod) : ''}`
+    const pin = metaLine([
+      old ? tr('历史记录', 'Previous') : '',
+      modeNames[result.mode],
+      result.target ? decl || mod : '',
+    ])
     const rows = result.rows || [],
       notes = result.errors || []
     const blocks = new Map(p.blocks?.map((b) => [keyOf(b.name, b.module), b]))
@@ -529,7 +533,7 @@ export function installPresets({
           extra > 0
             ? `<small>${tr(`另有 ${extra} 个辅助常量已核验，未在此列出`, `${extra} additional verified constants omitted`)}</small>`
             : ''
-        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} ${list.length}${extra > 0 ? ' · ' + tr('内核常量', 'Kernel constants') + ' ' + result.passed : ''}${ic('down', 15)}</summary>${note}${list
+        return `<details class="psFold" ${state === 'ok' ? '' : 'open'}><summary>${heading} ${list.length}${extra > 0 ? ' <small>' + tr('内核常量', 'Kernel constants') + ' ' + result.passed + '</small>' : ''}${ic('down', 15)}</summary>${note}${list
           .map((row) => {
             const b = source(row)
             const info = row.axioms.join(tr('、', ', ')) || (row.module !== row.name && row.module)
@@ -712,7 +716,7 @@ export function installPresets({
             .map((h, i) => {
               const [mod, decl] = (h.target || '').split('#')
               const label = [modeNames[h.mode], decl || mod].filter(Boolean).join(' ')
-              const hint = (i ? '' : tr('最新 · ', 'Latest · ')) + time(h.created, true)
+              const hint = (i ? '' : tr('最新记录 ', 'Latest ')) + time(h.created, true)
               return `<option value="${h.receipt}" title="${esc(h.target || label)}" data-hint="${esc(hint)}">${esc(label)}</option>`
             })
             .join('')
@@ -984,13 +988,13 @@ export function installPresets({
           })
           .join('') || blank(tr('未找到声明', 'No declarations found'), 'search'),
       )
-      $('psCount').textContent = [
-        tr('已选 ', 'Selected ') + picked.size,
-        hidden && tr('隐藏 ', 'Hidden ') + hidden,
-        deps.size && tr('依赖 ', 'Dependencies ') + deps.size,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      $('psCount').innerHTML = metaLine(
+        [
+          tr('已选 ', 'Selected ') + picked.size,
+          hidden && tr('隐藏 ', 'Hidden ') + hidden,
+          deps.size && tr('依赖 ', 'Dependencies ') + deps.size,
+        ].filter(Boolean),
+      )
     }
     let seq = 0,
       ready = false

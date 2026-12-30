@@ -71,7 +71,7 @@ try {
     const rows = ['a123456', 'b123456'].map((id) => ({ id, title: 'Proof' }))
     return [...projectSuffixes(rows).values(), projectSuffixes(rows.slice(0, 1)).size]
   })
-  assert.deepEqual(tags, [' · a123456', ' · b123456', 0])
+  assert.deepEqual(tags, ['a123456', 'b123456', 0])
   await menu(original, 'duplicate')
   await page.fill('#projectDialog input[name=title]', 'Shared')
   await page.waitForSelector('.pmHint:has-text("Short IDs")')
@@ -99,8 +99,8 @@ try {
     const heading = await table.locator('thead th').nth(1).innerText()
     assert.ok(heading.includes(copy.slice(-6)) && heading.includes(original.slice(-6)))
     assert.match(await table.locator('thead th').nth(2).innerText(), en ? /Source/ : /源项目/)
-    assert.match(await table.innerText(), en ? /Inherited\s+4 requests · 59,931/ : /继承\s+4 次 · 59,931/)
-    assert.match(await table.innerText(), en ? /Since copy\s+0 requests · 0/ : /新增\s+0 次 · 0/)
+    assert.match(await table.innerText(), en ? /Inherited\s+4 requests\s+59,931/ : /继承\s+4 次\s+59,931/)
+    assert.match(await table.innerText(), en ? /Since copy\s+0 requests\s+0/ : /新增\s+0 次\s+0/)
     assert.ok(await table.evaluate((el) => el.scrollWidth <= el.parentElement.clientWidth))
     if (process.env.SCREENSHOTS)
       await page.screenshot({
@@ -112,7 +112,7 @@ try {
     await page.hover('.clGroup .clToggle')
     await page.click('[data-cl=edit]')
     const note = await page.textContent('#collectionDialog .clNotice')
-    assert.match(note, en ? /4 requests · 59,931 tokens · Deduplicated/ : /4 次请求 · 59,931 tokens · 已去重/)
+    assert.match(note, en ? /4 requests\s+59,931 tokens\s+Deduplicated/ : /4 次请求\s+59,931 tokens\s+已去重/)
   }
   assert.deepEqual(errors, [])
 } finally {

@@ -131,27 +131,85 @@ header > #language {
 }
 @media (max-width: 820px) {
   body:not([data-page='home']) header {
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 6px;
+    grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+    gap: 2px 5px;
+    padding: 4px clamp(6px, 2vw, 18px);
   }
-  body:not([data-page='home']) header:has(> #language) {
-    grid-template-columns: auto auto minmax(0, 1fr);
-  }
-  body:not([data-page='home']) #language {
-    grid-row: 1;
-    grid-column: 2;
-    margin: 0;
-    height: 30px;
-    padding: 0 5px;
-  }
-  body:not([data-page='home']) header:has(> #language) #nav {
-    grid-column: 3;
+  body:not([data-page='home']) .identity {
+    width: 38px;
+    height: 40px;
   }
   body:not([data-page='home']) .identity b {
     display: none;
   }
+  header #nav {
+    max-width: min(40vw, 13em);
+  }
+  header #nav button.tnChoice {
+    min-width: 0;
+    min-height: 40px;
+    font-size: 14px;
+    font-weight: 580;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    color: var(--blue);
+    background: transparent;
+  }
+  header #nav button.tnChoice:is(:hover, [aria-expanded='true']) {
+    background: var(--soft);
+  }
+  body:has(#nav [aria-expanded='true']) #tnList [role='option'] {
+    min-height: 42px;
+  }
+  header > #pick {
+    justify-self: end;
+    max-width: 100%;
+    gap: 5px;
+    min-height: 40px;
+    padding: 0 4px;
+  }
+  header > #pick .entity {
+    max-width: none;
+  }
+  body:not([data-page='home']) header .tools {
+    grid-column: 1/-1;
+    grid-row: 2;
+    container: none;
+    gap: 2px;
+  }
+  body:not([data-page='home']) header :is(.panelLinks, #pilotToolbar:not(:empty)) {
+    display: contents;
+  }
+  body:not([data-page='home']) header .tools :is(.panelLink, #pilotToolbar button.panelLink, #searchReturn) {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+    transition:
+      background-color 140ms,
+      color 140ms;
+  }
+  body:not([data-page='home']) header .tools .panelLink span {
+    display: none;
+  }
+  body:not([data-page='home']) header:has(> #language) {
+    grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+  }
+  body:not([data-page='home']) header > #language {
+    grid-area: 1 / 4;
+    margin: 0;
+    padding: 0 4px;
+  }
   body:not([data-page='home']) #language svg {
     display: none;
+  }
+  header:has(#recording:not([hidden])) > #recording {
+    max-width: 22vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 @media (max-width: 510px) {
@@ -174,16 +232,6 @@ header > #language {
   }
 }
 @media (max-width: 395px) {
-  body:not([data-page='home']) #nav {
-    gap: 1px;
-  }
-  body:not([data-page='home']) #nav > svg {
-    display: none;
-  }
-  body:not([data-page='home']) #nav button {
-    padding-inline: 3px;
-    font-size: 12px;
-  }
   body[data-page='home'] header :is(#pilotToolbar button, .panelLink) {
     width: 32px;
   }

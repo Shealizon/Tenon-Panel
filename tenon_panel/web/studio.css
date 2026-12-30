@@ -118,7 +118,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #000;
+  background: var(--blue);
   box-shadow: 0 0 0 1.5px var(--surface);
   pointer-events: none;
 }
@@ -281,13 +281,6 @@
 #createProject[open],
 #stopProject[open] {
   animation: studioIn 0.18s ease-out;
-}
-#createProject::backdrop,
-#stopProject::backdrop,
-#intakeFolder::backdrop,
-#paperPicker::backdrop {
-  background: #13244236;
-  backdrop-filter: blur(6px);
 }
 #createProject h2,
 #stopProject h2,
@@ -1023,7 +1016,7 @@
   }
 }
 #createSubmit {
-  width: 105px;
+  min-width: 105px;
 }
 #ownerError,
 #intakeError {
@@ -1551,5 +1544,78 @@
     grid-template-columns: 86px minmax(0, 1fr);
     white-space: nowrap;
     align-items: center;
+  }
+}
+
+.createPair {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+}
+.createPair:has(.creationArrow:not([hidden])) > button:first-child {
+  border-radius: 10px 0 0 10px;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  white-space: normal;
+}
+.createPair > .primary.creationArrow {
+  min-width: 38px;
+  width: 38px;
+  flex: none;
+  padding-inline: 0;
+  border-left: 1px solid #ffffff4d;
+  border-radius: 0 10px 10px 0;
+}
+.createPair .creationArrow svg {
+  display: block;
+  transition: transform 140ms;
+}
+.createPair .creationArrow[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.attachmentMenu {
+  max-width: min(360px, 100vw - 16px);
+  max-height: min(48dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.attachmentMenu button {
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+#pilotHome #ownerDecisions:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--blue);
+}
+#pilotHome #ownerDecisions button {
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+@media (max-width: 440px) {
+  #intake .intakeFoot {
+    flex-wrap: wrap;
+  }
+  #intake :is(#clearCreate, #undoClear),
+  .createPair .creationArrow {
+    min-width: 40px;
+    min-height: 42px;
+  }
+  #intakeError:not(:empty) {
+    flex-basis: 100%;
+  }
+  #intakeError:empty {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachmentMenu:popover-open {
+    animation: none;
+  }
+  .createPair .creationArrow svg {
+    transition: none;
   }
 }

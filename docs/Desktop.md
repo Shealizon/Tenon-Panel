@@ -2,11 +2,11 @@
 
 [简体中文](Desktop.zh-CN.md)
 
-Tenon Desktop 0.23.0 bundles the panel, Python, the Tenon core wheel and five Lean examples. Setup checks the wheel against `app/core.json` and keeps a local copy for later sessions.
+Tenon Desktop 0.23.1 bundles the panel, Python, the Tenon core wheel and five Lean examples. Setup checks the wheel against `app/core.json` and keeps a local copy for later sessions.
 
 ## Panel-only setup and storage
 
-The release Panel wheel opens setup and five read-only examples before Core is present. It can reuse a compatible Core in its Python environment. The desktop app includes its own wheel. For an offline Panel-only install, put the matching `tenon_lean-0.23.0-py3-none-any.whl` in `~/.local/share/tenon/desktop/downloads/` or `$TENON_TOOLS_HOME/downloads/`. Without that file the installer fetches the same version from the Tenon release. It checks the hash, package layout and version before activating the private Core. Install the Core wheel separately if you also need a standalone `tenon` command.
+The release Panel wheel opens setup and five read-only examples before Core is present. It can reuse a compatible Core in its Python environment. The desktop app includes its own wheel. For an offline Panel-only install, put the matching `tenon_lean-0.23.1-py3-none-any.whl` in `~/.local/share/tenon/desktop/downloads/` or `$TENON_TOOLS_HOME/downloads/`. Without that file the installer fetches the same version from the Tenon release. It checks the hash, package layout and version before activating the private Core. Install the Core wheel separately if you also need a standalone `tenon` command.
 
 Build both packages together using `scripts/build_packages.py --output <new-directory>`. The staged Panel includes the exact Core wheel size and SHA-256 and the shared Windows file primitives needed before Core installation. Publish that unmodified wheel under `Shealizon/Tenon` at tag `v<version>`. The build never uploads files.
 

@@ -1,6 +1,6 @@
-import { t } from './i18n.js'
+import { t, metaLine } from './i18n.js'
 import { excerpt, matches } from './search.js'
-import { live } from './model.js'
+import { live, projectTag } from './model.js'
 
 const palette = ['blue', 'violet', 'teal', 'amber', 'rose', 'slate']
 const colors = [
@@ -129,6 +129,9 @@ export function installCollections({
     dragging = '',
     undoLabel = '',
     sort = 'recent',
+    ordered = [],
+    dragGroup = null,
+    tabs = new Map(),
     selecting = false,
     currentTab = '',
     query = '',
@@ -206,6 +209,7 @@ export function installCollections({
     if (data.version > state.version) undoLabel = ''
     const changed = JSON.stringify(data.examples) !== JSON.stringify(state.examples)
     state = data
+    if (['recent', 'name', 'size', 'custom'].includes(data.sort)) sort = data.sort
     if (changed) window.dispatchEvent(new CustomEvent('tenon:examples', { detail: data.examples }))
     paint()
   }
@@ -220,28 +224,60 @@ export function installCollections({
     const host = $('clShelf')
     if (!host) return
     const empty = !results.size
-    const enabled = selected.size && !busy && !deleting ? '' : 'disabled'
-    const select = small('select', 'checkbox', t('多选项目', 'Select projects'))
-    const sortNames = { recent: t('新建优先', 'Newest'), name: t('名称', 'Name'), size: t('项目数', 'Size') }
-    let html = ''
+    const footer = $('clFooter')
+    if (!footer) return
+    const labels = {
+      recent: t('新建优先', 'Newest'),
+      updated: t('最近更新', 'Updated'),
+      name: t('名称', 'Name'),
+      size: t('项目数', 'Size'),
+      custom: t('自定义', 'Custom'),
+      all: t('全部', 'All'),
+      favorite: t('已收藏', 'Starred'),
+      proved: t('已证明', 'Proved'),
+      plain: t('未收藏', 'Not starred'),
+      ungrouped: t('未归类', 'Unassigned'),
+      grouped: t('已归类', 'Grouped'),
+    }
+    const select = (field, keys, value) =>
+      `<select data-cl-field="${field}" aria-label="${field === 'sort' ? t('排序', 'Sort') : t('筛选', 'Filter')}">${keys.map((k) => `<option value="${k}" ${k === value ? 'selected' : ''}>${labels[k]}</option>`).join('')}</select>`
+    const groups = currentTab === 'groups',
+      archive = currentTab === 'archive'
+    const opts = options()
     if (selecting) {
-      const hidden = [...selected].filter(
-        (id) => !results.has(id) || (currentTab === 'groups' && folds().has(of(id))),
-      ).length
-      html = `<div class="clTop clSelection">
-      <output>${t(`已选 ${selected.size}`, `${selected.size} selected`)}${hidden ? ` · ${t(`隐藏 ${hidden}`, `${hidden} hidden`)}` : ''}</output><span class="clGrow"></span>
-      <button data-cl="move" ${enabled}>${t('移动', 'Move')}</button>
-      <button data-cl="archive" ${enabled}>${archiveLabel()}</button>
-      ${canPurge ? small('delete', 'trash', t('永久删除', 'Delete permanently'), enabled) : ''}
-      <button data-cl="select" class="clAction" ${busy ? 'disabled' : ''}>${t('完成', 'Done')}</button></div>`
-    } else if (currentTab === 'groups')
-      html = `<div class="clTop">
-        <button data-cl="organize" title="${reviewName}" ${query && empty ? 'disabled' : ''}>${ic('layers', 15)}${query ? t('整理结果', 'Organize results') : t('整理', 'Organize')}</button>
-        <button data-cl="sort" title="${t('切换排序', 'Change sort')}">${ic('sort', 15)}${sortNames[sort]}</button>
-        <span class="clGrow"></span>${empty ? '' : select}${small('new', 'addCollection', newName)}</div>`
-    else if (!empty) html = `<div class="clInline">${select}</div>`
-    host.parentElement.classList.toggle('clCompact', !empty && !selecting && currentTab !== 'groups')
-    if (host._html !== html) host.innerHTML = host._html = html
+      const hidden = [...selected].filter((id) => !results.has(id) || (groups && folds().has(of(id)))).length
+      const allStarred = list().every((r) => !selected.has(r.id) || r.favorite)
+      const context = archive ? 'archive' : 'active'
+      if (host.firstElementChild?.dataset.scope !== context)
+        host.innerHTML = `<div class="clTop clSelection" data-scope="${context}">
+          <output aria-live="polite"></output><span class="clGrow"></span>
+          ${archive ? '' : `<button data-cl="favorite">${t('全部收藏', 'Star all')}</button><button data-cl="move" title="${moveLabel}">${t('移动', 'Move')}</button>`}
+          <button data-cl="archive">${archiveLabel()}</button>
+          ${canPurge ? small('delete', 'trash', t('永久删除', 'Delete permanently')) : ''}</div>`
+      const label =
+        t(`已选 ${selected.size}`, `${selected.size} selected`) +
+        (hidden ? ' (' + t(`隐藏 ${hidden}`, `${hidden} hidden`) + ')' : '')
+      const counter = host.querySelector('output')
+      if (counter.textContent !== label) counter.textContent = label
+      for (const b of host.querySelectorAll('button'))
+        b.disabled = busy || deleting || !selected.size || (b.dataset.cl === 'favorite' && allStarred)
+    } else if (host.firstElementChild) host.replaceChildren()
+    const tools = groups
+      ? `<button data-cl="organize" title="${reviewName}" ${query && empty ? 'disabled' : ''}>${ic('layers', 15)}${query ? t('整理结果', 'Organize results') : t('整理', 'Organize')}</button>
+       ${select('sort', ['recent', 'name', 'size', ...(Array.isArray(state.order) ? ['custom'] : [])], sort)}`
+      : select(
+          'filter',
+          currentTab === 'star'
+            ? ['all', 'grouped', 'ungrouped']
+            : ['all', ...(currentTab === 'done' ? ['proved'] : []), 'favorite', 'plain', 'ungrouped'],
+          opts.filter,
+        ) + select('sort', ['updated', 'recent', 'name'], opts.sort)
+    const bottom = `<div class="clTop" role="group" aria-label="${t('列表操作', 'List actions')}">${selecting ? '' : tools}<span class="clGrow"></span>
+      <button data-cl="select" class="clAction" ${busy || (!selecting && empty) ? 'disabled' : ''}>${ic('checkbox', 16)}${selecting ? t('完成', 'Done') : t('选择', 'Select')}</button>
+      ${groups && !selecting ? small('new', 'addCollection', newName) : ''}</div>`
+    if (footer._html !== bottom) footer.innerHTML = footer._html = bottom
+    const clear = $('clArchive')
+    if (clear) clear.hidden = opts.filter !== 'all' || selecting
     const browser = $('clBrowse')
     const undo =
       undoLabel && state.undo && currentTab === 'groups'
@@ -255,6 +291,11 @@ export function installCollections({
   function check(r, suffix) {
     return selecting ? checkButton('check', r.id, title(r) + suffix, selected.has(r.id)) : ''
   }
+  function options() {
+    if (!tabs.has(currentTab))
+      tabs.set(currentTab, { sort: currentTab === 'all' ? 'updated' : 'recent', filter: 'all' })
+    return tabs.get(currentTab)
+  }
   function render(rows, tab, terms, hl, renderRow) {
     currentTab = tab
     const q = $('search').value.trim()
@@ -262,6 +303,24 @@ export function installCollections({
     query = q
     // Filters only affect visibility. Archived projects have separate batch actions.
     selected = tab === 'archive' ? archivedPicks : activePicks
+    if (tab !== 'groups') {
+      const opts = options()
+      rows = rows.filter(
+        ({ r, state }) =>
+          ({
+            all: true,
+            proved: state === 'proved',
+            favorite: !!r.favorite,
+            plain: !r.favorite,
+            ungrouped: !of(r.id),
+            grouped: !!of(r.id),
+          })[opts.filter],
+      )
+      const stamp = (r) => (opts.sort === 'updated' ? r.updated : null) || r.created || ''
+      rows.sort(({ r: a }, { r: b }) =>
+        opts.sort === 'name' ? title(a).localeCompare(title(b)) : stamp(b).localeCompare(stamp(a)),
+      )
+    }
     results = new Set(rows.map(({ r }) => r.id))
     if (selected.size) {
       const ids = new Set(
@@ -278,8 +337,14 @@ export function installCollections({
     for (const row of rows) (scope.get(of(row.r.id)) || scope.get('')).push(row)
     if (sort === 'name') groups.sort((a, b) => a.name.localeCompare(b.name))
     else if (sort === 'size') groups.sort((a, b) => scope.get(b.id).length - scope.get(a.id).length)
-    else groups.reverse()
-    groups.push({ id: '', name: unassigned })
+    else if (sort === 'custom') {
+      const position = new Map(state.order.map((id, i) => [id, i]))
+      groups.sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity))
+    } else groups.reverse()
+    const at =
+      sort === 'custom' && Number.isInteger(state.unassigned_at) ? state.unassigned_at : groups.length
+    groups.splice(at, 0, { id: '', name: unassigned })
+    ordered = groups.map((g) => g.id)
     return groups
       .map((g) => {
         const items = scope.get(g.id)
@@ -302,6 +367,7 @@ export function installCollections({
           : ''
         return `<section class="clGroup" data-cl-target="${g.id}">
         <div class="clFolder">
+          ${!selecting && !query && state.order && groups.length > 1 && (g.id || Number.isInteger(state.unassigned_at)) ? small('grip', 'grip', t('拖动排序，或使用上下方向键', 'Drag to reorder or use arrow keys'), `draggable="true" data-grip="${g.id}" aria-keyshortcuts="ArrowUp ArrowDown"`) : ''}
           ${check}
           <button class="clToggle" data-cl="toggle" data-id="${g.id}" aria-expanded="${open}" aria-controls="${id}" title="${esc([g.name, g.description].filter(Boolean).join(' '))}">
             ${ic('next', 14)}${g.id ? folder(g) : ''}<b>${hl(g.name)}${context}</b><small>${items.length}</small>
@@ -327,15 +393,27 @@ export function installCollections({
     // Animate in place rather than remounting the whole list during disclosure.
     $('choices')._html = null
   }
-  function updateSelection(ids, button) {
+  function updateSelection(ids) {
     const remove = ids.every((id) => selected.has(id))
     for (const id of ids) remove ? selected.delete(id) : selected.add(id)
-    const { cl, id, select } = button.dataset
-    paint()
-    const dest = select
-      ? `[data-select="${CSS.escape(select)}"]`
-      : `[data-cl="${cl}"][data-id="${CSS.escape(id)}"]`
-    $('choices')?.querySelector(dest)?.focus({ preventScroll: true })
+    // Keep focus, the pointer target and the scroll anchor on their original nodes.
+    renderShelf()
+    const host = $('choices')
+    for (const box of host.querySelectorAll('.clCheck')) {
+      const { cl, id } = box.dataset
+      let checked = String(selected.has(id))
+      if (cl === 'checkGroup') {
+        const items = scope.get(id)
+        const n = items.filter(({ r }) => selected.has(r.id)).length
+        checked = n && n !== items.length ? 'mixed' : String(!!n)
+      }
+      const old = box.getAttribute('aria-checked')
+      if (checked === old) continue
+      box.setAttribute('aria-checked', checked)
+      if ((checked === 'mixed') !== (old === 'mixed'))
+        box.innerHTML = ic(checked === 'mixed' ? 'minus' : 'tick', 14)
+    }
+    host._html = null
   }
   async function deleteSelected() {
     if (!canPurge || !selected.size || deleting) return
@@ -354,14 +432,16 @@ export function installCollections({
       paint()
     }
   }
-  function archiveSelected() {
+  function archiveSelected(favorite = false) {
     const archived = currentTab !== 'archive'
     const targets = list().filter(
-      (r) => selected.has(r.id) && r.archived !== archived && !(archived && live(r.state)),
+      (r) =>
+        selected.has(r.id) &&
+        (favorite ? !r.archived && !r.favorite : !!r.archived !== archived && !(archived && live(r.state))),
     )
     if (!targets.length) return toast(t('请先暂停运行中的项目', 'Pause active projects first'))
     const skipped = selected.size - targets.length
-    const action = archiveLabel()
+    const action = favorite ? t('收藏', 'Star') : archiveLabel()
     confirmDialog(
       `${action} ${count(targets.length)}`,
       `${projectList(targets.map((r) => r.id))}
@@ -369,11 +449,15 @@ export function installCollections({
       action,
       async (form) => {
         const button = form.querySelector('#clSubmit')
+        if (favorite) for (const r of list()) if (r.favorite) selected.delete(r.id)
         const failed = []
         let n = 0
         for (const r of targets) {
           try {
-            const result = await post('/api/projects/update', { id: r.id, changes: { archived } })
+            const result = await post('/api/projects/update', {
+              id: r.id,
+              changes: favorite ? { favorite: true } : { archived },
+            })
             const row = list().find((x) => x.id === r.id)
             if (row) Object.assign(row, result)
             selected.delete(r.id)
@@ -387,7 +471,10 @@ export function installCollections({
         toast(
           failed.length
             ? t(`${failed.length} 个项目操作失败 ${failed[0]}`, `${failed.length} failed ${failed[0]}`)
-            : t(`已${action} ${n} 个项目`, `${archived ? 'Archived' : 'Restored'} ${n}`),
+            : t(
+                `已${action} ${n} 个项目`,
+                `${favorite ? 'Starred' : archived ? 'Archived' : 'Restored'} ${n}`,
+              ),
         )
         paint()
         await view().projects.refresh()
@@ -397,10 +484,10 @@ export function installCollections({
   function menu(id) {
     return `<button data-project="collection" data-id="${esc(id)}">${ic('collection', 17)}${moveLabel}</button>`
   }
-  function confirmDialog(heading, body, submit, fn, more = '') {
+  function confirmDialog(heading, body, submit, fn, more = '', origin = '') {
     const version = state.version
     modal.innerHTML = `<form>
-      <div class="clDialogHead"><h2 id="clTitle">${heading}</h2>${small('cancel', 'close', t('关闭', 'Close'))}</div>
+      <div class="clDialogHead"><h2 id="clTitle">${heading}</h2>${origin ? `<small class="clNotice">${esc(origin)}</small>` : ''}${small('cancel', 'close', t('关闭', 'Close'))}</div>
       <div class="clBody">${body}</div>
       <div class="clError" role="alert"></div>
       <div class="clFoot">${more}<span class="clGrow"></span><button type="button" data-cl="cancel">${t('取消', 'Cancel')}</button>
@@ -415,13 +502,16 @@ export function installCollections({
         return error(new Error(t('项目集已更新，请重新打开', 'Collections changed. Reopen this form.')))
       busy = true
       form.querySelector('#clSubmit').disabled = true
+      let failure
       try {
         await fn(form, version)
       } catch (e) {
-        error(e)
+        failure = e
       } finally {
         busy = false
-        form.querySelector('#clSubmit').disabled = false
+        if (form.refreshPreview) form.refreshPreview()
+        else form.querySelector('#clSubmit').disabled = false
+        if (failure) error(failure)
         if (selecting) paint()
       }
     }
@@ -536,7 +626,7 @@ export function installCollections({
             )
           const note = document.createElement('small')
           note.className = 'clNotice'
-          note.textContent = parts.filter(Boolean).join(' · ')
+          note.innerHTML = metaLine(parts.filter(Boolean))
           form.querySelector('.clBody').append(note)
         })
         .catch(() => {})
@@ -550,7 +640,10 @@ export function installCollections({
       )
     })
   }
-  const newLabel = (name) => t('新建 · ', 'New · ') + (cleanName(name) || t('未命名', 'Untitled'))
+  const newLabel = (name) => {
+    const label = cleanName(name) || t('未命名', 'Untitled')
+    return t(`新建「${label}」`, `Create “${label}”`)
+  }
   function choices(key, create = []) {
     return [
       { name: unassigned, id: '' },
@@ -563,7 +656,7 @@ export function installCollections({
   function projectList(ids) {
     const suffixes = view().projects?.projectSuffixes(list())
     const rows = new Map(list().map((r) => [r.id, r]))
-    const names = ids.map((id) => title(rows.get(id) || { id }) + (suffixes?.get(id) || ''))
+    const names = ids.map((id) => title(rows.get(id) || { id }) + projectTag(suffixes?.get(id)))
     const items = `<ul class="clArchive">${names.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
     return ids.length > 3 ? `<details><summary>${count(ids.length)}</summary>${items}</details>` : items
   }
@@ -632,6 +725,12 @@ export function installCollections({
       for (const [name] of topics.slice(0, 3)) category(name)
     return { version: state.version, create, moves }
   }
+  function reviewCounts(moving, adding) {
+    return metaLine([
+      moving ? t(`移动 ${moving} 项`, `Move ${moving}`) : '',
+      adding ? t(`新建 ${adding} 组`, `Create ${adding} ${adding === 1 ? 'group' : 'groups'}`) : '',
+    ])
+  }
   async function review(plan, message = '', ids) {
     const search = query
     function checkScope() {
@@ -680,22 +779,25 @@ export function installCollections({
     function moveRow(row, i) {
       const from = of(row.id)
       const checked = !local || !from || from === state.examples?.group
-      const label = esc(row.title + (suffixes?.get(row.id) || ''))
+      const label = esc(row.title + projectTag(suffixes?.get(row.id)))
       return `<div class="clReview"><label><input type="checkbox" value="${i}" ${checked ? 'checked' : ''}>
-      <span>${label}<small>${esc(name(from))}${row.reason ? ' · ' + esc(row.reason) : ''}</small></span></label>
+      <span>${label}<small>${esc(name(from))}</small><small class="clReason"></small></span></label>
       <select aria-label="${label}" name="dest${i}">${choices(row.to, create)}</select></div>`
     }
     const form = confirmDialog(
       heading,
-      `<p class="clNotice">${origin}<output></output></p>
-      ${moves.length ? `<h3>${moveLabel}</h3>${moves.map(moveRow).join('')}` : ''}
+      `${moves.length ? `<h3>${moveLabel}</h3>${moves.map(moveRow).join('')}` : ''}
       ${create.length ? `<h3 class="clCreate">${t('新建项目集', 'New collections')}</h3>${create.map(createRow).join('')}` : ''}`,
       t('确认整理', 'Apply changes'),
       (_, version) => {
         checkScope()
-        return save('move', preview(), version)
+        const changes = preview()
+        if (changes.moves.length || changes.create.length) return save('move', changes, version)
       },
+      '<output class="clCounts" aria-live="polite"></output>',
+      origin,
     )
+    form.refreshPreview = preview
     function preview() {
       const active = [],
         adding = []
@@ -704,11 +806,9 @@ export function installCollections({
         const dest = form.elements['dest' + box.value]
         dest.disabled = !box.checked
         const same = dest.value === of(id)
-        const detail = box.parentElement.querySelector('small')
+        const detail = box.parentElement.querySelector('.clReason')
         detail.textContent =
-          box.checked && same
-            ? t('无需移动', 'No move needed') + ' · ' + name(of(id))
-            : name(of(id)) + (moves[box.value].reason ? ' · ' + moves[box.value].reason : '')
+          box.checked && same ? t('无需移动', 'No move needed') : moves[box.value].reason || ''
         if (box.checked && !same) active.push({ id, to: dest.value })
       }
       const targets = new Set(active.map((row) => row.to))
@@ -736,10 +836,9 @@ export function installCollections({
         adding.push({ ...g, name: cleanName(input.value) })
       }
       if (create.length) form.querySelector('.clCreate').hidden = !form.querySelector('.clNew:not([hidden])')
-      const n = moves.length
-        ? t('将移动 ', 'Moving ') + count(active.length)
-        : t(`${adding.length} 个项目集`, `${adding.length} collections`)
-      form.querySelector('output').textContent = ' · ' + n
+      const summary = form.querySelector('output')
+      const counts = reviewCounts(active.length, adding.length)
+      if (summary._html !== counts) summary.innerHTML = summary._html = counts
       const warning = form.querySelector('.clError')
       warning.textContent = problem
       if (duplicates.size) {
@@ -796,7 +895,7 @@ export function installCollections({
   function proposal(card, id) {
     const { create, moves } = card.params
     return `<div class="clPilotCard">${ic('collection', 18)}
-      <span><strong>${reviewName}</strong><small>${count(moves.length)} ${t(`新建 ${create.length} 个项目集`, `${create.length} new`)}</small></span>
+      <span><strong>${reviewName}</strong><small>${reviewCounts(moves.length, create.length)}</small></span>
       <button data-pilot="reviewCollections" data-at="${id}">${t('核对', 'Review')}${ic('next', 14)}</button></div>`
   }
   function intake(draft, editing) {
@@ -858,6 +957,127 @@ export function installCollections({
   }
 
   const body = $('sheetBody')
+  async function setSort(mode, order, focus) {
+    if (busy || deleting) return
+    busy = true
+    const prior = undoLabel
+    if ($('clFooter')) $('clFooter')._html = null
+    try {
+      const next = await call('sort', {
+        version: state.version,
+        sort: mode,
+        ...(order ? { order: order.filter(Boolean), unassigned_at: order.indexOf('') } : {}),
+      })
+      absorb(next)
+      undoLabel =
+        next.undo === state.undo ? (order ? t('已调整项目集顺序', 'Collections reordered') : prior) : ''
+    } catch (e) {
+      error(e)
+      try {
+        await load()
+      } catch {
+        /* retain last known order */
+      }
+    } finally {
+      busy = false
+      paint()
+      const el = body.querySelector(
+        focus != null ? `[data-grip="${CSS.escape(focus)}"]` : '[data-cl-field=sort]',
+      )
+      ;(el?.matches('select') ? el.previousElementSibling : el)?.focus({ preventScroll: true })
+      if (focus != null) el?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  body.addEventListener('change', (e) => {
+    const field = e.target.dataset.clField
+    if (!field || !$('clFooter')) return
+    if (currentTab === 'groups') return setSort(e.target.value)
+    options()[field] = e.target.value
+    paint()
+    $('projectList').scrollTop = 0
+    requestAnimationFrame(() =>
+      body
+        .querySelector(`[data-cl-field="${field}"]`)
+        ?.previousElementSibling?.focus({ preventScroll: true }),
+    )
+  })
+  function shiftGroup(id, to) {
+    if (query || selecting || currentTab !== 'groups' || !ordered.includes(id) || busy || deleting) return
+    const order = ordered.filter((k) => k !== id)
+    order.splice(Math.max(0, Math.min(order.length, to)), 0, id)
+    if (order.indexOf(id) !== ordered.indexOf(id)) setSort('custom', order, id)
+  }
+  function clearGroup() {
+    if (dragGroup?.scroll) cancelAnimationFrame(dragGroup.scroll)
+    dragGroup = null
+    body.querySelectorAll('[data-insert]').forEach((el) => delete el.dataset.insert)
+  }
+  function insertion(target, y) {
+    const row = target?.closest('.clGroup[data-cl-target]')
+    const id = row?.dataset.clTarget
+    if (!row || id == null || !dragGroup || id === dragGroup.id) return null
+    const box = row.getBoundingClientRect()
+    const after = y > box.top + box.height / 2
+    const i = dragGroup.ids.filter((k) => k !== dragGroup.id).indexOf(id)
+    return i < 0 ? null : { row, after, to: i + Number(after) }
+  }
+  function markInsertion(target, y) {
+    const dest = insertion(target, y)
+    for (const el of body.querySelectorAll('[data-insert]')) delete el.dataset.insert
+    if (dest) dest.row.dataset.insert = dest.after ? 'after' : 'before'
+    return dest
+  }
+  function placeGroup(dest) {
+    const drag = dragGroup
+    clearGroup()
+    if (drag && dest && drag.version === state.version && drag.ids.join() === ordered.join())
+      shiftGroup(drag.id, dest.to)
+  }
+  body.addEventListener('keydown', (e) => {
+    const id = e.target.dataset.grip
+    if (id == null || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    e.preventDefault()
+    shiftGroup(id, ordered.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1))
+  })
+  body.addEventListener('pointerdown', (e) => {
+    const id = e.target.closest('[data-grip]')?.dataset.grip
+    if (id == null || e.pointerType === 'mouse' || !e.isPrimary) return
+    e.preventDefault()
+    dragGroup = { id, ids: ordered, version: state.version, pointer: e.pointerId }
+    body.setPointerCapture(e.pointerId)
+  })
+  // Capturing the handle disables native scrolling. Let a finger held by an
+  // edge reach a collection that was outside the visible part of the list.
+  function touchPosition(x, y) {
+    if (dragGroup.scroll) cancelAnimationFrame(dragGroup.scroll)
+    const list = $('projectList')
+    if (!list || dragGroup.version !== state.version || query || selecting || currentTab !== 'groups')
+      return clearGroup()
+    const { top, bottom, left, right } = list.getBoundingClientRect()
+    const edge = Math.min(40, (bottom - top) / 4)
+    let step = 0
+    if (x >= left && x <= right && y >= top && y <= bottom) {
+      if (y < top + edge) step = -Math.ceil((top + edge - y) / 4)
+      else if (y > bottom - edge) step = Math.ceil((y - bottom + edge) / 4)
+    }
+    const before = list.scrollTop
+    if (step) list.scrollTop += step
+    markInsertion(document.elementFromPoint(x, y), y)
+    if (list.scrollTop !== before) dragGroup.scroll = requestAnimationFrame(() => touchPosition(x, y))
+  }
+  body.addEventListener('pointermove', (e) => {
+    if (dragGroup?.pointer === e.pointerId) touchPosition(e.clientX, e.clientY)
+  })
+  body.addEventListener('pointercancel', (e) => {
+    if (dragGroup?.pointer === e.pointerId) clearGroup()
+  })
+  body.addEventListener('pointerup', (e) => {
+    if (dragGroup?.pointer === e.pointerId)
+      placeGroup(insertion(document.elementFromPoint(e.clientX, e.clientY), e.clientY))
+  })
+  body.addEventListener('lostpointercapture', (e) => {
+    if (dragGroup?.pointer === e.pointerId) clearGroup()
+  })
   body.addEventListener(
     'click',
     (e) => {
@@ -865,19 +1085,16 @@ export function installCollections({
       if (!b || !$('clShelf')) return
       if (selecting && b.dataset.select) {
         e.stopImmediatePropagation()
-        updateSelection([b.dataset.select], b)
+        updateSelection([b.dataset.select])
         return
       }
       const op = b.dataset.cl
       if (!op || busy) return
-      if (op === 'check') return updateSelection([b.dataset.id], b)
-      if (op === 'checkGroup')
-        return updateSelection(
-          scope.get(b.dataset.id).map(({ r }) => r.id),
-          b,
-        )
+      if (op === 'check') return updateSelection([b.dataset.id])
+      if (op === 'checkGroup') return updateSelection(scope.get(b.dataset.id).map(({ r }) => r.id))
       if (op === 'toggle') return toggle(b)
-      if (op === 'sort') sort = { recent: 'name', name: 'size', size: 'recent' }[sort]
+      if (op === 'favorite') return archiveSelected(true)
+      if (op === 'grip') return
       if (op === 'new') return edit()
       if (op === 'edit') return edit(group(b.dataset.id))
       if (op === 'organize') return review(null, '', results).catch(error)
@@ -890,7 +1107,7 @@ export function installCollections({
       if (op === 'delete') return deleteSelected().catch(error)
       if (op === 'undo') return save('undo', { undo: state.undo }).catch(error)
       paint()
-      $('clShelf')?.querySelector(`[data-cl="${op}"]`)?.focus({ preventScroll: true })
+      body.querySelector(`[data-cl="${op}"]`)?.focus({ preventScroll: true })
     },
     true,
   )
@@ -902,6 +1119,13 @@ export function installCollections({
     else if (e.key === 'ArrowRight') $(b.getAttribute('aria-controls')).querySelector('.choice')?.focus()
   })
   body.addEventListener('dragstart', (e) => {
+    const id = e.target.closest('[data-grip]')?.dataset.grip
+    if (id != null) {
+      dragGroup = { id, ids: ordered, version: state.version }
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('application/x-tenon-collection', id || 'unassigned')
+      return
+    }
     const item = e.target.closest('[data-cl-id]')
     if (!item) return
     dragging = item.dataset.clId
@@ -909,6 +1133,13 @@ export function installCollections({
     e.dataTransfer.setData('application/x-tenon-project', dragging)
   })
   body.addEventListener('dragover', (e) => {
+    if (dragGroup) {
+      if (markInsertion(e.target, e.clientY)) {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+      }
+      return
+    }
     if (!dragging) return
     const target = e.target.closest('[data-cl-target]')
     if (!target) return
@@ -918,10 +1149,18 @@ export function installCollections({
   })
   body.addEventListener('dragleave', (e) => e.target.closest('[data-cl-target]')?.classList.remove('clOver'))
   body.addEventListener('dragend', () => {
+    clearGroup()
     dragging = ''
     for (const b of body.querySelectorAll('.clOver')) b.classList.remove('clOver')
   })
   body.addEventListener('drop', (e) => {
+    if (dragGroup) {
+      e.preventDefault()
+      if (e.dataTransfer.getData('application/x-tenon-collection') === (dragGroup.id || 'unassigned'))
+        placeGroup(insertion(e.target, e.clientY))
+      else clearGroup()
+      return
+    }
     const to = e.target.closest('[data-cl-target]')?.dataset.clTarget
     if (!dragging || to == null || e.dataTransfer.getData('application/x-tenon-project') !== dragging) return
     e.preventDefault()

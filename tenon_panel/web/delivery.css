@@ -67,10 +67,6 @@
   flex-direction: column;
   gap: 14px;
 }
-#deliveryDialog::backdrop {
-  background: #14213a40;
-  backdrop-filter: blur(3px);
-}
 .dtHead,
 .dtEntry {
   justify-content: space-between;

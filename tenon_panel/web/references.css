@@ -200,8 +200,14 @@
 .refState:empty {
   display: none;
 }
-.refOpen .refState {
-  margin-left: 5px;
+.refOpen .refMetrics {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+.refOpen .refMetrics .refState {
+  margin-inline-start: auto;
 }
 #refDialog :is([data-state='done'], [data-state='linked']) .refState {
   color: var(--green);
@@ -921,7 +927,7 @@
   cursor: default;
 }
 .refBibReview small,
-.refBibReview span > span {
+.refBibReview label > span > span:not(.metaLine) {
   display: block;
   margin-top: 3px;
 }
@@ -1257,7 +1263,7 @@
   font-variant-numeric: tabular-nums;
 }
 .pdfTools i,
-.pdfFoot span {
+.pdfFoot > span {
   flex: 1;
 }
 .pdfTools input,
@@ -1304,7 +1310,7 @@
   color: var(--sub);
   min-height: 32px;
 }
-.pdfFoot span {
+.pdfFoot > span {
   white-space: normal;
   overflow-wrap: anywhere;
 }

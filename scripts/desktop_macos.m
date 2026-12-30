@@ -75,7 +75,7 @@ static NSURL *panelURL(NSDictionary *info) {
 @implementation TenonMenu
 
 - (void)showStatus:(NSString *)state {
-    self.status.title = [NSString stringWithFormat:@"Tenon · %@", state];
+    self.status.title = [NSString stringWithFormat:@"Tenon (%@)", state];
     self.item.button.toolTip = self.status.title;
     self.open.enabled = !self.starting;
     self.urlCopyItem.enabled = !self.starting && self.address != nil;

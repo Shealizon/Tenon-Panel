@@ -110,13 +110,18 @@ try {
   assert.deepEqual(
     await unread.evaluate((el) => {
       const dot = getComputedStyle(el, '::after')
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--blue)'
+      el.append(probe)
+      const accent = getComputedStyle(probe).color
+      probe.remove()
       return [
-        dot.backgroundColor,
+        dot.backgroundColor === accent,
         Math.abs(el.getBoundingClientRect().right - el.parentElement.getBoundingClientRect().right) < 12 &&
           parseFloat(dot.right) < 16,
       ]
     }),
-    ['rgb(0, 0, 0)', true],
+    [true, true],
   )
   await shot('history')
   await unread.click()

@@ -2,13 +2,13 @@
 
 [English](Desktop.md)
 
-Tenon 桌面版 0.23.0 内置面板、Python、Tenon 核心安装包和五个 Lean 示例模板。配置向导会通过 `app/core.json` 核对核心安装包，安装后可在本机复用。
+Tenon 桌面版 0.23.1 内置面板、Python、Tenon 核心安装包和五个 Lean 示例模板。配置向导会通过 `app/core.json` 核对核心安装包，安装后可在本机复用。
 
 ## 仅安装面板
 
 单独安装发行版的 `tenon-panel` wheel 后可启动向导和浏览五个只读示例。点击「安装」时，面板复用当前 Python 环境中的兼容 Core，或按安装清单取得与面板同版本的 Core。完整应用优先使用自带的安装包。两个源码仓库并列放置时，开发版也可直接加载相邻的 Tenon 源码。
 
-独立组件目录默认为 `~/.local/share/tenon/desktop`，可用 `TENON_TOOLS_HOME` 指定。离线安装时，把配套的 `tenon_lean-0.23.0-py3-none-any.whl` 原样放入该目录的 `downloads/` 中，再点击安装。散列不匹配时请移走或替换文件。没有离线包时，面板从 Tenon 的对应 GitHub Release 下载，检查大小、SHA-256、包内容和版本后才启用。独立 Core 供面板及其子进程使用，不写入全局 Python 环境。需要独立的 `tenon` 命令时请安装 Core wheel。
+独立组件目录默认为 `~/.local/share/tenon/desktop`，可用 `TENON_TOOLS_HOME` 指定。离线安装时，把配套的 `tenon_lean-0.23.1-py3-none-any.whl` 原样放入该目录的 `downloads/` 中，再点击安装。散列不匹配时请移走或替换文件。没有离线包时，面板从 Tenon 的对应 GitHub Release 下载，检查大小、SHA-256、包内容和版本后才启用。独立 Core 供面板及其子进程使用，不写入全局 Python 环境。需要独立的 `tenon` 命令时请安装 Core wheel。
 
 发布时用 `scripts/build_packages.py --output <新目录>` 同时生成两份 wheel。脚本在临时目录把本次 Core 的长度、摘要和 Windows 启动所需的文件操作模块写入 Panel 包。发布者需将**同一次构建**的 Core wheel 原样上传到 `Shealizon/Tenon` 的 `v<版本>` Release，构建脚本只生成本地产物。
 

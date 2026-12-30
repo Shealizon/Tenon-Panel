@@ -242,6 +242,40 @@
 .cnScroll[data-page='run'] .spaceField :is(input, .tnChoice) {
   width: min(42%, 154px);
 }
+.cnHost {
+  margin-bottom: 24px;
+}
+.cnHostState {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.cnUsage {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--sub);
+}
+.cnUsage b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cnHostState .metaLine {
+  flex-basis: 100%;
+}
+.cnHost p {
+  margin: 5px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.55;
+}
 .cnModes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

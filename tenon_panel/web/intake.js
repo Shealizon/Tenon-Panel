@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { metaLine, t } from './i18n.js'
 import { chatMarkdown } from './markdown.js'
 import { hasMath } from './math.js'
 import { mathlibPanel, progressNotice, renderMathlib, setupLabels } from './mathlib.js'
@@ -102,6 +102,8 @@ export function installIntake(
     pdfAttachmentName,
     attachmentDigest,
     attachmentMenu,
+    actionMenu,
+    creationArrow,
     readFiles,
     formats,
     isPDF,
@@ -208,7 +210,7 @@ export function installIntake(
       <div id="intakeError" role="alert"></div>
       <button type="button" id="clearCreate">${t('清空', 'Clear')}</button>
       <button type="button" id="undoClear" hidden>${t('撤销清空', 'Undo clear')}</button>
-      <button type="submit" id="createSubmit" class="primary">${t('创建项目', 'Create project')}</button>
+      <div class="createPair"><button type="submit" id="createSubmit" class="primary">${t('创建并进入项目', 'Create and open project')}</button>${creationArrow(ic)}</div>
     </div></form>`
   let modelsUI, catalog
   const form = $('intake'),
@@ -230,6 +232,7 @@ export function installIntake(
   }
   const reuse = $('useVerified'),
     submit = $('createSubmit'),
+    arrow = submit.nextElementSibling,
     more = $('moreConfig')
   let files = [],
     session,
@@ -420,7 +423,9 @@ export function installIntake(
       if (sameDraft(value, ours[key]) || sameDraft(value, session.base[key])) continue
       const text =
         key === 'files'
-          ? (value || []).map((f) => f.name + (f.pages ? ' · ' + f.pages + t(' 页', ' pp.') : '')).join('、')
+          ? (value || [])
+              .map((f) => f.name + (f.pages ? ' (' + f.pages + t(' 页', ' pp.') + ')' : ''))
+              .join(t('、', ', '))
           : key === 'collection'
             ? [...($('clAssign')?.options || [])].find((o) => o.value === value)?.textContent
             : typeof value === 'boolean'
@@ -432,7 +437,7 @@ export function installIntake(
                   Object.entries(value)
                     .filter(([, v]) => v != null)
                     .map(([k, v]) => k + ' ' + v)
-                    .join(' · ')
+                    .join('\n  ')
                 : value
       lines.push(label + '　' + (text || t('未设置', 'Unset')))
     }
@@ -564,13 +569,17 @@ export function installIntake(
         !system &&
         (systems.length || !$('envField').hidden) &&
         !$('envPath').value.trim())
+    arrow.hidden = !!(session?.edit || session?.onDraft || session?.start || session?.copy || view().run)
+    arrow.disabled = submit.disabled
     submit.textContent = preparing
       ? t('处理中…', 'Working…')
       : session?.edit || session?.onDraft
         ? t('保存修改', 'Save changes')
         : session?.start
           ? t('创建并运行', 'Create and run')
-          : t('创建项目', 'Create project')
+          : arrow.hidden
+            ? t('创建项目', 'Create project')
+            : t('创建并进入项目', 'Create and open project')
     form.querySelector('fieldset').disabled = preparing
     $('closeCreate').disabled = preparing && !submitting
     $('clearCreate').disabled = $('undoClear').disabled = preparing || !!session?.conflict
@@ -871,9 +880,9 @@ export function installIntake(
           : ''
     const before = info(slot),
       after = info(next)
-    const detail = before && after && before !== after ? ' · ' + before + ' → ' + after : ''
+    const detail = before && after && before !== after ? before + ' → ' + after : ''
     return `<div class="intakeReplacement">
-      <span role="status">${slot.rawDigest ? t('版本不同', 'Different version') : t('无法核对原版本', 'Original version unknown')}${esc(detail)}</span>
+      <span role="status">${metaLine([slot.rawDigest ? t('版本不同', 'Different version') : t('无法核对原版本', 'Original version unknown'), detail])}</span>
       <button type="button" data-candidate="${index}" aria-label="${t('预览候选', 'Preview candidate')}">${t('预览候选', 'Preview')}</button>
       <button type="button" data-replace="${index}">${t('换用此版', 'Use this version')}</button>
       <button type="button" data-cancel="${index}">${t('取消', 'Cancel')}</button>
@@ -989,7 +998,11 @@ export function installIntake(
           const { previewUpload } = await import('./pdf_reader.js')
           const options = { ic, esc, toast, trigger: button }
           if (candidate) {
-            await previewUpload(file, { ...options, position: {}, title: t('候选 · ', 'Candidate · ') + pdf })
+            await previewUpload(file, {
+              ...options,
+              position: {},
+              title: t('候选文件 ', 'Candidate file ') + pdf,
+            })
           } else {
             const current = session
             file.previewPosition ??= current.onDraft ? {} : positionOf(read(current.key, null), file) || {}
@@ -1012,7 +1025,7 @@ export function installIntake(
       }
       const pre = document.createElement('pre')
       pre.tabIndex = 0
-      if (candidate) pre.setAttribute('aria-label', t('候选 · ', 'Candidate · ') + file.name)
+      if (candidate) pre.setAttribute('aria-label', t('候选文件 ', 'Candidate file ') + file.name)
       pre.textContent =
         (pdf
           ? t('提取文本，原页不可用，请核对公式', 'Extracted text. PDF unavailable. Check formulas.') + '\n\n'
@@ -1216,6 +1229,25 @@ export function installIntake(
       false,
       {
         intake: !form.edit && !form.onDraft,
+        conversation: form.conversation?.map(({ label, read }) => ({
+          label,
+          choose: async () => {
+            try {
+              const file = await read()
+              if (create.open && session === form) {
+                const reserved = new Set(occupied().map((f) => f.name.normalize().toLowerCase()))
+                const suffix = file.name.match(/(?:\.pdf)?\.[^.]+$/i)?.[0] || ''
+                const base = file.name.slice(0, file.name.length - suffix.length)
+                for (let n = 2; reserved.has(file.name.normalize().toLowerCase()); n++)
+                  file.name = base + ' (' + n + ')' + suffix
+                file.size = new Blob([file.content]).size
+                await addFiles(entries([file]))
+              }
+            } catch (e) {
+              if (create.open && session === form) error.textContent = e.message
+            }
+          },
+        })),
         label: (id) => names.get(id),
       },
     )
@@ -1454,7 +1486,7 @@ export function installIntake(
         const row = active ? run : index.find((r) => r.id === receipt.id)
         if ((row && row.state !== 'preparing') || (!row && connected && ++missing > 15)) {
           if (!active && row?.state === 'setup_failed') {
-            return failed(t('准备失败，查看原因', 'Setup failed · View details'), () => select(receipt.id))
+            return failed(t('准备失败，查看原因', 'Setup failed. View details'), () => select(receipt.id))
           }
           return remove()
         }
@@ -1485,7 +1517,7 @@ export function installIntake(
       receipt = result
       if (!receipt && !create.open && box.isConnected && session) {
         pendingRetry = remove
-        return failed(t('提交未确认，检查并重试', 'Unconfirmed · Review and retry'), () => create.showModal())
+        return failed(t('提交未确认，检查并重试', 'Unconfirmed. Review and retry'), () => create.showModal())
       }
       if (!result?.preparing) remove()
       else tick()
@@ -1495,9 +1527,16 @@ export function installIntake(
   create.oncancel = (e) => {
     if (preparing && !submitting) e.preventDefault()
   }
-  form.onsubmit = async (e) => {
+  arrow.onclick = () =>
+    actionMenu(arrow, [
+      [ic('plus', 16) + t('后台创建项目', 'Create project in background'), () => submitProject(true)],
+    ])
+  form.onsubmit = (e) => {
     e.preventDefault()
-    if (preparing || submit.disabled) return
+    return submitProject(false)
+  }
+  async function submitProject(background) {
+    if (preparing || submit.disabled || (background && (arrow.hidden || !form.reportValidity()))) return
     preparing = true
     update()
     error.textContent = ''
@@ -1562,7 +1601,16 @@ export function installIntake(
       }
       const { edit: editing, start, thread } = session
       if (start) data.start = true
-      if (thread) data.thread = thread
+      if (thread && !background) data.thread = thread
+      if (!editing && (data.files.length || scans.length) && globalThis.crypto?.subtle) {
+        data.selection = await Promise.all(
+          [...data.files, ...(data.reference_files || [])].map(async (item) => ({
+            name: item.name,
+            origin: item.origin || '',
+            digest: await attachmentDigest({ content: item.content || '' }),
+          })),
+        )
+      }
       if (data.system_env === 'mathlib') {
         submitting = true
         update()
@@ -1583,8 +1631,12 @@ export function installIntake(
       session = null
       files = []
       submitting = false
-      if (thread) view().pilot?.bound(thread, id)
+      if (thread && !background) view().pilot?.bound(thread, id)
       follow?.(result)
+      if (background) {
+        view().pilot?.projectCreated(thread, id, data.title)
+        return
+      }
       if (editing && id === view().run?.id) await poll()
       else if (foreground) await select(id, thread ? 'owner' : '')
       if (start || result.preparing) return
@@ -1601,7 +1653,16 @@ export function installIntake(
       if (create.open) focus?.focus()
     }
   }
-  return async function newProject({ copy, edit, initial, thread, start, onDraft, suggestion } = {}) {
+  return async function newProject({
+    copy,
+    edit,
+    initial,
+    thread,
+    start,
+    onDraft,
+    suggestion,
+    conversation,
+  } = {}) {
     if (submitting && !create.open) return create.showModal()
     if (!view().connected || preparing || create.open) return
     pendingRetry?.()
@@ -1673,6 +1734,7 @@ export function installIntake(
               key,
               start,
               thread,
+              conversation,
               onDraft,
               editReuse: source,
               canReuse: copy ? template.can_reuse : source,

@@ -1,6 +1,8 @@
-import { apiFetch, language, t as tr, systemMessage, credentialIssue } from './i18n.js'
+import { apiFetch, metaLine, language, t as tr, systemMessage, credentialIssue } from './i18n.js'
 import {
   attachmentMenu,
+  actionMenu,
+  creationArrow,
   libraryFile,
   fileError,
   fileLimit,
@@ -244,7 +246,7 @@ export function installPilot({
   const preferencesButton = toolbar.querySelector('[data-pilot=preferences]')
   preferencesButton.setAttribute('aria-haspopup', 'dialog')
   if (feedback) {
-    preferencesButton.title += tr(' · 右键快速反馈', ' · Right-click to capture feedback')
+    preferencesButton.title += tr('\n右键快速反馈', '\nRight-click to capture feedback')
     preferencesButton.oncontextmenu = (e) => {
       e.preventDefault()
       feedback.take()
@@ -373,7 +375,7 @@ export function installPilot({
     const canRestore = !account?.endsWith(':out')
     popup(
       tr('核对旧草稿', 'Review older draft'),
-      `<strong>${esc(place.filter(Boolean).join(' · '))}</strong>
+      `<strong>${metaLine(place)}</strong>
       <p>${
         !canRestore
           ? tr('请先连接原账号。', 'Connect the original account first.')
@@ -605,11 +607,15 @@ export function installPilot({
             'subtle',
           )
         : ''
+    const recentReceipt = created.get('')?.at(-1)
+    if (recentReceipt && list.some((r) => r.id === recentReceipt.id)) created.delete('')
+    const pendingReceipt = created.has('') ? receiptLink(recentReceipt) : ''
     set(
       'pilotRecent',
-      list.length
-        ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${recentToggle}${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div><div id="homeRecentRows" class="recentRows" ${folded ? 'hidden' : ''}>${list.map((r) => state.projectRow(r, { suffixes })).join('')}</div>`
-        : shortcut,
+      pendingReceipt +
+        (list.length
+          ? `<div class="psHead"><b>${tr('最近项目', 'Recent projects')}</b><div>${recentToggle}${shortcut}${btn('projects', tr('全部项目', 'All projects'), 'next')}</div></div><div id="homeRecentRows" class="recentRows" ${folded ? 'hidden' : ''}>${list.map((r) => state.projectRow(r, { suffixes })).join('')}</div>`
+          : shortcut),
     )
     $('pilotHome').style.setProperty('--recent-count', folded ? 0 : Math.min(3, list.length))
     state.projects?.syncMenu?.()
@@ -1279,7 +1285,7 @@ export function installPilot({
     if (elapsed !== '--:--:--' && elapsed !== '00:00:00') stats.push(elapsed)
     set(
       'projectIntro',
-      `<strong>${mathText(projectName(run), esc, true)}</strong><div>${projectStatus(run).html}</div><small title="${esc(detail.join(' · '))}">${stats.map((s) => `<span>${esc(s)}</span>`).join(' · ')}</small>`,
+      `<strong>${mathText(projectName(run), esc, true)}</strong><div>${projectStatus(run).html}</div><small title="${esc(detail.join('\n'))}">${metaLine(stats)}</small>`,
     )
   }
   function updateSuggestions() {
@@ -1338,7 +1344,7 @@ export function installPilot({
           ) + btn('adjust', tr('提出修改', 'Suggest changes'), 'pencil')
       } else if (card?.type === 'action') {
         if (card.action === 'create' && !card.superseded) {
-          if (!card.applied && !card.run && !context)
+          if ((!card.applied || card.background) && !card.run && !context)
             html = replies([
               tr('检查证明目标', 'Review goals'),
               tr('解释运行配置', 'Explain run settings'),
@@ -1485,11 +1491,11 @@ export function installPilot({
         'ctPast',
         title,
         `<div class="chatBody">${mathText(c.summary || m.text)}</div>
-        ${r.focus?.length ? `<div>${esc(r.focus.join(' · '))}</div>` : ''}
+        ${r.focus?.length ? `<div>${metaLine(r.focus)}</div>` : ''}
         <small>${esc(stats)}</small>
         ${expired ? '' : `<div class="ctHistoryFiles">${btn('preview', tr('预览文件', 'Preview files'), 'file', attrs)}</div>`}`,
         {
-          receipt: expired ? tr('预览已过期', 'Preview expired') : tr('历史预览 · 只读', 'Read-only preview'),
+          receipt: expired ? tr('预览已过期', 'Preview expired') : tr('只读历史预览', 'Read-only preview'),
           state: 'past',
         },
       )
@@ -1508,7 +1514,7 @@ export function installPilot({
               .map((f, i) =>
                 btn(
                   'preview',
-                  (f.dependency ? tr('依赖 · ', 'Dependency · ') : '') + f.label,
+                  (f.dependency ? tr('依赖文件 ', 'Dependency ') : '') + f.label,
                   'lean',
                   attrs + ` data-file-index="${i}" title="${esc(f.label)}"`,
                 ),
@@ -1763,29 +1769,27 @@ export function installPilot({
           : formula
             ? formula.find(i.statement) && i.statement
             : extra || (!project && i.statement)
-        const info = project
-          ? [
-              shortDate(project.created || project.updated),
-              runModes[project.mode]?.label,
-              projectStatus(project).label,
-            ]
-              .filter(Boolean)
-              .join(' ')
-          : [
-              i.project_title,
-              (i.archived || node?.archived) && tr('旧方案', 'Previous plan'),
-              (node ? node.status : i.status) === 'refuted' && tr('已证伪', 'Refuted'),
-              origin ||
-                (i.kind === 'block' && !i.refutes && i.project_title
-                  ? tr('外部源码', 'External source')
-                  : ''),
-            ]
-              .filter(Boolean)
-              .join(' · ')
+        const info = metaLine(
+          project
+            ? [
+                shortDate(project.created || project.updated),
+                runModes[project.mode]?.label,
+                projectStatus(project).label,
+              ]
+            : [
+                i.project_title,
+                (i.archived || node?.archived) && tr('旧方案', 'Previous plan'),
+                (node ? node.status : i.status) === 'refuted' && tr('已证伪', 'Refuted'),
+                origin ||
+                  (i.kind === 'block' && !i.refutes && i.project_title
+                    ? tr('外部源码', 'External source')
+                    : ''),
+              ],
+        )
         return `<button data-pilot="hit" data-row="${index}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}" data-run="${esc(i.run)}"
         data-version="${esc(i.version)}" data-decl="${esc(i.decl)}" title="${esc(i.statement)}">
         ${ic({ project: 'goal', claim: 'target', block: 'lean', preset: 'library' }[i.kind] || 'book', 16)}
-        <span><b>${title}</b>${info ? `<small>${esc(info)}</small>` : ''}${text && text !== name ? `<small>${mathExcerpt(text, tokens, hl, formula)}</small>` : ''}</span>${ic('next', 14)}</button>`
+        <span><b>${title}</b>${info ? `<small>${info}</small>` : ''}${text && text !== name ? `<small>${mathExcerpt(text, tokens, hl, formula)}</small>` : ''}</span>${ic('next', 14)}</button>`
       })
       .join('')
     if (dialog) return items || emptySearch(tr('无匹配结果', 'No matches'))
@@ -1850,11 +1854,11 @@ export function installPilot({
     }
     return html.innerHTML
   }
-  function webSources({ results }) {
+  function webSources({ results }, listed = new Set()) {
     const refs = results
       .map((item, i) => {
         const url = webURL(item)
-        if (!url) return ''
+        if (!url || listed.has(item.url)) return ''
         return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">
         <small>${i + 1}</small><span>${esc(item.title || url.hostname)}<small>${esc(url.hostname)}</small></span>${ic('external', 15)}</a>`
       })
@@ -1863,28 +1867,201 @@ export function installPilot({
       ? `<details class="webSources"><summary>${ic('link', 15)}${tr('来源', 'Sources')} ${refs.length}${ic('down', 14)}</summary>${refs.join('')}</details>`
       : ''
   }
-  function resources(card, last) {
+  function paperPin(file) {
+    return `data-key="${esc(file.key)}" data-name="${esc(file.name)}" data-edition="${esc(file.edition || '')}" data-format="${esc(file.format || '')}"`
+  }
+  function paperIdentity(button) {
+    const { key, name, edition } = button.dataset
+    return { name, ...(key && { key }), ...(edition && { edition }) }
+  }
+  const paperItem = (b) => ({ at: Number(b.closest('[data-message]').dataset.message), ...paperIdentity(b) })
+  const paperPending = new Set()
+  let paperLookup = 0
+  function paperState(b, added, busy = false) {
+    const label = added
+      ? tr('已添加', 'Added')
+      : context
+        ? tr('加入参考资料', 'Add to references')
+        : tr('加入文献库', 'Add to papers')
+    b.disabled = added || busy
+    b.toggleAttribute('data-added', added)
+    if (busy) b.setAttribute('aria-busy', 'true')
+    else b.removeAttribute('aria-busy')
+    b.title = label
+    b.setAttribute('aria-label', label)
+    const full = b.classList.contains('subtle')
+    b.innerHTML = ic(added ? 'tick' : 'book', full ? 16 : 15) + (full ? label : '')
+  }
+  async function refreshPapers() {
+    const refs = view().references
+    const thread = current?.thread?.id,
+      run = context
+    const history = $('ownerHistory')
+    if (!refs || !history || !thread || !active() || run !== runKey()) return
+    const all = [...history.querySelectorAll('[data-pilot=attachPaper]')]
+    const check = ++paperLookup
+    const valid = () =>
+      check === paperLookup && context === run && current?.thread.id === thread && history.isConnected
+    for (let i = 0; i < all.length; i += 32) {
+      const buttons = all.slice(i, i + 32)
+      const items = buttons.map(paperItem)
+      try {
+        const { added } = await refs.attached(thread, items)
+        if (!valid()) return
+        if (!Array.isArray(added) || added.length !== buttons.length) continue
+        buttons.forEach((button, j) => {
+          if (button.isConnected && !button.hasAttribute('aria-busy')) paperState(button, added[j] === true)
+        })
+      } catch {
+        return
+      } // Keep the last confirmed state while disconnected.
+    }
+  }
+  async function addPaper(b) {
+    const run = context,
+      thread = current.thread.id,
+      item = paperItem(b)
+    const key = JSON.stringify([run, thread, item])
+    if (b.disabled || paperPending.has(key)) return
+    paperPending.add(key)
+    paperState(b, false, true)
+    let added = false
+    try {
+      await view().references.attach(thread, item)
+      added = true
+    } finally {
+      paperPending.delete(key)
+      if (b.isConnected && context === run && current?.thread.id === thread) paperState(b, added)
+      refreshPapers()
+    }
+  }
+  window.addEventListener('focus', refreshPapers)
+  function resources(card, last, prior) {
     if (!card) return ''
+    const listed = new Set()
+    function actions(p) {
+      const files = p.files
+        .map((f) => {
+          const attr = paperPin(f),
+            format = f.format === 'pdf' ? 'PDF' : 'TeX'
+          return `<span>${btn('paperRead', format, 'eye', attr + ` title="${tr('预览', 'Preview ')}` + format + '"')}${icon('paperDownload', 'download', tr(`下载${format}原件`, `Download original ${format}`), attr)}</span>`
+        })
+        .join('')
+      return `<div class="paperActions">${files}${!prior && view().references ? btn('attachPaper', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), 'book', paperPin(p.files[0])) : ''}${!last || card.action || card.type === 'choice' ? '' : btn('suggest', tr('形式化主要结论', 'Formalize main results'), 'target', `data-answer="${tr('请形式化这篇论文（', 'Formalize the main results of this paper (')}${esc(p.arxiv || p.title)}${tr('）的主要结论，使用已下载的附件', ') using the downloaded files')}"`)}</div>`
+    }
+    const results = (card.paper_results || [])
+      .map((group, g) => {
+        const local = group.location === 'project'
+        if (local && (!context || prior || !view().references)) return ''
+        const rows = group.results
+          .map((item, index) => {
+            const slot = local ? index + 1 : item.citation
+            const label = local ? tr('项目资料', 'Project') : 'arXiv'
+            const url = local ? null : webURL(item)
+            if (!local && (!url || !Number.isSafeInteger(slot))) return ''
+            const ref = `data-group="${g}" data-index="${index}"`
+            const source = local
+              ? esc([label, item.arxiv].filter(Boolean).join(' '))
+              : `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(label + ' ' + (item.arxiv || ''))} ${ic('external', 12)}</a>`
+            const authors =
+              (item.authors || []).slice(0, 3).join(', ') + (item.authors?.length > 3 ? ' …' : '')
+            const heading = `<span class="paperHeadline"><strong>${mathText(item.title, esc, true)}</strong>
+          <small>${metaLine([esc(authors), source], (value) => value)}</small></span>`
+            const desc = item.summary
+              ? `<details data-result="${g}-${index}"><summary>${heading}${ic('down', 14)}</summary>
+          <p>${esc(item.summary)}</p></details>`
+              : `<div class="paperInfo">${heading}</div>`
+            const paper = !local && card.papers?.find((p) => p.citation === slot || p.url === item.url)
+            if (url) listed.add(item.url)
+            if (paper) listed.add(paper.url)
+            const canFetch =
+              !prior &&
+              !pending(current) &&
+              current?.settings?.access !== 'read' &&
+              current?.settings?.review_version == null
+            const action = local
+              ? icon('localPaper', 'book', tr('打开项目资料', 'Open project reference'), ref)
+              : paper || !canFetch || !item.arxiv
+                ? ''
+                : btn(
+                    'getPaper',
+                    tr('获取全文', 'Get full text'),
+                    'download',
+                    `${ref} data-citation="${slot}" title="${tr('仅获取这篇论文的全文', 'Fetch only this paper')}" aria-label="${esc(tr('获取全文', 'Get full text') + ' ' + item.title)}"`,
+                  )
+            return `<li class="paperResult${paper ? ' researchPaper' : ''}" ${ref}>
+          <span class="paperNumber">${slot}</span>${desc}${action}${paper ? actions(paper) : ''}</li>`
+          })
+          .filter(Boolean)
+        return rows.length
+          ? `<section class="paperResults"><h4>${local ? tr('项目内匹配', 'Project matches') : tr('检索结果', 'Paper results')} <span>${rows.length}</span></h4><ol>${rows.join('')}</ol></section>`
+          : ''
+      })
+      .join('')
     const papers = (card.papers || [])
+      .filter((p) => !listed.has(p.url))
       .map((p) => {
         const url = webURL(p)
-        const files = p.files
-          .map((f) => {
-            const attr = `data-key="${esc(f.key)}" data-name="${esc(f.name)}"`,
-              format = f.format === 'pdf' ? 'PDF' : 'TeX'
-            return `<span>${btn('paperRead', format, 'eye', attr + ` title="${tr('预览', 'Preview ')}` + format + '"')}${icon('paperDownload', 'download', tr(`下载${format}原件`, `Download original ${format}`), attr)}</span>`
-          })
-          .join('')
+        listed.add(p.url)
         return `<section class="researchPaper"><div>${ic('book', 18)}<div>
         ${url ? `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${mathText(p.title, esc, true)} ${ic('external', 14)}</a>` : esc(p.title)}
         <small>${esc([p.authors?.slice(0, 3).join(', '), p.arxiv && 'arXiv ' + p.arxiv].filter(Boolean).join(' '))}</small></div></div>
-        <div class="paperActions">${files}${view().references ? btn('attachPaper', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), 'book', `data-name="${esc(p.files[0].name)}"`) : ''}${!last || card.action || card.type === 'choice' ? '' : btn('suggest', tr('形式化主要结论', 'Formalize main results'), 'target', `data-answer="${tr('请形式化这篇论文（', 'Formalize the main results of this paper (')}${esc(p.arxiv || p.title)}${tr('）的主要结论，使用已下载的附件', ') using the downloaded files')}"`)}</div></section>`
+        ${actions(p)}</section>`
       })
       .join('')
-    const refs = card.sources?.some((s) => !card.papers?.some((p) => p.url === s.url))
-      ? webSources({ results: card.sources })
-      : ''
-    return papers + refs
+    return results + papers + (card.sources?.length ? webSources({ results: card.sources }, listed) : '')
+  }
+  async function candidate(b) {
+    const { group, index, pilot: op } = b.dataset
+    const at = Number(b.closest('[data-message]').dataset.message)
+    const run = context,
+      thread = current.thread.id
+    const msg = current.messages.find((m) => m.id === at)
+    const found = msg?.card?.paper_results?.[group]
+    const item = found?.results[index]
+    if (!item || msg.prior_connection || !thread || !active()) return
+    if (op === 'localPaper' && found.location === 'project' && run && item.id)
+      return openSheet('references', item.id, { link: true })
+    if (op !== 'getPaper' || found.location !== 'arxiv' || pending(current) || b.disabled) return
+    const before = b.innerHTML
+    b.disabled = true
+    b.setAttribute('aria-busy', 'true')
+    b.innerHTML = `<i class="spinner"></i>${tr('获取中', 'Fetching…')}`
+    try {
+      const data = await api('fetch_candidate', run, { thread, at, citation: item.citation })
+      if (context !== run || current?.thread.id !== thread || !active()) return
+      if (!data.papers?.some((p) => p.citation === item.citation))
+        throw new Error(tr('未取得原件，请重试', 'Original unavailable. Try again.'))
+      for (const source of [current, older.get(thread)]) {
+        const m = source?.messages.find((v) => v.id === at)
+        if (m?.card?.sources?.[item.citation - 1]?.url !== item.url) continue
+        m.card.papers = data.papers
+        m.files = data.files
+      }
+      const row = b.closest('.paperResult')
+      const wasVisible =
+        row.isConnected &&
+        row.getBoundingClientRect().bottom >= $('ownerList').getBoundingClientRect().top &&
+        row.getBoundingClientRect().top <= $('ownerList').getBoundingClientRect().bottom
+      const focused = document.activeElement === b || document.activeElement === document.body
+      const list = $('ownerList'),
+        top = list.scrollTop
+      render(current)
+      list.scrollTop = top
+      if (wasVisible) {
+        const actions = $('ownerHistory').querySelector(
+          `[data-message="${at}"] .paperResult[data-group="${group}"][data-index="${index}"] .paperActions`,
+        )
+        actions?.scrollIntoView({ block: 'nearest' })
+        if (focused) actions?.querySelector('button')?.focus({ preventScroll: true })
+      }
+    } catch (e) {
+      if (context === run && current?.thread.id === thread) throw e
+    } finally {
+      b.disabled = false
+      b.removeAttribute('aria-busy')
+      b.innerHTML = before
+    }
   }
   // Keep the result and any safe follow-up outside the collapsible content.
   function operation(
@@ -1970,16 +2147,20 @@ export function installPilot({
       <dt>${tr('建议请求上限', 'Suggested request limit')}</dt><dd>${e.suggested.toLocaleString()} ${tr('次', 'requests')}</dd>
       <dt>${tr('估算依据', 'Based on')}</dt><dd>${e.count} ${tr('个相近项目', 'similar projects')} ${esc(tr(e.confidence, { 低: 'low', 中: 'medium', 高: 'high' }[e.confidence] || e.confidence))}${tr('可信度', ' confidence')}</dd>`
         : `<dt>${tr('用量预估', 'Usage estimate')}</dt><dd>${tr('参考不足', 'Insufficient data')}</dd>`
+    const main = p.files[0]
     const lines = p.files
       .map((f) =>
         btn(
           'paperRead',
-          f.name,
+          (f === main ? tr('主文档 ', 'Main ') : tr('附件 ', 'Attachment ')) +
+            (f.format === 'pdf' ? f.name.replace(/\.pdf\.txt$/i, '.pdf') : f.name) +
+            (f.arxiv && !f.name.includes(f.arxiv) ? ' (' + f.arxiv + ')' : ''),
           'file',
-          `data-key="${esc(f.key)}" title="${tr('预览', 'Preview')} ${esc(f.name)}"`,
+          `${paperPin(f)} title="${tr('预览', 'Preview')} ${esc(f.name)}"`,
         ),
       )
       .join('')
+    const inPlace = card.applied && card.background && !context
     const extra = card.applied
       ? btn('draftVisit', tr('打开项目', 'Open project'), 'external', `data-id="${esc(card.project)}"`)
       : card.revision > 1
@@ -1988,14 +2169,22 @@ export function installPilot({
     const collections = view().collections
     const name = card.collection_name || tr('未归类', 'Unassigned')
     const change = tr('更改项目集', 'Change collection')
-    const version = card.toolchain ? (env.endsWith('Lean') ? ' ' : ' Lean ') + card.toolchain : ''
+    const version =
+      card.presetVersion != null
+        ? ' v' + card.presetVersion
+        : card.toolchain
+          ? (env.endsWith('Lean') ? ' ' : ' Lean ') + card.toolchain
+          : ''
     const group = collections ? collections.glyph(p.collection) + '<span>' + esc(name) + '</span>' : ''
     const collection = !group
       ? ''
       : card.applied
         ? `<span class="clCommission" title="${esc(name)}">${group}</span>`
         : `<button type="button" class="clCommission" data-pilot="draftCollection" ${attr}
-          aria-label="${change} · ${esc(name)}" title="${change} · ${esc(name)}">${group}</button>`
+          aria-label="${change} ${esc(name)}" title="${change} ${esc(name)}">${group}</button>`
+    const submit = context
+      ? btn('draftConfirm', tr('确认并运行', 'Confirm and run'), 'arrow', attr, 'primary')
+      : `<span class="createPair">${btn('draftConfirm', tr('创建并进入项目', 'Create and open project'), '', attr, 'primary')}${creationArrow(ic)}</span>`
     return operation(
       'commissionCard',
       mathText(p.title || tr('新项目', 'New project'), esc, true),
@@ -2008,23 +2197,57 @@ export function installPilot({
       ${diff.length ? `<section class="commissionDiff">${diff.join('')}</section>` : ''}
       <details><summary>${tr('全部配置', 'All settings')}${ic('down', 14)}${e.count >= 3 ? `<small>${tr('预计', 'Estimated')} ${range('seconds', 60)} ${tr('分钟', 'min')}</small>` : ''}</summary>
         <dl>${values.join('')}</dl><dl>${estimate}</dl></details>
-      ${!card.applied && card.domains?.length ? `<p class="cnNotice">${tr('任务内容和相关上下文将发送至', 'The task and relevant context will be sent to')} ${esc(card.domains.join(tr('、', ', ')))}</p>` : ''}
-      ${card.applied ? '' : `<div class="draftButtons">${btn('draftEdit', tr('修改', 'Edit'), 'pencil', attr)}${btn('draftConfirm', tr('确认并运行', 'Confirm and run'), 'arrow', attr, 'primary')}</div>`}`,
-      { receipt: card.applied ? tr('项目已创建', 'Project created') : '', glyph: 'target', extra },
+      ${(!card.applied || inPlace) && card.domains?.length ? `<p class="cnNotice">${tr('任务内容和相关上下文将发送至', 'The task and relevant context will be sent to')} ${esc(card.domains.join(tr('、', ', ')))}</p>` : ''}
+      ${
+        inPlace
+          ? `<div class="draftButtons createdInPlace"><span role="status">${tr('项目已创建', 'Project created')}</span>${extra}</div>`
+          : card.applied
+            ? ''
+            : `<div class="draftButtons">${btn('draftEdit', tr('修改', 'Edit'), 'pencil', attr)}${submit}</div>`
+      }`,
+      inPlace
+        ? { glyph: 'tick', state: 'background' }
+        : { receipt: card.applied ? tr('项目已创建', 'Project created') : '', glyph: 'target', extra },
     )
   }
   async function documentAction(button) {
-    const { key, pilot: op, name } = button.dataset
+    const { pilot: op, name, format } = button.dataset
+    const pin = paperIdentity(button)
+    const original = { action: 'download_file', run: context, thread: current.thread.id, ...pin }
     if (op === 'paperRead') {
-      const item = await apiThread('preview_file', { key })
-      popup(item.name, '<pre class="pdfText" tabindex="0"></pre>')
-      modal.querySelector('pre').textContent = item.content
-      return
+      if (button.hasAttribute('aria-busy')) return
+      button.setAttribute('aria-busy', 'true')
+      try {
+        const item = await apiThread('preview_file', pin)
+        const valid = () =>
+          button.isConnected && context === original.run && current?.thread.id === original.thread
+        if (!valid()) return
+        if (format === 'pdf' || (!format && item.origin && /\.pdf\.txt$/i.test(item.name))) {
+          const { previewUpload } = await import('./pdf_reader.js')
+          if (!valid()) return
+          return await previewUpload(item, {
+            ic,
+            esc,
+            toast,
+            trigger: button,
+            assistant: true,
+            title: item.name.replace(/\.pdf\.txt$/i, '.pdf'),
+            // Modern upload receipts support ranged reads. Historical cards
+            // still have a thread-scoped original, even without a receipt.
+            original: item.origin ? null : original,
+          })
+        }
+        popup(item.name, '<pre class="pdfText" tabindex="0"></pre>')
+        modal.querySelector('pre').textContent = item.content
+        return
+      } finally {
+        button.removeAttribute('aria-busy')
+      }
     }
     const r = await apiFetch('/api/pilot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'download_file', run: context, thread: current.thread.id, key }),
+      body: JSON.stringify(original),
     })
     if (!r.ok) throw new Error(systemMessage((await r.json()).error) || tr('下载失败', 'Download failed'))
     const a = document.createElement('a'),
@@ -2061,7 +2284,7 @@ export function installPilot({
     transition.finished.then(clean, clean)
     return transition.updateCallbackDone
   }
-  async function draftAction(m, button) {
+  async function draftAction(m, button, mode) {
     await requireWrite()
     const card = m?.card,
       op = button.dataset.pilot,
@@ -2085,6 +2308,7 @@ export function installPilot({
       await studio.newProject({
         initial,
         thread,
+        conversation: conversationFiles(),
         onDraft: async (draft) => {
           await change('update_draft', { draft })
           await refresh()
@@ -2094,20 +2318,41 @@ export function installPilot({
       return
     }
     const old = button.innerHTML
+    const list = $('ownerList')
+    let top
     button.disabled = true
     try {
       if (card.params.system_env === 'mathlib' && !(await view().presets.ensureSystem('mathlib'))) return
       if (context !== run || current?.thread?.id !== thread) return
       button.innerHTML = `<i class="spinner"></i>${tr('提交中', 'Submitting…')}`
       saved('confirm.' + thread, card.proposal)
-      const result = await change('confirm_draft', { start: true })
+      const result = await change('confirm_draft', {
+        start: !!run || mode === 'run',
+        ...(mode === 'background' && { background: true }),
+      })
+      if (!result.id)
+        throw new Error(tr('未取得项目编号，请检查项目列表。', 'Missing project ID. Check the project list.'))
+      if (result.background || mode === 'background') {
+        saved('confirm.' + thread, null)
+        if (context === run && current?.thread.id === thread) {
+          top = list?.scrollTop
+          sync(m, { ...card, applied: true, project: result.id, background: true })
+        }
+        return
+      }
       await handoff(button, () => visitCreated(result.id, run, thread))
     } catch (e) {
-      if (context === run && current?.thread?.id === thread) await load().catch(() => {})
+      if (context === run && current?.thread?.id === thread) {
+        top = list?.scrollTop
+        await load().catch(() => {})
+        if (current?.messages.some((v) => v.card?.proposal === card.proposal && v.card.applied)) return
+      }
       throw e
     } finally {
       button.disabled = false
       button.innerHTML = old
+      if (mode === 'background' && top != null && list?.isConnected && current?.thread.id === thread)
+        list.scrollTop = top
     }
   }
   function sync(m, card) {
@@ -2363,7 +2608,7 @@ export function installPilot({
         'pilotEdit',
         esc(
           template
-            ? tr('只读示例 · 新委托', 'Read-only example · New task')
+            ? tr('从只读示例新建委托', 'New task from a read-only example')
             : card.params.title || actionNames[command],
         ),
         `<div>${mathText(value)}</div>${past ? '' : `<div class="proposalCTA">${btn('review', label, 'arrow', attrs)}</div>`}`,
@@ -2625,7 +2870,7 @@ export function installPilot({
       ? m.files
           .map(
             (f) => `<span class="sentFile">${ic('file', 14)}<span>${esc(f.name)}</span>
-      ${view().references ? icon('attachPaper', 'book', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), `data-name="${esc(f.name)}"`) : ''}</span>`,
+      ${!m.prior_connection && view().references ? icon('attachPaper', 'book', context ? tr('加入参考资料', 'Add to references') : tr('加入文献库', 'Add to papers'), `data-name="${esc(f.name)}"`) : ''}</span>`,
           )
           .join('')
       : ''
@@ -2644,7 +2889,8 @@ export function installPilot({
         icon('fork', 'branch', tr('从此处分支', 'Branch chat'), attrs)
     const meta = `<small class="pilotMeta"><time title="${esc(time(m.time, true))}">${esc(time(m.time))}</time>
       ${m.text ? icon('copy', 'copy', tr('复制原文', 'Copy original text'), attrs) : ''}${action}</small>`
-    const card = projectCitations(m) + resources(m.card, last) + (choice ? '' : cardBody(m, last))
+    const card =
+      projectCitations(m) + resources(m.card, last, m.prior_connection) + (choice ? '' : cardBody(m, last))
     const process = m.activity?.length
       ? `<details class="pilotProcess" data-process="${m.id}">${processBody(m.activity)}</details>`
       : ''
@@ -2655,6 +2901,9 @@ export function installPilot({
   function render(data, bottom = false) {
     if (!active() || context !== runKey()) return
     const changed = current?.thread.id !== data.thread.id || current?.draft_scope !== data.draft_scope
+    const arriving = data.messages.at(-1)
+    const firstResults =
+      arriving?.card?.paper_results?.length && (changed || current?.messages.at(-1)?.id !== arriving.id)
     if (!changed && pending(current) && !pending(data)) repliesChanged()
     else if (changed && (pending(current) || pending(data) || current?.preset || data.preset)) watch()
     current = data
@@ -2691,7 +2940,9 @@ export function installPilot({
       const key = (el) =>
         el.closest('[data-message]').dataset.message +
         '\n' +
-        (el.dataset.phase || el.querySelector('summary').textContent)
+        (el.dataset.phase === 'background'
+          ? 'ready'
+          : el.dataset.result || el.dataset.phase || el.querySelector('summary').textContent)
       const disclosures = new Map(
         changed
           ? []
@@ -2702,6 +2953,7 @@ export function installPilot({
       )
       if (!changed && $('pilotProgress')?.open) processes.add(String(data.messages.at(-1)?.id))
       updateHistory(history, html, data.messages, changed)
+      refreshPapers()
       refreshQuote()
       const animate = !changed && !matchMedia('(prefers-reduced-motion:reduce)').matches
       for (const el of history.querySelectorAll('details')) {
@@ -2729,6 +2981,8 @@ export function installPilot({
       notice += btn('setupCodex', tr('检查环境', 'Check environment'), 'settings')
     if (!pending(data) && !data.messages.at(-1)?.prior_connection && data.messages.at(-1)?.role === 'user')
       notice += btn('retry', data.error ? tr('重试', 'Retry') : tr('重新回答', 'Try again'), 'regenerate')
+    if (feedback && data.error && !pending(data))
+      notice += btn('manualFeedback', tr('手动反馈', 'Report manually'))
     set('ownerError', notice)
     if (context) set('ownerMode', '')
     taskHeading()
@@ -2738,8 +2992,17 @@ export function installPilot({
     }
     clips()
     fit()
+    showCreated()
     updateSuggestions()
-    if (follow) list.scrollTop = list.scrollHeight
+    if (follow) {
+      // A long new result list starts with the answer and its first citation.
+      // Re-reading the transcript and attaching a paper must not reset scrolling.
+      const start =
+        firstResults &&
+        history.querySelector(`[data-message="${arriving.id}"] .paperResults`)?.closest('article')
+      if (start) list.scrollTop += start.getBoundingClientRect().top - list.getBoundingClientRect().top - 8
+      else list.scrollTop = list.scrollHeight
+    }
     scheduleSeen()
     clearTimeout(timer)
     if (running(data.preset)) tick()
@@ -3021,6 +3284,34 @@ export function installPilot({
       }
     }
   }
+  const created = new Map()
+  const receiptLink = ({ id, title }) =>
+    `<button type="button" class="subtle" data-pilot="draftVisit" data-id="${esc(id)}">${ic('external', 16)}${metaLine([title, tr('打开项目', 'Open project')])}</button>`
+  function showCreated() {
+    if (context || !$('ownerDecisions')) return
+    set('ownerDecisions', (created.get(current?.thread.id) || []).map(receiptLink).join(''))
+  }
+  function projectCreated(thread, id, title) {
+    if (!context && view().dialog === 'pick') closeSheet()
+    if (thread) {
+      const receipts = created.get(thread) || []
+      if (!receipts.some((r) => r.id === id)) receipts.push({ id, title })
+      created.set(thread, receipts)
+      if (!context && current?.thread.id === thread) {
+        showCreated()
+        if (
+          $('ownerDecisions')?.getBoundingClientRect().bottom <=
+          $('ownerList')?.getBoundingClientRect().bottom
+        )
+          return
+      }
+    } else if (!context && !current?.messages.length) {
+      created.set('', [{ id, title }])
+      refreshHome()
+      return
+    }
+    toast(tr('项目已创建', 'Project created'))
+  }
   function bound(thread, id) {
     if (threads.get('') === thread) remember('', null)
     remember(id, thread)
@@ -3127,7 +3418,7 @@ export function installPilot({
           }
           if (!title) {
             if (!matches(tokens, ...fields, ...files.map((f) => f.name))) continue
-            title = fields.join(' · ')
+            title = fields.join('\n')
           }
           local.push(`<div data-here="${key === draftKey()}"><button class="pilotThread subtle" data-pilot="openDraft"
             data-slot="${esc(key)}"><span>${snippet(title)}</span></button><small title="${tr('草稿仅在此标签页可见', 'Drafts are only visible in this tab')}">${tr('本页草稿', 'Tab draft')}</small></div>`)
@@ -3473,6 +3764,35 @@ export function installPilot({
     if (then !== runKey() || !view().connected || view().through != null)
       throw new Error(tr('请先返回实时项目', 'Return to the live project first'))
   }
+  function conversationFiles() {
+    const thread = current?.thread.id,
+      run = context
+    if (!thread) return []
+    return [...current.messages].reverse().flatMap((m) => {
+      if (m.prior_connection) return []
+      const refs = m.card?.papers?.flatMap((p) => p.files) || []
+      return (m.files || []).map((f) => {
+        const pin = refs.find((ref) => ref.name === f.name)
+        const label =
+          (pin?.format === 'pdf' ? f.name.replace(/\.pdf\.txt$/i, '.pdf') : f.name) +
+          '  ' +
+          time(m.time, true) +
+          '  #' +
+          m.id
+        return {
+          label,
+          read: () =>
+            api('commission_file', run, {
+              thread,
+              at: m.id,
+              name: f.name,
+              key: pin?.key,
+              edition: pin?.edition,
+            }),
+        }
+      })
+    })
+  }
   async function create(card, start = false) {
     if (card) await requireWrite()
     const d = draft(),
@@ -3483,23 +3803,21 @@ export function installPilot({
     const thread = !context && current?.messages.length ? current.thread.id : ''
     if (thread && pending(current)) throw new Error(tr('请先停止当前回复', 'Stop the current reply first'))
     if (!thread && !d.files.length && !d.text && !card) return studio.newProject()
-    const all = thread ? (await apiThread('files')).files : []
-    const docs = new Map(all.map((f) => [f.name, f]))
     const files = []
     for (const file of d.files) files.push(file.shelf ? await libraryFile(file.shelf, file.name) : file)
     if (d !== draft()) return
-    for (const f of await readFiles(files))
-      docs.set(f.name, files.find((item) => item.name === f.name && item.pages) || f)
-    const problem = p?.value || d.text || current?.messages.find((m) => m.role === 'user')?.text || ''
+    const selected = await readFiles(files)
+    if (d !== draft()) return
+    const problem = p?.value || d.text || ''
     const initial = {
       problem,
       title: p?.title,
-      files: [...docs.values()],
+      files: selected.map((f, i) => (files[i].pages || files[i].shelf ? files[i] : f)),
       mode: p?.mode || 'economy',
       max_agents: p?.max_agents || 4,
       lean_slots: p?.lean_slots || 0,
     }
-    return studio.newProject({ initial, thread, start })
+    return studio.newProject({ initial, thread, start, conversation: conversationFiles() })
   }
   function changeTitle({ action: a, params: p }) {
     if (a === 'archive')
@@ -3732,6 +4050,7 @@ export function installPilot({
   }
   function forgetDeleted({ projects, threads: deleted }) {
     for (const id of [...projects, ...deleted]) {
+      created.delete(id)
       drafts.delete(id)
       older.delete(id)
       for (const key of ['draft.', 'quotes.', 'confirm.']) saved(key + id, null)
@@ -3756,10 +4075,11 @@ export function installPilot({
     }
     repliesChanged()
   }
-  async function click(b) {
+  async function click(b, mode) {
     const { pilot: op, at, thread, index, bool } = b.dataset
     const m = current?.messages.find((m) => m.id === Number(at))
     const input = $('ownerText')
+    if (op === 'manualFeedback') return feedback?.openNew()
     if (op === 'openIssue') return feedback?.open(Number(b.dataset.issue))
     if (op === 'recoverDraft') return recoverDraft()
     if (op === 'sourceClaim') return visitSource(m?.claim_refs?.[Number(index)])
@@ -3776,15 +4096,12 @@ export function installPilot({
     }
     if (Object.hasOwn(feedbackCommands, op) && m?.card?.action === 'feedback') return changeFeedback(m, op)
     if (op === 'enlarge') return previewImage(b.querySelector('img'))
-    if (op === 'attachPaper')
-      return view().references.attach(
-        current.thread.id,
-        Number(b.closest('[data-message]').dataset.message),
-        b.dataset.name,
-      )
+    if (op === 'getPaper' || op === 'localPaper') return candidate(b)
+    if (op === 'attachPaper') return addPaper(b)
     if (op === 'paperRead' || op === 'paperDownload') return documentAction(b)
     if (op === 'draftVisit') return select(b.dataset.id)
-    if (['draftEdit', 'draftCollection', 'draftUndo', 'draftConfirm'].includes(op)) return draftAction(m, b)
+    if (['draftEdit', 'draftCollection', 'draftUndo', 'draftConfirm'].includes(op))
+      return draftAction(m, b, mode)
     if (op === 'previewClaim') return previewClaim(index)
     if (op === 'previewFile') return previewFile(index, b)
     if (['remove', 'attach', 'reselect'].includes(op) && draft().reading) return
@@ -4085,15 +4402,29 @@ export function installPilot({
     if (op === 'retry') return send(null, { retry_at: current.messages.at(-1).id })
     if (op === 'send') return pending(current) ? load('cancel') : send()
   }
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-pilot]')
+  document.addEventListener('click', (e) => {
+    const arrow = e.target.closest('.commissionCard .creationArrow')
+    if (arrow) {
+      const submit = arrow.previousElementSibling
+      if (submit.disabled || context) return
+      return actionMenu(arrow, [
+        [
+          ic('plus', 16) + tr('后台创建项目', 'Create project in background'),
+          () => runAction(submit, 'background'),
+        ],
+        [ic('play', 16) + tr('确认并运行', 'Confirm and run'), () => runAction(submit, 'run')],
+      ])
+    }
+    runAction(e.target.closest('button[data-pilot]'))
+  })
+  async function runAction(b, mode) {
     if (!b || b.dataset.working) return
     const fold = b.closest('.pilotFold')
     if (fold?.getAttribute('aria-busy') === 'true') return
     b.dataset.working = '1'
     fold?.setAttribute('aria-busy', 'true')
     try {
-      await click(b)
+      await click(b, mode)
     } catch (err) {
       if (fold?.isConnected) fold.open = true
       fail(err)
@@ -4101,7 +4432,7 @@ export function installPilot({
       delete b.dataset.working
       fold?.removeAttribute('aria-busy')
     }
-  })
+  }
   const hasPendingAttachments = () =>
     attached.size > 0 ||
     [...drafts.values()].some(
@@ -4122,7 +4453,11 @@ export function installPilot({
   }
   return {
     feedback,
+    create: () => (current ? create().catch(fail) : studio.newProject()),
+    projectCreated,
+    refreshPapers,
     home,
+    refreshHome,
     mount,
     start,
     bound,

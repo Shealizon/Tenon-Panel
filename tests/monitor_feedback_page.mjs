@@ -64,7 +64,13 @@ try {
       },
     ],
   }))
+  rows[5].source = 'pilot'
+  rows[5].run = 'Synthetic – a very long collection title with long words'
+  rows[4].id = 12345
+  rows[4].run = rows[5].run
+  rows[4].title = '在搜索列表中显示命中位置并保留选中项目的全部历史记录'
   const { requests, errors } = await homeFixture(p, {
+    capabilities: { feedbackImages: true },
     messages,
     api(path, data) {
       if (path === '/api/me/feedback') return data ? [] : rows
@@ -95,7 +101,7 @@ try {
   await p.locator('.fbDetail h4:text-is("引用预览遮挡正文")').waitFor()
   assert.equal(new URL(p.url()).searchParams.get('feedback'), '39')
   assert.deepEqual(await page.locator('.fbCommentHead strong').allTextContents(), [
-    '用户',
+    'Pilot',
     '维护者',
     '核验者',
   ])
@@ -111,6 +117,35 @@ try {
   if (process.env.SCREENSHOTS) await p.screenshot({ path: process.env.SCREENSHOTS + '/list.png' })
   await p.click('.fbEditor [data-reply]')
   await p.fill('.fbForm [name=message]', '未发送的讨论内容')
+  for (const width of [1170, 780, 700]) {
+    await p.setViewportSize({ width, height: 730 })
+    const item = page.locator('.fbRow[data-issue="39"]')
+    if (await item.isVisible()) {
+      const aligned = await item.evaluate((row) => {
+        const cells = [...row.querySelectorAll('.fbNumber,.fbStatus,em')]
+        return (
+          cells.length === 3 &&
+          cells.every((x) => x.offsetHeight <= parseFloat(getComputedStyle(x).lineHeight) + 1) &&
+          row.scrollWidth <= row.clientWidth + 1
+        )
+      })
+      const multi = page.locator('.fbRow[data-issue="12345"]')
+      assert.ok(
+        await multi.evaluate(
+          (row) =>
+            [...row.querySelectorAll('.fbNumber,.fbStatus')].length === 2 &&
+            [...row.querySelectorAll('.fbNumber,.fbStatus')].every(
+              (x) => x.offsetHeight <= parseFloat(getComputedStyle(x).lineHeight) + 1,
+            ) &&
+            row.scrollWidth <= row.clientWidth + 1,
+        ),
+      )
+      assert.ok(aligned, 'row markers wrapped at ' + width)
+      if (process.env.SCREENSHOTS)
+        await p.screenshot({ path: process.env.SCREENSHOTS + '/draft-' + width + '.png' })
+    }
+  }
+  await p.setViewportSize({ width: 1170, height: 730 })
   await p.goBack()
   await page.waitFor({ state: 'hidden' })
   assert.equal(await p.inputValue('#ownerText'), '保留此草稿')
@@ -140,6 +175,44 @@ try {
   await page.waitFor({ state: 'hidden' })
   assert.equal(new URL(p.url()).searchParams.has('feedback'), false)
   assert.equal(requests.filter((x) => x.path === '/api/me/feedback' && x.data && !x.data.search).length, 0)
+  for (const direct of [true, false]) {
+    if (direct) await p.goto('http://tenon.test/?feedback=all')
+    else {
+      await p.setViewportSize({ width: 1170, height: 730 })
+      await p.goto('http://tenon.test/')
+      await p.click('[data-pilot=preferences]')
+      await p.click('#myFeedback')
+    }
+    await page.locator('[data-new]').click()
+    await p.fill('.fbForm [name=title]', '选图取消测试')
+    await p.fill('.fbForm [name=detail]', '这段文字不会丢失。')
+    const start = p.url(),
+      n = requests.length
+    const input = page.locator('.fbPicture input[type=file]')
+    for (let i = 0; i < 2; i++) {
+      const [chooser] = await Promise.all([
+        p.waitForEvent('filechooser'),
+        page.locator('.fbPicture button').first().click(),
+      ])
+      assert.ok(!chooser.isMultiple())
+      await input.dispatchEvent('cancel', { bubbles: true, cancelable: false })
+      await p.waitForTimeout(90)
+      assert.ok((await page.isVisible()) && p.url() === start, 'file cancellation closed feedback')
+      assert.equal(await p.inputValue('.fbForm [name=detail]'), '这段文字不会丢失。')
+      assert.ok(
+        await page
+          .locator('.fbPicture button')
+          .first()
+          .evaluate((el) => el === document.activeElement),
+      )
+    }
+    assert.ok(!requests.slice(n).some((x) => x.path.startsWith('/api/me/feedback') && x.data))
+    await p.keyboard.press('Escape')
+    await page.waitFor({ state: 'hidden' })
+  }
+  console.log(
+    'Picker cancel twice, direct + settings, preserved draft, URL, focus, independent Esc and list alignment passed',
+  )
   assert.deepEqual(errors, [])
   console.log('Direct receipt, independent page, Back/Forward, editor state and restored workspace passed')
 } finally {

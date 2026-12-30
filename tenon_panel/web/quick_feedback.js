@@ -1,4 +1,4 @@
-import { t, language } from './i18n.js'
+import { t, language, metaLine } from './i18n.js'
 import { capture, fit } from './capture.js'
 
 const shotName = t('快速反馈', 'Quick feedback')
@@ -51,8 +51,8 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     if (mod.value) letter.value = valid(mod.value + '+' + prev) ? prev : 'F'
     key = mod.value ? mod.value + '+' + letter.value : ''
     button.title =
-      t('我的反馈 · 快速暂存', 'My feedback · Quick capture') +
-      (key ? ' · ' + key.replace('Control', 'Ctrl') : '')
+      t('快速暂存到我的反馈', 'Save a draft to My feedback') +
+      (key ? ' (' + key.replace('Control', 'Ctrl') + ')' : '')
     button.setAttribute('aria-keyshortcuts', ['Shift+Enter', key].filter(Boolean).join(' '))
   }
   mod.value = key.slice(0, -2)
@@ -89,9 +89,9 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
     for (const card of slice) {
       const row = document.createElement('div')
       row.className = 'fbSaved'
-      const label = t('暂存反馈', 'Saved draft') + ' · ' + showTime(card.time)
+      const parts = [t('暂存反馈', 'Saved draft'), showTime(card.time)]
       const remove = t('移除暂存', 'Discard draft')
-      row.innerHTML = `<button type="button" class="fbSavedOpen" aria-label="${label}">${ic('feedback', 18)}<span>${label}</span></button>
+      row.innerHTML = `<button type="button" class="fbSavedOpen" aria-label="${parts.join(' ')}">${ic('feedback', 18)}${metaLine(parts)}</button>
         <button type="button" title="${remove}" aria-label="${remove}" class="icon" data-remove>${ic('close', 15)}</button>`
       row.querySelector('.fbSavedOpen').onclick = () => {
         select(card)
@@ -105,7 +105,7 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
       all.className = 'subtle'
       all.setAttribute('aria-expanded', String(showList))
       all.textContent =
-        (showList ? t('收起', 'Collapse') : t('全部暂存', 'All drafts')) + ' · ' + cards.length
+        (showList ? t('收起', 'Collapse') : t('全部暂存', 'All drafts')) + ' (' + cards.length + ')'
       all.onclick = () => {
         showList = !showList
         draw()
@@ -126,7 +126,7 @@ export function quickFeedback({ button, page, ic, view, toast, open, edit, disca
   function sync() {
     picker.replaceChildren(new Option(t('暂存', 'Saved') + ' ' + cards.length, ''))
     for (const [i, c] of cards.entries())
-      picker.add(new Option(cards.length - i + ' · ' + showTime(c.time), c.id))
+      picker.add(new Option('#' + (cards.length - i) + '  ' + showTime(c.time), c.id))
     picker.value = chosen?.id || ''
     picker.hidden = !cards.length
     draw()
@@ -275,7 +275,7 @@ export function editCapture(form, card, ic) {
   const summary = document.createElement('summary')
   details.append(summary)
   function sync() {
-    summary.textContent = t('现场参数', 'Context') + ' · ' + card.fields.filter((f) => f.include).length
+    summary.innerHTML = metaLine([t('现场参数', 'Context'), card.fields.filter((f) => f.include).length])
   }
   for (const field of card.fields) {
     const label = document.createElement('label'),
@@ -460,10 +460,15 @@ export function editCapture(form, card, ic) {
     fileInput.accept = 'image/png'
     area.innerHTML = ic('attach', 15) + t('添加或粘贴 PNG', 'Add or paste PNG')
     area.onclick = () => fileInput.click()
+    const restoreFocus = () => {
+      if (area.isConnected && !form.closest('[inert]')) area.focus({ preventScroll: true })
+    }
+    fileInput.oncancel = restoreFocus
     fileInput.onchange = () => {
       const file = fileInput.files?.[0]
       fileInput.value = ''
       if (file) load(file)
+      else restoreFocus()
     }
     form.onpaste = (e) => {
       const file = e.clipboardData?.files[0]

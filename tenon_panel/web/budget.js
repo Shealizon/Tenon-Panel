@@ -310,7 +310,9 @@ function preview(b, k, v) {
   if (remaining <= 0) return t('已触及限制', 'Limit reached')
   if (k === floor) return t('距下限 ', 'Above reserve by ') + remaining + t(' 个百分点', ' percentage points')
   return (
-    (k === attempts && v > b[k] && b[k] < 20 ? t('追加 ', 'Add ') + (v - b[k]) + ' · ' : '') +
+    (k === attempts && v > b[k] && b[k] < 20
+      ? t(`追加 ${v - b[k]} 次后`, `After adding ${v - b[k]} requests, `)
+      : '') +
     t('剩余 ', 'Remaining ') +
     amount(k, remaining) +
     ' ' +

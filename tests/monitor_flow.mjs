@@ -84,10 +84,10 @@ import {
   const detail =
     '# 交付\n本轮已完成三项。\n| 命题 | 结果 |\n|---|---|\n| Proposition 5.3：圆盘 | 受阻 |\n| Proposition 5.4：椭球 | 受阻 |'
   const summary = (counts, text = detail) => deliverySummary({ data: { counts }, detail: text })
-  assert.equal(summary({ proved: 3, blocked: 2 }), '已证明 3/5 · 受阻 5.3、5.4')
-  assert.equal(summary({ proved: 3, blocked: 1 }), '已证明 3/4 · 受阻 1')
-  assert.equal(summary({ proved: 3, blocked: 2 }, detail.replace('5.4', '5.3')), '已证明 3/5 · 受阻 2')
-  assert.equal(summary({ refuted: 1, pending: 1 }), '已证明 0/2 · 已证伪 1 · 待处理 1')
+  assert.equal(summary({ proved: 3, blocked: 2 }), '已证明 3/5 受阻中 5.3、5.4')
+  assert.equal(summary({ proved: 3, blocked: 1 }), '已证明 3/4 受阻中 1')
+  assert.equal(summary({ proved: 3, blocked: 2 }, detail.replace('5.4', '5.3')), '已证明 3/5 受阻中 2')
+  assert.equal(summary({ refuted: 1, pending: 1 }), '已证明 0/2 已证伪 1 待处理 1')
   assert.equal(summary(null), '本轮已完成三项。')
   assert.equal(summary({ blocked: -1 }), '本轮已完成三项。')
 }
@@ -149,9 +149,9 @@ assert.equal(blockerSummary('待进一步核验。'), '待进一步核验。')
     marks.slice(1).map((m, i) => momentTitle(marks, i + 1, ids[m.goal])),
     [
       'L22 条件核验失效',
-      'L47 · 1/2 条件核验失效',
+      'L47 (1/2) 条件核验失效',
       'L50 条件核验失效',
-      'L47 · 2/2 条件核验失效',
+      'L47 (2/2) 条件核验失效',
       'L47 条件核验失效',
     ],
   )
@@ -265,8 +265,8 @@ assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
   }
   const f = project(sample)
   const evidence = f.evidence
-  assert.equal(receiptSummary(f.receipt), '交付记录 · 已证明 1/4 · 受阻 1 · 待处理 2')
-  assert.equal(dependencySummary(evidence), '依赖 · 计划中标记已证 2/4 · 其中定义 1 · 条件证明 1')
+  assert.equal(receiptSummary(f.receipt), '交付记录 已证明 1/4 受阻中 1 待处理 2')
+  assert.equal(dependencySummary(evidence), '依赖 计划中标记已证 2/4 其中定义 1 条件证明 1')
   assert.equal(evidence.latest, accepted)
   const restored = { ...accepted, id: 5, data: { goal: 'def', recovered: true } }
   assert.equal(project({ ...sample, events: [...sample.events, restored] }).evidence.latest, accepted)
@@ -329,7 +329,7 @@ assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
     delivery: { accepted: true, all_proved: true, items: [items[0]], counts: { proved: 1 } },
   }
   const done = project(complete)
-  assert.equal(receiptSummary(done.receipt), '交付已验收 · 已证明 1/1')
+  assert.equal(receiptSummary(done.receipt), '交付已验收 已证明 1/1')
   // A past delivery does not by itself certify a binding in an old snapshot.
   assert.equal(provedLabel(done, done.nodes.get('t0')), '计划中标记已证')
   const current = { ...proved, proof_current: true, proof: 'main#lemma' }
@@ -363,7 +363,7 @@ assert.doesNotMatch(claimMeter({ total: 0 }), /NaN|Infinity|claimMeterPart/)
   assert.equal(claimCountLabel(valid), '已核验')
   assert.equal(claimCountLabel(f), '标记已证')
   assert.deepEqual(valid.evidence, { ...evidence, current: true })
-  assert.equal(dependencySummary(valid.evidence), '依赖 · 当前已核验 2/4 · 其中定义 1 · 条件证明 1')
+  assert.equal(dependencySummary(valid.evidence), '依赖 当前已核验 2/4 其中定义 1 条件证明 1')
   assert.equal(provedLabel(valid, valid.nodes.get('lemma')), '核验通过')
   assert.equal(claimCountLabel(project(modern, 2)), '标记已证')
   for (const lemma of [
@@ -545,7 +545,7 @@ const outcomeAt = (id) => taskOutcome(auditAt(id), project(run, id))
 assert.equal(auditAt(scan).title, '重验已有成果')
 assert.equal(auditAt(scan).events.length, auditAt(lastScan).events.length)
 assert.equal(outcomeAt(scan).text, '180 / 1710')
-assert.match(auditAt(scan).events.at(-1).detail, /合批输出有变化 · 逐项复核 32 项/)
+assert.match(auditAt(scan).events.at(-1).detail, /合批输出有变化，逐项复核 32 项/)
 assert.equal(outcomeAt(lastScan).text, '30 / 1710')
 assert.match(outcomeAt(nextScan).label, /续验/)
 assert.match(auditAt(nextScan).events.find((e) => e.phase === 'retry').detail, /时限/)
@@ -623,7 +623,7 @@ assert.equal(all(stillBlocked).length, all(unchanged).length)
 assert.equal(all(stillBlocked).at(-1).status, 'blocked')
 const requestedAudit = add('start', null, { recheck: true })
 assert.equal(all(requestedAudit).at(-1).title, '请求重验已有成果')
-assert.equal(all(requestedAudit).at(-1).summary, '本地重验 · 新增 0 次请求')
+assert.equal(all(requestedAudit).at(-1).summary, '本地重验无需新增请求')
 
 // Standalone decisions and retrying the negation stay distinct from the claim.
 events.length = 0
@@ -904,7 +904,7 @@ export const dispatchRun = { ...resourceRun, events: [...resourceRun.events, dis
     dispatchEvent(3, { status: 'released', pending_job: 4 }),
   )
   assert.equal(held().dispatch.label, '等待依赖发布')
-  assert.equal(progressState(project(sample), board().ready), '任务调度 · 等待依赖发布')
+  assert.equal(progressState(project(sample), board().ready), '任务调度 等待依赖发布')
   sample.events.push(dispatchEvent(4, { status: 'released', duration_ms: 2742 }))
   assert.equal(held().dispatch, undefined)
   assert.equal(progressState(project(sample), board().ready), '')
@@ -1727,7 +1727,7 @@ export function proofActivityReplay(request = {}) {
     compact: '草稿 v2 已保存',
     refs: [],
   })
-  assert.deepEqual(summary('plan:a'), { label: '受阻', text: '缺少边界假设', refs: [] })
+  assert.deepEqual(summary('plan:a'), { label: '受阻中', text: '缺少边界假设', refs: [] })
   const stop = sample.events.at(-1).data
   stop.detail = '无法读取有效的订阅剩余额度。请检查 Codex 登录或关闭订阅下限后继续。'
   assert.equal(atEnd().summary('prove:b').label, '额度读取失败')

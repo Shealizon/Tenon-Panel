@@ -1,4 +1,4 @@
-import { apiFetch, t } from './i18n.js'
+import { apiFetch, t, metaLine } from './i18n.js'
 // The PDF worker is local, lazy and scoped to one open original. Never
 // execute actions, link targets, scripts or attachments from the document.
 import { mathText } from './math.js'
@@ -9,10 +9,10 @@ pdf.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.mjs', import
 const chunk = 65536
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
 
-async function source(body, signal, fail) {
+async function source(body, signal, fail, endpoint = '/api/references') {
   let size
   async function part(start, end) {
-    const res = await apiFetch('/api/references', {
+    const res = await apiFetch(endpoint, {
       method: 'POST',
       signal,
       body,
@@ -243,6 +243,7 @@ export async function previewUpload(
     esc,
     toast,
     trigger,
+    original,
     read,
     assistant,
     position,
@@ -288,10 +289,10 @@ export async function previewUpload(
     text.scrollTop = 0
     prev.disabled = !index
     next.disabled = index === parts.length - 1
-    label.textContent = page
+    const pageLabel = page
       ? t('第 ', 'Page ') + page + ' / ' + count + t(' 页', '')
       : t('页码未确认', 'Page unconfirmed')
-    if (part) label.textContent += ' · ' + part
+    label.innerHTML = metaLine([pageLabel, part])
   }
   prev.onclick = () => draw(index - 1)
   next.onclick = () => draw(index + 1)
@@ -317,6 +318,7 @@ export async function previewUpload(
   modal.showModal()
   readPDF(viewer, {
     run: read ? '@library' : 'draft',
+    original,
     doc: { id: read ? file.shelf.id : file.origin, title },
     file: {
       digest,
@@ -400,6 +402,7 @@ export function readPDF(root, options) {
     root.querySelectorAll('.pdfTools button,.pdfTools input').forEach((b) => (b.disabled = !ready))
     button('find').disabled = !ready || !file.size
     button('outline').disabled = !ready
+    if (file.extracted) button('text').disabled = false
   }
   controls(false)
   const controller = new AbortController(),
@@ -505,7 +508,9 @@ export function readPDF(root, options) {
     status.textContent = e.message?.startsWith(t('原件', 'Original'))
       ? e.message
       : !download
-        ? t('原页不可用，请重新添加文件', 'Original unavailable. Reattach the file.')
+        ? file.extracted
+          ? t('原页不可用，可查看提取文本', 'Original unavailable. View the extracted text.')
+          : t('原页不可用，请重新添加文件', 'Original unavailable. Reattach the file.')
         : t('可查看文本或下载原件', 'View the text or download the original')
     controls(false)
   }
@@ -564,18 +569,11 @@ export function readPDF(root, options) {
       : result.partial || truncated
         ? t('部分匹配', 'Partial match')
         : t('原文匹配', 'Text matched')
+    const pageText = t('第 ', 'Page ') + a.page + (a.last > a.page ? '–' + a.last : '') + t(' 页', '')
     state.label = a.last
-      ? t('第 ', 'Page ') +
-        a.page +
-        (a.last > a.page ? '–' + a.last : '') +
-        t(' 页 · 行 ', ' · L') +
-        a.line +
-        '–' +
-        a.end +
-        ' · ' +
-        label
-      : label + t(' 第 ', ' Page ') + n + t(' 页', '')
-    if (n === current) status.textContent = state.label
+      ? metaLine([pageText + t('第 ', ' L') + a.line + '–' + a.end + t(' 行', ''), label])
+      : metaLine([t('第 ', 'Page ') + n + t(' 页', ''), label])
+    if (n === current) status.innerHTML = state.label
     if (!a.jump || n !== a.page) return
     const box = result?.ranges[0].getBoundingClientRect()
     a.jump = false
@@ -673,7 +671,7 @@ export function readPDF(root, options) {
       if (pages[middle].offsetTop <= top) lo = middle
       else hi = middle - 1
     }
-    if (lo !== current) status.textContent = slots.get(lo)?.label || ''
+    if (lo !== current) status.innerHTML = slots.get(lo)?.label || ''
     current = lo
     let last = current
     while (last < book.numPages && pages[last + 1].offsetTop < y + h) last++
@@ -689,7 +687,7 @@ export function readPDF(root, options) {
   function go(n, offset = 0, height = 0) {
     if (!pages[current]) return
     current = clamp(Math.trunc(Number(n)) || current, 1, book.numPages)
-    status.textContent = slots.get(current)?.label || ''
+    status.innerHTML = slots.get(current)?.label || ''
     number.value = current
     // Reserve only enough room to align the last page's heading, including after zooming.
     if (offset) pages[current].style.height = height + 'px'
@@ -996,12 +994,14 @@ export function readPDF(root, options) {
   async function start() {
     const data = source(
       JSON.stringify(
-        file.origin
-          ? { action: 'original', origin: file.origin, digest: file.digest }
-          : { action: 'original', run, id: doc.id, digest: file.digest, raw: file.raw },
+        options.original ||
+          (file.origin
+            ? { action: 'original', origin: file.origin, digest: file.digest }
+            : { action: 'original', run, id: doc.id, digest: file.digest, raw: file.raw }),
       ),
       signal,
       fail,
+      options.original ? '/api/pilot' : '/api/references',
     )
     const end = Math.max(line || 1, options.end || 1)
     const extraction = file.size ? read({ start: line || 1, end }).catch(() => null) : null

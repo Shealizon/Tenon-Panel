@@ -344,8 +344,8 @@ try {
   await poll()
   await p.click('#budget')
   await p.waitForSelector('#usageTip:visible')
-  assert.match(await p.innerText('#usageTip'), /上次请求 Codex · AAAAAA/)
-  assert.match(await p.innerText('#usageTip'), /下次 Codex · BBBBBB/)
+  assert.match(await p.innerText('#usageTip'), /上次请求 Codex AAAAAA/)
+  assert.match(await p.innerText('#usageTip'), /下次 Codex BBBBBB/)
   await p.keyboard.press('Escape')
   const resume = '#alert [data-studio=resume]'
   await p.click(resume)

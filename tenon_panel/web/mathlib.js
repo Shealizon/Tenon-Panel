@@ -3,6 +3,7 @@ import { t, language, apiFetch } from './i18n.js'
 export const setupLabels = {
   files: t('准备工程文件', 'Preparing project files'),
   environment: t('检查环境配置', 'Checking configuration'),
+  host_wait: t('等待本机资源', 'Waiting for Mac resources'),
   claim: t('核对已有环境', 'Checking existing environment'),
   copy: t('复制依赖', 'Copying dependencies'),
   import: t('检查 Lean 导入', 'Check Lean Import'),
@@ -72,10 +73,10 @@ export function installFailure(row, fallback = t('Mathlib 安装失败', 'Mathli
         : t('Lake 退出码 ', 'Lake exit code ')) + row.exit_code
     return [stage + t('失败', ' failed'), step, detail || reason || unknown, git, lake]
       .filter(Boolean)
-      .join(' · ')
+      .join('\n')
   }
   const exit = Number.isInteger(row.exit_code) ? t('退出码 ', 'Exit code ') + row.exit_code : ''
-  return [stage ? stage + t('失败', ' failed') : fallback, reason, exit].filter(Boolean).join(' · ')
+  return [stage ? stage + t('失败', ' failed') : fallback, reason, exit].filter(Boolean).join('\n')
 }
 
 export const mathlibMeter = `<div class="mlMeter" role="progressbar" aria-label="Mathlib"><i></i></div>`

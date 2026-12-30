@@ -156,7 +156,9 @@ class Monitor(LoopbackHandler):
                     options["workspace"] = True
                     options["purge"] = True
                     options["deliveryTools"] = True
-                    if getattr(self.server, "feedback_uploads", None) and not getattr(setup, "preview", False):
+                    if getattr(self.server, "feedback_uploads", None) and not getattr(
+                        setup, "preview", False
+                    ):
                         options["feedbackImages"] = True
                     if getattr(self.server, "transfers", None):
                         options["transfer"] = True
@@ -168,7 +170,12 @@ class Monitor(LoopbackHandler):
                             needsSetup=setup.needs_model(),
                         )
                     options["collections"] = True
+                    from tenon_runtime import monitor_data
+
+                    options["targetOutcomes"] = hasattr(monitor_data, "_catalog_outcome")
                     options["max_agents_limit"] = slots.MAX_SLOTS
+                    if setup and not setup.preview and getattr(getattr(slots, "host_resources", None), "ENABLED", False):
+                        options["hostResources"] = True
                     options["choices"] = role_models.snapshot({}, editable=False, home=self.server.home)[
                         "choices"
                     ]
@@ -195,7 +202,24 @@ class Monitor(LoopbackHandler):
                         return self._send(403, {"error": "此项目不允许与 Owner 对话"})
                     return self._send(200, view)
             if path == "/api/runs":
-                rows = list_runs(self.server.home)
+                query = urlsplit(self.path).query
+                from tenon_runtime import monitor_data
+
+                if (
+                    self.server.interactive
+                    and query in ("outcomes=1", "outcomes=recent")
+                    and hasattr(monitor_data, "_catalog_outcome")
+                ):
+                    # Only the home page's five recent rows need a verdict here.
+                    if query == "outcomes=recent":
+                        rows = [item for item in list_runs(self.server.home) if not item.get("archived")]
+                        rows.sort(key=lambda item: item.get("updated") or item["created"], reverse=True)
+                        ids = {item["id"] for item in rows[:5]}
+                        rows = list_runs(self.server.home, outcomes=ids) if ids else []
+                    else:
+                        rows = list_runs(self.server.home, outcomes=True)
+                else:
+                    rows = list_runs(self.server.home)
                 if not self.server.interactive:
                     for item in rows:
                         item.pop("copy_source", None)
@@ -408,7 +432,9 @@ class _LocalEditor(Monitor):
                 )
                 and setup.needs_model()
             ):
-                return self._send(409, {"error": "Finish setup first. · 请先完成配置。"})
+                return self._send(
+                    409, {"error": "Finish setup first." if self._language() == "en" else "请先完成配置。"}
+                )
             if endpoint == "examples":
                 from .examples import dispatch as import_examples
 
@@ -428,6 +454,9 @@ class _LocalEditor(Monitor):
                 except (OSError, TypeError, AttributeError, KeyError):
                     return self._send(400, {"error": "项目集设置无效"})
             if endpoint == "setup":
+                if (action in ("host_resources", "save_host_resources")
+                        and self.headers.get("X-Tenon-Practice") == "1"):
+                    return self._send(403, {"error": "Preview only · 仅供预览"})
                 try:
                     return self._send(200, self.server.setup.dispatch(data))
                 except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
@@ -443,7 +472,9 @@ class _LocalEditor(Monitor):
                         and data.get("action") in ("send", "retry", "confirm_draft", "apply", "organize")
                     )
                 ):
-                    return self._send(403, {"error": "Preview only · 仅供预览"})
+                    return self._send(
+                        403, {"error": "Preview only" if self._language() == "en" else "仅供预览"}
+                    )
             if endpoint in ("feedback", "feedback_attachment"):
                 if preview or self.headers.get("X-Tenon-Practice") == "1":
                     return self._send(403, {"error": "仅供预览"})
@@ -643,7 +674,7 @@ class _LocalEditor(Monitor):
         optional = {
             "template": {"request_id"},
             "duplicate": {"title", "request_id"},
-            "summary": {"citations"},
+            "summary": {"citations", "preview"},
             "export": {"parts"}
             if data.get("kind") == "copy"
             else {"citations", "expected_revision", "expected_fingerprint"},
@@ -682,8 +713,19 @@ class _LocalEditor(Monitor):
             from tenon_runtime import monitor_report
 
             if endpoint == "summary":
+                if "preview" in data:
+                    guard = data["preview"]
+                    if (
+                        not hasattr(monitor_report, "preview")
+                        or "citations" in data
+                        or not isinstance(guard, dict)
+                        or set(guard) != {"expected_revision", "expected_fingerprint"}
+                    ):
+                        raise RunError("请重新打开导出")
+                    return self._send(200, monitor_report.preview(home, run_id, **guard))
                 if data.get("citations") is True and hasattr(monitor_report, "_citation_index"):
                     summary = monitor_report.summary(home, run_id, with_citations=True)
+                    summary["article_preview"] = hasattr(monitor_report, "preview")
                 else:
                     summary = monitor_report.summary(home, run_id)
                 return self._send(200, dict(summary, folder=str(folder)))

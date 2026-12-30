@@ -879,11 +879,6 @@ details > summary:is(:hover, :focus-visible) {
 .replanBranch {
   color: var(--blue);
 }
-.outcome .targets {
-  justify-content: center;
-  max-height: 180px;
-  margin: 20px auto 0;
-}
 .finding {
   margin: 14px auto 0;
   gap: 8px 15px;
@@ -1731,17 +1726,6 @@ body[data-sleeping] *::after {
     padding: 10px 16px;
     grid-template-columns: auto minmax(0, 1fr);
   }
-  /* Auto margin right-aligns short lists without losing the start of long ones. */
-  #nav > :first-child {
-    margin-inline-start: auto;
-  }
-  nav {
-    gap: 7px;
-  }
-  body:not([data-page='home']) .tools {
-    grid-column: 1/-1;
-    margin-top: 6px;
-  }
 }
 @media (max-width: 680px) {
   :root {
@@ -2334,9 +2318,6 @@ body[data-sleeping] *::after {
   font-size: 13px;
   line-height: 1.65;
   overflow-wrap: anywhere;
-}
-.pmResult .proofOutline {
-  width: min(100%, 430px);
 }
 .proofOutline h3,
 #sheetBody .proofOutline h3,
@@ -3478,76 +3459,82 @@ body[data-sleeping] *::after {
     height: 133px;
   }
 }
+@keyframes riseReader {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes veilReader {
+  from {
+    opacity: 0;
+  }
+}
 @media (max-width: 820px) {
   #workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
-  #workspace:has(#sheet:not([hidden])) {
-    grid-template-rows: auto minmax(0, 46fr) minmax(0, var(--pane-height, 54fr)) auto;
+  #workspace:has(#sheet:not([hidden]))::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgb(9 19 40 / 28%);
+    z-index: 12;
+    animation: veilReader 180ms ease-out;
   }
   #sheet {
-    grid-column: 1;
-    grid-row: 3;
+    --gap-top: max(env(safe-area-inset-top), clamp(12px, var(--screen-height, 100dvh) * 0.055, 48px));
+    position: fixed;
+    inset: calc(var(--screen-top, 0px) + var(--gap-top)) 0 auto;
+    height: calc(var(--screen-height, 100dvh) - var(--gap-top));
     width: 100%;
-    border-left: none;
-    border-top: 1px solid var(--edge);
+    z-index: 13;
+    padding-bottom: env(safe-area-inset-bottom);
+    border: none;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -6px 32px #0b1e441f;
+    transition: transform 210ms cubic-bezier(0.2, 0.8, 0.25, 1);
   }
-  #splitter {
-    grid-column: 1;
-    grid-row: 3;
-    inset: 0 0 auto;
-    transform: translateY(-50%);
-    width: auto;
-    height: 18px;
-    cursor: row-resize;
+  #sheet[data-enter] {
+    animation: riseReader 240ms cubic-bezier(0.17, 0.77, 0.22, 1);
   }
-  #splitter:before {
-    width: 100%;
-    height: 2px;
-  }
-  #splitter:after {
-    width: 34px;
-    height: 4px;
-  }
-  #workspace[data-sizing],
-  #workspace[data-sizing] * {
-    cursor: row-resize !important;
-  }
-  #sheet[hidden] + #splitter {
-    width: 56px;
-    height: 24px;
-    left: 50%;
-    top: 0;
-    transform: translate(-50%, -100%);
-    border-radius: 10px 10px 0 0;
-    border: 1px solid var(--line);
-    border-bottom: 0;
-  }
-  #sheet[hidden] + #splitter:after {
-    transform: rotate(135deg);
-  }
-  #workspace:has(#sheet:not([hidden])) footer {
-    border-top: 1px solid var(--line);
+  #sheet[data-pull] {
+    transition: none;
   }
   #sheet .bar {
-    min-height: 48px;
-    padding: 0 14px 0 17px;
+    position: relative;
+    min-height: 56px;
+    padding: 10px 12px 0 17px;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+  }
+  #sheet .bar::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--edge);
+  }
+  #sheet[data-pull] .bar {
+    cursor: grabbing;
+  }
+  #workspace #splitter {
+    display: none;
   }
   #sheetBody {
     --inset: 14px;
     padding: var(--inset) 17px 26px;
   }
-  #workspace:has(#sheet:not([hidden])) .zoom .icon {
-    width: 24px;
-    height: 24px;
-  }
-  #workspace:has(#sheet:not([hidden])) .outcome .seal {
-    width: 48px;
-    margin-bottom: 6px;
-  }
-  #workspace:has(#sheet:not([hidden])) #requestText {
-    height: 133px;
+}
+@media (max-width: 820px) and (prefers-reduced-motion: reduce) {
+  #sheet,
+  #sheet[data-enter],
+  #workspace:has(#sheet:not([hidden]))::after {
+    animation: none;
+    transition: none;
   }
 }
 #sheetBody .codeTop h3 {
@@ -3697,11 +3684,8 @@ body[data-sleeping] *::after {
   header {
     padding-block: 4px;
   }
-  body:not([data-page='home']) .tools {
-    margin-top: 1px;
-  }
   #sheet .bar {
-    min-height: 43px;
+    min-height: 52px;
   }
   #sheet h2 {
     font-size: 15px;
@@ -4468,4 +4452,21 @@ body:has(#recording:not([hidden])) #dockPrefs {
     grid-column: 1/-1;
     grid-row: 2;
   }
+}
+
+.metaLine {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 2px 0.9em;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.metaLine > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.metaLine > span + span {
+  color: var(--sub);
 }

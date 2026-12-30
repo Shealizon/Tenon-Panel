@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { metaLine, t } from './i18n.js'
 import { mathText } from './math.js'
 import { budgetStop } from './model.js'
 import { fold, matches, words } from './search.js'
@@ -20,7 +20,7 @@ export function earlierProofs({ view, esc }, key) {
   if (key) {
     const source = contract.sources.find((i) => i.goal === key)
     return source?.version
-      ? `<button class="ref" data-earlier="${Number(source.version)}" value="${esc(key)}">v${Number(source.version)} · ${esc(key)}</button>`
+      ? `<button class="ref" data-earlier="${Number(source.version)}" value="${esc(key)}">${metaLine(['v' + Number(source.version), key])}</button>`
       : ''
   }
   const receipts = new Map((run.delivery?.reuse || []).map((r) => [r.goal, r.usage]))
@@ -35,12 +35,12 @@ export function earlierProofs({ view, esc }, key) {
       .map((source) => {
         const { goal, version, decl, mode } = source
         const result = receipts.get(goal)
-        const label = (version ? 'v' + Number(version) + ' · ' : '') + esc(decl || goal)
+        const label = metaLine([version ? 'v' + Number(version) : '', decl || goal])
         const link = version
           ? `<button data-earlier="${Number(version)}" value="${esc(goal)}">${label}</button>`
           : `<b>${label}</b>`
-        const status = [...new Set([usage[mode], outcomes[result]].filter(Boolean))].join(' · ')
-        return `<div>${link} <small>${esc(status)}</small></div>`
+        const status = metaLine([...new Set([usage[mode], outcomes[result]])])
+        return `<div>${link} <small>${status}</small></div>`
       })
       .join('')
   )
@@ -178,7 +178,7 @@ export async function amend(
           ? `<details class="revClaim"><summary>${esc(name)}${ic('down', 13)}</summary><p>${esc(i.statement)}</p></details>`
           : `<b title="${esc(name)}">${esc(name)}</b>`
       }
-      <small>${esc(facts.join(' · '))}</small>
+      <small>${metaLine(facts)}</small>
       ${i.draft_version ? '<small>' + t('草稿留在原检查点，修订后不沿用。', 'Drafts stay in the original checkpoint and do not carry over.') + '</small>' : ''}
       ${evidence ? `<small>${esc(evidence)}</small>` : ''}
       ${i.state === 'refuted' ? `<small>${t('勾选后原命题仍参与验收，取消勾选仅保留历史。', 'Checked goals remain in scope. Unchecked goals stay in history.')}</small>` : ''}
@@ -237,7 +237,7 @@ export async function amend(
       ${
         edit && info.review_reuse?.length
           ? `<div id="reviewReuse" class="revOptions">
-        ${info.review_reuse.map((r) => `<small>${esc(r.decl)} · ${usage[r.mode]} → ${usage.prefer}</small>`).join('')}
+        ${info.review_reuse.map((r) => `<small>${metaLine([r.decl, usage[r.mode] + ' → ' + usage.prefer])}</small>`).join('')}
         <label><input type="checkbox"> ${t('确认改为优先复用，保留原证明并重新核验', 'Make these calls optional and keep the proofs for rechecking')}</label>
       </div>`
           : ''
@@ -355,7 +355,7 @@ export async function amend(
           )
         else if (!hits.length && query.trim())
           hint = kept.length
-            ? t(`没有新匹配，保留${selected}`, `No new matches · ${selected}`)
+            ? t(`没有新匹配，保留${selected}`, `No new matches. Keeping ${selected}`)
             : t('没有匹配的命题或声明', 'No matching claims or declarations')
         else if (!hits.length && kept.length) hint = selected
         if (
@@ -364,8 +364,8 @@ export async function amend(
           candidates.some((i) => i.version && i.version < info.version && !i.display_id)
         )
           hint += t(
-            ' · 历史编号缺失时请用声明名或标题查找',
-            ' · Try the declaration or title for unnumbered history',
+            '。历史编号缺失时请用声明名或标题查找',
+            '. Try the declaration or title for unnumbered history',
           )
         if (status.textContent !== hint) status.textContent = hint
         if (
@@ -393,12 +393,11 @@ export async function amend(
       const modes = Object.values(reuse)
       if (group) {
         const used = modes.filter((mode) => mode !== 'exclude').length
-        find('#retainCount').textContent = t(
-          `保留 ${keep.size} · 复用 ${used}`,
-          `Keep ${keep.size} · Reuse ${used}`,
-        )
-        if (modes.length > used)
-          find('#retainCount').textContent += t(' · 排除 ', ' · Exclude ') + (modes.length - used)
+        find('#retainCount').innerHTML = metaLine([
+          t('保留 ', 'Keep ') + keep.size,
+          t('复用 ', 'Reuse ') + used,
+          modes.length > used ? t('排除 ', 'Exclude ') + (modes.length - used) : '',
+        ])
         group.open = expanded ?? !!modes.length
       }
       const canRebuild = unchanged && keep.size < info.items.length
@@ -411,13 +410,15 @@ export async function amend(
           ? t('合并时请取消保留交付', 'Uncheck kept goals to merge')
           : tooLong
             ? t('委托请限制在 10 万字以内', 'Limit the request to 100,000 characters')
-            : t('保存后暂停', 'Paused after saving') +
-              (budget
-                ? t(' · 已用请求 ', ' · Requests used ') +
-                  budget.requests +
-                  (budget.limit ? ' / ' + budget.limit : '')
-                : '')
-      find('#revisionHint').textContent = message
+            : ''
+      find('#revisionHint').innerHTML =
+        message ||
+        metaLine([
+          t('保存后暂停', 'Paused after saving'),
+          budget
+            ? t('已用请求 ', 'Requests used ') + budget.requests + (budget.limit ? ' / ' + budget.limit : '')
+            : '',
+        ])
       find('[data-rv="save"]').disabled =
         busy || !!conflict || tooLong || !draft.trim() || (unchanged && !(canRebuild && rebuild))
       return { reuse, single: merged, rebuild: canRebuild && rebuild }
@@ -465,7 +466,7 @@ export async function amend(
     done: t('已核验', 'Verified'),
     prove: t('待证明', 'To prove'),
     compose: t('待合成', 'To compose'),
-    blocked: t('受阻', 'Blocked'),
+    blocked: t('受阻中', 'Blocked'),
     waiting: t('等待依赖', 'Waiting on dependencies'),
     split: t('待拆分', 'To split'),
     declared: t('已登记声明', 'Declared'),
@@ -501,7 +502,9 @@ export async function amend(
     }
     const nodeLabel = (n) => {
       const label = labels.get(n.goal) || n.goal
-      return n.proof && declarations.get(fold(n.decl)) > 1 ? label + ' · ' + n.proof.split('#')[0] : label
+      return n.proof && declarations.get(fold(n.decl)) > 1
+        ? metaLine([label, n.proof.split('#')[0]])
+        : esc(label)
     }
     const note = chatMarkdown(
       new Map(),
@@ -541,7 +544,7 @@ export async function amend(
         }` +
         data.nodes
           .map(
-            (n) => `<details data-past="${esc(n.goal)}"><summary><b>${esc(nodeLabel(n))}</b>
+            (n) => `<details data-past="${esc(n.goal)}"><summary><b>${nodeLabel(n)}</b>
         <small>${esc(state[n.state] || t('历史记录', 'History'))}</small>${ic('down', 16)}</summary>
         <p class="revText">${mathText(n.statement, esc)}</p>
         ${n.blocked ? `<p>${esc(n.blocked)}</p>` : ''}${n.header || n.decl ? `<pre>${esc(n.header || n.decl)}</pre>` : ''}
@@ -553,7 +556,7 @@ export async function amend(
         ${n.children?.length ? `<div class="earlierProofs"><small>${t('依赖', 'Dependencies')}</small> ${n.children.map((child) => (child.includes('#') ? esc(child) : `<button data-rv="locate" value="${esc(child)}">${esc(child)}</button>`)).join(' ')}</div>` : ''}</details>`,
           )
           .join(''),
-      `<small>${t('只读 · 已存检查点', 'Read only · Checkpoint saved')}</small>${source ? button('close', t('关闭', 'Close')) : button('back', t('返回', 'Back'))}`,
+      `<small>${metaLine([t('只读', 'Read only'), t('已存检查点', 'Checkpoint saved')])}</small>${source ? button('close', t('关闭', 'Close')) : button('back', t('返回', 'Back'))}`,
     )
     dialog.onchange = null
     const area = find('.spaceBody')

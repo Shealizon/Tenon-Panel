@@ -2,14 +2,18 @@ import { t as tr, isEnglish } from './i18n.js'
 export const pathName = (path = '') => path.split(/[\\/]/).filter(Boolean).pop() || path
 
 // Local labels are hashes of connection IDs. Never interpolate arbitrary account data.
-export function accountLabel(ref) {
-  if (ref === 'codex:local') return tr('Codex · 跟随本机登录', 'Codex · Local sign-in')
-  if (ref === 'codex:out') return tr('Codex · 未登录', 'Codex · Signed out')
-  if (ref === 'api:out') return tr('API · 不可用', 'API · Unavailable')
+export function accountParts(ref) {
+  if (ref === 'codex:local') return { name: 'Codex', status: tr('跟随本机登录', 'Local sign-in') }
+  if (ref === 'codex:out') return { name: 'Codex', status: tr('未登录', 'Signed out') }
+  if (ref === 'api:out') return { name: 'API', status: tr('不可用', 'Unavailable') }
   const match = /^(codex|deepseek|api|opencode-go):([0-9a-f]{20})$/.exec(ref)
-  if (!match) return ''
+  if (!match) return {}
   const names = { codex: 'Codex', deepseek: 'DeepSeek', api: 'API', 'opencode-go': 'OpenCode Go' }
-  return names[match[1]] + ' · ' + match[2].slice(0, 6).toUpperCase()
+  return { name: names[match[1]], code: match[2].slice(0, 6).toUpperCase() }
+}
+export function accountLabel(ref) {
+  const { name, code, status } = accountParts(ref)
+  return name ? `${name} ${code || status}` : ''
 }
 export const verdictIcon = { accepted: 'tick', proved: 'tick', refuted: 'cross' }
 export const runModes = {
@@ -147,7 +151,7 @@ export const managerState = {
   revising: tr('调整方案', 'Revise plan'),
   verifying: tr('正式核验中', 'Verifying'),
   done: tr('已完成', 'Completed'),
-  blocked: tr('受阻', 'Blocked'),
+  blocked: tr('受阻中', 'Blocked'),
   abandoned: tr('已放弃', 'Abandoned'),
 }
 export const statusName = {
@@ -171,7 +175,7 @@ export const statusName = {
   accepted: tr('核验通过', 'Verified'),
   rejected: tr('需要重试', 'Retry needed'),
   awaiting_review: tr('待复核', 'Awaiting review'),
-  blocked: tr('受阻', 'Blocked'),
+  blocked: tr('受阻中', 'Blocked'),
   refuted: tr('已证伪', 'Refuted'),
   paused: tr('已暂停', 'Paused'),
   failed: tr('失败', 'Failed'),
@@ -204,7 +208,7 @@ export function registrationIssue(d) {
     : ''
   const recorded = [d.detail, d.reason].find((s) => typeof s === 'string' && s.trim())
   const missing = tr('未记录具体原因', 'No specific reason recorded')
-  return action + ' · ' + (recorded || (type ? type + ' · ' + missing : missing))
+  return action + (!recorded && type ? ' (' + type + ')' : '') + tr('。', '. ') + (recorded || missing)
 }
 
 const outcomes = { proved: 'accepted', blocked: 'blocked' }
@@ -638,7 +642,7 @@ export function momentTitle(marks, index, id) {
       count++
     }
   }
-  return id + (count > 1 ? ` · ${position}/${count}` : '') + ' ' + mark.label
+  return id + (count > 1 ? ` (${position}/${count})` : '') + ' ' + mark.label
 }
 
 // Only materialize code visible at the current frame. A LeanBlock can stand on
@@ -798,6 +802,10 @@ const oldFailures = [
     /登录(?:状态)?(?:已)?(?:过期|失效)|请.{0,8}登录|身份验证失败|鉴权失败|authentication failed|unauthorized|not logged in|invalid_api_key/i,
   ],
   ['quota', /模型服务额度受限|usage_limit|insufficient_quota|额度已用完/i],
+  ['client-config', /Codex rejected config\/read \((?:api_error|client_config)\)/i],
+  ['model-service', /模型服务异常，已停止新请求|\(api_error\)/i],
+  ['environment-import', /Mathlib 导入失败/],
+  ['resources', /系统文件或内存资源不足|当前进程文件余量不足|本机资源仍在占用|too many open files|\(resources\)/i],
   ['storage', /磁盘空间不足|no space left on device|ENOSPC/i],
   ['io', /disk i\/o error|磁盘读写|读写磁盘失败|无法写入运行记录|磁盘读写错误/i],
   ['check-timeout', /(?:Lean|核验|验证|编译).{0,10}(?:超时|timed out)/i],
@@ -824,6 +832,22 @@ const failureCopy = {
   quota: [
     tr('模型服务额度不足', 'The model quota is exhausted'),
     tr('请确认额度可用后继续', 'Check the quota before resuming'),
+  ],
+  'client-config': [
+    tr('无法读取本机 Codex 配置', 'Could not read the local Codex configuration'),
+    tr('请在环境设置中检查连接后重试', 'Check your connection in Environment settings and retry'),
+  ],
+  'model-service': [
+    tr('模型服务请求失败', 'The model request failed'),
+    tr('请检查连接和额度后重试', 'Check the connection and quota before retrying'),
+  ],
+  'environment-import': [
+    tr('Mathlib 导入未完成', 'Mathlib import did not finish'),
+    tr('请检查本机资源和 Lean 环境后重试', 'Check local resources and your Lean environment before retrying'),
+  ],
+  resources: [
+    tr('本机文件或内存资源不足', 'File or memory resources are low'),
+    tr('请等资源释放后重试', 'Wait for resources to become available and try again'),
   ],
   storage: [tr('磁盘空间不足', 'Disk space is low'), tr('请清理空间后继续', 'Free up space before resuming')],
   io: [
@@ -1677,6 +1701,76 @@ export function project(run, through = null) {
 // Offline node verdicts can fall back to the report itself. Require the
 // separate plan projection before summarizing a report for this scope.
 const planStatuses = new Set(['proved', 'conditional', 'refuted', 'pending'])
+// Only scoped target counts can describe a result. Worker stops and
+// historical refutations are not evidence about a current target.
+export const targetLabels = {
+  proved: tr('已证明', 'Proved'),
+  mixed: tr('含证伪', 'Mixed'),
+  refuted: tr('已证伪', 'Refuted'),
+  blocked: tr('受阻中', 'Blocked'),
+}
+
+export function targetOutcome(counts, total) {
+  if (!counts || !Number.isSafeInteger(total) || total < 1) return null
+  const { proved = 0, refuted = 0, blocked = 0, pending = 0 } = counts
+  if (
+    ![proved, refuted, blocked, pending].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    proved + refuted + blocked + pending !== total
+  )
+    return null
+  const result = (kind, title) => ({
+    kind,
+    title,
+    short: targetLabels[kind],
+    proved,
+    refuted,
+    blocked,
+    pending,
+    total,
+  })
+  if (blocked)
+    return result(
+      'blocked',
+      total === 1
+        ? tr('目标受阻', 'Target blocked')
+        : blocked === total
+          ? tr('目标全部受阻', 'All targets blocked')
+          : tr('目标部分受阻', 'Some targets blocked'),
+    )
+  if (pending) return null
+  if (proved === total)
+    return result(
+      'proved',
+      total === 1 ? tr('目标已证明', 'Target proved') : tr('目标已全部证明', 'All targets proved'),
+    )
+  if (refuted === total)
+    return result(
+      'refuted',
+      total === 1 ? tr('目标证伪', 'Target refuted') : tr('目标全部证伪', 'All targets refuted'),
+    )
+  return result('mixed', tr('目标含证伪', 'Some targets refuted'))
+}
+
+export function currentOutcome(frame) {
+  if (
+    !frame?.receipt ||
+    frame.historical ||
+    frame.integrity ||
+    frame.refutationReview ||
+    frame.referenceScope === 'refresh' ||
+    frame.question ||
+    frame.active
+  )
+    return null
+  const out = targetOutcome(frame.receipt.counts, frame.targets.length)
+  if (!out) return null
+  if (out.kind === 'blocked')
+    return frame.state === 'blocked' && !budgetStop(frame.state, frame.detail) ? out : null
+  return (out.kind === 'proved' ? frame.final && frame.receipt.accepted : frame.refutationDelivery)
+    ? out
+    : null
+}
+
 function targetReceipt(report, targets, nodes, final) {
   const items = report?.items
   if (!items?.length || items.length !== targets.length || typeof report.accepted !== 'boolean') return null
@@ -2097,3 +2191,6 @@ export function layout(frame, compact = false, shallow = false) {
     fork,
   }
 }
+
+// Keep the actual short id independent of the way labels display it.
+export const projectTag = (short) => (short ? ' (' + short + ')' : '')

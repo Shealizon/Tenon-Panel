@@ -182,7 +182,7 @@ class ComponentTests(unittest.TestCase):
 
     def test_cleanup_rejects_paths_and_unconfirmed_requests(self):
         download = self.download()
-        self.stack.enter_context(patch.object(service, "core_ready", return_value="0.23.0"))
+        self.stack.enter_context(patch.object(service, "core_ready", return_value="0.23.1"))
         self.stack.enter_context(patch.object(self.setup, "show", return_value=False))
         token = self.setup.dispatch(dict(action="components"))["cache"]["token"]
         with self.assertRaises(ValueError):

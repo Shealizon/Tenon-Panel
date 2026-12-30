@@ -193,7 +193,7 @@ try {
         if (cacheError) return json({ error: cacheError })
         return json({
           components: {
-            core: { path: corePath, source: 'managed', version: '0.23.0', bytes: 23456789 },
+            core: { path: corePath, source: 'managed', version: '0.23.1', bytes: 23456789 },
             elan: { path: '/tmp/bin/elan', source: 'local', version: 'elan 4.5.0', bytes: null },
             lean: {
               path: '/tmp/Lean 4/toolchains/leanprover--lean4---v4.35.0/',
@@ -738,7 +738,7 @@ try {
   await scan.click()
   await p.waitForSelector('[data-cache=clear]:enabled')
   assert.equal(await p.locator('.cnTool bdi').first().innerText(), corePath)
-  assert.match(await p.innerText('.cnScroll'), /0.23.0.*独立安装/)
+  assert.match(await p.innerText('.cnScroll'), /0.23.1.*独立安装/)
   assert.match(await p.innerText('.cnScroll'), /4.35.0.*本机/)
   await p.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {
@@ -1075,7 +1075,7 @@ try {
   models.next_account = 'deepseek:' + 'a'.repeat(20)
   await p.goto('http://tenon.test/?run=sample&settings=1')
   await p.click('[data-pane=roles]')
-  assert.match(await p.innerText('#rolePane .modelPack'), /下次 DeepSeek · AAAAAA/)
+  assert.match(await p.innerText('#rolePane .modelPack'), /下次 DeepSeek AAAAAA/)
   await effort('[data-role=manager]', /^ds-chat$/, /^最大$/)
   assert.match(await p.innerText('#rolePane .budgetFoot'), /api.deepseek.com/)
   await roleFits('#rolePane')
@@ -1141,7 +1141,7 @@ try {
   await p.click('#newProject')
   await p.waitForSelector('#intakeDestinations')
   await p.click('#moreConfig')
-  assert.match(await p.innerText('#intakeModels .modelPack'), /下次 OpenCode Go · BBBBBB/)
+  assert.match(await p.innerText('#intakeModels .modelPack'), /下次 OpenCode Go BBBBBB/)
   await p.waitForSelector('#intake [name=min_remaining_percent]:visible')
   await p.setViewportSize({ width: 365, height: 680 })
   await p.locator('#intakeModels').scrollIntoViewIfNeeded()

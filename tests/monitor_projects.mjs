@@ -100,6 +100,7 @@ try {
     if (item)
       return json({
         ...run,
+        goals: { ...run.goals, root: { ...run.goals.root, proof_current: true, proof_status: 'proved' } },
         ...item,
         ...(item.state === 'completed' ? {} : { events: run.events.slice(0, parallel), delivery: null }),
         ...(item.id === 'project-paused' || item.prepared
@@ -185,7 +186,7 @@ try {
   await p.waitForSelector('.choice[aria-pressed=true]')
   await afterPaint()
   assert.equal(await p.locator('.choice .projectState').count(), states.length)
-  assert.equal(await p.textContent('.choice[aria-pressed=true] .projectState'), '已完成')
+  assert.equal(await p.textContent('.choice[aria-pressed=true] .projectState'), '已证明')
   const current = p.locator('.choice[aria-pressed=true]')
   assert.doesNotMatch(await current.innerText(), /当前|经济|效率/)
   assert.equal(await current.locator('.choiceTitle').innerText(), titles[1])
@@ -207,7 +208,7 @@ try {
   const animation = () => wave.evaluate((el) => el.getAnimations({ subtree: true }).length)
   assert.ok((await animation()) > 0)
   await p.waitForTimeout(250)
-  assert.match(await current.innerText(), /已完成/)
+  assert.match(await current.innerText(), /已证明/)
   await shot('desktop')
   await p.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(await animation(), 0)
@@ -223,7 +224,7 @@ try {
       [],
       'overflow at ' + width,
     )
-    assert.match(await current.innerText(), /已完成/)
+    assert.match(await current.innerText(), /已证明/)
     if (width === 320) await shot('mobile')
   }
   await p.fill('#search', '运行中')
@@ -262,7 +263,7 @@ try {
   index[3].verdict = 'refuted'
   await p.goto('http://localhost/?run=project-completed&scene=result')
   await p.waitForSelector('.pmResult [data-project=export]')
-  assert.match(await p.innerText('.finding time'), /^\d+:\d\d:\d\d$/)
+  assert.match(await p.innerText('.resultHeading time'), /^\d+:\d\d:\d\d$/)
   assert.doesNotMatch(await p.innerText('.pmResult'), /项目标|个命题已证明/)
   // A transition suspends the current delivery, including late responses.
   const delivery = 'http://localhost/?run=project-completed&scene=result'
@@ -359,13 +360,30 @@ try {
         try {
           for (let count = buttons.length; count; count--) {
             const boxes = buttons.slice(0, count).map((b) => b.getBoundingClientRect())
-            for (let i = 0; i < count; i += 3) {
-              const group = boxes.slice(i, i + 3)
-              if (Math.abs(group[0].left + group.at(-1).right - left - right) > 1) return false
-              if (i && group[0].top < boxes[i - 1].bottom) return false
-              if (!group.every((r) => r.top === group[0].top && Math.abs(r.width - boxes[0].width) < 1))
+            let prior
+            for (const top of new Set(boxes.map((r) => r.top))) {
+              const group = boxes.filter((r) => r.top === top)
+              if (
+                Math.abs(group[0].left + group.at(-1).right - left - right) > 2 ||
+                group[0].left < left - 1 ||
+                group.at(-1).right > right + 1
+              )
                 return false
+              if (prior && top < prior.bottom) return false
+              if (!group.every((r) => Math.abs(r.width - boxes[0].width) < 1)) return false
+              prior = group[0]
             }
+            if (
+              !buttons.slice(0, count).every((b) => {
+                const style = getComputedStyle(b)
+                return (
+                  style.alignItems === 'center' &&
+                  style.justifyContent === 'center' &&
+                  b.scrollWidth <= b.clientWidth + 1
+                )
+              })
+            )
+              return false
             buttons[count - 1].hidden = true
           }
           return buttons.length >= 3
@@ -384,7 +402,7 @@ try {
       await preview.waitFor()
       assert.match(await preview.innerText(), /经济/)
       assert.match(await preview.innerText(), /未收藏/)
-      assert.match(await preview.innerText(), /已完成/)
+      assert.match(await preview.innerText(), /已证明/)
       assert.match(await preview.innerText(), /\d{2}\s*月\s*\d{2}\s*日\s*\d\d:\d\d:\d\d/)
       assert.ok(
         await preview.evaluate(
@@ -412,7 +430,7 @@ try {
     await p.click('[data-filter=held]')
     assert.equal(
       await p.locator('#choices .choice[data-select=project-blocked] .projectState').textContent(),
-      '证伪记录',
+      '待复核',
     )
     await p.click('[data-filter=star]')
     assert.equal(await p.locator('.pmFilters button').evaluateAll(singleRow), true, 'filters at ' + width)
@@ -568,12 +586,12 @@ try {
     await menu.locator('[data-project=summary]').click()
     const report = p.locator('#projectDialog table')
     await report.waitFor()
-    assert.match(await report.locator('tr:has-text("请求尝试")').innerText(), /18 · 计入预算 15 · 本地拦截 3/)
-    assert.match(await report.innerText(), /23,000 · 2 次缺计量/)
+    assert.match(await report.locator('tr:has-text("请求尝试")').innerText(), /18\s*计入预算 15\s*本地拦截 3/)
+    assert.match(await report.innerText(), /23,000\s*2 次缺计量/)
     await shot('requests-' + width)
     const prover = report.locator('tr:has-text("Prover")')
     await prover.scrollIntoViewIfNeeded()
-    assert.match(await prover.innerText(), /15 次.*00:01:05.*23,000 Token.*¥0.34/)
+    assert.match(await prover.innerText(), /15 次\s*00:01:05\s*23,000 Token\s*¥0.34/)
     const missing = await report.locator('tr:has-text("Manager")').innerText()
     assert.match(missing, /记录不完整/)
     assert.doesNotMatch(missing, /¥/)
@@ -589,7 +607,7 @@ try {
       assert.equal(await p.locator('.pmList [data-project=pair]').count(), 2)
       assert.match(
         await p.innerText('.pmList [data-id=project-paused]'),
-        new RegExp('已归档.*继承自 ' + parent.slice(-6)),
+        new RegExp('已归档\\s*继承自 ' + parent.slice(-6)),
       )
       assert.doesNotMatch(await p.innerText('.pmList [data-id=project-blocked]'), /已归档/)
     }
@@ -602,7 +620,7 @@ try {
     assert.match(result, /累计计入预算.*2,963/)
     assert.match(result, /累计 Token.*≥ 120,610,715/)
     assert.match(result, /本版 27/)
-    assert.match(result, /本版 618,857 · 1 次缺计量/)
+    assert.match(result, /本版 618,857\s*1 次缺计量/)
     assert.match(result, /运行效率[\s\S]*项目受阻.*3/)
     assert.match(result, /目标问题记录.*152/)
     assert.doesNotMatch(result, /历史受阻事件|额度读取失败/)
@@ -701,7 +719,9 @@ try {
   await touch.waitForSelector('.pmResult [data-project=export]')
   await touch.tap('#journal')
   assert.equal(await touch.getAttribute('#journal', 'aria-expanded'), 'true')
-  assert.ok(await touch.locator('#journal span').isVisible())
+  assert.ok(await touch.locator('#journal span').isHidden())
+  assert.ok(await touch.locator('#sheet.journal[aria-modal=true] #heading').isVisible())
+  await touch.tap('#close')
   await touch.tap('#pick')
   assert.ok(await touch.locator('#journal span').isHidden())
   const trigger = touch.locator('.pmMore[data-id=project-running]')
@@ -718,7 +738,7 @@ try {
   assert.ok(
     await touch.locator('#sheet.pick .choice[data-select=project-running][aria-pressed=true]').isVisible(),
   )
-  await touch.tap('#pick')
+  await touch.tap('#close')
   assert.ok(await touch.locator('#sheet').isHidden())
   await touch.close()
   // A partial audit can succeed while every requested conclusion is blocked.
@@ -750,7 +770,7 @@ try {
     }),
   )
   await p.goto('http://localhost/?run=' + blocked.id + '&scene=result')
-  assert.equal(await p.locator('.pmResult h1').innerText(), '交付目标受阻')
+  assert.equal(await p.locator('.pmResult h1').innerText(), '目标受阻')
   await p.click('#journal')
   const brief = p.locator('.journalBrief')
   await brief.locator('[data-reason-link]').waitFor()

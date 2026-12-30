@@ -172,7 +172,7 @@ export async function revisionReview(p, url, sample, pin, shot) {
     )
   // REV-38. Trace a source without creating an editable copy of the old version.
   await go()
-  assert.match(await p.locator('.requestMeta').innerText(), /本版请求 14 · 历史 73/)
+  assert.match(await p.locator('.requestMeta').innerText(), /本版请求 14\s*历史 73/)
   await p.click('.requestMeta [data-earlier]')
   await sheet.locator('[data-past=root][open]').waitFor()
   assert.match(await sheet.innerText(), /旧版已通过/)
@@ -236,7 +236,7 @@ export async function revisionReview(p, url, sample, pin, shot) {
   await p.click('[data-pilot=review]')
   assert.equal(await sheet.locator('input[value=root]').isChecked(), true)
   assert.equal(await choice('a').inputValue(), 'direct')
-  assert.match(await sheet.locator('#retainCount').innerText(), /保留 1 · 复用 1 · 排除 1/)
+  assert.match(await sheet.locator('#retainCount').innerText(), /保留 1\s*复用 1\s*排除 1/)
   await sheet.locator('#revisionSingle').check()
   assert.equal(await sheet.locator('[data-rv=save]').isDisabled(), true)
   await close(true)
@@ -336,7 +336,7 @@ export async function revisionReview(p, url, sample, pin, shot) {
   for (const query of ['L11', 'L11 Shifted Lapla…', 'L11 Shifted Lapla...']) {
     await lookup.fill(query)
     assert.equal(await earlier.locator('b').first().innerText(), 'L11 Shifted Laplacian Bound')
-    assert.match(await earlier.innerText(), /v1 · Previous.shiftedLaplacianBound/)
+    assert.match(await earlier.innerText(), /v1\s*Previous.shiftedLaplacianBound/)
     assert.equal(await choice('critical').inputValue(), 'direct')
   }
   await lookup.fill('L08')
@@ -494,7 +494,7 @@ export async function revisionReview(p, url, sample, pin, shot) {
       'exclude',
       '',
     ])
-    assert.match(await sheet.locator('#retainCount').innerText(), /复用 0 · 排除 1/)
+    assert.match(await sheet.locator('#retainCount').innerText(), /复用 0\s*排除 1/)
   }
   await choice('a').selectOption('', { force: true })
   // REV-04/18/21/24. Merge only the three current targets.
@@ -520,9 +520,9 @@ export async function revisionReview(p, url, sample, pin, shot) {
   await sheet.locator('.revRow').click()
   const filter = sheet.locator('.revFilter input')
   await filter.fill('Main.sharedLemma')
-  assert.deepEqual(await sheet.locator('[data-past]:visible summary b').allInnerTexts(), [
-    'east · East',
-    'west · West',
+  assert.deepEqual(await sheet.locator('[data-past]:visible summary b').allTextContents(), [
+    'east East',
+    'west West',
   ])
   await filter.fill('West#sharedLemma')
   assert.equal(await sheet.locator('[data-past]:visible').count(), 1)

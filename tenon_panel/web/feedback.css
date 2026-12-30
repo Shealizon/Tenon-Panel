@@ -22,9 +22,6 @@
   min-width: 0;
   isolation: isolate;
 }
-#feedbackPage::backdrop {
-  background: rgb(10 21 40 / 26%);
-}
 .fbHead {
   display: flex;
   gap: 12px;
@@ -109,9 +106,6 @@
   height: 6px;
   background: currentColor;
 }
-.fbRow small {
-  margin-inline-start: auto;
-}
 #feedbackPage .fbRow[aria-current='false']:hover {
   background: var(--soft);
 }
@@ -188,7 +182,7 @@
 }
 .fbWorkspace {
   display: grid;
-  grid-template-columns: clamp(232px, 31%, 300px) minmax(0, 1fr);
+  grid-template-columns: min(292px, 36%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
@@ -235,6 +229,7 @@
   width: 100%;
   min-width: 0;
   height: auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 11px 12px;
   color: var(--sub);
@@ -250,9 +245,26 @@
   font-variant-numeric: tabular-nums;
 }
 .fbRow > span {
-  display: flex;
+  width: 100%;
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
   align-items: baseline;
-  gap: 9px;
+  column-gap: 7px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.fbRow .fbNumber {
+  min-width: 4ch;
+}
+.fbRow em {
+  grid-column: 4;
+}
+.fbRow small {
+  width: 100%;
+  text-align: end;
+}
+.fbRow > span:has(em) small {
+  text-align: start;
 }
 .fbRow small {
   display: block;
@@ -317,6 +329,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   visibility: hidden;
+}
+.fbContext strong {
+  font-weight: 530;
+  margin-right: 0.5em;
+  color: var(--sub);
 }
 .fbScrolled .fbContext {
   visibility: visible;

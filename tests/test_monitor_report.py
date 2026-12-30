@@ -355,7 +355,7 @@ class MonitorReportTests(unittest.TestCase):
                 )
         choices = summary(self.home, self.run, with_citations=True)["citations"]
         self.assertCountEqual(
-            [r["source"] for r in choices], ["TXT · 手稿.txt", "TXT · 补记 1", "TXT · 补记 2"]
+            [r["source"] for r in choices], ["TXT（手稿.txt）", "TXT（补记 1）", "TXT（补记 2）"]
         )
         selected = [r["token"] for r in choices if "补记 1" not in r["source"]]
         tex = export(self.home, self.run, "tex", citations=selected)[1].decode()
@@ -413,7 +413,9 @@ class MonitorReportTests(unittest.TestCase):
             self.assertGreaterEqual(output.count("未收录的命题"), 2)
         self.assertIn("**交付结果**\n\n[T01 A](#node1)", md)
         self.assertIn('<a id="node1"></a>', md)
-        self.assertNotIn("#node2", md)  # No branch section in the short report.
+        self.assertIn("[L01 B](#node2)", md)
+        self.assertIn('<a id="node2"></a>', md)
+        self.assertNotIn("## 预备引理", md)  # A prose mention alone never establishes a proof edge.
         self.assertIn(r"\textbf{交付结果}\par", tex)
         self.assertIn(r"\hyperlink{node1}{T01 A}", tex)
         self.assertIn(r"\textbf{\hyperlink{node2}{L01 B}}", tex)
@@ -538,7 +540,7 @@ class MonitorReportTests(unittest.TestCase):
         for symbol in "⇑⇓↗↪":
             self.assertIn(r"\ensuremath{" + symbol + "}", _text(chr(96) + symbol + "(𝓕 ψ)" + chr(96)))
         source = r"\hypertarget{nodeL52}{}\field{原证明路线}⇑".encode()
-        self.assertIn("L52 · 原证明路线", _missing_character(source, b"Missing character: (U+21D1)"))
+        self.assertIn("命题 L52的原证明路线", _missing_character(source, b"Missing character: (U+21D1)"))
 
     def test_missing_glyph_blocks_otherwise_successful_pdf(self):
         from subprocess import CompletedProcess
@@ -724,6 +726,28 @@ class MonitorReportTests(unittest.TestCase):
         guard = dict(
             expected_revision=1, expected_fingerprint=summary(self.home, self.run)["delivery_fingerprint"]
         )
+
+        def preview(code, fields):
+            with closing(HTTPConnection(*server.server_address, timeout=4)) as c:
+                c.request(
+                    "POST",
+                    "/api/projects/summary",
+                    json.dumps({"id": self.run, "preview": fields}),
+                    {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.server_port}"},
+                )
+                response = c.getresponse()
+                body = response.read()
+                self.assertEqual(response.status, code, body[:100])
+                self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                return json.loads(body)
+
+        preview(400, {})
+        preview(400, {**guard, "expected_revision": 2})
+        preview(400, {**guard, "expected_fingerprint": "0" * 64})
+        paper = preview(200, guard)
+        self.assertEqual(paper, json.loads(self.files("report")["delivery.json"])["article"])
+        self.assertNotIn("PRIVATE_", str(paper))
+        self.assertNotIn(str(self.home), str(paper))
         send(400, "report", expected_revision=2, expected_fingerprint=guard["expected_fingerprint"])
         with send(200, "project", **guard) as data:
             self.assertIn("main/Main.lean", data.namelist())
@@ -731,5 +755,6 @@ class MonitorReportTests(unittest.TestCase):
         self.db.commit()
         send(400, "project")
         send(400, "report", **guard)
+        preview(400, guard)
         with send(200, "report") as data:
             self.assertIn("阶段记录", data.read("delivery.md").decode())

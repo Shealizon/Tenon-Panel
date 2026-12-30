@@ -706,7 +706,7 @@ async function checkLibrary(p, browser) {
     await trigger('reset')
     // Without a title, equal-sized files still need an order-independent identifier.
     await choose(editions.map((label) => file('untitled.tex', label)))
-    const ids = (await local.locator('label small').allInnerTexts()).map((s) => s.split(' · ').at(-1))
+    const ids = await local.locator('label small .metaLine > span:last-child').allInnerTexts()
     assert.equal(new Set(ids).size, 2)
     if (untitled) assert.deepEqual(ids, untitled.toReversed())
     untitled = ids
@@ -1142,7 +1142,7 @@ Second argument.
           ),
         [n, q],
       )
-      assert.match(await p.innerText('.pdfFoot span'), /第 1–2 页 · 行/)
+      assert.match(await p.innerText('.pdfFoot span'), /第 1–2 页第 /)
     }
     await p.click('[data-pdf=text]')
     await p.waitForSelector('.refLine[data-cited]')
@@ -1369,7 +1369,7 @@ async function checkHome(p) {
   await p.waitForSelector('.refMath .refEntry')
   await p.fill('#refFind', 'P54')
   await p.waitForFunction(() => document.querySelectorAll('.refMath').length === 1)
-  await p.waitForSelector('.refMath:has-text("5.4"):has-text("第 2 页 · 行") .subtle')
+  await p.waitForSelector('.refMath:has-text("5.4"):has-text("第 2 页第 ") .subtle')
   for (const [query, label] of [
     ['定理２', '定理 2'],
     ['Ｌｅｍｍａ　４', '引理 4'],

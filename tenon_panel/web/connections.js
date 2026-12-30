@@ -1,5 +1,5 @@
-import { t, language, systemMessage, apiFetch } from './i18n.js'
-import { accountLabel as maskedAccount } from './model.js'
+import { t, metaLine, language, systemMessage, apiFetch } from './i18n.js'
+import { accountParts } from './model.js'
 import {
   installBusy,
   packageAction,
@@ -414,6 +414,92 @@ export async function connectionSettings({
   function setupLink(label) {
     return `<a class="cnLine tgSetupLink" href="/?setup=1&lang=${language}">${label}${ic('next', 16)}</a>`
   }
+  function hostLimits() {
+    const box = scroll.querySelector('.cnHost')
+    if (!box) return
+    const at = epoch
+    const current = () => alive() && at === epoch && box.isConnected
+    const fields = [...box.querySelectorAll('[data-host]')]
+    const note = box.querySelector('[role=status]')
+    let revision, busy = false, request = 0
+    const explain = {
+      files: t('系统文件余量不足', 'Low system file capacity'),
+      process: t('当前进程文件余量不足', 'This process is low on file descriptors'),
+      recovering: t('资源恢复中，正在逐步放行', 'Resources recovering. Resuming gradually…'),
+      nodes: t('文件系统资源紧张', 'File system pressure'),
+      memory: t('内存压力较高', 'Memory pressure'),
+      unknown: t('资源读数不全，已保守限流', 'Limited while readings are unavailable'),
+    }
+    function show(info) {
+      revision = info.revision
+      for (const field of fields) {
+        if (field.dataset.host === 'model') {
+          const count = info.model_max === 16 ? 16 : 8
+          if (field.options.length !== count)
+            field.replaceChildren(...Array.from({ length: count }, (_, i) => new Option(i + 1, i + 1)))
+        }
+        const value = String(info[field.dataset.host])
+        if (field.value !== value) field.value = value
+        field.disabled = false
+      }
+      const describe = (key, label) => {
+        const count = info.waiting[key]
+        const active = info.active[key]
+        const cap = info[key + '_limit']
+        const usage = esc(!cap || active > cap
+          ? t(`运行中 ${active}`, `${active} active`)
+          : `${active}/${cap}`)
+        const limited = cap && active > cap ? t(`上限 ${cap}`, `limit ${cap}`) : ''
+        const queue = count ? t(`排队 ${count}`, `${count} queued`) : ''
+        return `<span class="cnUsage">${label} <b>${usage}</b>${limited ? ` <span>${esc(limited)}</span>` : ''}${queue ? ` <span>${esc(queue)}</span>` : ''}</span>`
+      }
+      const state = metaLine([
+        explain[info.reason],
+        !info.lean_limit && !info.model_limit ? t('暂缓新任务', 'New work on hold') : '',
+        info.preparing ? t('正在准备环境', 'Preparing environment') : '',
+      ])
+      const summary = `${describe('lean', 'Lean')} ${describe('model', t('模型', 'Models'))}${state}`
+      if (note.innerHTML !== summary) note.innerHTML = summary
+    }
+    function schedule() {
+      if (current()) pollTimer = setTimeout(read, 3000)
+    }
+    async function read() {
+      if (!current() || busy) return
+      if (document.hidden) return schedule()
+      const id = ++request
+      try {
+        const info = await post('/api/setup', { action: 'host_resources' })
+        if (current() && id === request) show(info)
+      } catch {
+        if (!current() || id !== request) return
+        note.textContent = t('暂时无法读取本机资源，将自动重试。', 'Resource status unavailable. Retrying…')
+        for (const field of fields) field.disabled = true
+      }
+      if (id === request) schedule()
+    }
+    for (const field of fields) {
+      field.onchange = () => {
+        if (!current() || !revision || busy) return
+        const settings = { revision }
+        for (const item of fields) {
+          settings[item.dataset.host] = Number(item.value)
+          item.disabled = true
+        }
+        ++request
+        busy = true
+        clearTimeout(pollTimer)
+        persist(async () => {
+          const info = await post('/api/setup', { action: 'save_host_resources', settings })
+          if (!current()) return
+          busy = false
+          show(info)
+          schedule()
+        })
+      }
+    }
+    read()
+  }
   function runs() {
     const { needsSetup, preview, prefs } = view()
     if (!onboarding || needsSetup || preview) {
@@ -431,7 +517,19 @@ export async function connectionSettings({
         )
         .join('')}</select></label>`
     }
-    scroll.innerHTML = `<div class="cnScope">${t('新项目默认值', 'Defaults for new projects')}</div>
+    const host = (name, label) =>
+      `<label class="spaceField">${label}<select data-host="${name}" aria-label="${label}" disabled>${[0,1,2,3,4,5,6,7,8]
+        .filter((n) => n || name === 'lean')
+        .map((n) => `<option value="${n}">${n || t('自动', 'Auto')}</option>`)
+        .join('')}</select></label>`
+    const limits = view().hostResources ? `<section class="cnHost">
+      <div class="cnScope">${t('本机共享资源', 'Shared resources on this Mac')}</div>
+      ${host('lean', t('Lean 总并发上限', 'Lean job limit'))}
+      ${host('model', t('模型总并发上限', 'Model request limit'))}
+      <div class="cnHostState" role="status" aria-atomic="true">${t('正在读取…', 'Loading…')}</div>
+      <p>${t('数字表示用量和上限。支持此设置的面板跨项目共享额度。环境逐个准备，资源紧张时自动降限或排队。', 'Usage and current limits are shared across compatible panels. Environments prepare one at a time. Resource pressure reduces limits or queues new work.')}</p>
+    </section>` : ''
+    scroll.innerHTML = `${limits}<div class="cnScope">${t('新项目默认值', 'Defaults for new projects')}</div>
       <div class="cnModes" role="group" aria-label="${t('运行模式', 'Run mode')}">${Object.entries(profiles)
         .map(
           ([key, [name]]) =>
@@ -441,6 +539,7 @@ export async function connectionSettings({
       ${slots('max_agents', t('模型并发', 'Model slots'))}
       ${slots('lean_slots', t('Lean 并发', 'Lean slots'))}
       <label class="spaceField">${t('每个项目的请求上限', 'Requests per project')}<input data-pref="max_turns" type="number" inputmode="numeric" required min="1" max="1000000" value="${esc(p.max_turns)}"></label>`
+    if (limits) hostLimits()
     const save = () => {
       const prefs = { ...p }
       persist(async () => {
@@ -568,7 +667,7 @@ export async function connectionSettings({
       for (const [key, item] of Object.entries(items)) {
         const name = esc(packageName(key))
         const copy = item.path
-          ? `<button class="icon" title="${copyLabel}" aria-label="${copyLabel} · ${name}">${ic('copy', 16)}</button>`
+          ? `<button class="icon" title="${copyLabel}" aria-label="${copyLabel} ${name}">${ic('copy', 16)}</button>`
           : ''
         const info = packageInfo(item) || t('未安装', 'Not installed')
         scroll.insertAdjacentHTML(
@@ -855,8 +954,8 @@ export async function connectionSettings({
   }
   function codexStatus() {
     if (data.codex_login !== 'managed') return t('未登录', 'Signed out')
-    const code = data.active === 'codex' && maskedAccount(data.next_account)?.split(' · ')[1]
-    return [t('已登录', 'Signed in'), code].filter(Boolean).join(' · ')
+    const code = data.active === 'codex' && accountParts(data.next_account).code
+    return metaLine([t('已登录', 'Signed in'), code])
   }
   function connections() {
     const active = (id) =>
@@ -867,7 +966,7 @@ export async function connectionSettings({
       data.connections
         .map(
           (c, i) => `<button class="cnConnection" data-edit="${i}">${ic('link', 17)}
-      <span>${esc(c.name)}<small>${esc(new URL(c.base_url).host)} ${keyStatus(c)} ${c.id === data.active ? maskedAccount(data.next_account) : ''}</small></span>
+      <span>${esc(c.name)}<small>${metaLine([new URL(c.base_url).host, keyStatus(c), c.id === data.active && accountParts(data.next_account).code])}</small></span>
       ${active(c.id)}<small>${c.models.length} ${t('个模型', c.models.length === 1 ? 'model' : 'models')}</small>${ic('next', 14)}</button>`,
         )
         .join('')

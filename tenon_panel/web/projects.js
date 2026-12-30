@@ -1,10 +1,11 @@
-import { apiFetch, isEnglish, t, systemMessage } from './i18n.js'
+import { apiFetch, metaLine, isEnglish, t, systemMessage } from './i18n.js'
 // Project actions are always scoped to the specific row the user opened.
+import { formula } from './math.js'
 import { catalog } from './entities.js'
 import { progressNotice } from './mathlib.js'
 import { roles } from './models.js'
 import { excerpt, marker, matches, words, texMarker, texPattern } from './search.js'
-import { live, runModes, stateName, time } from './model.js'
+import { live, projectTag, runModes, stateName, time } from './model.js'
 
 export async function downloadArchive(url, fields, valid) {
   const response = await apiFetch(url, {
@@ -47,7 +48,7 @@ function roleMetrics(rows) {
   return [
     [
       rows.some((r) => r.usage_scope)
-        ? t('角色用量 · 仅含可追溯明细', 'Usage by role · recorded details')
+        ? metaLine([t('角色用量', 'Usage by role'), t('仅含可追溯明细', 'Recorded details only')])
         : t('角色用量', 'Usage by role'),
     ],
     ...keys.map((role) => [
@@ -67,7 +68,7 @@ function roleMetrics(rows) {
         if (data.standard_credits != null)
           parts.push(number(data.standard_credits) + t(' 标准点', ' credits'))
         if (data.partial) parts.push(t('记录不完整', 'Partial'))
-        return parts.join(' ')
+        return parts
       },
     ]),
   ]
@@ -94,18 +95,15 @@ const metrics = [
   [
     t('请求尝试', 'Request attempts'),
     'calls',
-    (n, r) =>
-      [
-        usagePrefix(r) + number(n),
-        r.usage_scope
-          ? ''
-          : r.charged_calls != null
-            ? t('计入预算 ', 'Counted toward budget ') + number(r.charged_calls)
-            : n > 0 && t('预算记录不详', 'Budget count unknown'),
-        !!r.blocked_calls && t('本地拦截 ', 'Blocked locally ') + number(r.blocked_calls),
-      ]
-        .filter(Boolean)
-        .join(' · '),
+    (n, r) => [
+      usagePrefix(r) + number(n),
+      r.usage_scope
+        ? ''
+        : r.charged_calls != null
+          ? t('计入预算 ', 'Counted toward budget ') + number(r.charged_calls)
+          : n > 0 && t('预算记录不详', 'Budget count unknown'),
+      !!r.blocked_calls && t('本地拦截 ', 'Blocked locally ') + number(r.blocked_calls),
+    ],
     t(
       '尝试包含本地拦截。预算只统计计入额度的自动请求。',
       'Attempts include locally blocked requests. The budget counts only charged automatic requests.',
@@ -114,12 +112,10 @@ const metrics = [
   [
     t('Token', 'Tokens'),
     'tokens',
-    (n, r) =>
-      usagePrefix(r) +
-      number(n) +
-      (r.missing_usage_calls
-        ? ' · ' + number(r.missing_usage_calls) + t(' 次缺计量', ' missing usage records')
-        : ''),
+    (n, r) => [
+      usagePrefix(r) + number(n),
+      r.missing_usage_calls ? number(r.missing_usage_calls) + t(' 次缺计量', ' missing usage records') : '',
+    ],
     t(
       '仅统计已记录的用量。缺计量指已启动但未取得用量的请求，不含本地拦截。',
       'Recorded usage only. Missing records count started requests without usage and exclude local blocks.',
@@ -211,7 +207,7 @@ export function projectSuffixes(rows, label = (r) => r.title || r.statement || r
   for (const ids of groups.values()) {
     if (ids.length < 2) continue
     const width = [6, 10].find((n) => new Set(ids.map((id) => id.slice(-n))).size === ids.length)
-    for (const id of ids) result.set(id, ' · ' + (width ? id.slice(-width) : id))
+    for (const id of ids) result.set(id, width ? id.slice(-width) : id)
   }
   return result
 }
@@ -355,6 +351,78 @@ export function showPassage(root, lines, esc, line = 0, end = 0, { position, tex
   draw()
 }
 
+// Read only the same typed blocks used by Markdown and the PDF. Links are local
+// to this dialog and never replace the current project or its browser history.
+function paperView(paper, esc) {
+  const inline = (tokens) =>
+    tokens
+      .map(([kind, x, target]) => {
+        if (kind === 'ref')
+          return `<button type="button" class="pmCite" data-dest="${esc(target)}">${esc(x)}</button>`
+        if (kind === 'math' || kind === 'raw') {
+          const html = kind === 'math' ? formula({ body: x, display: !!target }) : ''
+          const value =
+            html && !html.includes('class="texRaw"')
+              ? html
+              : `<span class="pmRaw">${t('公式待核对', 'Check formula')} <code>${esc(x)}</code></span>`
+          return target
+            ? `<span class="pmEquation" tabindex="-1" data-anchor="eq${esc(target)}">${value}<small>(${esc(target)})</small></span>`
+            : value
+        }
+        if (kind === 'code') return `<code>${esc(x)}</code>`
+        if (kind === 'strong') return `<strong>${inline(x)}</strong>`
+        if (kind === 'em') return `<em>${inline(x)}</em>`
+        if (kind === 'strike') return `<s>${inline(x)}</s>`
+        return esc(x)
+      })
+      .join('')
+  const block = (b) => {
+    if (b.type === 'claim')
+      return `<h4 tabindex="-1" data-anchor="${esc(b.anchor)}">${esc(b.title)}${b.subtitle ? '　' + esc(b.subtitle) : ''}${b.state ? ` <small>${esc(b.state)}</small>` : ''}</h4>`
+    if (b.type === 'caption') return `<h5>${esc(b.title)}</h5>`
+    if (b.type === 'heading') return `<h5>${inline(b.text)}</h5>`
+    if (b.type === 'list')
+      return `<p class="pmPoint" style="--depth:${Math.min(6, Number(b.depth) || 0)}"><span>${b.marker === '-' ? '•' : esc(b.marker)}</span><span>${inline(b.text)}</span></p>`
+    if (b.type === 'quote') return `<blockquote>${inline(b.text)}</blockquote>`
+    if (b.type === 'code') return `<pre><code>${esc(b.value)}</code></pre>`
+    if (b.type === 'table')
+      return `<div class="pmTable"><table>${b.rows.map((row, i) => `<tr>${row.map((cell) => (i ? `<td>${inline(cell)}</td>` : `<th scope="col">${inline(cell)}</th>`)).join('')}</tr>`).join('')}</table></div>`
+    return `<p>${inline(b.text)}</p>`
+  }
+  const labels = new Map(paper.appendix.map((row) => [row.anchor, row.label]))
+  const appendix = paper.appendix
+    .map((row) => {
+      const title = row.label
+        ? inline([['ref', row.label, row.anchor]])
+        : `<span tabindex="-1" data-anchor="${esc(row.anchor)}">${t('相关命题', 'Mention')}</span>`
+      const names = Array.from(new Set([row.alias, row.goal, row.file].filter(Boolean)))
+      const uses = (row.uses || [])
+        .filter((link) => labels.has(link))
+        .map((link) => inline([['ref', labels.get(link), link]]))
+      const references = uses.length
+        ? `<small>${t('正文依据 ', 'See ')}${uses.join(t('、', ', '))}</small>`
+        : ''
+      const fields = [
+        [t('出处', 'Source'), row.source],
+        [t('实际调用', 'Calls'), row.calls],
+        [t('外部调用', 'External calls'), row.imports],
+        [t('调用预设', 'Preset calls'), row.preset_calls],
+        [t('依赖声明', 'Dependencies'), row.dependencies],
+        [t('源文件 SHA-256', 'Source SHA-256'), row.source_hash],
+      ].filter(([, v]) => v?.length)
+      return `<div>${title} <small>${metaLine(names)}</small>
+    ${row.verification ? `<small>${esc(row.verification)}</small>` : ''}
+    ${references}
+    ${row.signature || row.declaration ? `<pre><code>${esc(row.signature || row.declaration)}</code></pre>` : ''}
+    ${fields.length ? `<dl>${fields.map(([name, value]) => `<dt>${name}</dt><dd>${esc(Array.isArray(value) ? value.join(t('、', ', ')) : value)}</dd>`).join('')}</dl>` : ''}
+    </div>`
+    })
+    .join('')
+  return `<h2>${esc(paper.title)}</h2><small>${esc(paper.status)}</small>
+  ${paper.sections.map((s) => `<section><h3>${esc(s.title)}</h3>${s.blocks.map(block).join('')}</section>`).join('')}
+  ${appendix ? `<details class="pmAppendix"><summary>${t('附录　形式化声明', 'Appendix　Formal statements')}</summary>${appendix}</details>` : ''}`
+}
+
 export function installProjects({
   canTransfer,
   canPurge,
@@ -420,12 +488,12 @@ export function installProjects({
       }
     }
   }
-  function show(title, body, layout = '', page = false) {
+  function show(title, body, layout = '', page = false, context = '') {
     followsPage = page
     exportOptions = null
     revision++
     modal.dataset.layout = layout
-    modal.innerHTML = `<div class="pmHead"><h2 id="projectHeading" title="${esc(title)}">${esc(title)}</h2>
+    modal.innerHTML = `<div class="pmHead"><h2 id="projectHeading" title="${esc([title, context].filter(Boolean).join(' '))}">${esc(title)}${context ? ` <small>${esc(context)}</small>` : ''}</h2>
       <button class="icon" data-project="cancel" aria-label="${t('关闭', 'Close')}">${ic('close')}</button></div>
       <div class="pmBody">${body}</div><p class="pmError" role="alert"></p>`
     if (!modal.open) modal.showModal()
@@ -735,7 +803,7 @@ export function installProjects({
   }
   function rename(id) {
     show(
-      t('重命名', 'Rename') + (suffixes().get(id) || ''),
+      t('重命名', 'Rename') + projectTag(suffixes().get(id)),
       `<form><input aria-label="${t('项目名称', 'Project name')}" name="title" required maxlength="80" autocomplete="off" value="${esc(name(id))}">
       <div class="actions"><button class="secondary" type="button" data-project="cancel">${t('取消', 'Cancel')}</button>
       <button class="primary" type="submit">${t('保存', 'Save')}</button></div></form>`,
@@ -792,7 +860,7 @@ export function installProjects({
   // Digests are scoped to this tab, just like the download that produced them.
   const digests = new Map()
   function digestRow(hash, compact = false) {
-    return `<code ${compact ? 'hidden' : ''}>${esc(hash)}</code><button type="button" class="icon" data-project="clipboard" title="${t('复制摘要', 'Copy digest')} · SHA-256" aria-label="${t('复制摘要', 'Copy digest')}">${ic('copy', 15)}</button>`
+    return `<code ${compact ? 'hidden' : ''}>${esc(hash)}</code><button type="button" class="icon" data-project="clipboard" title="${t('复制 SHA-256 摘要', 'Copy SHA-256 digest')}" aria-label="${t('复制摘要', 'Copy digest')}">${ic('copy', 15)}</button>`
   }
   function dismissSuccess(notice) {
     const close = notice.querySelector('.icon:not([data-project])')
@@ -815,7 +883,7 @@ export function installProjects({
     previous?.remove()
     const last = digests.get(id)
     const tag = show(
-      t('导出项目', 'Export project') + ' · ' + name(id),
+      t('导出项目', 'Export project'),
       `<form class="pmPackage">
       <div class="pmModes">
        <label><input type="radio" name="mode" value="full" checked>${t('完整备份', 'Full backup')}</label>
@@ -825,13 +893,16 @@ export function installProjects({
       <div class="pmParts" hidden></div>
       ${
         last
-          ? `<details class="pmDigest"><summary>${ic('down', 13)}${t('上次导出', 'Last export')} · ${last.share ? t('自选分享', 'Selected files') : t('完整备份', 'Full backup')} · SHA-256</summary>
+          ? `<details class="pmDigest"><summary>${ic('down', 13)}${metaLine([t('上次导出', 'Last export'), last.share ? t('自选分享', 'Selected files') : t('完整备份', 'Full backup'), 'SHA-256'])}</summary>
         <div class="tgTop">${digestRow(last.hash)}</div></details>`
           : ''
       }
       <div class="actions"><button type="button" class="secondary" data-project="cancel">${t('取消', 'Cancel')}</button>
       <button type="submit" class="primary">${t('导出', 'Export')}</button></div>
       </form>`,
+      '',
+      false,
+      name(id) + projectTag(suffixes().get(id)),
     )
     const form = modal.querySelector('form'),
       submit = form.querySelector('[type=submit]'),
@@ -1078,12 +1149,11 @@ export function installProjects({
     const extra = (name) =>
       name.startsWith('references/') && name.endsWith('.txt') && names.has(name.slice(0, -4) + '.pdf')
     const count = entries.filter((name) => name.startsWith('references/') && !extra(name)).length
-    const total =
-      (count ? count + t(' 份资料', ' references') + ' · ' : '') +
-      files +
-      t(' 个文件', ' files') +
-      ' · ' +
-      bytes(size)
+    const total = metaLine([
+      count ? count + t(' 份资料', ' references') : '',
+      files + t(' 个文件', ' files'),
+      bytes(size),
+    ])
     if (!entries.length) return total
     const items = entries
       .filter((name) => !extra(name))
@@ -1101,7 +1171,7 @@ export function installProjects({
           hasText && t('含 PDF 提取文本', 'Includes PDF text'),
         ].filter(Boolean)
         const path = hasText ? name + '\n' + companion : name
-        return `<li title="${esc(path)}">${esc(label)}${details.length ? `<small>${esc(details.join(' · '))}</small>` : ''}</li>`
+        return `<li title="${esc(path)}">${esc(label)}${details.length ? `<small>${metaLine(details)}</small>` : ''}</li>`
       })
       .join('')
     return `<details class="pmContents"><summary>${ic('down', 13)}${total}</summary><ul>${items}</ul>
@@ -1174,7 +1244,7 @@ export function installProjects({
       if (shared) {
         notice.innerHTML = `<div class="tgTop"><strong>${t('只读分享，不能续跑', 'Read-only. Cannot resume.')}</strong><button class="icon" aria-label="${t('关闭', 'Close')}">${ic('close', 15)}</button></div>
         ${shareContents(entries, files, size, versions)}
-        <div class="tgTop"><span>${shared.map((key) => sectionNames[key]).join(' · ')}</span>${draft?.file ? `<button class="subtle">${t('另存为 ZIP', 'Save as ZIP')}</button>` : t('将扩展名改为 .zip 后解压', 'Rename to .zip and extract')}</div>`
+        <div class="tgTop"><span>${metaLine(shared.map((key) => sectionNames[key]))}</span>${draft?.file ? `<button class="subtle">${t('另存为 ZIP', 'Save as ZIP')}</button>` : t('将扩展名改为 .zip 后解压', 'Rename to .zip and extract')}</div>`
         notice.querySelector('.icon').onclick = () => {
           notice.hidden = true
           draft = null
@@ -1250,7 +1320,7 @@ export function installProjects({
       view().index.map((r) => projectName(r)),
     )
     show(
-      t('创建项目副本', 'Duplicate project') + (suffixes().get(id) || ''),
+      t('创建项目副本', 'Duplicate project') + projectTag(suffixes().get(id)),
       `<form>
       <input aria-label="${t('副本名称', 'Copy name')}" name="title" required maxlength="80" autocomplete="off" value="${esc(suggested)}">
       <div class="actions"><button class="secondary" type="button" data-project="cancel">${t('取消', 'Cancel')}</button>
@@ -1314,23 +1384,23 @@ export function installProjects({
       const item = view().index.find((i) => i.id === id)
       const stamp = created_local || created || item?.created
       const date = stamp ? stamp.replace(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d):\d\d.*$/, '$1 $2') : '—'
-      const title = esc(name(id) + (tags.get(id) || ''))
-      const archive = (item?.archived ?? archived) ? t('已归档 · ', 'Archived · ') : ''
+      const title = esc(name(id) + projectTag(tags.get(id)))
+      const archive = (item?.archived ?? archived) ? t('已归档', 'Archived') : ''
       const from = fork?.source
       let origin = ''
       if (from) {
-        const short = tags.get(from)?.slice(3) || from.slice(-6)
+        const short = tags.get(from) || from.slice(-6)
         origin = `<small title="${esc(from)}">${t('继承自', 'From')} ${esc(short)}</small>`
         if (fork.partial) origin += `<small>${t('仅含已记录用量', 'Recorded usage only')}</small>`
       } else if (fork?.uncertain) origin = `<small>${t('副本用量未分离', 'Shared usage unknown')}</small>`
       else if (rows.some((r) => r.fork?.source === id)) origin = `<small>${t('源项目', 'Source')}</small>`
-      return `<th scope="col"><span class="pmColumnTitle" title="${title}">${title}</span><small title="${esc(stamp || '')}">${archive}${esc(date)}</small>${origin}</th>`
+      return `<th scope="col"><span class="pmColumnTitle" title="${title}">${title}</span><small title="${esc(stamp || '')}">${metaLine([archive, date])}</small>${origin}</th>`
     }
     const usage = (prefix) => (f) => {
       if (f.uncertain) return '—'
       const n = f[prefix + 'turns']
       const requests = number(n) + t(' 次', n === 1 ? ' request' : ' requests')
-      return requests + ' · ' + number(f[prefix + 'tokens']) + t(' Token', ' tokens')
+      return [requests, number(f[prefix + 'tokens']) + t(' Token', ' tokens')]
     }
     const fields = []
     if (rows.some((r) => r.fork?.source))
@@ -1354,7 +1424,8 @@ export function installProjects({
     function cell(r, key, format) {
       if (r[key] == null)
         return `<span title="${t('未记录', 'Not recorded')}" aria-label="${t('未记录', 'Not recorded')}">—</span>`
-      const value = esc(format(r[key], r))
+      const result = format(r[key], r)
+      const value = Array.isArray(result) ? metaLine(result) : esc(result)
       return openJournal && journalKeys.includes(key) && r[key] > 0
         ? `<button class="pmEvents" data-project="journal" data-id="${esc(r.id)}" data-metric="${key}" title="${t('在运行日志中查看', 'Show in run log')}">${value}${ic('next', 13)}</button>`
         : value
@@ -1431,7 +1502,7 @@ export function installProjects({
   }
   function compare(id) {
     const tags = suffixes()
-    const label = (key) => name(key) + (tags.get(key) || '')
+    const label = (key) => name(key) + projectTag(tags.get(key))
     show(
       t('选择对比项目', 'Choose projects to compare'),
       `<p class="pmPair">${esc(label(id))}</p>
@@ -1453,15 +1524,16 @@ export function installProjects({
               : matches(tokens, label(r.id), r.id, from)
                 ? r.id
                 : r.statement
-            const meta = [
-              r.archived && t('已归档', 'Archived'),
-              from &&
-                `<span title="${esc(from)}">${t('继承自', 'From')} ${hl(tags.get(from)?.slice(3) || from.slice(-6))}</span>`,
-              esc(runModes[r.mode]?.label || ''),
-              time(r.created, true),
-            ]
-              .filter(Boolean)
-              .join(' · ')
+            const meta = metaLine(
+              [
+                r.archived && t('已归档', 'Archived'),
+                from &&
+                  `<span title="${esc(from)}">${t('继承自', 'From')} ${hl(tags.get(from) || from.slice(-6))}</span>`,
+                esc(runModes[r.mode]?.label || ''),
+                time(r.created, true),
+              ],
+              (value) => value,
+            )
             return `<button data-project="pair" data-id="${esc(r.id)}"><span>${hl(label(r.id))}</span>
           ${detail ? `<small>${hl(excerpt(detail, tokens, 48))}</small>` : ''}
           <small>${meta}</small></button>`
@@ -1489,7 +1561,7 @@ export function installProjects({
   }
   async function exports(id) {
     const render = (body) =>
-      show(t('导出', 'Export') + (suffixes().get(id) || '') + ' · ' + name(id), body, 'export', true)
+      show(t('导出', 'Export'), body, 'export', true, name(id) + projectTag(suffixes().get(id)))
     const token = render(`<p role="status">${t('核对文件中…', 'Checking files…')}</p>`)
     const data = await api('summary', id, { citations: true })
     if (token !== revision || !modal.open) return
@@ -1508,7 +1580,7 @@ export function installProjects({
         const lines = start === end ? start : start + '–' + end
         const label = claim_label || goal
         return `<label><input type="checkbox" value="${esc(token)}" ${!saved || saved.has(token) ? 'checked' : ''}>
-          <span>${esc(label)} · ${esc(title)} · ${esc(source)} · <span class="pmLineRange">${t('第 ' + lines + ' 行', 'L' + lines)}</span></span></label>`
+          <span>${esc(title)}<small>${metaLine([label, source, t('第 ' + lines + ' 行', 'L' + lines)])}</small></span></label>`
       })
       .join('')
     const option = (op, icon, label, format) =>
@@ -1518,16 +1590,46 @@ export function installProjects({
       <label><input type="checkbox" id="includeStatistics">${t('附运行统计', 'Include run statistics')}</label>
       ${data.citations_unavailable ? t('<small>关联资料暂不可用</small>', '<small>Linked references unavailable</small>') : ''}
       ${citations ? `<label><input type="checkbox" id="includeCitations" aria-controls="reportCitations">${t('附关联资料索引', 'Include linked references')}</label><div id="reportCitations" hidden>${citations}</div>` : ''}
-      ${ready ? option('readable', 'lean', t('可读 Lean 工程', 'Readable Lean project'), t('重新编译 ZIP', 'Rebuild ZIP')) + option('full', 'archive', t('完整成果', 'Full results'), t('含 PDF · ZIP', 'With PDF · ZIP')) : ''}
+      ${ready ? option('readable', 'lean', t('可读 Lean 工程', 'Readable Lean project'), t('重新编译 ZIP', 'Rebuild ZIP')) + option('full', 'archive', t('完整成果', 'Full results'), t('内含 PDF 的 ZIP', 'ZIP with PDF')) : ''}
       <details><summary>${t('更多格式', 'More formats')}${ic('down', 15)}</summary>
         ${ready ? option('bundle', 'archive', t('工程 + Markdown + JSON', 'Project + Markdown + JSON'), 'ZIP') : ''}
         ${ready ? option('project', 'lean', t('原始 Lean 工程', 'Original Lean project'), 'ZIP') : ''}
         ${option('tex', 'lean', t('TeX 源码', 'TeX source'), 'TEX')}${option('report', 'file', t('Markdown 与 JSON', 'Markdown and JSON'), 'ZIP')}
       </details>
-      </div>${ready ? '' : `<p class="pmNotice">${esc(data.export_error || t('尚未验收，仅可导出报告', 'Only reports are available before acceptance'))}</p>`}`)
+      </div>
+      ${data.article_preview && data.delivery_fingerprint ? `<details class="pmPreview"><summary>${ic('eye', 16)}${t('预览数学报告', 'Preview math report')}${ic('down', 14)}</summary><article class="pmPaper"></article></details>` : ''}
+      ${ready ? '' : `<p class="pmNotice">${esc(data.export_error || t('尚未验收，仅可导出报告', 'Only reports are available before acceptance'))}</p>`}`)
     exportOptions = data.delivery_fingerprint
       ? { expected_revision: data.revision || 1, expected_fingerprint: data.delivery_fingerprint }
       : {}
+    const preview = modal.querySelector('.pmPreview')
+    if (preview) {
+      const article = preview.querySelector('article')
+      const guard = exportOptions
+      preview.ontoggle = async () => {
+        if (!preview.open || article.childElementCount || article.hasAttribute('aria-busy')) return
+        article.setAttribute('aria-busy', 'true')
+        article.textContent = t('正在核对报告…', 'Checking report…')
+        try {
+          const paper = await api('summary', id, { preview: guard })
+          if (!article.isConnected || !modal.open || guard !== exportOptions) return
+          article.innerHTML = paperView(paper, esc)
+        } catch (e) {
+          article.textContent = e.message
+        } finally {
+          article.removeAttribute('aria-busy')
+        }
+      }
+      article.onclick = (e) => {
+        const dest = e.target.closest('[data-dest]')?.dataset.dest
+        if (!dest) return
+        const target = article.querySelector(`[data-anchor="${CSS.escape(dest)}"]`)
+        const appendix = target?.closest('.pmAppendix')
+        if (appendix) appendix.open = true
+        target?.focus({ preventScroll: true })
+        target?.scrollIntoView({ block: 'nearest' })
+      }
+    }
     const include = modal.querySelector('#includeCitations')
     if (include) {
       const list = modal.querySelector('#reportCitations')
@@ -1899,7 +2001,7 @@ export function installArchive({ ic, esc, btn, apiThread, poll, sync, operation,
             ? ic(error ? 'alert' : 'tick', 15)
             : `<input type="checkbox" value="${esc(r.id)}" ${chosen(r) ? 'checked' : ''} ${blocked || r.disabled ? 'disabled' : ''}>`
           return `<label title="${esc(r.title + ' ' + r.id)}">${mark}<span>${esc(r.title)}
-          <small><time><i>${esc(date.slice(0, -8))}</i>${esc(date.slice(-8))}</time>${esc(suffixes.get(r.id) || '')}
+          <small><time><i>${esc(date.slice(0, -8))}</i>${esc(date.slice(-8))}</time>${esc(projectTag(suffixes.get(r.id)))}
             ${mode ? '<span title="' + mode + '" class="pmMode ' + esc(r.mode) + '">' + ic(r.mode, 13) + '</span>' : ''}
             ${esc(projectStatus(r).label)}</small></span>
           <em ${error ? 'class="issue"' : ''}>${esc(state)}</em></label>`

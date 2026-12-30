@@ -1,4 +1,4 @@
-import { apiFetch, t as tr, systemMessage } from './i18n.js'
+import { metaLine, apiFetch, t as tr, systemMessage } from './i18n.js'
 import { amend, earlierProofs } from './amend.js'
 import {
   bibliographyQuery,
@@ -69,9 +69,9 @@ const locationKey = (id, pos) => (pos ? [id, pos.digest, span(pos, '-')].join(':
 const fileLabel = (doc, file) => {
   if (!file) return ''
   if (file.sourceName) return file.sourceName
-  if (file.label) return [file.label, file.caption].filter(Boolean).join(' · ')
+  if (file.label) return file.caption ? file.label + ' (' + file.caption + ')' : file.label
   return doc.files.some((f) => f !== file && f.name === file.name)
-    ? file.name + ' · ' + file.digest.slice(0, 6)
+    ? file.name + ' (' + file.digest.slice(0, 6) + ')'
     : file.name
 }
 const citeLabel = (doc, c, escName) => {
@@ -89,8 +89,9 @@ const citeLabel = (doc, c, escName) => {
       ? tr('第 ', 'Page ') +
         c.page +
         (c.endPage > c.page ? '–' + c.endPage : '') +
-        tr(' 页 · 行 ', ' · L') +
-        span(c)
+        tr(' 页第 ', ' L') +
+        span(c) +
+        tr(' 行', '')
       : tr('第 ', 'Line ') + span(c) + tr(' 行', '')) +
     '</span>'
   )
@@ -124,12 +125,12 @@ function matchLabels(options) {
   while (new Set(ids.map((id) => id.slice(0, length))).size < ids.length) length++
   return new Map(
     editions.map((e, i) => {
-      const tag = [e.pages, ambiguous(e) && e.id.slice(0, length)].filter(Boolean).join(' · ')
+      const tag = [e.pages, ambiguous(e) && e.id.slice(0, length)].filter(Boolean)
       const d = options[i]
-      const hint = [displayTitle(d), [...new Set(d.files.map(format))].join(' / '), tag]
+      const hint = [displayTitle(d), [...new Set(d.files.map(format))].join(' / '), ...tag]
         .filter(Boolean)
-        .join(' · ')
-      return [e.id, { tag, label: [tag, e.short].filter(Boolean).join(' · '), hint }]
+        .join('\n')
+      return [e.id, { tag, label: tag.length ? e.short + ' (' + tag.join(' ') + ')' : e.short, hint }]
     }),
   )
 }
@@ -637,7 +638,7 @@ export function installReferences(shared) {
         <span class="refDoc">${ic(d.kind === '书籍' ? 'book' : 'file', 17)}</span>
         <span><strong>${mathText(displayTitle(d), hl, true)}</strong>
         ${by ? `<small class="refCut" title="${esc(by)}">${hl(by)}</small>` : ''}
-        <small>${hl(counts.join(' '))} ${stateTag(d)}</small>
+        <small class="refMetrics">${metaLine(counts, hl)} ${stateTag(d)}</small>
         ${d.hit ? `<span class="refHit">${tr('第', 'Line')} ${d.hit.line}${tr(' 行　', ' ')}${snippet}</span>` : ''}</span>
       </button>${icon('more', 'more', tr('更多操作', 'More actions'), d.id)}${d.projects ? affiliation(d) : ''}</article>`
   }
@@ -908,13 +909,14 @@ export function installReferences(shared) {
     else visit(doc.id)
     toast(library() ? tr('已加入文献库', 'Added to papers') : tr('已加入参考资料', 'Added to references'))
   }
-  async function attach(thread, at, name) {
+  async function attach(thread, item) {
     const run = current()
-    try {
-      const doc = await api('attach', { thread, at, name })
-      if (current() === run && view().through == null) showAdded(doc)
-    } catch (e) {
-      toast(e.message)
+    const doc = await api('attach', { thread, ...item }, run)
+    if (!doc?.id) throw new Error(tr('未确认添加，请重试', 'Could not confirm. Try again.'))
+    if (current() === run && view().through == null) {
+      cache = null
+      if (view().dialog === 'references') reload()
+      toast(library() ? tr('已加入文献库', 'Added to papers') : tr('已加入参考资料', 'Added to references'))
     }
   }
   function edit(doc) {
@@ -1073,11 +1075,12 @@ export function installReferences(shared) {
     }
     const authors = $('refForm').elements.authors
     authors.oninput = () => {
-      $('refAuthors').textContent = authors.value
-        .split(/[,，、;；]/)
-        .map((v) => v.trim())
-        .filter(Boolean)
-        .join(' · ')
+      $('refAuthors').innerHTML = metaLine(
+        authors.value
+          .split(/[,，、;；]/)
+          .map((v) => v.trim())
+          .filter(Boolean),
+      )
     }
   }
   function restore(old, id = old) {
@@ -1099,13 +1102,13 @@ export function installReferences(shared) {
   }
   function citationName(node, full = false) {
     const alias = negativeAlias(node)
-    const suffix =
-      node.status === 'refuted'
-        ? ' · ' +
-          tr('已证伪', 'Refuted') +
-          (alias.length ? ' · ' + tr('否定 ', 'Negation ') + (full ? alias.join(' · ') : alias[0]) : '')
-        : ''
-    return claim(node.key, full) + suffix
+    const parts = [claim(node.key, full)]
+    if (node.status === 'refuted') {
+      parts.push(tr('已证伪', 'Refuted'))
+      if (alias.length)
+        parts.push(tr('否定命题 ', 'Negation of ') + (full ? alias.join(tr('、', ', ')) : alias[0]))
+    }
+    return parts
   }
   const citeHint = tr(
     '尚未生成项目命题，完成目标确认后可关联',
@@ -1146,7 +1149,7 @@ export function installReferences(shared) {
           .map((n) =>
             btn(
               'cite',
-              hl(citationName(n, true)),
+              metaLine(citationName(n, true), hl),
               n.key === preferred ? 'tick' : 'target',
               n.key,
               'refOption',
@@ -1203,7 +1206,7 @@ export function installReferences(shared) {
           c.digest !== digest
             ? ''
             : `<div class="refRow refCitation">
-      <button class="refLink" data-node="${esc(c.goal)}">${ic('target', 15)}${esc(citationName(view().f.nodes.get(c.goal) || { key: c.goal }))}</button>
+      <button class="refLink" data-node="${esc(c.goal)}">${ic('target', 15)}${metaLine(citationName(view().f.nodes.get(c.goal) || { key: c.goal }))}</button>
       ${btn('open', citeLabel(doc, c, esc), '', sourceKey(doc, c))}${btn('unlink', tr('解除', 'Unlink'), '', i)}${c.preview ? `<small class="refCut">${esc(c.preview)}</small>` : ''}</div>`,
         )
         .join('')
@@ -1368,7 +1371,7 @@ export function installReferences(shared) {
       const tokens = target ? [] : words(q),
         hl = target ? esc : marker(q, esc)
       const at = (line, page) =>
-        (page ? tr('第 ' + page + ' 页 · ', 'Page ' + page + ' · ') : '') + tr('行 ', 'L') + line
+        (page ? tr('第 ' + page + ' 页', 'Page ' + page + ' ') : '') + tr('第 ', 'L') + line + tr(' 行', '')
       const proofLink = (m, index) => {
         if (m.proofs?.length > 1) {
           const open = place?.proofs?.includes(m.line) ? 'open' : ''
@@ -1477,7 +1480,7 @@ export function installReferences(shared) {
                 return count && other.digest !== digest
                   ? btn(
                       'indexed',
-                      esc(fileLabel(doc, other)) + ' · ' + count + tr(' 项数学索引', ' statements'),
+                      metaLine([fileLabel(doc, other), count + tr(' 项数学索引', ' statements')]),
                       'book',
                       i,
                       'refLink',
@@ -1558,7 +1561,7 @@ export function installReferences(shared) {
           const current = editions.get(expected)?.label || tr('已解除匹配', 'Unlinked')
           const next = editions.get(chosen)?.label || tr('解除匹配', 'Unlink')
           message.textContent =
-            tr('匹配已更改 · 当前 ', 'Match changed · Current ') +
+            tr('匹配已更改\n当前 ', 'Match changed\nCurrent ') +
             current +
             '\n' +
             tr('将改为 ', 'Replace with ') +
@@ -1572,8 +1575,8 @@ export function installReferences(shared) {
       }
       function renderOptions() {
         const terms = words(field.value)
-        const item = (key, title, by = '') =>
-          `<label><input type="radio" name="target" value="${esc(key)}" ${key === chosen ? 'checked' : ''}><span>${esc(title)}<small>${esc(by)}</small></span>${key && key === expected ? `<small class="refCurrent">${tr('当前', 'Current')}</small>` : ''}</label>`
+        const item = (key, title, by = []) =>
+          `<label><input type="radio" name="target" value="${esc(key)}" ${key === chosen ? 'checked' : ''}><span>${esc(title)}<small>${metaLine(by)}</small></span>${key && key === expected ? `<small class="refCurrent">${tr('当前', 'Current')}</small>` : ''}</label>`
         list.innerHTML =
           (expected && !terms.length ? item('', tr('解除匹配', 'Unlink')) : '') +
           (options
@@ -1589,27 +1592,21 @@ export function installReferences(shared) {
               ),
             )
             .map((d) =>
-              item(
-                d.id,
-                displayTitle(d),
-                [
-                  d.id === added
-                    ? tr('刚添加', 'Just added')
-                    : d.id === peer?.id
-                      ? tr('同稿 ', 'Matched in ') + format(peer) + tr(' 已匹配', ' version')
-                      : d.id === x.candidate && d.id !== expected
-                        ? tr('题录匹配', 'Metadata match')
-                        : '',
-                  editions.get(d.id).tag,
-                  d.authors.join(', '),
-                  d.doi || d.arxiv,
-                  ...(duplicate(d) || terms.length
-                    ? fileOrigins(d, d.files, false)
-                    : [d.files.map(format).join(' / ')]),
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              ),
+              item(d.id, displayTitle(d), [
+                d.id === added
+                  ? tr('刚添加', 'Just added')
+                  : d.id === peer?.id
+                    ? tr('同稿 ', 'Matched in ') + format(peer) + tr(' 已匹配', ' version')
+                    : d.id === x.candidate && d.id !== expected
+                      ? tr('题录匹配', 'Metadata match')
+                      : '',
+                ...editions.get(d.id).tag,
+                d.authors.join(', '),
+                d.doi || d.arxiv,
+                ...(duplicate(d) || terms.length
+                  ? fileOrigins(d, d.files, false)
+                  : [d.files.map(format).join(' / ')]),
+              ]),
             )
             .join('') ||
             blank(
@@ -1657,7 +1654,7 @@ export function installReferences(shared) {
       const label = x.metadataOnly ? tr('仅题录', 'Metadata only') : tr('已收录', 'In library')
       const hint = matched.get(x.doc.split('~').at(-1))?.hint
       if (!hint) return btn('open', label, 'book', x.doc)
-      const name = [label, x.key, hint].filter(Boolean).join(' · ')
+      const name = [label, x.key, hint].filter(Boolean).join('\n')
       return `<button type="button" class="subtle" data-refs="open" value="${esc(x.doc)}" aria-label="${esc(name)}" data-ref-hint="${esc(hint)}">${ic('book', 15)}${label}</button>`
     }
     function bibRows(q) {
@@ -1719,7 +1716,7 @@ export function installReferences(shared) {
               result.added && tr('新增 ', 'Added ') + result.added,
               result.updated && tr('更新 ', 'Updated ') + result.updated,
             ].filter(Boolean)
-            toast(counts.join(' · ') || tr('书目无变化', 'No changes'))
+            toast(counts.join(tr('，', ', ')) || tr('书目无变化', 'No changes'))
           }
           if (!doc.bibliographyReview) {
             if (bib.some((e) => e.bibfile)) throw new Error(upgradeBibliography)
@@ -1859,8 +1856,15 @@ export function installReferences(shared) {
             : null
         const count =
           phrase && result.matchCount != null
-            ? tr(`命中 ${result.matchCount} 行`, `${result.matchCount} matching lines`) +
-              (next || offset ? ` · ${offset + 1}–${offset + rows.length}` : '')
+            ? metaLine([
+                tr(`命中 ${result.matchCount} 行`, `${result.matchCount} matching lines`),
+                next || offset
+                  ? tr(
+                      `显示 ${offset + 1}–${offset + rows.length}`,
+                      `Showing ${offset + 1}–${offset + rows.length}`,
+                    )
+                  : '',
+              ])
             : first + '–' + last + ' / ' + limit + tr(' 行', ' lines')
         const citeLine = !phrase && line >= first && line <= last ? line : start
         location.innerHTML = `<small role="status">${first ? count : tr('未找到匹配内容', 'No matches')}</small><span></span>`
@@ -1981,7 +1985,7 @@ export function installReferences(shared) {
     }
     function updateHeading() {
       const title = notation(displayTitle(doc))
-      const pages = file?.pages ? ' · ' + file.pages + tr(' 页', file.pages === 1 ? ' page' : ' pages') : ''
+      const pages = file?.pages ? file.pages + tr(' 页', file.pages === 1 ? ' page' : ' pages') : ''
       root.heading =
         usePDF && (page === 'math' || page === 'bibliography')
           ? `<span class="refHeading" tabindex="0" data-ref-hint="${esc(title)}"><span class="refCut">${mathText(title, esc, true)}</span>${pages ? `<small>${pages}</small>` : ''}</span>`
@@ -2158,6 +2162,7 @@ export function installReferences(shared) {
     openPaper,
     position: () => $('refRoot')?.position?.(),
     citations,
+    attached: (thread, items) => api('attached', { thread, items }),
     attach,
     add,
     amend: (text, original, proposal) => amend(shared, text, original, undefined, proposal),

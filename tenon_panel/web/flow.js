@@ -1,5 +1,6 @@
 import { t as tr } from './i18n.js'
 import {
+  currentOutcome,
   refutationEvent,
   registrationIssue,
   isManager,
@@ -668,7 +669,7 @@ export function* flowSteps(run, f, batch = Infinity) {
           ),
       ]
         .filter(Boolean)
-        .join(' · ')
+        .join('\n')
       if (isolate) {
         t.rechecks = t.members
         for (const [goal, item] of t.members) rechecks.set(goal, item)
@@ -813,7 +814,7 @@ export function* flowSteps(run, f, batch = Infinity) {
           d.recheck
             ? tr('请求重验已有成果', 'Request recheck of existing results')
             : tr('恢复检查点', 'Resume from checkpoint'),
-          d.recheck ? tr('本地重验 · 新增 0 次请求', 'Local recheck · 0 new requests') : '',
+          d.recheck ? tr('本地重验无需新增请求', 'Local recheck needs no new requests') : '',
         )
       }
       started = true
@@ -1174,7 +1175,7 @@ export function* flowSteps(run, f, batch = Infinity) {
               d.resumed &&
                 tr('续验 ', 'Resumed ') + d.resumed + tr(' 项', d.resumed === 1 ? ' item' : ' items'),
               d.fallback &&
-                (own(reasons, d.fallback_reason) ? reasons[d.fallback_reason] + ' · ' : '') +
+                (own(reasons, d.fallback_reason) ? reasons[d.fallback_reason] + tr('，', ', ') : '') +
                   tr(`逐项复核 ${d.fallback} 项`, `Recheck individually ${d.fallback}`),
               d.rechecking &&
                 tr('拆回 ', 'Split out ') + d.rechecking + tr(' 项', d.rechecking === 1 ? ' item' : ' items'),
@@ -2387,7 +2388,7 @@ export function taskOutcome(t, frame) {
     released: tr('已释放', 'Released'),
     interrupted: tr('已中断', 'Interrupted'),
     waiting: tr('等待决定', 'Awaiting a decision'),
-    blocked: tr('受阻', 'Blocked'),
+    blocked: tr('受阻中', 'Blocked'),
     paused: tr('已暂停', 'Paused'),
     stopped: tr('已停止', 'Stopped'),
     awaiting_review: tr('待复核', 'Awaiting review'),
@@ -2419,10 +2420,13 @@ export function receiptTitle(receipt) {
 }
 
 export function receiptSummary(receipt) {
-  return receiptTitle(receipt) + ' · ' + deliverySummary({ data: receipt })
+  return receiptTitle(receipt) + ' ' + deliverySummary({ data: receipt })
 }
 
 export function dependencySummary(evidence, receipt) {
+  return dependencyFields(evidence, receipt).join(' ')
+}
+export function dependencyFields(evidence, receipt) {
   const { proved, total, definitions, conditional } = evidence
   const parts = [receipt ? tr('未完成目标的依赖', 'Open target dependencies') : tr('依赖', 'Dependencies')]
   parts.push(
@@ -2432,43 +2436,47 @@ export function dependencySummary(evidence, receipt) {
   )
   if (definitions) parts.push(tr(`其中定义 ${definitions}`, `Including definitions ${definitions}`))
   if (conditional) parts.push(tr(`条件证明 ${conditional}`, `Conditional ${conditional}`))
-  return parts.join(' · ')
+  return parts
 }
 
 // A previous dispatch hold is not the reason for a paused run. Only show
 // reasons that the live task projection still associates with the same job.
 export function progressState(frame, ready) {
-  if (frame.refutationDelivery) return tr('已交付', 'Delivered')
+  const result = currentOutcome(frame)
+  if (result) return result.short
   if (frame.refutationReview) return tr('交付待复核', 'Review delivery')
   if (budgetStop(frame.state, frame.detail)) return tr('预算暂停', 'Budget pause')
   if (frame.state === 'running') {
     const holds = new Set(ready.map((task) => task.dispatch?.label).filter(Boolean))
-    return holds.size ? tr('任务调度 · ', 'Scheduling · ') + [...holds].join(' · ') : ''
+    return holds.size ? tr('任务调度 ', 'Scheduling ') + [...holds].join(tr('、', ', ')) : ''
   }
   return stateName[frame.state] || ''
 }
 
 // Use the recorded result of this delivery, not the project's current verdict.
 export function deliverySummary(note) {
+  return deliveryFields(note).join(' ')
+}
+export function deliveryFields(note) {
   const { proved = 0, refuted = 0, blocked = 0, pending = 0 } = note.data?.counts || {}
   const total = proved + refuted + blocked + pending
   const lines = (note.detail || '').split('\n').map((s) => s.trim())
   if (!total || ![proved, refuted, blocked, pending].every((n) => Number.isSafeInteger(n) && n >= 0)) {
     const text =
       lines.find((s) => s && !/^(?:#|\||\x60{3}|[- :|]{3,}$)/.test(s)) || lines.find((s) => s.startsWith('#'))
-    return (text || '').replace(/^#+\s*/, '').replace(/\x60/g, '')
+    return [(text || '').replace(/^#+\s*/, '').replace(/\x60/g, '')]
   }
   const parts = [tr('已证明 ', 'Proved ') + proved + '/' + total]
   if (refuted) parts.push(tr('已证伪 ', 'Refuted ') + refuted)
   if (blocked) {
     const targets = lines
-      .filter((s) => s.startsWith('|') && /\|\s*(?:受阻|blocked)\s*\|?$/i.test(s))
+      .filter((s) => s.startsWith('|') && /\|\s*(?:受阻中?|blocked)\s*\|?$/i.test(s))
       .map((s) => s.match(/^\|\s*(?:Proposition|Lemma|Theorem|命题|引理|定理)\s+(\d+(?:\.\d+)+)\b/i)?.[1])
     const exact = targets.length === blocked && targets.every(Boolean) && new Set(targets).size === blocked
-    parts.push(tr('受阻 ', 'Blocked ') + (exact && blocked <= 3 ? targets.join(tr('、', ', ')) : blocked))
+    parts.push(tr('受阻中 ', 'Blocked ') + (exact && blocked <= 3 ? targets.join(tr('、', ', ')) : blocked))
   }
   if (pending) parts.push(tr('待处理 ', 'Pending ') + pending)
-  return parts.join(' · ')
+  return parts
 }
 
 export const logFilters = {

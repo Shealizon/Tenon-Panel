@@ -213,9 +213,9 @@ def _prepare(home, folder, key, lang):
             db.path, config, json.loads((db.project / ".proof-project.json").read_bytes())
         )
     ):
-        raise RunError("Proof data is incomplete. · 工程核验记录不完整。")
+        raise RunError("Proof data is incomplete." if lang == "en" else "工程核验记录不完整。")
     if key == "prime" and proof["counts"] != {"refuted": 1}:
-        raise RunError("Missing counterexample. · 未找到反例核验记录。")
+        raise RunError("Missing counterexample." if lang == "en" else "未找到反例核验记录。")
     return db
 
 
@@ -253,7 +253,7 @@ def _catalog(home, lang):
     data = collections.read(home)
     manifest = data.get("imports", {})
     if not isinstance(manifest, dict) or any(not isinstance(value, str) for value in manifest.values()):
-        raise RunError("Invalid import history. · 导入记录损坏。")
+        raise RunError("Invalid import history." if lang == "en" else "导入记录损坏。")
     links = collections.example_links(data)
     existing = set(run_ids(home))
     group = links["group"]
@@ -287,7 +287,7 @@ def _publish(home, key, lang, expected):
     runs = home / "runs"
     runs.mkdir(parents=True, exist_ok=True, mode=0o700)
     if runs.is_symlink():
-        raise RunError("Invalid projects folder. · 项目目录异常。")
+        raise RunError("Invalid projects folder." if lang == "en" else "项目目录异常。")
     with TemporaryDirectory(dir=runs, prefix=".import-") as temp:
         db = _prepare(home, Path(temp), key, lang)
         target = runs / db.id
@@ -361,7 +361,7 @@ def dispatch(home, data):
     home = Path(home).resolve()
     lang = data.get("lang", "en")
     if lang not in ("en", "zh-CN") or data.keys() - {"action", "key", "lang"}:
-        raise RunError("Invalid import. · 导入参数无效。")
+        raise RunError("Invalid import." if lang == "en" else "导入参数无效。")
     action = data.get("action")
     if action == "list":
         return _catalog(home, lang)
@@ -370,11 +370,11 @@ def dispatch(home, data):
         return _catalog(home, lang)
     key = data.get("key")
     if action != "import" or not isinstance(key, str) or key not in TITLES:
-        raise RunError("Unknown project. · 未找到项目。")
+        raise RunError("Unknown project." if lang == "en" else "未找到项目。")
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = _lock(home)
     if not lock:
-        raise RunError("An import is in progress. · 正在导入示例项目。")
+        raise RunError("An import is in progress." if lang == "en" else "正在导入示例项目。")
     with lock:
         catalog = _catalog(home, lang)
         if not any(r["key"] == key and r["installed"] for r in catalog["items"]):

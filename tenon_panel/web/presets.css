@@ -282,13 +282,6 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.savePreset {
-  color: var(--blue);
-  margin-top: 12px;
-}
-.savePreset + .pmLinks {
-  margin-top: 16px;
-}
 #intakePreset {
   display: block;
   width: 100%;

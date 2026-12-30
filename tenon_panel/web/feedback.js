@@ -1,5 +1,5 @@
 import { quickFeedback, editCapture } from './quick_feedback.js'
-import { t, language, systemMessage, apiFetch } from './i18n.js'
+import { t, metaLine, language, systemMessage, apiFetch } from './i18n.js'
 
 // Independent of Settings and Pilot's transcript. Keep the original workspace,
 // search, reader, editor and scroll positions mounted across in-app navigation.
@@ -30,6 +30,12 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
   const feedbackDrafts = new Map()
   const feedbackPositions = new Map()
   let feedbackSelection, refreshFeedback, jump, origin, leave, create, queued
+  let manual = false
+  function openNew() {
+    open()
+    if (create) create()
+    else manual = true
+  }
   const quick = quickFeedback({
     button,
     page,
@@ -79,6 +85,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
   }
   function hide() {
     if (page.hidden) return
+    manual = false
     page.close()
     page.hidden = true
     quick.sync()
@@ -110,6 +117,8 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
     return true
   }
   page.addEventListener('cancel', (e) => {
+    // File pickers bubble their own cancellation through this dialog.
+    if (e.target !== page) return
     e.preventDefault()
     if (!page.hidden) back()
   })
@@ -280,8 +289,8 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         `<button class="subtle" type="button" aria-expanded="false" data-more>${t('更多选项', 'More options')}${ic('down', 14)}</button>
       <div hidden class="fbMore">${creating ? '' : content}
       ${field('evidence', t('补充依据', 'Evidence'), item.evidence === item.detail ? '' : item.evidence, true, 32768)}
-      ${field('tags', t('标签 · 逗号分隔', 'Tags · comma separated'), (item.tags || []).join(', '), false, 1680)}
-      ${field('links', t('关联 · 逗号分隔', 'Links · comma separated'), (item.links || []).join(', '), false, 9700)}
+      ${field('tags', t('标签（逗号分隔）', 'Tags (comma separated)'), (item.tags || []).join(', '), false, 1680)}
+      ${field('links', t('关联（逗号分隔）', 'Links (comma separated)'), (item.links || []).join(', '), false, 9700)}
       ${field('author', t('署名（自述）', 'Name (self-declared)'), '', false, 80)}
       </div>
       <div class="fbActions">${
@@ -392,7 +401,9 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
             请填写回复或修改内容: t('请填写回复或修改内容', 'Enter a reply or make a change.'),
           }
           form.querySelector('[role=alert]').textContent =
-            messages[error.message] || systemMessage(error.message)
+            creating && error.unconfirmed
+              ? t('未收到反馈回执。草稿已保留，连接恢复后可重试。', 'No receipt received. Your draft is here. Retry when connected.')
+              : messages[error.message] || systemMessage(error.message)
           button.disabled = cancel.disabled = false
         } finally {
           list.querySelector('.fbWorkspace').inert = false
@@ -466,30 +477,28 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
             )
             .join('')
           const quoted = e.quote && updates.find((x) => x.id === e.quote)
-          const transition = [
+          const transition = metaLine([
             e.previous_status &&
               e.previous_status !== e.status &&
               (status[e.previous_status] || e.previous_status) + ' → ' + (status[e.status] || e.status),
             e.previous_priority &&
               e.previous_priority !== e.priority &&
               e.previous_priority + ' → ' + e.priority,
-          ]
-            .filter(Boolean)
-            .join(' · ')
+          ])
           const edits = changes
             ? `<button class="subtle" data-changes aria-expanded="false">${t('查看修改', 'View edits')}</button><div hidden>${changes}</div>`
             : ''
-          const meta = `<strong title="${esc([author, identity, source].filter(Boolean).join(' · '))}">${esc(author)}</strong>${identity ? `<span class="fbIdentity">${identity}</span>` : ''}<time>${date(e.time)}</time>`
+          const meta = `<strong title="${esc([author, identity, source].filter(Boolean).join('\n'))}">${esc(author)}</strong>${identity ? `<span class="fbIdentity">${identity}</span>` : ''}<time>${date(e.time)}</time>`
           const summary = transition || (!e.note && !changes ? t('更新了反馈', 'updated this issue') : '')
           const event =
             summary || edits
-              ? `<div class="fbChange"><i aria-hidden="true">${ic(transition ? 'history' : 'pencil', 14)}</i><div>${e.note ? '' : meta} ${esc(summary)} ${edits}</div></div>`
+              ? `<div class="fbChange"><i aria-hidden="true">${ic(transition ? 'history' : 'pencil', 14)}</i><div>${e.note ? '' : meta} ${summary} ${edits}</div></div>`
               : ''
           return `<div class="fbEvent">
             ${
               e.note || quoted
                 ? `<div class="fbComment">
-              <span aria-hidden="true" class="fbAvatar">${esc(Array.from(author.trim())[0] || '·')}</span>
+              <span aria-hidden="true" class="fbAvatar">${esc(Array.from(author.trim())[0] || '?')}</span>
               <div class="fbCommentHead">${meta}${quote}</div>
               <div class="fbCommentBody">
                 ${quoted ? `<blockquote>#${quoted.id} ${esc(quoted.note || (!quoted.previous_status && title) || status[quoted.status] || '')}</blockquote>` : ''}
@@ -517,7 +526,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
       }
       if (!box.isConnected || token !== ticket) return
       if (result.id !== row.id) return retry(box, () => showDetail(row, box))
-      context.textContent = [status[result.status], result.title || row.title].filter(Boolean).join(' · ')
+      context.innerHTML = `<strong>${esc(status[result.status])}</strong> ${esc(result.title || row.title)}`
       context.title = context.textContent
       const badge = results.querySelector('[aria-current="true"] .fbStatus')
       if (badge) {
@@ -550,7 +559,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         ${result.evidence && result.evidence !== result.detail ? `<p><b>${t('依据', 'Evidence')}</b> ${esc(result.evidence)}</p>` : ''}
         ${result.suggestion ? `<p><b>${t('建议', 'Suggestion')}</b> ${esc(result.suggestion)}</p>` : ''}
         ${pictures ? '<div class="fbShots">' + pictures + '</div>' : ''}
-        ${result.tags?.length || result.links?.length ? `<p>${esc([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])].join('  ·  '))}</p>` : ''}
+        ${result.tags?.length || result.links?.length ? `<p>${metaLine([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])])}</p>` : ''}
         </div></div>
         ${timeline(result.updates, result.title || row.title)}</div>
         <div class="fbEditor"><button class="subtle" data-reply>${ic('chat', 16)} ${t('回复或编辑', 'Reply or edit')}</button></div>`
@@ -649,11 +658,11 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
                 : r.source === 'assessment'
                   ? t('评估', 'Assessment')
                   : t('手动', 'Manual')
-          const project = r.run === 'global' ? '' : ' · ' + (projects.get(r.run) || r.run)
-          const source = project || r.source !== 'manual' ? origin + project : ''
-          return `<button type="button" class="fbRow" data-issue="${r.id}" aria-current="${r.id === selected}" title="${esc(r.title)}">
+          const project = r.run === 'global' ? '' : projects.get(r.run) || r.run
+          const source = project || (r.source !== 'manual' ? origin : '')
+          return `<button type="button" class="fbRow" data-issue="${r.id}" aria-current="${r.id === selected}" title="${esc([r.title, origin, project].filter(Boolean).join(`\n`))}">
           <b>${esc(r.title)}</b>
-          <span><span class="fbNumber">#${r.id}</span><span class="fbStatus" data-state="${esc(r.status)}">${esc(status[r.status] || '')}</span>${source ? '<small>' + esc(source) + '</small>' : ''}${feedbackDrafts.has(r.id) ? `<em>${t('草稿', 'Draft')}</em>` : ''}</span>
+          <span><span class="fbNumber">#${r.id}</span><span class="fbStatus" data-state="${esc(r.status)}">${esc(status[r.status] || '')}</span>${source ? '<small title="' + esc([origin, project].filter(Boolean).join(`\n`)) + '">' + esc(source) + '</small>' : ''}${feedbackDrafts.has(r.id) ? `<em>${t('草稿', 'Draft')}</em>` : ''}</span>
         </button>`
         })
         .join('')
@@ -812,8 +821,11 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
       const card = queued
       queued = null
       create(card)
+    } else if (manual) {
+      manual = false
+      create()
     }
   }
 
-  return { open, navigate, button, take: quick.take }
+  return { open, openNew, navigate, button, take: quick.take }
 }

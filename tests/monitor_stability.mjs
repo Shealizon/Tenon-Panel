@@ -321,12 +321,20 @@ try {
     await shot('revision')
     await exit()
     await p.click('#revisionSheet [data-rv=discard]')
-    await p.click('nav [data-page=goals]')
+    const stage = async (name) => {
+      if (width > 820) return p.click('nav [data-page=' + name + ']')
+      await p.click('#nav .tnChoice')
+      const i = await p
+        .locator('#nav select')
+        .evaluate((el, name) => Array.from(el.options).findIndex((o) => o.value === name), name)
+      await p.locator('#tnList [role=option]').nth(i).click()
+    }
+    await stage('goals')
     await twice('.pmStatement summary')
-    await p.click('nav [data-page=tree]')
+    await stage('tree')
     await p.click('[data-px=mode][data-k=outline]')
     await twice('.otRoot .otToggle')
-    await p.click('nav [data-page=result]')
+    await stage('result')
     let release
     waitForSummary = new Promise((r) => {
       release = r

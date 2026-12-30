@@ -1,4 +1,4 @@
-import { apiFetch, t, systemMessage, codexProtocolIssue } from './i18n.js'
+import { metaLine, apiFetch, t, systemMessage, codexProtocolIssue } from './i18n.js'
 // Interactive service only. Commands bind to the run and state the user saw.
 import { accountLabel, candidateRecheck, time } from './model.js'
 const intake = await import('./intake.js').catch(() => null)
@@ -19,7 +19,7 @@ export function fileButton(button, count, busy = false) {
   else delete button.dataset.count
   button.title = full
     ? t('已附 8/8，先移除一份再添加', '8/8 files. Remove a file to add another.')
-    : t('添加文件', 'Add files') + (count ? ' · ' + button.dataset.count : '')
+    : t('添加文件', 'Add files') + (count ? ' (' + button.dataset.count + ')' : '')
   button.setAttribute('aria-label', button.title)
 }
 export const isPDF = (file) => /\.pdf$/i.test(file.name)
@@ -176,34 +176,75 @@ export async function readFiles(files, useShelf = false) {
 export function attachmentMenu(button, input, ic, esc, existing, add, chat = false, context) {
   if (existing.length >= fileLimit) return
   if (context?.query) return choosePapers(ic, esc, existing, add, chat, context)
+  const actions = [
+    [ic('file', 16) + t('本地文件', 'Local files'), () => input.click()],
+    [
+      ic('book', 16) + t('从文献库选择', 'Choose from library'),
+      () => choosePapers(ic, esc, existing, add, chat, context),
+    ],
+  ]
+  if (context?.conversation?.length) {
+    const items = context.conversation.map(({ label, choose }) => [esc(label), choose])
+    actions.push([
+      ic('chat', 16) + t('从本次对话选择', 'Choose from this chat'),
+      () => actionMenu(button, items),
+    ])
+  }
+  actionMenu(button, actions)
+}
+
+export function creationArrow(ic) {
+  return `<button type="button" class="creationArrow primary" aria-expanded="false" aria-haspopup="menu" aria-label="${t('创建选项', 'Project creation options')}">${ic('down', 15)}</button>`
+}
+
+export function actionMenu(button, actions) {
   const menu = document.createElement('div')
   menu.className = 'attachmentMenu'
+  menu.setAttribute('role', 'menu')
   menu.popover = 'auto'
-  menu.innerHTML = `<button type="button">${ic('file', 16)}${t('本地文件', 'Local files')}</button>
-    <button type="button">${ic('book', 16)}${t('从文献库选择', 'Choose from library')}</button>`
+  for (const [label, choose] of actions) {
+    const row = document.createElement('button')
+    row.type = 'button'
+    row.setAttribute('role', 'menuitem')
+    row.innerHTML = label
+    row.onclick = () => {
+      menu.hidePopover()
+      if (!button.isConnected) return
+      button.focus({ preventScroll: true })
+      choose()
+    }
+    menu.append(row)
+  }
+  const place = () => {
+    if (!button.isConnected) return menu.hidePopover()
+    const box = button.getBoundingClientRect()
+    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - menu.offsetWidth - 8)) + 'px'
+    menu.style.top =
+      Math.max(
+        8,
+        box.bottom + menu.offsetHeight + 12 < innerHeight ? box.bottom + 4 : box.top - menu.offsetHeight - 4,
+      ) + 'px'
+  }
   ;(button.closest('dialog') || document.body).append(menu)
   button.setAttribute('aria-expanded', 'true')
   menu.ontoggle = (e) => {
     if (e.newState === 'closed') {
-      button.setAttribute('aria-expanded', 'false')
+      window.removeEventListener('resize', place)
+      if (!document.querySelector('.attachmentMenu:popover-open'))
+        button.setAttribute('aria-expanded', 'false')
       menu.remove()
     }
   }
-  menu.firstElementChild.onclick = () => {
-    menu.hidePopover()
-    input.click()
-  }
-  menu.lastElementChild.onclick = () => {
-    menu.hidePopover()
-    button.focus({ preventScroll: true })
-    choosePapers(ic, esc, existing, add, chat, context)
+  menu.onkeydown = (e) => {
+    const delta = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (!delta) return
+    const i = Array.from(menu.children).indexOf(document.activeElement)
+    menu.children[(i + delta + actions.length) % actions.length].focus()
+    e.preventDefault()
   }
   menu.showPopover({ source: button })
-  const box = button.getBoundingClientRect()
-  menu.style.left = Math.max(8, Math.min(box.left, innerWidth - menu.offsetWidth - 8)) + 'px'
-  menu.style.top =
-    (box.bottom + menu.offsetHeight + 12 < innerHeight ? box.bottom + 4 : box.top - menu.offsetHeight - 4) +
-    'px'
+  window.addEventListener('resize', place)
+  place()
   menu.firstElementChild.focus({ preventScroll: true })
 }
 
@@ -259,8 +300,8 @@ function paperRows(items, context) {
     const current = projects.some((p) => p.run === context?.run)
     const sources = projects.map(({ run }) => {
       const name = context?.label?.(run)
-      if (!name) return t('项目', 'Project') + ' · ' + run.slice(-6)
-      return projectsByName.get(name) === null ? name + ' · ' + run.slice(-6) : name
+      if (!name) return t('项目 ', 'Project ') + run.slice(-6)
+      return projectsByName.get(name) === null ? name + ' (' + run.slice(-6) + ')' : name
     })
     const source = current ? t('本项目', 'This project') : sources[0] || t('文献库', 'Library')
     for (const { digest, raw, name, sourceName, size, fmt, caption, label, role } of files) {
@@ -288,7 +329,7 @@ function paperRows(items, context) {
         rows.set(key, {
           request,
           displayName,
-          sourceId: projects.map((p) => p.run).join(' · '),
+          sourceId: projects.map((p) => p.run).join('\n'),
           title: caption || (sourceName && title === 'paper' ? sourceName : title),
           detail: name === '补充文本.txt' && label ? label : displayName,
           source,
@@ -360,7 +401,7 @@ async function choosePapers(ic, esc, existing, add, chat, context) {
             ? `<button class="icon" data-preview="${i}" aria-expanded="false" aria-label="${t('预览', 'Preview')} ${esc(name)}">${ic('eye', 16)}</button>`
             : ''
         return `<div class="paperChoice"><label><input type="checkbox" value="${i}" ${added || !size ? 'disabled' : ''}>
-        <span>${esc(title)}<small>${title === name ? '' : esc(name) + ' · '}${esc(source)}${suffix ? ' · ' + esc((raw || digest).slice(0, 7)) : ''}</small><small class="alias" hidden></small></span><small>${esc(badge)}</small></label>${preview}</div>`
+        <span>${esc(title)}<small>${metaLine([title === name ? '' : name, source, suffix ? (raw || digest).slice(0, 7) : ''])}</small><small class="alias" hidden></small></span><small>${esc(badge)}</small></label>${preview}</div>`
       })
       .join('')
     const boxes = Array.from(list.querySelectorAll('input'))
@@ -522,7 +563,8 @@ export function installStudio({
       (view().pilot || (run.owner === 'llm' && Array.isArray(run.messages)) || has(run, 'approve'))
     )
   }
-  const empty = () => `<article class="firstProject"><img src="/mark.svg?v=outline1" width="42" height="42" alt="">
+  const empty =
+    () => `<article class="firstProject"><img src="/mark.svg?v=outline1" width="42" height="42" alt="">
     <h1>${t('提交第一份委托', 'Submit your first task')}</h1><button class="primary" data-action="newProject">${ic('plus')}${t('新建项目', 'New project')}</button></article>`
   function controls(back, replay, share) {
     const { run, f, connected } = view(),
@@ -1226,6 +1268,8 @@ export function installStudio({
       pdfAttachmentName,
       attachmentDigest,
       attachmentMenu,
+      actionMenu,
+      creationArrow,
       readFiles,
       formats,
       isPDF,

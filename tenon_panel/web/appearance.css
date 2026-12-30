@@ -125,3 +125,28 @@ mark {
 :root[data-theme='dark'] .tenonMark {
   color: #e5e5e7;
 }
+
+/* One veil behind the workspace, even with a second dialog above Settings. */
+dialog:modal:not(.pictureZoom)::backdrop {
+  background: rgb(10 19 36 / 12%);
+  -webkit-backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(1.5px);
+}
+:root[data-theme='dark'] dialog:modal:not(.pictureZoom)::backdrop {
+  background: rgb(2 7 16 / 16%);
+}
+:root body dialog:modal ~ dialog:modal:not(.pictureZoom)::backdrop {
+  background: rgb(10 19 36 / 5%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog:modal:not(.pictureZoom)::backdrop {
+    animation: modalVeil 150ms ease-out;
+  }
+  @keyframes modalVeil {
+    from {
+      opacity: 0;
+    }
+  }
+}

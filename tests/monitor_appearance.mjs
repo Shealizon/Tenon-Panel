@@ -97,6 +97,12 @@ try {
   await set()
   assert.equal(await modal.locator('[data-tab=appearance]').count(), 0)
   assert.equal(await p.locator('.cnLookActions').isVisible(), false)
+  const backdrop = (loc) =>
+    loc.evaluate((e) => {
+      const css = getComputedStyle(e, '::backdrop')
+      return [css.backdropFilter || css.webkitBackdropFilter, css.backgroundColor]
+    })
+  assert.deepEqual(await backdrop(modal), ['blur(1.5px)', 'rgba(10, 19, 36, 0.12)'])
   await shot('general')
   const original = await current()
   for (const tone of ['ocean', 'clay', 'iris', 'pine']) {
@@ -162,6 +168,10 @@ try {
   assert.deepEqual(await current(peer), original)
   await p.click('#myFeedback')
   await p.waitForSelector('#feedbackPage:modal')
+  assert.deepEqual(await backdrop(modal), ['blur(1.5px)', 'rgba(2, 7, 16, 0.16)'])
+  assert.deepEqual(await backdrop(p.locator('#feedbackPage')), ['none', 'rgba(10, 19, 36, 0.05)'])
+  await shot('layered')
+  console.log('Verified single blur on a two-dialog stack and both theme veils.')
   const first = await modal.boundingBox()
   const second = await p.locator('#feedbackPage').boundingBox()
   assert.ok(second.width > first.width && second.height > first.height && second.x > 5 && second.y > 5)

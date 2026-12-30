@@ -283,9 +283,21 @@ try {
   const close = () => p.click('#sheet.search #close')
   await p.click('[data-claim-tab=accepted]')
   await p.fill('#proofQuery', 'a + b = b + a')
+  // The compact sheet owns focus. Exercise the fold handle only on a
+  // side-by-side layout, and exercise search from a closed sheet on mobile.
+  assert.equal(await p.locator('header').evaluate((el) => el.inert), true)
+  assert.equal(await p.isVisible('#splitter'), false)
+  await p.setViewportSize({ width: 930, height: 740 })
+  await visible('#splitter')
   for (const before of ['claims', 'folded', 'closed']) {
     if (before === 'folded') await p.press('#splitter', 'Enter')
-    if (before === 'closed') await p.click('#close')
+    if (before === 'closed') {
+      await p.setViewportSize({ width: 350, height: 680 })
+      await visible('#sheet[aria-modal=true]')
+      await p.click('#close')
+      await p.waitForSelector('#sheet', { state: 'hidden' })
+      assert.equal(await p.locator('header').evaluate((el) => el.inert), false)
+    }
     await search()
     await visible('#sheet.search #pilotQ')
     assert.equal(await p.isVisible('#pilotModal'), false)
@@ -312,7 +324,7 @@ try {
     await input.fill('Main.test')
     await p.click('#pilotResults [data-kind=claim]')
     await visible('#sheet.node')
-    await p.click(before === 'claims' ? '#back' : '#searchReturn')
+    await p.click(before === 'folded' ? '#searchReturn' : '#back')
     await visible('#pilotResults [data-kind=claim]')
     await close()
     if (before !== 'claims') assert.equal(await p.isVisible('#sheet'), false)
@@ -407,7 +419,8 @@ try {
   assert.ok(await p.locator('#workspace').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await p.setViewportSize({ width: 390, height: 760 })
   assert.equal(await p.isVisible('#searchDock'), false)
-  await p.click('#searchReturn')
+  await visible('#sheet[aria-modal=true]')
+  await p.click('#sheet #back')
   await visible('#sheet.search .queryActive[data-row="16"]')
   assert.equal(await input.inputValue(), '定位')
   await p.goForward()

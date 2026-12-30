@@ -36,10 +36,6 @@
 .tgProgress {
   flex-shrink: 0;
 }
-#tgModal::backdrop {
-  background: #17254142;
-  backdrop-filter: blur(4px);
-}
 #tgModal h2 {
   font-size: 20px;
   font-weight: 620;
@@ -284,10 +280,6 @@
   box-shadow:
     0 18px 60px #11275024,
     0 4px 14px #11275010;
-}
-.setupDialog::backdrop {
-  background: #17254142;
-  backdrop-filter: blur(4px);
 }
 .setupDialogHead,
 .setupDialogFoot {

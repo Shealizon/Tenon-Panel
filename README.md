@@ -10,22 +10,23 @@
 - **Adjust resources while the proof runs.** Compare model activity with the Lean queue. Change concurrency or budgets and review token use, cache hits and estimated API costs.
 - **Replay and reuse results.** Move the timeline back to a failed attempt, compare proof routes or share a link to a specific event. Export verified Lean files or use a completed project as the starting point for another proof.
 
-## Changes in 0.23.0
+## Changes in 0.23.1
 
-The timeline distinguishes a pending edit, a saved draft and a verified result. Replay follows the selected event, including earlier assignments and changes of route. The graph shows which dependencies have current evidence. On Windows the installer checks that the launcher, wheels and loaded Core match.
+- On macOS, open **Settings → Proof runs → Shared resources on this Mac** to see active and queued jobs. Set a combined limit of up to 16 model requests and see when resource pressure temporarily lowers it.
+- Review up to ten paper candidates, open the original PDF and choose which versions to include. You can stay on the home screen while a project starts.
+- Small screens use a two-row header and a bottom sheet that you can swipe down to dismiss. Project collections, target details and report previews have also been updated.
+- Use the feedback form directly when the assistant is unavailable. Review the text and attachments before submission and keep the draft if confirmation is missing.
 
-Open **Settings → My feedback** to review discussions and replies. Right-click **Settings** to capture the panel. Annotate the screenshot, mask sensitive content and check the attachments before submitting. Reloading the tab clears quick feedback drafts. Expand the composer to edit longer messages.
-
-Use the matching 0.23.0 Core. To build both wheels and the Windows kit from source, follow the [package instructions](docs/Install.md#build-the-python-packages).
+Use the matching 0.23.1 Core. To build both wheels and the Windows kit from source, follow the [package instructions](docs/Install.md#build-the-python-packages).
 
 ## Installation
 
-[Download the Windows kit, Apple silicon app or offline installer](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.0). Before upgrading, pause active work, close the old panel and back up the workspace. Keep the previous version for recovery.
+[Download the Windows kit, Apple silicon app or offline installer](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.1). Before upgrading, pause active work, close the old panel and back up the workspace. Keep the previous version for recovery.
 
-**Install from PyPI.** Run these commands in a new, activated Python virtual environment to install both [Panel](https://pypi.org/project/tenon-panel/0.23.0/) and [Core](https://pypi.org/project/tenon-lean/0.23.0/). For the CLI alone, install `tenon-lean==0.23.0`.
+**Install from PyPI.** Run these commands in a new, activated Python virtual environment to install both [Panel](https://pypi.org/project/tenon-panel/0.23.1/) and [Core](https://pypi.org/project/tenon-lean/0.23.1/). For the CLI alone, install `tenon-lean==0.23.1`.
 
 ```sh
-python -m pip install "tenon-panel[core]==0.23.0"
+python -m pip install "tenon-panel[core]==0.23.1"
 tenon-panel
 ```
 
@@ -39,10 +40,10 @@ Check your environment in Settings before verifying a proof. Verification requir
 
 **On a Mac with Apple silicon.** Open **Tenon.app**. The Tenon icon in the menu bar opens the workspace, copies its address or quits the launcher. Double-clicking again brings up the same workspace. The local build uses an ad hoc signature and has no Apple notarization. [Build from source](docs/Desktop.md)
 
-**With uv on macOS or Linux.** In the extracted **0.23.0** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+**With uv on macOS or Linux.** In the extracted **0.23.1** directory, run the local wheels with [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```sh
-uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.0
+uvx --offline --no-index --find-links ./wheels tenon-panel@0.23.1
 ```
 
 This installs only the panel. It can open setup and browse bundled read-only examples without installing Tenon Core. The full CLI is an explicit option below.
@@ -55,7 +56,7 @@ Install the matching Core in setup or see [offline installation and storage](doc
 To keep the CLI and panel in one isolated environment, run the following command in the same directory. Ensure the uv tools directory is on your PATH.
 
 ```sh
-uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.0 tenon-panel==0.23.0
+uv tool install --offline --no-index --find-links ./wheels --with-executables-from tenon-lean==0.23.1 tenon-panel==0.23.1
 tenon
 ```
 

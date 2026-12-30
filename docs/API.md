@@ -1,6 +1,6 @@
 # Tenon Panel 命令与本机 HTTP API
 
-适用于 `tenon-panel 0.23.0` 与 `tenon-lean 0.23.0`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
+适用于 `tenon-panel 0.23.1` 与 `tenon-lean 0.23.1`。调用证明工具、托管任务和验收命令可查[核心 CLI](https://github.com/Shealizon/Tenon/blob/main/docs/CLI.md) 与 [Python API](https://github.com/Shealizon/Tenon/blob/main/docs/API.md)。本文介绍如何让智能体打开指定运行、读取证明图和回放、调用面板操作。
 
 [启动](#启动) · [工作区进程](#工作区面板进程) · [读取运行](#读取运行) · [回放](#回放) · [写入与控制](#写入与控制) · [Pilot](#pilot) · [项目报告与导出](#项目报告与导出) · [公理审计](#公理审计与交付说明) · [配置与示例](#首次配置与示例) · [永久删除](#永久删除) · [错误处理](#错误处理)
 
@@ -327,6 +327,8 @@ if get("/api/capabilities")["interactive"] and snapshot.get("manageable"):
 | --- | --- |
 | `POST /api/setup` | `action=state` 查看环境。`check` 重检，`install` 的 `keys` 为 `core`、`elan`、`lean`、`codex`、`mathlib` 的子集。轮询 `state` 的 `busy`、`current`、`rows`、`verified`。支持 `pause`、`resume`、`stop`、`verify`。 |
 | `POST /api/setup` | `action=accounts` 返回可用模型。以当前连接的 `preferred` 作为推荐值，保留用户手选项。`action=save` 需要 `model`、`effort`、`prefs` 和当前的 `version`。保存配置不导入示例。 |
+| `POST /api/setup` | 已配置且 `hostResources=true` 的 macOS 交互面板可用 `action=host_resources` 读取本机共享额度。`lean` 和 `model` 是设置值，`lean_limit` 和 `model_limit` 是当前准入上限。`active`、`waiting` 和 `reason` 分别表示运行数、排队数和限流原因。 |
+| `POST /api/setup` | `action=save_host_resources` 的 `settings` 只含 `lean`（0 为自动，手动 1–8）、`model`（1 至 `model_max`，此版为 16，旧接口无此字段时为 8）和上次读取的 `revision`。版本冲突后重新读取并核对。该设置独立于各项目的上限。 |
 | `POST /api/setup` | 配置完成后，`action=workspace_location` 返回本机路径 `path`。`action=save_preferences` 接收 `prefs`，包含 `preset`、`max_agents`、`lean_slots`、`max_turns`，仅改变新委托的运行偏好。 |
 | `POST /api/setup` | 已配置的交互桌面在 `state.maintenance=true` 时支持 `{"action":"components"}`，按需返回各组件的 `source/version/path/bytes` 和可清理缓存的 `count/bytes/token`。用户确认后提交 `{"action":"cleanup","token":"…"}`，只接受服务端刚核对过的清单，不接收文件路径。遇到 `busy` 等待占用结束，遇到 `stale` 刷新后重新确认。 |
 | `POST /api/examples` | `list` 返回的 `progress` 在旧版后台导入尚未完成时包含 `status`、`done`、`total` 和 `current`。若为 `failed`，使用 `action=retry` 继续。 |

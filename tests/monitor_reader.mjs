@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
+import { metaLine } from '../tenon_panel/web/i18n.js'
 import { catalog } from '../tenon_panel/web/entities.js'
 import {
   libraryView,
@@ -96,6 +97,7 @@ function fixture(row = raw) {
     render: empty,
     refreshSheet: empty,
     read: (path, version) => new Promise((resolve) => requests.push({ path, version, resolve })),
+    metaLine,
     tr: (s) => s,
     esc: (s) => s,
     ic: empty,

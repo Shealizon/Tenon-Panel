@@ -1,4 +1,4 @@
-import { apiFetch, t } from './i18n.js'
+import { metaLine, apiFetch, t } from './i18n.js'
 // An import stays in the library or project where it began. Each entry commits separately, so a failed
 // download never rolls back a sibling or forces successful files to re-upload.
 import { attachmentDigest, formats, fileError, isPDF, readFiles, sizeLabel } from './studio.js'
@@ -24,9 +24,7 @@ const isBib = (f) => /\.(bib|ris)$/i.test(f.name)
 const fileInfo = (file) => {
   const date = file.lastModified
   const parent = file.webkitRelativePath?.split('/').at(-2)
-  return [parent, sizeLabel(file.size), date && localDay(date) + ' ' + time(date).slice(0, 5)]
-    .filter(Boolean)
-    .join(' · ')
+  return [parent, sizeLabel(file.size), date && localDay(date) + ' ' + time(date).slice(0, 5)].filter(Boolean)
 }
 // Only read the start of a text file when two versions would look identical.
 async function heading(file) {
@@ -38,7 +36,7 @@ async function heading(file) {
 async function duplicate(rows, row) {
   for (const other of rows) {
     if (other.file?.name !== row.file.name || other.invalid) continue
-    const sameInfo = fileInfo(other.file) === fileInfo(row.file)
+    const sameInfo = JSON.stringify(fileInfo(other.file)) === JSON.stringify(fileInfo(row.file))
     if (!sameInfo && other.file.size !== row.file.size) continue
     other.hash ??= await attachmentDigest(other.file)
     row.hash ??= await attachmentDigest(row.file)
@@ -52,13 +50,14 @@ async function duplicate(rows, row) {
 }
 
 function versions(rows, labels = rows.map((r) => r.heading)) {
-  const details = rows.map((r, i) => [labels[i], fileInfo(r.file)].filter(Boolean).join(' · '))
-  return details.map((s, i) => {
+  const details = rows.map((r, i) => [labels[i], ...fileInfo(r.file)].filter(Boolean))
+  const keys = details.map((fields) => JSON.stringify(fields))
+  return details.map((fields, i) => {
     const hash = rows[i].hash
-    if (!hash || details.indexOf(s) === details.lastIndexOf(s)) return s
+    if (!hash || keys.indexOf(keys[i]) === keys.lastIndexOf(keys[i])) return fields
     let n = 8
     while (n < hash.length && rows.some((r, j) => j !== i && r.hash?.startsWith(hash.slice(0, n)))) n += 4
-    return s + ' · ' + hash.slice(0, n)
+    return [...fields, hash.slice(0, n)]
   })
 }
 
@@ -74,7 +73,7 @@ export function reviewBibliography(esc, { changes }, { selection, supplement = f
     const citation = (text) => esc(text.startsWith('[' + key + '] ') ? text.slice(key.length + 3) : text)
     const checked = selection ? selection.has(key) : !edited && (!supplement || !before)
     const action = restorable
-      ? t('人工校正 · 恢复跟随书目', 'Corrected · Restore from bibliography')
+      ? t('放弃人工校正并跟随书目', 'Restore the bibliography entry over manual edits')
       : edited
         ? reason === 'ambiguous'
           ? t('引用不唯一，保留原条目', 'Ambiguous citation, keeping entry')
@@ -86,8 +85,8 @@ export function reviewBibliography(esc, { changes }, { selection, supplement = f
           : t('新增', 'Add')
     return `<label>
       <input type="checkbox" data-bib-key="${esc(key)}" ${edited && !restorable ? 'disabled' : checked ? 'checked' : ''} ${linked ? 'data-linked' : ''}>
-      <span><strong>${esc(key)}</strong> · ${action}${linked ? t(' · 已匹配', ' · Matched') : ''}
-      ${before && before !== after ? `<small>${t('原题录', 'Current')} · ${citation(before)}</small>` : ''}
+      <span><strong>${esc(key)}</strong> ${metaLine([action, linked ? t('已匹配', 'Matched') : ''])}
+      ${before && before !== after ? `<small><b>${t('原题录', 'Current')}</b> ${citation(before)}</small>` : ''}
       <span>${citation(after)}</span></span></label>`
   })
   const ack = changes.some((c) => c.linked && (!c.edited || c.restorable))
@@ -111,7 +110,7 @@ export function reviewedBibliography(container, preview) {
     restore.length && t('恢复 ', 'Restore ') + restore.length,
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(t('，', ', '))
   const changed = new Set(preview.changes.map((c) => c.key))
   const keys =
     changed.size && !selected.size ? [] : preview.keys.filter((key) => !changed.has(key) || selected.has(key))
@@ -161,8 +160,14 @@ function bibVersions({ choices, cited_keys }) {
     keys.find((k) => new Set(choices.map((c) => label(c, k)).filter(Boolean)).size > 1) ||
     keys.find((k) => choices.some((c) => label(c, k) !== label(choices[0], k))) ||
     keys.find((k) => choices.some((c) => label(c, k)))
-  const labels = choices.map((c) => (key ? key + ' · ' + (label(c, key) || t('无此条目', 'No entry')) : ''))
-  return key && new Set(labels).size === choices.length ? labels : versions(choices, labels)
+  const labels = choices.map((c) =>
+    key ? '[' + key + '] ' + (label(c, key) || t('无此条目', 'No entry')) : '',
+  )
+  return key && new Set(labels).size === choices.length
+    ? labels
+    : versions(choices, labels).map(([first, ...rest]) =>
+        rest.length ? first + ' (' + rest.join(t('，', ', ')) + ')' : first,
+      )
 }
 
 const unresolved = (r) => r.bibError || r.conflicts?.length
@@ -293,7 +298,7 @@ export function installImporter(ctx) {
       const lookupMode = tab === 'identify' && !note && !list.length
       const detect = lookupMode || (queued && queued === list.length)
       online.hidden = !queued || !!detect
-      const searchText = t('联网识别 ', 'Look up online · ') + queued + t(' 条', '')
+      const searchText = t(`联网识别 ${queued} 条`, `Look up ${queued} online`)
       online.textContent = searchText
       online.title = t('仅联网查询待识别的书目题名或编号', 'Search online for pending titles or IDs only')
       const active = list.length > 0 && !note
@@ -318,8 +323,8 @@ export function installImporter(ctx) {
       const stats = summary(list)
       if (count) stats.unshift(t('已选 ', 'Selected ') + count)
       if (!stats.length) stats.push(`${t('共', 'Total')} ${list.length} ${t('项', 'items')}`)
-      $('refSummary').textContent =
-        queued && detect ? t('按书目题名或编号联网查询', 'Search online by title or ID') : stats.join(' · ')
+      $('refSummary').innerHTML =
+        queued && detect ? t('按书目题名或编号联网查询', 'Search online by title or ID') : metaLine(stats)
       if (!busy && showDone()) {
         primary.textContent = t('完成', 'Done')
         primary.disabled = list.some(unresolved)
@@ -352,18 +357,18 @@ export function installImporter(ctx) {
                   ? action('pilot', t('助手深度解析', 'Detailed analysis by Pilot')) +
                     action('metadata', t('仅存题录', 'Save citations only'))
                   : '')
-      const info =
-        row.error ||
-        [row.version || row.info, ...(row.file ? associations([row]) : []), row.bibError]
-          .filter(Boolean)
-          .join(' · ') ||
-        [
-          row.similar && status === 'waiting' && t('可能重复', 'Possible duplicate'),
-          row.source ? bibliographyText(describe(item), item) : describe(item),
-          row.source,
-        ]
-          .filter(Boolean)
-          .join(' · ')
+      const info = row.error
+        ? metaLine([row.error])
+        : metaLine([
+            ...(row.version || row.info || []),
+            ...(row.file ? associations([row]) : []),
+            row.bibError,
+          ]) ||
+          metaLine([
+            row.similar && status === 'waiting' && t('可能重复', 'Possible duplicate'),
+            row.source ? bibliographyText(describe(item), item) : describe(item),
+            row.source,
+          ])
       const decision =
         options?.length && status !== 'done'
           ? `<select data-option="${i}" aria-label="${t('选择对应文献', 'Choose the matching paper')}"><option value="">${t('选择匹配项', 'Choose a match')}</option>${options
@@ -418,9 +423,9 @@ export function installImporter(ctx) {
               ? t('本项目已有', 'In this project')
               : statuses[resultState(row)]
       return `<div class="refImportRow" data-i="${i}" data-state="${status}">
-        <label${row.version ? ` title="${esc(label + ' · ' + row.version)}"` : ''}>${checkbox}
-          <span><strong>${mathText(label, esc, true)}</strong>${info ? `<small>${esc(info)}</small>` : ''}</span></label>
-        <span class="refState">${state}${unresolved(row) || row.skipped ? ' · ' + unchanged : ''}${remove}</span>
+        <label${row.version ? ` title="${esc([label, ...row.version].join('\n'))}"` : ''}>${checkbox}
+          <span><strong>${mathText(label, esc, true)}</strong>${info ? `<small>${info}</small>` : ''}</span></label>
+        <span class="refState">${state}${unresolved(row) || row.skipped ? ` <small>${unchanged}</small>` : ''}${remove}</span>
         ${decision || edit || controls || choices ? `<div class="refDecision">${decision}${edit}${controls}${choices}</div>` : ''}
       </div>`
     }
@@ -507,7 +512,7 @@ export function installImporter(ctx) {
             return {
               ...queue({ ...item, existing: !!match }, 'ready', false),
               from,
-              info: details.join(' · '),
+              info: details,
             }
           })
         projects.innerHTML =
@@ -536,7 +541,7 @@ export function installImporter(ctx) {
       for (const file of selected) {
         if (file.name.startsWith('.')) continue
         const item = { title: file.name },
-          row = { file, ...queue(item), info: file.webkitRelativePath?.split('/').at(-2) || '' }
+          row = { file, ...queue(item), info: [file.webkitRelativePath?.split('/').at(-2)] }
         if (!target && isBib(file)) {
           try {
             const { content: text } = await bibliographyFile(file)
@@ -696,7 +701,7 @@ export function installImporter(ctx) {
               Object.assign(row, {
                 status: 'existing',
                 checked: false,
-                info: t('本批次重复', 'Duplicate in this batch'),
+                info: [t('本批次重复', 'Duplicate in this batch')],
               })
           }
           redraw(row)
@@ -763,7 +768,7 @@ export function installImporter(ctx) {
       if (current() !== run || view().through != null) return
       if (valid() && completed.some((doc) => doc.bibfiles?.length)) draw()
       const failures = list.length - completed.length
-      const result = summary(list).join(' · ')
+      const result = summary(list).join(t('，', ', '))
       if (!valid()) {
         if (completed.length && view().dialog === 'references') reload()
         toast(result)

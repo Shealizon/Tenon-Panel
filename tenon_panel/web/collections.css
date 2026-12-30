@@ -38,23 +38,95 @@
 #clBrowse:empty {
   display: none;
 }
-#sheet.pick .clCompact .sheetSearch {
-  margin-inline-end: 40px;
+#clFooter:empty,
+#clArchive:empty,
+.shelfBottom:not(:has(button, select)) {
+  display: none;
 }
-.clInline {
-  position: absolute;
-  right: 0;
-  top: 17px;
-  height: 41px;
+.shelfBottom {
   display: flex;
   align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-block: 10px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
 }
-@media (max-width: 680px) {
-  .clInline {
-    top: 11px;
+#clFooter {
+  flex: 1 1 252px;
+  min-width: 0;
+}
+#clArchive {
+  margin-left: auto;
+}
+.shelfBottom .purgeBar {
+  padding: 0;
+}
+.shelfBottom .clTop {
+  padding: 0;
+  flex-wrap: wrap;
+}
+.shelfBottom .tnChoice {
+  background: transparent;
+  border-color: transparent;
+  gap: 4px;
+  font-size: 13px;
+}
+.shelfBottom .tnChoice:hover {
+  background: var(--soft);
+}
+.shelfBottom .tnChoice span {
+  flex: none;
+}
+.shelfBottom .clTop .clAction {
+  color: var(--blue);
+}
+.clFolder [data-grip] {
+  opacity: 0.65;
+  cursor: grab;
+  touch-action: none;
+  width: 22px;
+  padding: 2px;
+  color: var(--sub);
+}
+.clFolder [data-grip] svg {
+  stroke-width: 4;
+  pointer-events: none;
+}
+.clFolder [data-grip]:active {
+  cursor: grabbing;
+}
+.clGroup[data-insert] {
+  position: relative;
+}
+.clGroup[data-insert]::before {
+  content: '';
+  position: absolute;
+  height: 2px;
+  background: var(--blue);
+  left: 0;
+  right: 0;
+  border-radius: 2px;
+  z-index: 2;
+}
+.clGroup[data-insert='after']::before {
+  bottom: 0;
+}
+.clGroup[data-insert='before']::before {
+  top: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .clSelection {
+    animation: clEnter 0.15s ease-out;
+  }
+  @keyframes clEnter {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
   }
 }
-
 .clTop {
   gap: 4px;
   font-size: 13px;
@@ -92,7 +164,28 @@
   font-variant-numeric: tabular-nums;
 }
 .clSelection {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-height: 40px;
+}
+.clSelection output {
+  min-width: 0;
+  line-height: 1.35;
+}
+@container reader (max-width:410px) {
+  .clSelection {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    row-gap: 1px;
+  }
+  .clSelection output {
+    grid-column: 1/-1;
+  }
+  .clSelection .clGrow {
+    display: none;
+  }
+  .clSelection button:first-of-type {
+    justify-self: start;
+  }
 }
 .clSelection [data-cl='delete']:not(:disabled):hover {
   color: var(--refuted);
@@ -183,7 +276,7 @@
   padding-right: 35px;
 }
 @media (hover: hover) {
-  .clFolder .clSmall {
+  .clFolder .clSmall:not([data-grip]) {
     opacity: 0;
   }
   .clFolder:hover .clSmall,
@@ -221,6 +314,9 @@
   margin-left: 8px;
   border-radius: 5px;
   color: transparent;
+}
+.clCheck svg {
+  pointer-events: none;
 }
 .clCheck:not(:disabled):hover {
   border-color: var(--blue);
@@ -275,10 +371,6 @@
 #collectionDialog:has(.clReview) {
   width: min(590px, calc(100vw - 24px));
 }
-#collectionDialog::backdrop {
-  background: #16284435;
-  backdrop-filter: blur(6px);
-}
 #collectionDialog form {
   display: flex;
   flex-direction: column;
@@ -292,6 +384,25 @@
 .clDialogHead {
   border-bottom: 1px solid var(--line);
   justify-content: space-between;
+}
+.clDialogHead > button {
+  margin-left: auto;
+}
+.clDialogHead .clNotice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clCounts {
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.clCounts:empty,
+.clReason:empty {
+  display: none;
+}
+.clFoot:has(.clCounts) button {
+  flex: none;
 }
 .clDialogHead h2 {
   font-size: 17px;
@@ -639,6 +750,26 @@
   .clBody,
   .clDialogHead {
     padding: 12px 14px;
+  }
+  .clDialogHead:has(.clNotice) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .clDialogHead .clNotice {
+    grid-column: 1;
+  }
+  .clDialogHead:has(.clNotice) > button {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .clFoot:has(.clCounts) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .clCounts:not(:empty) {
+    flex-basis: 100%;
+    padding-block-end: 4px;
   }
   .clFoot button {
     padding-inline: 8px;

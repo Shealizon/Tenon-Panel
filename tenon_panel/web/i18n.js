@@ -44,6 +44,23 @@ export function apiFetch(url, options = {}) {
 export const isEnglish = () => language === 'en'
 export const t = (zh, en) => (isEnglish() ? en : zh)
 
+export const escapeText = (s) =>
+  String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+
+// Keep labels independent when a panel wraps. Only callers that already
+// produce escaped markup (e.g. a search highlighter) supply a renderer.
+export function metaLine(parts, render = escapeText) {
+  const items = parts.filter((value) => value !== '' && value != null && value !== false)
+  return items.length
+    ? `<span class="metaLine">${items.map((x) => `<span>${render(x)}</span>`).join(' ')}</span>`
+    : ''
+}
+
 export function keepLanguage(url) {
   if (requested) url.searchParams.set('lang', language)
   return url
@@ -192,6 +209,17 @@ const errors = new Map([
   ['账号验证失败，请检查 Codex 登录状态', 'Check your Codex sign-in in Tenon settings.'],
   ['Codex CLI 不兼容，请在环境设置中更新', 'Update Codex CLI in Environment settings.'],
   [
+    'Codex 本机配置读取失败，请在环境设置中检查连接后重试',
+    'Could not read the local Codex configuration. Check the connection in Environment settings and retry.',
+  ],
+  ['系统文件或内存资源不足，请稍后重试', 'This device is low on file or memory resources. Try again later.'],
+  [
+    '当前进程文件余量不足，请释放资源后重试',
+    'This process is low on file descriptors. Free resources and retry.',
+  ],
+  ['模型服务异常，请稍后重试', 'The model service failed. Try again later.'],
+  ['本机资源仍在占用，请稍后重试', 'This Mac is still busy. Try again later.'],
+  [
     '当前 Codex 模型不可用，请在设置中切换模型',
     'This Codex model is unavailable. Choose another in settings.',
   ],
@@ -308,6 +336,30 @@ const errors = new Map([
   ],
   ['对话助手当前为只读', 'Pilot is read only.'],
   ['助手处于只读模式', 'The assistant is read only.'],
+  ['请选择检索结果中的论文', 'Choose a paper from the search results.'],
+  ['正在获取全文，请稍后重试', 'A download is in progress. Try again shortly.'],
+  ['消息已更新，请重新选择论文', 'The message has changed. Select the paper again.'],
+  ['该版本与请求不符，请核对论文编号', 'The edition does not match. Check the paper ID.'],
+  ['论文暂时无法下载，请检查来源或直接上传原文', 'Download failed. Check the source or upload the paper.'],
+  ['附件不在当前对话范围内', 'This file is outside the current conversation.'],
+  ['请选择当前对话中的附件', 'Choose an attachment from this conversation.'],
+  ['附件版本已变化，请重新选择', 'The attachment has changed. Select the file again.'],
+  ['委托附件版本已变化，请重新确认', 'An attachment has changed. Review your selection again.'],
+  [
+    '委托附件清单已变化，请核对后重新提交',
+    'The file list has changed. Review the attachments and try again.',
+  ],
+  ['附件重名，请先选择具体版本', 'These files have the same name. Choose the edition you want.'],
+  ['原件凭据无效', 'The original file receipt is invalid.'],
+  ['附件内容与原件不匹配', 'The attachment does not match its original.'],
+  ['找不到上传的原件，请重新选择文件', 'The original file is missing. Select it again.'],
+  ['最多可添加 8 个文件', 'Add up to 8 files.'],
+  ['arXiv 编号或版本不同，请单独添加', 'The arXiv IDs or versions differ. Add them separately.'],
+  ['请在空闲的普通对话中操作', 'Use an idle chat for this action.'],
+  [
+    '后台创建仅支持首页的待启动委托',
+    'Only pending requests on the home page can be created in the background.',
+  ],
 ])
 // Previous releases recorded the same code after a generic service error.
 export const codexProtocolIssue = (value) =>

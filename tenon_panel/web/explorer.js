@@ -1,4 +1,4 @@
-import { t as tr } from './i18n.js'
+import { metaLine, t as tr } from './i18n.js'
 import { installRanges } from './ranges.js'
 import { installOutline } from './outline.js'
 // A shared premise has several possible parents. Keep the itinerary the
@@ -25,7 +25,7 @@ const titles = { activity: tr('进行中', 'Active'), changes: tr('进展更新'
 const trouble = new Set(['refuted', 'invalidated', 'blocked', 'failed', 'rejected', 'interrupted'])
 const shell = `<section id="explorer" aria-label="${tr('证明', 'Proof')}">
   <div id="pxToolbar"></div><div id="pxStrip"></div><div id="pxBody"></div><div id="pxRanges" hidden></div>
-  <div id="pxSync" role="status" hidden>${tr('核验同步中 · 暂示上次完整图', 'Syncing checks · showing the last complete graph')}</div>
+  <div id="pxSync" role="status" hidden>${tr('核验同步期间暂示上次完整图', 'Showing the last complete graph while checks sync')}</div>
   <section id="pxPopover" aria-labelledby="pxTitle" hidden>
     <div class="pxPopTitle"><strong id="pxTitle"></strong><button data-px="dismiss" class="icon" aria-label="${tr('关闭浮层', 'Close popup')}"></button></div>
     <div id="pxResults" data-scroll="results"></div>
@@ -425,7 +425,7 @@ export function installExplorer({
     const referenceHint = {
       history: tr(
         '回放仅按当时记录，不含计划外引用',
-        'Replay uses event records only · outside references excluded',
+        'Replay uses recorded events only and excludes outside references',
       ),
       refresh: tr('引用待刷新', 'References awaiting refresh'),
       limited: tr('引用范围受限', 'Limited reference coverage'),
@@ -655,26 +655,25 @@ export function installExplorer({
       const { accepted, total, refuted } = index.distribution
       let range =
         multi && f.receipt
-          ? receiptTitle(f.receipt) +
-            tr(' · 已证 ', ' · Proved ') +
-            f.receipt.counts.proved +
-            '/' +
-            f.targets.length
-          : accepted + ' / ' + total + ' ' + claimCountLabel(f)
+          ? [
+              receiptTitle(f.receipt),
+              tr('已证 ', 'Proved ') + f.receipt.counts.proved + '/' + f.targets.length,
+            ]
+          : [accepted + ' / ' + total + ' ' + claimCountLabel(f)]
       if (refuted) {
         const verdicts = []
         if (f.refuted) verdicts.push(tr('已证伪目标 ', 'Refuted targets ') + f.refuted)
         if (refuted > f.refuted)
           verdicts.push(tr('已证伪子项 ', 'Refuted subclaims ') + (refuted - f.refuted))
-        range = (accepted ? range + ' · ' : '') + verdicts.join(' · ')
+        range = accepted ? range.concat(verdicts) : verdicts
       } else if (f.refutationReview) {
-        range = tr('证伪交付待复核', 'Refutation delivery needs review')
+        range = [tr('证伪交付待复核', 'Refutation delivery needs review')]
       }
       put(
         'mapRange',
-        `<span class="count">${range}</span>` +
+        `<span class="count">${metaLine(range)}</span>` +
           (multi && f.receipt && f.evidence && !filtered
-            ? `<span class="mapSubset">${tr('未完成目标 · 依赖', 'Open targets · dependencies ')}${claimCountLabel(f)} ${f.evidence.proved}/${f.evidence.total}</span>`
+            ? `<span class="mapSubset">${tr('未完成目标的依赖', 'Open target dependencies ')}${claimCountLabel(f)} ${f.evidence.proved}/${f.evidence.total}</span>`
             : '') +
           (filtered && count !== index.children.size
             ? `<span class="mapSubset">${count} / ${index.children.size} ${tr('节点', 'nodes')}</span>`

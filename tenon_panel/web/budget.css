@@ -89,11 +89,6 @@
     0 28px 88px #19274424,
     0 3px 12px #1927440c;
 }
-#budgetPanel::backdrop {
-  background: rgb(39 56 87 / 0.18);
-  backdrop-filter: blur(9px) saturate(85%);
-  -webkit-backdrop-filter: blur(9px) saturate(85%);
-}
 #budgetPanel[open],
 .settingsPane {
   display: flex;

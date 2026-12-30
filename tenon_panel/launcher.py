@@ -220,23 +220,41 @@ def _launch(opts):
 
 
 def main(argv=None, *, propagate=False):
-    parser = argparse.ArgumentParser(description="Open or reuse Tenon Desktop · 打开或复用 Tenon 面板")
+    lang = os.getenv("TENON_LANG")
+
+    def help_text(en, zh):
+        if lang in ("en", "zh-CN"):
+            return en if lang == "en" else zh
+        return en + "\n" + zh
+
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawTextHelpFormatter,
+        description=help_text("Open or reuse Tenon Desktop", "打开或复用 Tenon 面板"),
+    )
     parser.add_argument("--version", action="version", version=f"Tenon Desktop {__version__}")
-    parser.add_argument("--port", type=int, default=0, help="Preferred port on first start · 首次启动端口")
-    parser.add_argument("--home", type=Path, help="Workspace directory · 工作区目录")
-    parser.add_argument("--run", help="Open a project by ID · 打开指定项目")
-    parser.add_argument("--preview", action="store_true", help="Isolated tutorial · 隔离演示")
-    parser.add_argument("--no-browser", action="store_true", help="Print the URL only · 仅返回地址")
-    parser.add_argument("--json", action="store_true", help="Machine-readable status · 机器可读状态")
+    parser.add_argument(
+        "--port", type=int, default=0, help=help_text("Preferred port on first start", "首次启动端口")
+    )
+    parser.add_argument("--home", type=Path, help=help_text("Workspace directory", "工作区目录"))
+    parser.add_argument("--run", help=help_text("Open a project by ID", "打开指定项目"))
+    parser.add_argument("--preview", action="store_true", help=help_text("Isolated tutorial", "隔离演示"))
+    parser.add_argument(
+        "--no-browser", action="store_true", help=help_text("Print the URL only", "仅返回地址")
+    )
+    parser.add_argument(
+        "--json", action="store_true", help=help_text("Machine-readable status", "机器可读状态")
+    )
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--detach", action="store_true", help="Run in background · 后台运行")
-    mode.add_argument("--status", action="store_true", help="Show the active URL · 查询面板地址")
-    mode.add_argument("--stop", action="store_true", help="Stop only this desktop · 关闭此工作区面板")
+    mode.add_argument("--detach", action="store_true", help=help_text("Run in background", "后台运行"))
+    mode.add_argument("--status", action="store_true", help=help_text("Show the active URL", "查询面板地址"))
+    mode.add_argument(
+        "--stop", action="store_true", help=help_text("Stop only this desktop", "关闭此工作区面板")
+    )
     opts = parser.parse_args(argv)
     if opts.run and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", opts.run):
-        parser.error("Invalid project ID · 无效的项目编号")
+        parser.error(help_text("Invalid project ID", "无效的项目编号"))
     if not 0 <= opts.port <= 65535:
-        parser.error("Invalid port · 无效的端口号")
+        parser.error(help_text("Invalid port", "无效的端口号"))
     try:
         _launch(opts)
     except KeyboardInterrupt:

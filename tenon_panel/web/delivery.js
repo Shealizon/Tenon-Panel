@@ -1,7 +1,7 @@
 // Delivery reads are bound to the live project's snapshot, never a replay frame.
-import { verdictIcon, budgetStop, localDay, time } from './model.js'
-import { t } from './i18n.js'
-import { deliverySummary } from './flow.js'
+import { currentOutcome, verdictIcon, budgetStop, localDay, time } from './model.js'
+import { t, metaLine } from './i18n.js'
+import { deliveryFields } from './flow.js'
 import { presetOrigin } from './library.js'
 
 export function installDelivery({ ic, esc, post, poll, view, toast }) {
@@ -21,7 +21,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
     timer,
     ticket = 0
   const auditButton = (step) =>
-    step ? `<i class="spinner"></i>${auditTitle} · ${esc(phaseName(step))}` : ic('layers', 16) + auditTitle
+    step ? `<i class="spinner"></i>${auditTitle} ${esc(phaseName(step))}` : ic('layers', 16) + auditTitle
   function audit(run) {
     if (!run.delivery) return ''
     if (
@@ -58,8 +58,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
     const hint = (recheck ? t('本地重验仅核验 Lean。', 'Local recheck only verifies Lean. ') : '') + noteCost
     const button = `<button data-delivery="note" title="${esc(hint)}" ${limited ? 'disabled' : ''}>${compact ? ic('file', 16) : ''}${noteTitle(f)}</button>`
     const action = limited
-      ? button +
-        `<span>${t('需调用 Reporter，已触及预算限制', 'Reporter required · Budget limit reached')}</span>`
+      ? button + `<span>${t('需调用 Reporter，已触及预算限制', 'Reporter requires more budget')}</span>`
       : button
     if (compact) return pending(run) ? '' : action
     return `<div class="dtRetry" role="status">${
@@ -91,16 +90,16 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
               : run.owner === 'llm' && run.scope
                 ? t('未生成', 'Unavailable')
                 : t('无', 'None')
-    const state = f.refutationDelivery
-      ? t('已交付 · 含已证伪目标', 'Delivered · Includes refuted targets')
-      : f.refutationReview
+    const state =
+      currentOutcome(f)?.title ||
+      (f.refutationReview
         ? t('证伪交付待复核', 'Refutation delivery needs review')
         : budgetStop(run.state, run.detail)
           ? t('预算暂停', 'Budget pause')
-          : names[run.state] || run.state
+          : names[run.state] || run.state)
     return `<dl class="dtSummary">
       <dt>${t('运行状态', 'Run')}</dt><dd>${esc(state)}</dd>
-      ${f.receipt ? `<dt>${t('交付记录', 'Delivery record')}</dt><dd>${f.receipt.accepted ? t('已验收', 'Accepted') : esc(deliverySummary({ data: f.receipt }))}</dd>` : ''}
+      ${f.receipt ? `<dt>${t('交付记录', 'Delivery record')}</dt><dd>${f.receipt.accepted ? t('已验收', 'Accepted') : metaLine(deliveryFields({ data: f.receipt }))}</dd>` : ''}
       <dt>${t('交付说明', 'Delivery note')}</dt><dd>${note}</dd>
     </dl><div class="dtLinks">${audit(run)}${retry(run, f, true)}</div>`
   }
@@ -183,7 +182,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
       const resumed = step.resumed ? t(`已复用 ${step.resumed} 项`, `Reused ${step.resumed}`) : ''
       loading.dataset.phase = label
       loading.innerHTML = `<i class="spinner"></i><span>${esc(label)}</span>
-        <span class="dtModule" title="${esc([module, resumed].filter(Boolean).join(' · '))}">${esc(module || resumed)}</span>
+        <span class="dtModule" title="${esc([module, resumed].filter(Boolean).join('\n'))}">${esc(module || resumed)}</span>
         <span class="dtTime" aria-live="off"></span>`
     }
     loading.querySelector('.dtTime').textContent = `${step.seconds} ${t('秒', 's')}`
@@ -262,9 +261,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
       module_count && t(`需编译 ${module_count} 个模块`, `Compile ${module_count} modules`),
       last_seconds >= 60 &&
         t(`上次约 ${Math.round(last_seconds / 60)} 分钟`, `Previously ~${Math.round(last_seconds / 60)} min`),
-    ]
-      .filter(Boolean)
-      .join(' · ')
+    ].filter(Boolean)
   }
   function unavailable(target, result, retry) {
     const local = ['cache', 'compile', 'cancelled'].includes(result.unavailable)
@@ -273,16 +270,14 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
         result.unavailable === 'cache'
           ? cacheMessage(result)
           : result.unavailable === 'busy'
-            ? t('其他项目或模块正在复核', 'Another check is in progress.')
-            : result.message
+            ? [t('其他项目或模块正在复核', 'Another check is in progress.')]
+            : [result.message]
       const step = result.progress
       if (step && ['prepare', 'compile', 'probe'].includes(result.unavailable)) {
-        message = [phaseName(step), step.module, `${step.seconds} ${t('秒', 's')}`, message]
-          .filter(Boolean)
-          .join(' · ')
+        message = [phaseName(step), step.module, `${step.seconds} ${t('秒', 's')}`, ...message]
       }
       const action = result.unavailable === 'cache' ? t('本地复核', 'Recheck locally') : t('重试', 'Retry')
-      target.innerHTML = `<div class="dtLinks" role="status"><span>${esc(message)}</span><button type="button">${action}</button></div>`
+      target.innerHTML = `<div class="dtLinks" role="status">${metaLine(message)}<button type="button">${action}</button></div>`
       target.querySelector('button').onclick = () => retry(local || !!step?.manual)
       return
     }
@@ -299,7 +294,7 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
             ? t('工程未锁定 Lean 正式版本', 'The project needs a pinned Lean release')
             : result.message
     target.innerHTML = `<div class="dtLinks" role="status">
-      <span>${t('引用路径暂不可用', 'Path unavailable')} · ${esc(reason)}</span>
+      ${metaLine([t('引用路径暂不可用', 'Path unavailable'), reason])}
       ${install && onboarding && pilot ? `<button type="button">${t('检查环境', 'Check environment')}</button>` : ''}
     </div>`
     target.querySelector('button')?.addEventListener('click', () => {
