@@ -22,6 +22,23 @@ export const language = requested || preference() || 'en'
 export const isEnglish = () => language === 'en'
 export const t = (zh, en) => (isEnglish() ? en : zh)
 
+export const escapeText = (s) =>
+  String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+
+// Keep labels independent when a panel wraps. Only callers that already
+// produce escaped markup (e.g. a search highlighter) supply a renderer.
+export function metaLine(parts, render = escapeText) {
+  const items = parts.filter((value) => value !== '' && value != null && value !== false)
+  return items.length
+    ? `<span class="metaLine">${items.map((x) => `<span>${render(x)}</span>`).join(' ')}</span>`
+    : ''
+}
+
 export function keepLanguage(url) {
   if (requested) url.searchParams.set('lang', language)
   return url
@@ -41,7 +58,7 @@ export function installLanguage(prepare) {
   button.title = t('Switch to English', '切换到简体中文')
   button.setAttribute('aria-label', button.title)
   button.lang = t('en', 'zh-CN')
-  button.querySelector('span').textContent = t('EN', '中文')
+  button.querySelector('span').textContent = t('English', '简体中文')
   button.onclick = () => {
     if (prepare?.() === false) return
     const target = t('en', 'zh-CN')

@@ -27,7 +27,7 @@ button.tnChoice {
   padding: 8px 14px 8px 11px;
   background: var(--paper);
   color: var(--ink);
-  border: 1px solid #d8e1ee;
+  border: 1px solid var(--line);
   border-radius: 9px;
   transition:
     background-color 0.14s,
@@ -74,15 +74,15 @@ button.tnChoice:is(:hover, [aria-expanded='true']) > small {
   border-color: var(--blue);
 }
 button.tnChoice:not(:disabled):hover {
-  background: #f6f8ff;
-  border-color: #acbdef;
+  background: var(--paper);
+  border-color: var(--accent-line);
   color: var(--blue-dark);
 }
 button.tnChoice:is([aria-expanded='true'], :focus-visible) {
-  background: white;
+  background: var(--surface);
   color: var(--blue-dark);
   outline: none;
-  border-color: #809afa;
+  border-color: var(--focus);
   box-shadow: 0 0 0 3px #4063ff12;
 }
 button.tnChoice:disabled {
@@ -102,7 +102,7 @@ button.tnChoice:disabled {
   overflow-y: auto;
   overscroll-behavior: contain;
   width: max-content;
-  border: 1px solid #dce3ef;
+  border: 1px solid var(--line);
   border-radius: 13px;
   box-shadow:
     0 12px 36px #192c4f1a,
@@ -114,9 +114,9 @@ button.tnChoice:disabled {
     'Microsoft YaHei',
     sans-serif;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   scrollbar-width: thin;
-  scrollbar-color: #c7d2e7 transparent;
+  scrollbar-color: var(--line) transparent;
   scroll-padding-block: 5px;
   -webkit-font-smoothing: antialiased;
 }
@@ -143,6 +143,12 @@ button.tnChoice:disabled {
 #tnList[data-editable] [role='option'] {
   display: block;
 }
+#tnList [role='option'] small {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 400;
+}
 #tnList [role='option']:after {
   content: '';
   width: 5px;
@@ -161,7 +167,7 @@ button.tnChoice:disabled {
   border-color: var(--blue);
 }
 #tnList [data-active] {
-  background: #eff3fe;
+  background: var(--soft);
   color: var(--blue-dark);
 }
 #tnList [data-next]:after {
@@ -186,7 +192,7 @@ button.tnChoice:disabled {
   position: sticky;
   top: -5px;
   z-index: 1;
-  background: white;
+  background: var(--surface);
   font-size: 13px;
   color: var(--sub);
   border-bottom: 1px solid var(--line);
@@ -206,7 +212,7 @@ button.tnChoice:disabled {
   display: none;
 }
 #tnList [data-back][data-active] {
-  background: #eff3fe;
+  background: var(--soft);
   color: var(--blue-dark);
 }
 #tnList[data-nested] {
@@ -225,7 +231,7 @@ button.tnChoice:disabled {
 }
 #tnList [aria-disabled] {
   cursor: default;
-  color: #8693aa;
+  color: var(--sub);
 }
 #tnList[data-editable] {
   font-size: 13px;
@@ -267,18 +273,57 @@ button.tnChoice:disabled {
 .spaceField .tnChoice {
   max-width: 63%;
 }
+.roleLine {
+  display: grid;
+  grid-template-columns: 17px var(--role-name, 94px) minmax(0, 1fr);
+  white-space: nowrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 520;
+  min-height: 50px;
+}
+.roleLine > svg {
+  color: var(--sub);
+}
+.modelRoute {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.roleLine .modelRoute .tnChoice {
+  font-size: 13px;
+  gap: 7px;
+  padding-inline: 10px 12px;
+}
+.roleLine .modelRoute .tnChoice:disabled {
+  gap: 0;
+}
+.roleLine .modelRoute .tnChoice:disabled:after {
+  display: none;
+}
+@media (max-width: 445px) {
+  .roleLine > svg {
+    display: none;
+  }
+  .roleLine {
+    grid-template-columns: var(--role-name, 86px) minmax(0, 1fr);
+    gap: 6px;
+    font-size: 13px;
+  }
+}
 .roleLine .tnChoice,
 .intakeGrid .tnChoice,
 .pathField .tnChoice {
   width: 100%;
-  background: white;
+  background: var(--surface);
 }
 .roleLine .tnChoice {
   font: inherit;
   font-weight: 450;
 }
 .roleLine[data-edited] .tnChoice {
-  border-color: #91a5ef;
+  border-color: var(--accent-line);
   color: var(--blue);
 }
 #pmLimit .tnChoice {
@@ -356,4 +401,52 @@ button.tnChoice:disabled {
 :is(.environment, .pmStatement, .priorPlans, .blockLinks) summary,
 .pmDownloads summary {
   padding-inline-end: 11px;
+}
+
+/* Same Mathlib meter in setup and in the workspace. */
+.mlMeter {
+  overflow: hidden;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--inset-bg);
+}
+.mlMeter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+  transform-origin: left;
+}
+.mlMeter:not([aria-valuenow]) i {
+  width: 35%;
+  background: linear-gradient(90deg, var(--accent-line), var(--blue), var(--accent-line));
+}
+[data-ml-value] {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: var(--blue);
+}
+[data-ml-stage] {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mlMeter[aria-valuenow] i {
+    transition: transform 280ms ease-out;
+  }
+  .mlMeter:not([aria-valuenow]) i {
+    animation: mlLoad 1.55s ease-in-out infinite;
+  }
+  .mlMeter.stopped i {
+    animation-play-state: paused;
+  }
+  @keyframes mlLoad {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
+  }
 }

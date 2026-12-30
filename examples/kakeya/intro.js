@@ -1,7 +1,7 @@
-import { t, isEnglish } from './i18n.js?v=3'
-import { localizedIntro } from './intro-en.js?v=3'
-import { runModes } from './model.js?v=3'
-import { mathText, prepareMath } from './math.js?v=3'
+import { t, isEnglish } from './i18n.js?v=0.23.1-r1'
+import { localizedIntro } from './intro-en.js?v=0.23.1-r1'
+import { runModes } from './model.js?v=0.23.1-r1'
+import { mathText, prepareMath } from './math.js?v=0.23.1-r1'
 
 const phases = {
   queued: t('排队中', 'Queued'),

@@ -9,7 +9,7 @@
   font-weight: 550;
   font-size: 13px;
   white-space: nowrap;
-  color: #405473;
+  color: var(--secondary);
 }
 #language:hover,
 #language:focus-visible {
@@ -19,7 +19,7 @@
 :root:lang(en) .proofMap .viewport:has(#map:not(:has(button)))::after {
   content: 'No visible claims';
 }
-:root:lang(en) .panelLinks:has(.panelLink:is([aria-expanded='true'], :focus-visible, :hover)) {
+:root:lang(en) .panelLinks:has(.panelLink[aria-expanded='true']) {
   --caption: 4.1em;
 }
 :root:lang(en) .planSteps,
@@ -35,7 +35,7 @@
   #language svg {
     display: none;
   }
-  .tools .panelLinks:has(.panelLink:is([aria-expanded='true'], :focus-visible, :hover)) {
+  :root:lang(en) .panelLinks:has(.panelLink[aria-expanded='true']) {
     --caption: 0px;
   }
 }
@@ -100,13 +100,6 @@
     font-size: 12px;
     padding-inline: 3px;
   }
-  body:not([data-page='home']) .tools {
-    --gap: 2px;
-  }
-  body:not([data-page='home']) .tools .panelLinks {
-    --icon: 29px;
-    --caption: 0px;
-  }
   #language {
     font-size: 12px;
     margin-inline-start: 1px;
@@ -122,28 +115,178 @@
     border-color: transparent;
   }
 }
-.translation {
-  margin: 10px 0;
-  color: var(--sub);
-  font-size: 13px;
-  line-height: 1.65;
-  text-align: left;
+/* Keep the project selector and the expanding tool labels on one line. */
+header {
+  /* Keep room for five tools and the project menu. Stages shrink first. */
+  grid-template-columns: auto minmax(0, max-content) minmax(min(48vw, 460px), 1fr);
 }
-.translation > summary,
-.translation > button {
-  cursor: pointer;
+header:has(> #replaySettings) {
+  grid-template-columns: auto minmax(0, max-content) minmax(min(48vw, 460px), 1fr) auto;
+}
+body[data-page='home'] header:has(> #replaySettings) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+header > #replaySettings {
+  margin-inline-start: -5px;
+}
+@media (max-width: 820px) {
+  body:not([data-page='home']) header {
+    grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+    gap: 2px 5px;
+    padding: 4px clamp(6px, 2vw, 18px);
+  }
+  body:not([data-page='home']) .identity {
+    width: 38px;
+    height: 40px;
+  }
+  body:not([data-page='home']) .identity b {
+    display: none;
+  }
+  header #nav {
+    max-width: min(40vw, 13em);
+  }
+  header #nav button.tnChoice {
+    min-width: 0;
+    min-height: 40px;
+    font-size: 14px;
+    font-weight: 580;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    color: var(--blue);
+    background: transparent;
+  }
+  header #nav button.tnChoice:is(:hover, [aria-expanded='true']) {
+    background: var(--soft);
+  }
+  body:has(#nav [aria-expanded='true']) #tnList [role='option'] {
+    min-height: 42px;
+  }
+  header > #pick {
+    justify-self: end;
+    max-width: 100%;
+    gap: 5px;
+    min-height: 40px;
+    padding: 0 4px;
+  }
+  header > #pick .entity {
+    max-width: none;
+  }
+  body:not([data-page='home']) header .tools {
+    grid-column: 1/-1;
+    grid-row: 2;
+    container: none;
+    gap: 2px;
+  }
+  body:not([data-page='home']) header :is(.panelLinks, #pilotToolbar:not(:empty)) {
+    display: contents;
+  }
+  body:not([data-page='home']) header .tools :is(.panelLink, #pilotToolbar button.panelLink, #searchReturn) {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    height: 42px;
+    padding: 0;
+    gap: 0;
+    transition:
+      background-color 140ms,
+      color 140ms;
+  }
+  body:not([data-page='home']) header .tools .panelLink span {
+    display: none;
+  }
+  body:not([data-page='home']) header:has(> #replaySettings) {
+    grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+  }
+  body:not([data-page='home']) header > #replaySettings {
+    grid-area: 1 / 4;
+    margin: 0;
+    padding: 0 4px;
+  }
+  body:not([data-page='home']) #language svg {
+    display: none;
+  }
+  header:has(#recording:not([hidden])) > #recording {
+    max-width: 22vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 510px) {
+  body[data-page='home'] #pick {
+    width: 32px;
+    height: 36px;
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+  body[data-page='home'] #pick svg:last-child {
+    display: none;
+  }
+  body[data-page='home'] header {
+    padding-inline: 8px;
+    column-gap: 3px;
+  }
+  body[data-page='home'] header #replaySettings {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 395px) {
+  body[data-page='home'] header :is(#pilotToolbar button, .panelLink) {
+    width: 32px;
+  }
+}
+
+/* Language is shared by all projects. Keep the action next to the dialog title. */
+.settingsLanguage {
+  flex: none;
+  margin-inline-start: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  gap: 5px;
+  padding: 6px 9px;
+  font-size: 13px;
+  color: var(--secondary);
+  font-weight: 530;
+  white-space: nowrap;
+}
+.settingsLanguage:hover,
+.settingsLanguage:focus-visible {
   color: var(--blue);
-  font-size: 13px;
-  font-weight: 500;
+  background: var(--soft);
 }
-.translation > summary {
-  display: list-item;
+.spaceHead .settingsLanguage {
+  margin-inline-end: 8px;
 }
-.translation > div,
-.translation > p {
-  padding: 8px 12px;
-  margin: 6px 0;
-  border-inline-start: 2px solid var(--line);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+/* A budget edit changes the status line. Keep the controls at rest. */
+#budgetPanel .budgetBar {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto auto;
+}
+@media (max-width: 475px) {
+  #budgetPanel .budgetBar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(16px, auto);
+    row-gap: 0;
+    padding-block: 9px 5px;
+  }
+  #budgetPanel .budgetBar > span {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    line-height: 16px;
+  }
+}
+@media (max-width: 400px) {
+  .settingsLanguage {
+    padding-inline: 7px;
+  }
+  .settingsLanguage svg {
+    display: none;
+  }
+  #budgetPanel .budgetBar {
+    column-gap: 7px;
+  }
+  #budgetPanel .budgetBar h2 {
+    font-size: 16px;
+  }
 }

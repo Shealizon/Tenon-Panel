@@ -1,5 +1,5 @@
-import { t } from './i18n.js?v=3'
-import { localizedIntro } from './intro-en.js?v=3'
+import { t } from './i18n.js?v=0.23.1-r1'
+import { localizedIntro } from './intro-en.js?v=0.23.1-r1'
 
 // Negative IDs belong to the Pilot thread. Project event IDs stay unchanged.
 export function openingMoments(intro) {

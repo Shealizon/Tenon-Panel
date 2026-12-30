@@ -4,9 +4,13 @@
 
 [Play from the first question](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?opening=home&play=1&lang=en) · [Explore the results](https://shealizon.github.io/Tenon-Panel/examples/kakeya/?lang=en) · [Panel source](https://github.com/Shealizon/Tenon-Panel) · [Lean project](https://github.com/Shealizon/Kakeya-Lean)
 
-This branch hosts the **read-only replay of the three-dimensional Kakeya proof**. Use **中文** or **EN** in the header to switch languages. English is the default. Each recorded message includes its original Chinese and English translation. Open the replay in a browser to follow the 24 steps from the first question to project creation. The timeline then continues into the proof.
+This branch hosts the **read-only replay of the three-dimensional Kakeya proof**. The interface follows [Tenon Panel v0.23.1](https://github.com/Shealizon/Tenon-Panel/releases/tag/v0.23.1). Use the gear in the top right to change language, appearance and home animation. English is the default. Each recorded message includes its original Chinese and English translation. Open the replay in a browser to follow the 24 steps from the first question to project creation. The timeline then continues into the proof.
 
 Use **Papers** to follow papers to related claims. Once the project starts, **Chat** opens the eight original messages. The [walkthrough](https://github.com/Shealizon/Tenon-Panel/tree/main/examples/kakeya) takes you to a refuted lemma, the revised argument and its verification.
+
+## Check the demo version
+
+Settings shows the panel version. GitHub Pages serves the root of this branch. Changes on the main branch require a separate sync. When updating, compare the components used here with the release, including the header mark and the icon links at both entry points. Refresh the version parameters on assets and module imports. Keep the replay adapters, confirm that the Git tree ID of [data](examples/kakeya/data/) is unchanged and test the public links above.
 
 ## Run the replay locally
 

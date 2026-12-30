@@ -119,7 +119,7 @@
   background: var(--paper);
 }
 #refRoot mark {
-  background: #fff0bb;
+  background: var(--mark);
   color: inherit;
   border-radius: 2px;
 }
@@ -156,7 +156,7 @@
 }
 .refLink {
   line-height: 1.6;
-  color: #3658ab;
+  color: var(--blue);
   font-size: 13px;
   padding: 6px 2px;
   justify-content: flex-start;
@@ -222,7 +222,7 @@
   color: var(--blue);
 }
 .refTabs {
-  background: #f0f3f9;
+  background: var(--inset-bg);
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
@@ -232,12 +232,12 @@
   cursor: pointer;
   text-align: center;
   padding: 7px 0;
-  color: #536581;
+  color: var(--secondary);
   font-size: 13px;
   border-radius: 8px;
 }
 .refTabs [aria-pressed='true'] {
-  background: white;
+  background: var(--surface);
   color: var(--blue-dark);
   box-shadow: 0 1px 4px #22386720;
 }

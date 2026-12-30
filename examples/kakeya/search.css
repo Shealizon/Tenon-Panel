@@ -1,34 +1,30 @@
 /* The toolbar stays still while the results inside it change. */
-#pilotModal.searchModal {
-  width: min(574px, calc(100% - 28px));
-  height: min(570px, 80dvh);
-}
-.searchModal .spaceBody {
-  flex: 1;
+#sheet.search #sheetBody {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 17px 18px 12px;
 }
-.searchModal .pilotFilter {
+:is(#sheet.search, #searchDock) .pilotFilter {
   gap: 10px;
   flex: none;
 }
-.searchModal .pilotFilter input,
-.searchModal .pilotFilter .tnChoice {
+:is(#sheet.search, #searchDock) .pilotFilter input,
+:is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
   height: 40px;
   line-height: 20px;
 }
-.searchModal .pilotFilter input:focus {
+:is(#sheet.search, #searchDock) .pilotFilter input:focus {
   outline: none;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 0 0 3px #4063ff12;
-  border-color: #809afa;
+  border-color: var(--focus);
 }
-.searchModal .pilotFilter .tnChoice {
-  min-width: 106px;
+:is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
+  width: 9.6em;
 }
-.searchModal .queryInfo {
+:is(#sheet.search, #searchDock) .queryInfo {
   flex: none;
   display: flex;
   align-items: center;
@@ -41,7 +37,7 @@
 }
 .queryInfo small {
   font-weight: 400;
-  color: #71809a;
+  color: var(--sub);
 }
 #threadList,
 #pilotResults,
@@ -105,6 +101,13 @@
   padding-inline: 12px 15px;
   overflow-wrap: anywhere;
 }
+.pilotHits summary > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pilotHits summary > svg {
+  flex: none;
+}
 #pilotResults summary > :last-child {
   margin-left: auto;
 }
@@ -121,13 +124,13 @@
 }
 .queryActive:not(input),
 input.queryActive:checked {
-  background: #edf2ff !important;
-  outline: 1px solid #dbe4ff;
+  background: var(--soft) !important;
+  outline: 1px solid var(--highlight);
   outline-offset: -1px;
   color: var(--blue-dark);
 }
 label:has(> input.queryActive) {
-  background: #edf2ff;
+  background: var(--soft);
 }
 #threadList .pilotThread span,
 #threadList .pilotThread small {
@@ -135,6 +138,13 @@ label:has(> input.queryActive) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+#threadList .pilotThread :is(span, small):has(mark) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 #threadList .pilotThread:has(> svg) {
   display: grid;
@@ -157,7 +167,7 @@ label:has(> input.queryActive) {
   color: var(--blue-dark);
 }
 mark {
-  background: #ffefb7;
+  background: var(--mark);
   color: inherit;
   border-radius: 3px;
 }
@@ -265,7 +275,7 @@ mark {
   font-variant-numeric: tabular-nums;
 }
 #ownerList a.webRef:hover {
-  background: var(--blue);
+  background: var(--solid);
   color: white;
 }
 @media (max-width: 1230px) {
@@ -285,14 +295,16 @@ mark {
   }
 }
 @media (max-width: 520px) {
-  .searchModal .spaceBody {
+  #sheet.search #sheetBody {
     padding: 13px 12px 8px;
   }
-  .searchModal .pilotFilter {
+  :is(#sheet.search, #searchDock) .pilotFilter {
     gap: 7px;
   }
-  .searchModal .pilotFilter .tnChoice {
-    min-width: 96px;
+  :is(#sheet.search, #searchDock) .pilotFilter .tnChoice {
+    width: 8.7em;
+    gap: 6px;
+    padding-inline: 8px;
   }
   #pilotResults > button {
     padding-inline: 7px 10px;
@@ -300,5 +312,69 @@ mark {
   }
   .queryInfo small {
     display: none;
+  }
+}
+
+/* The original page stays mounted to the left of both readers. */
+#searchDock {
+  display: none;
+}
+@media (min-width: 1000px) {
+  body:has(#searchDock:not([hidden])) #searchReturn {
+    display: none;
+  }
+  #workspace:has(#searchDock:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) auto clamp(292px, 24vw, 356px);
+  }
+  #searchDock:not([hidden]) {
+    grid-column: 3;
+    grid-row: 1/-1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    padding: 0 14px 12px;
+    border-inline-start: 1px solid var(--line);
+    container: reader / size;
+  }
+  .searchBar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 54px;
+    color: var(--ink);
+    padding-inline-start: 4px;
+  }
+  .searchBar strong {
+    font-size: 15px;
+    font-weight: 610;
+  }
+  #searchDock .pilotFilter {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  #searchDock .pilotFilter .tnChoice {
+    width: 100%;
+    height: 34px;
+  }
+  #searchDock .pilotFilter input {
+    width: 100%;
+    min-width: 0;
+  }
+  #searchDock #pilotResults button.queryActive {
+    color: var(--blue);
+    background: var(--soft);
+  }
+}
+@media (min-width: 1000px) and (prefers-reduced-motion: no-preference) {
+  #searchDock:not([hidden]) {
+    animation: dockIn 140ms ease-out;
+  }
+  @keyframes dockIn {
+    from {
+      opacity: 0.45;
+      transform: translateX(5px);
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { isEnglish, t } from './i18n.js?v=3'
+import { isEnglish, t } from './i18n.js?v=0.23.1-r1'
 
 // Keys are exact strings from the published recording. An earlier plan cannot
 // accidentally show a translation from a later version of the same goal.

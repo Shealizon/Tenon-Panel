@@ -1,4 +1,4 @@
-import { isEnglish } from './i18n.js?v=3'
+import { isEnglish } from './i18n.js?v=0.23.1-r1'
 
 // Only the prose is translated. All timings, sources, choices, project settings
 // and confirmation flags belong to the original eight-message transcript.

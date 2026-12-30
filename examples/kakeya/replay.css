@@ -65,7 +65,7 @@ body[data-page='result'] #stage {
 .caseHead p {
   font-size: 16px;
   line-height: 1.9;
-  color: #41526a;
+  color: var(--secondary);
   margin: 0;
 }
 .caseActions {
@@ -83,7 +83,7 @@ body[data-page='result'] #stage {
   padding: 14px 0;
   border-block: 1px solid var(--line);
   margin: 28px 0;
-  color: #556781;
+  color: var(--sub);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
@@ -149,7 +149,7 @@ body[data-page='result'] #stage {
   align-items: center;
   justify-content: center;
   color: var(--green);
-  background: #dff5ee;
+  background: var(--positive-bg);
   border-radius: 50%;
   width: 21px;
   height: 21px;
@@ -167,7 +167,7 @@ body[data-page='result'] #stage {
   padding: 0;
   width: min(600px, 94vw);
   max-height: 90dvh;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -231,7 +231,7 @@ body[data-page='result'] #stage {
 .guideFoot input {
   font: 14px var(--mono);
   border-radius: 6px;
-  border: 1px solid #cdd7e9;
+  border: 1px solid var(--edge);
   width: 9ch;
   padding: 7px 6px;
   text-align: center;
@@ -247,7 +247,7 @@ body[data-page='result'] #stage {
 }
 .guideFoot output {
   display: block;
-  color: #314a78;
+  color: var(--secondary);
   font-size: 13px;
   padding-top: 10px;
   overflow-wrap: anywhere;
@@ -431,7 +431,8 @@ body[data-page='home'] #dockPrefs {
 #seek[data-chapters] {
   background:
     linear-gradient(var(--blue), var(--blue)) var(--split-at) center / 2px 8px no-repeat,
-    linear-gradient(to right, var(--blue) var(--done), #dfe6f3 var(--done)) left center / 100% 4px no-repeat;
+    linear-gradient(to right, var(--blue) var(--done), var(--inset-bg) var(--done)) left center / 100% 4px
+      no-repeat;
 }
 #dialogueStops {
   padding: 8px 0;
@@ -454,52 +455,6 @@ body[data-page='home'] #dockPrefs {
 #dialogueStops button[aria-current='step'] {
   color: var(--blue);
   background: var(--soft);
-}
-@media (max-width: 390px) {
-  body:not([data-page='home']) .tools #pick {
-    gap: 2px;
-    padding-inline: 1px;
-  }
-  body:not([data-page='home']) .tools #pick svg:last-child {
-    display: none;
-  }
-}
-
-/* The tools share a row with the stages on desktop. Let their actual
-   contents determine their width, and give the stages the remaining space. */
-@media (width > 820px) {
-  header {
-    grid-template-columns: auto minmax(0, 1fr) max-content;
-  }
-  body:not([data-page='home']) .tools {
-    container: none;
-    width: auto;
-  }
-}
-@media (820px < width < 1160px) {
-  .tools .panelLinks {
-    --icon: 34px;
-    font-size: 13px;
-  }
-  .tools #pick {
-    padding-left: 2px;
-    gap: 4px;
-  }
-}
-/* On tablets the tools have a separate row. */
-@media (740px <= width <= 820px), (width >= 1060px) {
-  .tools .panelLinks {
-    width: auto;
-    transition: none;
-  }
-  .tools .panelLinks .panelLink {
-    flex: none;
-  }
-  .tools .panelLinks .panelLink span {
-    opacity: 1;
-    transform: none;
-    margin-left: 6px;
-  }
 }
 @media (hover: none) {
   [data-intro] #ownerList article .pilotMeta {
@@ -561,5 +516,157 @@ body[data-page='home'] #dockPrefs {
   #guide:lang(en) .guideHead button[data-tour-toggle] {
     padding-inline: 2px;
     font-size: 12px;
+  }
+}
+
+#replaySettings {
+  width: 38px;
+  height: 38px;
+  color: var(--secondary);
+  transition:
+    background-color 140ms,
+    color 140ms;
+}
+#replaySettings:is(:hover, [aria-expanded='true']) {
+  background: var(--soft);
+  color: var(--blue);
+}
+#preferences {
+  position: fixed;
+  inset: 68px clamp(12px, 3vw, 56px) auto auto;
+  width: min(334px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 88px);
+  margin: 0;
+  padding: 14px 20px 16px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 16px 58px rgb(9 20 47 / 15%);
+  overscroll-behavior: contain;
+}
+.prefHead,
+.prefLine,
+#preferences [role='group'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prefHead h2 {
+  font-size: 17px;
+  margin: 0;
+}
+#preferences #language {
+  margin-left: auto;
+  border: 0;
+  padding: 0 8px;
+  font-size: 14px;
+  font-weight: 540;
+  color: var(--blue);
+}
+#preferences #language svg {
+  display: block;
+}
+#preferences .prefGroup {
+  padding: 4px;
+  margin: 14px 0 10px;
+  background: var(--inset-bg);
+  border-radius: 12px;
+  gap: 0;
+}
+.prefGroup button {
+  flex: 1;
+  min-height: 34px;
+  font-size: 14px;
+  padding: 4px;
+  color: var(--secondary);
+  border-radius: 9px;
+}
+.prefGroup button:is(:hover, [aria-pressed='true']) {
+  color: var(--blue);
+}
+.prefGroup button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(9 20 47 / 10%);
+}
+.prefLine {
+  justify-content: space-between;
+  font-size: 14px;
+  min-height: 44px;
+}
+.prefLine button {
+  width: 33px;
+  height: 33px;
+  color: transparent;
+  padding: 0;
+  background: var(--day);
+  border-radius: 50%;
+  border: 4px solid var(--surface);
+}
+.prefLine button[aria-pressed='true'] {
+  color: white;
+  box-shadow: 0 0 0 1.5px var(--glow);
+}
+label.prefLine,
+.prefLine input {
+  cursor: pointer;
+}
+.prefLine input {
+  appearance: none;
+  margin: 0 3px;
+  width: 37px;
+  height: 22px;
+  border-radius: 14px;
+  border: none;
+  background: var(--edge);
+  padding: 3px;
+}
+.prefLine input:checked {
+  background: var(--solid);
+}
+.prefLine input::before {
+  content: '';
+  display: block;
+  background: white;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 3px rgb(9 20 47 / 15%);
+}
+.prefLine input:checked::before {
+  transform: translateX(15px);
+}
+.prefBuild {
+  margin: 8px 0 0;
+  padding-top: 14px;
+  color: var(--sub);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #preferences[open] {
+    animation: prefIn 155ms ease-out;
+  }
+  .prefLine input::before {
+    transition: transform 150ms ease;
+  }
+  #replaySettings svg {
+    transition: transform 180ms ease-out;
+  }
+  #replaySettings[aria-expanded='true'] svg {
+    transform: rotate(32deg);
+  }
+}
+@keyframes prefIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (max-width: 820px) {
+  #preferences {
+    inset: 54px 12px auto auto;
+    max-height: calc(100dvh - 70px);
   }
 }

@@ -1,7 +1,7 @@
-import { t as tr } from './i18n.js?v=3'
+import { t as tr } from './i18n.js?v=0.23.1-r1'
 // Chat Markdown. Only this renderer and existing project references can emit
 // HTML. Model text, code and filenames are data, including during streaming.
-import { prepareMath } from './math.js?v=3'
+import { prepareMath } from './math.js?v=0.23.1-r1'
 
 export function chatMarkdown(nodes, refs, esc) {
   let maths
@@ -9,6 +9,14 @@ export function chatMarkdown(nodes, refs, esc) {
   const numbers = new Map()
   for (const n of nodes.values()) numbers.set(entities.claim(n.key).id, n)
   function mention(kind, key) {
+    const project = !kind && key.match(/^project:(\d{8}-\d{6}-[0-9a-f]{10}):claim:(.+)$/u)
+    if (project || (!entities && kind === 'claim')) {
+      const claim = project ? project[2] : key
+      return (
+        refs.homeClaim?.(project ? project[1] : '', claim) ||
+        `<span title="${tr('无法唯一定位命题', 'Claim unavailable or ambiguous')}">${esc(claim)}</span>`
+      )
+    }
     if (!entities) return ''
     if (kind === 'role') {
       const task = tasks.findLast((t) => t.agent === key || t.role === key.toLowerCase())
@@ -18,7 +26,10 @@ export function chatMarkdown(nodes, refs, esc) {
       const n = nodes.get(key) || numbers.get(key)
       if (n) return reference(n)
       if (kind)
-        return `<span title="${tr('当前视图中暂无此命题', 'Claim unavailable in this view')}">${esc(key)}</span>`
+        return (
+          refs.earlier?.(key) ||
+          `<span title="${tr('当前视图中暂无此命题', 'Claim unavailable in this view')}">${esc(key)}</span>`
+        )
     }
     const block = lib?.byName.get(key) || lib?.byId.get(key)
     if (block && (kind !== 'def' || block.kind === 'definition')) return blockLink(block)
@@ -52,7 +63,7 @@ export function chatMarkdown(nodes, refs, esc) {
       const [raw, literal, code, kind, key, label, url, id, mark, content, math] = m
       if (literal) out += esc(literal)
       else if (math) out += maths.render(math)
-      else if (code) out += '<code>' + esc(code) + '</code>'
+      else if (code) out += refs.code?.(code) || '<code>' + esc(code) + '</code>'
       else if (key || id) out += mention(kind, maths.raw(key || id).trim()) || esc(maths.raw(raw))
       else if (url)
         out += `<a href="${esc(maths.raw(url))}" target="_blank" rel="noopener noreferrer">${esc(maths.raw(label))}</a>`

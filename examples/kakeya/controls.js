@@ -1,4 +1,4 @@
-import { t as tr } from './i18n.js?v=3'
+import { t as tr } from './i18n.js?v=0.23.1-r1'
 // The same listbox backs select-only controls and the two editable recent-path
 // fields. Keep the form's own options, values, validity and change listeners.
 const popup = document.createElement('div')
@@ -86,15 +86,21 @@ function open(button, parent = null, restore = null) {
       const mark = document.createElement('mark')
       mark.textContent = text.slice(i, i + query.length)
       row.append(text.slice(0, i), mark, text.slice(i + query.length))
+    } else if (option.dataset?.hint) {
+      const label = document.createElement('span')
+      const hint = document.createElement('small')
+      hint.textContent = option.dataset.hint
+      label.append(text, hint)
+      row.append(label)
     } else row.textContent = text
     if (option.title) row.title = option.title
     row.option = option
     if (option.back) {
       row.setAttribute('data-back', '')
-      row.setAttribute('aria-label', tr('返回 · ', 'Back · ') + text)
+      row.setAttribute('aria-label', tr('返回 ', 'Back ') + text)
     } else if (!menu && source.submenu?.(option)) {
       row.setAttribute('data-next', '')
-      row.setAttribute('aria-label', text + ' · ' + source.submenuLabel)
+      row.setAttribute('aria-label', text + ' ' + source.submenuLabel)
     }
     if (option.disabled || option.parentElement?.disabled) row.setAttribute('aria-disabled', 'true')
     const chosen = editable ? button.value === option.value : option.selected
@@ -251,7 +257,7 @@ window.visualViewport?.addEventListener('resize', place)
 window.visualViewport?.addEventListener('scroll', place)
 
 function sync(button, source) {
-  const text = source.selectedOptions[0]?.label || ''
+  const text = source.dataset.caption || source.selectedOptions[0]?.label || ''
   if (button.firstChild.textContent !== text) button.firstChild.textContent = text
   const detail = source.dataset.detail
   if (detail) {
@@ -268,7 +274,14 @@ function sync(button, source) {
 function install(input) {
   const editable = input.tagName === 'INPUT',
     source = editable ? input.list : input
-  if (!source || input.classList.contains('tnSource')) return
+  if (!source) return
+  // A form can be detached while viewing history. Its original button and
+  // listeners survive, but the disconnected pair left the live registry.
+  if (input.classList.contains('tnSource')) {
+    const button = input.previousElementSibling
+    if (button?.matches('button.tnChoice') && !fields.has(button)) fields.set(button, { source, editable })
+    return
+  }
   const button = editable ? input : document.createElement('button')
   fields.set(button, { source, editable })
   if (editable) {
@@ -316,7 +329,7 @@ function install(input) {
 
 // Panels and dialogs are mounted lazily. Bind only new controls and reflect
 // changes to the backing forms without replacing a focused button on refresh.
-const selector = 'select:not([multiple],.tnSource),input[list]'
+const selector = 'select:not([multiple]),input[list]'
 function scan(node) {
   if (!(node instanceof HTMLElement)) return
   if (node.matches(selector)) install(node)

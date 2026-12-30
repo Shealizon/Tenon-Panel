@@ -1,6 +1,6 @@
-import { t } from './i18n.js?v=3'
-import { stateName, managerState } from './model.js?v=3'
-import { elapsedTime, timelineTime } from './opening.js?v=3'
+import { t } from './i18n.js?v=0.23.1-r1'
+import { stateName, managerState } from './model.js?v=0.23.1-r1'
+import { elapsedTime, timelineTime } from './opening.js?v=0.23.1-r1'
 // A timeline bundle holds up to twelve consecutive pages, newest first.
 // Read only same-origin static files. A proxy may already have decoded gzip.
 async function file(name, compressed = false) {
@@ -25,7 +25,7 @@ async function file(name, compressed = false) {
   return new Response(stream).json()
 }
 export async function read(path, version) {
-  const match = /^\/api\/runs\/kakeya\/(library(?:\/(?:goal\/[A-Za-z0-9_'-]+|[a-f0-9]{24}))?)$/.exec(path)
+  const match = /^(library(?:\/(?:goal\/[A-Za-z0-9_'-]+|[a-f0-9]{24}))?)$/.exec(path)
   if (!match) throw new Error('Unknown archive entry')
   if (version?.loaded) return null
   const result = await file(match[1])

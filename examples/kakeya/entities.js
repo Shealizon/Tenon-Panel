@@ -1,4 +1,4 @@
-import { t as tr, isEnglish } from './i18n.js?v=3'
+import { t as tr, isEnglish } from './i18n.js?v=0.23.1-r1'
 // Identity belongs to the run, not the current replay frame or visible branch.
 // A definition can also be an implementation goal in the same project.
 const prefix = {
@@ -101,6 +101,7 @@ function topic(statement) {
     .map((p) => p.trim())
     .filter(Boolean)
   const last = parts.at(-1)?.replace(/^(?:证明|则|都有|均有|满足|使得)\s*/, '') || ''
+  if (/^(且|并且|以及|同时|and\b)/iu.test(last) && parts.length > 1) return parts.slice(-2).join('，')
   if (/[=→≤≥↔]/.test(last) && last.replace(/\s+/g, '').length <= 14) return last.replace(/\s+/g, '')
   return last.length > 2 ? last : s
 }
@@ -173,8 +174,9 @@ function actor(agent, roleHint, level) {
   const name = text(agent?.name || agent) || roleHint || 'system'
   const role = roleHint || agent?.role
   if (/^pilot(:|$)/i.test(name))
-    return ref('owner', fingerprint(name), 'Pilot', tr('研究助手', 'Research assistant'), 'A')
-  if (name === 'owner') return ref('owner', 1, 'Owner', tr('委托负责人', 'Project owner'), 'A')
+    return ref('owner', fingerprint(name), tr('对话助手', 'Pilot'), tr('对话助手', 'Research assistant'), 'A')
+  if (name === 'reporter') return ref('owner', 1, 'Reporter', tr('交付说明', 'Delivery note'), 'A')
+  if (name === 'owner') return ref('owner', 1, 'Manager M0', tr('委托管理', 'Mandate'), 'A')
   if (name === 'doctor' || name.startsWith('doctor:'))
     return ref('doctor', fingerprint(name), 'Doctor', tr('故障诊断', 'Troubleshooting'), 'A')
   if (/^(manager|director)(:|$)/.test(name)) {
@@ -183,7 +185,7 @@ function actor(agent, roleHint, level) {
       return ref(
         'prover',
         number,
-        'Prover · Manager',
+        'Prover Manager',
         tr('由规划者兼任证明者', 'Manager acting as prover'),
         'A',
       )
@@ -199,9 +201,13 @@ function actor(agent, roleHint, level) {
     )
   }
   if (name.startsWith('prover:'))
-    return ref('prover', fingerprint(name), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
+    return ref('prover', fingerprint(name), 'Prover', tr('证明者 ', 'Prover ') + name, 'A')
   const worker = name.match(/^(?:worker-|prover[ -]?)(\d+)$/i)
-  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', tr('证明者 · ', 'Prover · ') + name, 'A')
+  if (worker) return ref('prover', 2 + Number(worker[1]), 'Prover', tr('证明者 ', 'Prover ') + name, 'A')
+  if (name === 'system:example')
+    return ref('system', 3, tr('示例', 'Example'), tr('内置示例', 'Built-in example'), 'S')
+  if (name === 'system:script')
+    return ref('system', 4, tr('本地脚本', 'Local script'), tr('本地脚本', 'Local script'), 'S')
   if (name === 'user' || name === 'local')
     return ref('user', 1, tr('你', 'You'), tr('本机用户', 'Local user'), 'U')
   if (['system:verifier', 'verifier'].includes(name))
@@ -317,17 +323,48 @@ export function catalog(run, runs = [], blocks = []) {
     order.delete(key)
     order.add(key)
   }
+  // Number prior proofs after the active plan. A name alone can refer to
+  // several workspaces, so match Lean records by their complete identity.
+  const prior = new Map()
+  const identity = (workspace, file, name) => JSON.stringify([workspace, file, name])
+  if (run.proof_dependencies && !run.integrity)
+    for (const [key, g] of Object.entries(run.proof_dependencies.nodes || {})) {
+      if (g.verified !== true || !g.decl || !g.file || all.has(key)) continue
+      all.set(key, g)
+      order.add(key)
+      prior.set(identity(g.workspace, g.file, g.decl), key)
+    }
+  // A delta may omit generated display IDs. Paper identities are immutable
+  // and must not change with the traversal order or delivery role.
+  const labelsInPaper = new Map()
+  const paperIds = new Set()
+  for (const [key, g] of all) {
+    const { kind, number } = g.paper || {}
+    if (
+      !['theorem', 'lemma', 'corollary', 'proposition'].includes(kind) ||
+      !Number.isSafeInteger(number) ||
+      number < 1
+    )
+      continue
+    const tag = prefix[kind] + number
+    if (paperIds.has(tag) || g.refutes) continue
+    paperIds.add(tag)
+    labelsInPaper.set(key, g.paper)
+    counters.set(kind, Math.max(counters.get(kind) || 0, number))
+  }
   const titles = new Map()
   for (const key of order) {
     const g = all.get(key)
     if (!g || g.refutes) continue
+    const paper = labelsInPaper.get(key)
     const original = g.original ? { ...g, ...g.original } : g
-    const kind = typeOf(original, prerequisites.has(key) ? 'lemma' : 'theorem')
+    const kind = paper?.kind || typeOf(original, prerequisites.has(key) ? 'lemma' : 'theorem')
     const title = isEnglish() ? graphTitle(key, g) : display(g)
     const label = title || taskLabel(key, g) || g.decl?.split('.').at(-1) || key
-    const num = (counters.get(kind) || 0) + 1
-    counters.set(kind, num)
-    const item = ref(kind, num, label, terms[kind] + ' · ' + (g.statement || g.decl || key))
+    const num = paper?.number || (counters.get(kind) || 0) + 1
+    if (!paper) counters.set(kind, num)
+    const item = ref(kind, num, label, terms[kind] + ' ' + (g.statement || g.decl || key))
+    if (g.display_id) item.id = g.display_id
     if (isEnglish()) {
       item.originalLabel = display(original) || readingTitle(original) || taskLabel(key, original)
       item.originalStatement = text(original.statement)
@@ -336,6 +373,12 @@ export function catalog(run, runs = [], blocks = []) {
     if (!title) {
       item.fullLabel = readingName(key, g, label)
       const heading = readingTitle(g)
+      // A premise cut off before the conclusion is not a useful compact label.
+      if (/^(?:并(?!集)|且|则|以及|同时|and\b)/iu.test(label) && text(g.statement).length > 28) {
+        const decl = g.decl?.split('.').at(-1)
+        item.fullLabel = heading || (decl && taskName(decl) ? words(decl) : item.fullLabel)
+        item.label = short(item.fullLabel, /\p{Script=Han}/u.test(item.fullLabel) ? 14 : 26)
+      }
       if (heading) titles.set(heading, titles.has(heading) ? null : item)
     }
   }
@@ -363,7 +406,7 @@ export function catalog(run, runs = [], blocks = []) {
           'definition',
           ++nextDefinition,
           label || name.split('.').at(-1),
-          tr('定义 · ', 'Definition · ') + name,
+          tr('定义 ', 'Definition ') + name,
         ),
       )
   }
@@ -379,25 +422,31 @@ export function catalog(run, runs = [], blocks = []) {
         'definition',
         fingerprint(name),
         text(name).split('.').at(-1) || tr('定义', 'Definition'),
-        tr('定义 · ', 'Definition · ') + name,
+        tr('定义 ', 'Definition ') + name,
       )
     )
   }
 
   // Allocate once over the complete inventory, independent of search, grouping
   // or the replay cut. A bound theorem shares the Claim's display reference.
-  const labels = new Map(),
+  const negatives = new Map(),
+    labels = new Map(),
+    reused = new Map(),
     seenDefinitions = new Set()
   for (const b of blocks) {
     const original = b.goals?.find((k) => references.has(k))
     const negative = b.goals?.find((k) => all.get(k)?.refutes)
+    const key = prior.size && prior.get(identity(b.workspace, b.file, b.name))
     let label
     if (original) label = claim(original)
-    else if (b.kind === 'definition') {
+    else if (key && !negative) {
+      reused.set(b.id, key)
+      label = claim(key)
+    } else if (b.kind === 'definition') {
       const title = display(b) || b.name.split('.').at(-1)
       label = definitions.get(b.name)
       if (!label || seenDefinitions.has(b.name))
-        label = ref('definition', ++nextDefinition, title, tr('定义 · ', 'Definition · ') + b.name)
+        label = ref('definition', ++nextDefinition, title, tr('定义 ', 'Definition ') + b.name)
       if (!seenDefinitions.has(b.name)) definitions.set(b.name, label)
       seenDefinitions.add(b.name)
     } else {
@@ -405,14 +454,15 @@ export function catalog(run, runs = [], blocks = []) {
       const num = (counters.get(kind) || 0) + 1
       counters.set(kind, num)
       const title = negative
-        ? claim(negative).label + tr('的否定', ' negated')
+        ? tr('否定命题 ', 'Negation of ') + claim(negative).fullLabel
         : display(b) || b.name.split('.').at(-1)
-      label = ref(kind, num, title, terms[kind] + ' · ' + b.name)
+      label = ref(kind, num, title, terms[kind] + ' ' + b.name)
     }
     if (!original && !negative && label.label.endsWith('…')) {
       const last = b.name.split('.').at(-1)
       if (last.startsWith(label.label.slice(0, -1))) label = { ...label, label: last }
     }
+    if (negative) negatives.set(all.get(negative).refutes, [label.id, b.name])
     labels.set(b.id, label)
   }
   const block = (id) => labels.get(id)
@@ -434,7 +484,7 @@ export function catalog(run, runs = [], blocks = []) {
     topic(statement) ||
     run.goal ||
     tr('未命名项目', 'Untitled project')
-  const project = ref('project', number, label, tr('项目 · ', 'Project · ') + statement)
+  const project = ref('project', number, label, tr('项目 ', 'Project ') + statement)
   const aliases = new Map([
     ['Pilot', actor('pilot')],
     ['Owner', actor('owner')],
@@ -448,5 +498,5 @@ export function catalog(run, runs = [], blocks = []) {
     if (short !== name) aliases.set(short, aliases.has(short) ? null : item)
   }
   const named = (token) => aliases.get(token)
-  return { claim, definition, actor, project, named, block }
+  return { claim, definition, actor, project, named, block, reused, negatives }
 }

@@ -1,6 +1,6 @@
-import { t as tr } from './i18n.js?v=3'
-import { marker, matches, words } from './search.js?v=3'
-import { mathText } from './math.js?v=3'
+import { t as tr } from './i18n.js?v=0.23.1-r1'
+import { marker, matches, words } from './search.js?v=0.23.1-r1'
+import { mathText } from './math.js?v=0.23.1-r1'
 
 const sources = {
   intake: tr('项目原稿', 'Project source'),
