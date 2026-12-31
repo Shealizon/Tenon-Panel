@@ -58,6 +58,7 @@ import {
   taskOutcome,
   stepOutcome,
   taskDuration,
+  activityLines,
   taskClock,
   deliveryFields,
   dependencyFields,
@@ -2171,7 +2172,7 @@ async function openJournal(id, metric) {
 }
 const logQuery = () => logTools.querySelector('input')?.value.trim() || ''
 function historyButton() {
-  return `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>${run.historyLoading ? tr('<i class="spinner"></i>读取中', '<i class="spinner"></i>Loading') : tr('读取完整记录', 'Load full history')}</button>`
+  return `<button class="subtle" data-action="loadHistory" ${run.historyLoading ? 'disabled' : ''}>${run.historyLoading ? tr('<i class="spinner"></i>读取中', '<i class="spinner"></i>Loading') : tr('加载更早记录', 'Load earlier records')}</button>`
 }
 function logResults(tasks) {
   if (logTools.hidden) return ''
@@ -2384,8 +2385,11 @@ function duration(ms) {
   )
 }
 const pollPeriod = () => (run?.state === 'preparing' ? 400 : run && live(run.state) ? 1100 : 4000)
-const taskHint = (ms) =>
-  `${tr('任务耗时（', 'Task duration (')}${ms < 600000 ? tr('秒', 's') : ms < 3600000 ? tr('分:秒', 'mm:ss') : tr('时:分:秒', 'hh:mm:ss')}${tr('），', '), ')}${tr('含排队，扣除暂停及条件核验后的等待', 'includes queue time and excludes pauses and waits after conditional checks')}`
+const taskHint = () =>
+  tr(
+    '任务总耗时，含排队，扣除暂停及条件核验后的等待',
+    'Total task time including queues, excluding pauses and waits after conditional checks',
+  )
 let clocks = new Map(),
   dockSecond = -1
 function taskTime(t) {
@@ -2408,6 +2412,13 @@ function taskTime(t) {
 function updateElapsed() {
   const timer = $('runElapsed'),
     value = runElapsed(f)
+  if (dialog === 'journal' && run) {
+    const lines = box.querySelector('[data-run-activity]')
+    if (lines) {
+      const text = activityLines(run, f).join('\n')
+      if (lines.textContent !== text) lines.textContent = text
+    }
+  }
   if (timer.textContent !== value) {
     timer.textContent = value
     timer.title =
@@ -2716,6 +2727,16 @@ function pressureWait(e) {
 }
 function stepRow(t, e, previous) {
   const answer = stepOutcome(e)
+  const costs =
+    e.kind === 'tool_call'
+      ? [
+          [tr('Lean 排队', 'Lean queue'), e.data.lean_queue_ms],
+          [tr('占用 Lean', 'Lean slot held'), e.data.lean_hold_ms],
+          [tr('等待写入', 'Writer wait'), e.data.writer_wait_ms],
+        ]
+          .filter(([, ms]) => Number.isSafeInteger(ms) && ms > 0)
+          .map(([label, ms]) => label + ' ' + duration(ms))
+      : []
   const route = e.kind === 'model_request' && e.data.model
   const model = route && (run.models?.labels?.[route] || route.replace(/^api:[^:]+:/, 'API '))
   const guarded = e === t.dispatch && e.data.resource === '内存保护'
@@ -2739,6 +2760,7 @@ function stepRow(t, e, previous) {
       <div class="eventTiming">${ms ? `<time title="${tr('步骤耗时', 'Step duration')}">${esc(ms)}</time>` : ''}${jump(e)}</div>
     </div>
     ${model ? `<div class="cnNotice">${esc([model, e.data.effort].filter(Boolean).join(' '))}</div>` : ''}
+    ${costs.length ? '<p>' + esc(costs.join(' · ')) + '</p>' : ''}
     ${eventLinks(e)}
     ${guarded ? pressureWait(e) : !info ? '' : e.kind === 'delivery_note' ? journalNote(e.detail) : `<p>${diagnostic ? esc(details.has(e.id) ? diagnostic : e.data.detail) : mentions(e.detail, e.id)}</p>`}
     ${e.draftReview ? `<p>${draftReviewNote()}</p>` : ''}
@@ -2936,7 +2958,7 @@ function taskRow(t) {
       ${
         open && (!t.batch || waits)
           ? `<div class="taskSteps">${t.batch ? '' : '<span>' + (t.events.length + (t.receiptNotes?.length || 0)) + tr(' 个步骤</span>', ' steps</span>')}
-        ${t.queueMs ? `<span>${tr('等待模型', 'Waiting for model')} ${esc(duration(t.queueMs))}</span>` : waits}
+        ${t.queueMs ? `<span>${tr('等待模型', 'Waiting for model')} ${esc(duration(t.queueMs))}</span>` : ''}${waits}
         ${parent ? `<button class="originTask" data-focus-task="${parent.id}">${ic('branch', 14)}${tr('来自', 'From')}${esc(parent.title)}${ic('next', 13)}</button>` : ''}
       </div>`
           : ''
@@ -3133,15 +3155,19 @@ function journal() {
   </section>`
     : ''
   const latest = !past && !folds.has('history') && history[0]
+  const lines = activityLines(run, f)
+  const summary = lines.length
+    ? `<div class="journalActivity" data-run-activity>${esc(lines.join('\n'))}</div>`
+    : ''
   const older = run.events_truncated ? historyButton() : ''
   const log = history.length
     ? `<section class="past">
-    ${heading('history', 'history', run.events_truncated ? tr('近期记录（历史不完整）', 'Recent activity (incomplete history)') : tr('历史记录', 'History'), history.length, past)}
+    ${heading('history', 'history', run.events_truncated ? tr('近期任务（仅部分历史）', 'Recent tasks (partial history)') : tr('历史任务', 'Past tasks'), history.length, past)}
     ${latest ? taskRow(latest) : ''}
     <div id="historyList" ${past ? '' : 'hidden'}>${past ? historyRows(history) + older : ''}</div>
   </section>`
     : older
-  return `<div class="timeline">${journalProgress(ready)}${meter}${f.state === 'preparing' ? setup : ''}
+  return `<div class="timeline">${journalProgress(ready)}${summary}${meter}${f.state === 'preparing' ? setup : ''}
     ${queues.join('')}
     ${liveTasks}${backlog('submitted', submitted, 'delivered')}${backlog('ready', ready, 'ready')}
     ${pending}${log}${f.state === 'preparing' ? '' : setup}${tasks.length || waiting.length || setup || older ? '' : empty(tr('暂无运行日志', 'No events yet'))}
