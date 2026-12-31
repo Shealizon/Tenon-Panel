@@ -362,6 +362,33 @@ export function taskDuration(ms) {
   return hours + Math.floor((s / 60) % 60) + tr('分', 'm') + pad(s % 60) + tr('秒', 's')
 }
 
+export function resourceLines(counters) {
+  if (!counters) return []
+  const measured = (value) => Number.isSafeInteger(value) && value >= 0
+  const lines = []
+  const {
+    queue_samples: n,
+    queue_p50_ms: p50,
+    queue_p95_ms: p95,
+    observed_peak_mib: peak,
+    inbox_windows: windows,
+    inbox_wait_ms: wait,
+    headroom_mib: free,
+  } = counters
+  if ([n, p50, p95].every(measured) && n > 0 && n <= 128 && p50 <= p95)
+    lines.push(tr(`Lean 排队（最近 ${n} 次）`, `Lean queue (last ${n})`) + ` P50 ${p50} ms · P95 ${p95} ms`)
+  if (measured(peak))
+    lines.push(
+      tr('内存采样峰值 ', 'Sampled memory peak ') +
+        peak +
+        ' MiB' +
+        (measured(free) ? tr(' · 采样余量 ', ' · Headroom ') + free + ' MiB' : ''),
+    )
+  if (measured(windows) && windows > 0 && measured(wait))
+    lines.push(tr(`等待运行库 ${windows} 次`, `Database waits × ${windows}`) + ` · ${wait} ms`)
+  return lines
+}
+
 // Counters are computed across the journal, including pages not loaded yet.
 // Suppress every head-only measurement in a historical frame.
 export function activityLines(run, f, now = Date.now()) {
@@ -404,6 +431,18 @@ export function activityLines(run, f, now = Date.now()) {
     lines.push(
       tr(`E${local.through_event} 及之前为继承记录`, `History inherited through E${local.through_event}`),
     )
+  if (!f.active && measured(local.through_event)) {
+    const last = run.events?.findLast((e) => e.kind === 'state' || e.kind === 'start')
+    if (
+      last?.kind === 'state' &&
+      last.id > local.through_event &&
+      last.data?.state &&
+      last.data.state === run.state
+    ) {
+      const sample = resourceLines(last.data.resource_sample)
+      if (sample.length) lines.push(tr('最后运行段', 'Last session'), ...sample)
+    }
+  }
   return lines
 }
 

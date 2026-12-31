@@ -59,6 +59,7 @@ import {
   stepOutcome,
   taskDuration,
   activityLines,
+  resourceLines,
   taskClock,
   deliveryFields,
   dependencyFields,
@@ -3102,6 +3103,7 @@ function journal() {
             `${label}${tr('并发', 'concurrency')} ${lean ? run.lean_slots || tr('自动', 'Auto') : run.max_agents}`,
             `${tr('生效', 'Active')} ${limit} ${tr('使用', 'Use')} ${used} ${tr('等待', 'Waiting')} ${count}`,
             live.reason || (used > limit ? tr('等待在途任务结束', 'Waiting for active tasks to finish') : ''),
+            ...(lean ? resourceLines(live) : []),
           ]
             .filter(Boolean)
             .join('\n')
