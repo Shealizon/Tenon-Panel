@@ -11,7 +11,7 @@ if (args.length > 1 || ![undefined, '--unit', '--browser'].includes(args[0])) {
   process.exit(2)
 }
 
-const unit = ['entities', 'flow', 'library', 'paths', 'reader', 'setup', 'timeline'].map(
+const unit = ['audit_capability', 'entities', 'flow', 'library', 'paths', 'reader', 'setup', 'timeline'].map(
   (name) => 'monitor_' + name + '.mjs',
 )
 const browser = readdirSync(join(root, 'tests'))
@@ -20,7 +20,9 @@ const browser = readdirSync(join(root, 'tests'))
 const checks = []
 if (args[0] !== '--browser') {
   checks.push(...unit.map((file) => [file, 'zh-CN']))
-  for (const locale of ['zh-CN', 'en']) checks.push(['draft_review.mjs', locale])
+  for (const locale of ['zh-CN', 'en']) {
+    checks.push(['draft_review.mjs', locale], ['run_activity.mjs', locale])
+  }
 }
 if (args[0] !== '--unit') checks.push(...browser.map((file) => [file, 'zh-CN']))
 const failures = []

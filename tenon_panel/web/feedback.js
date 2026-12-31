@@ -1,6 +1,36 @@
 import { quickFeedback, editCapture } from './quick_feedback.js'
 import { t, metaLine, language, systemMessage, apiFetch } from './i18n.js'
 
+// These are historical events, independent of the thread's editorial status.
+export function followupLines(events) {
+  if (!Array.isArray(events)) return []
+  const labels = {
+    branch_reopened: t('恢复调度', 'Reopened'),
+    route: t('规划路线', 'Route planned'),
+    doctor_reopened: t('重新开放', 'Reopened'),
+    reference_reopened: t('补齐资料', 'References supplied'),
+    conditional: t('通过条件核验', 'Conditional check passed'),
+    assigned: t('派工', 'Assigned'),
+    delivered: t('提交候选', 'Candidate submitted'),
+    superseded: t('交回任务', 'Handed back'),
+    accepted: t('通过核验', 'Verified'),
+    invalidated: t('核验失效', 'Verification invalidated'),
+    refuted: t('记录证伪', 'Refutation recorded'),
+    replanned: t('调整路线', 'Route changed'),
+    manager_state: t('原分支已脱离主线', 'Original branch retired'),
+    doctor_applied: t('再次受阻', 'Blocked again'),
+    issue_opened: t('等待重新规划', 'Replanning requested'),
+    issue_handled: t('已处理退回', 'Handoff handled'),
+    issue_resolved: t('已处理退回', 'Handoff handled'),
+  }
+  return events.slice(-8).flatMap((record) => {
+    const { event, kind, parent } = record || {}
+    if (!Number.isSafeInteger(event) || event <= 0 || !Object.hasOwn(labels, kind)) return []
+    const label = parent === true && kind === 'route' ? t('改线', 'Rerouted') : labels[kind]
+    return [`E${event} ${parent === true ? t('上级', 'Parent · ') : ''}${label}`]
+  })
+}
+
 // Independent of Settings and Pilot's transcript. Keep the original workspace,
 // search, reader, editor and scroll positions mounted across in-app navigation.
 export function installFeedback({ toolbar, ic, esc, post, previewImage, view, toast, park }) {
@@ -402,7 +432,10 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
           }
           form.querySelector('[role=alert]').textContent =
             creating && error.unconfirmed
-              ? t('未收到反馈回执。草稿已保留，连接恢复后可重试。', 'No receipt received. Your draft is here. Retry when connected.')
+              ? t(
+                  '未收到反馈回执。草稿已保留，连接恢复后可重试。',
+                  'No receipt received. Your draft is here. Retry when connected.',
+                )
               : messages[error.message] || systemMessage(error.message)
           button.disabled = cancel.disabled = false
         } finally {
@@ -546,6 +579,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         { doctor: 'Doctor', pilot: 'Pilot', assessment: t('评估', 'Assessment') }[row.source] ||
         t('用户', 'User')
       const replies = result.updates.filter((e) => e.note).length
+      const followup = followupLines(result.followup)
       box.innerHTML = `<h4>${esc(result.title || row.title)}</h4>
         <div class="fbByline"><strong class="fbStatus" data-state="${esc(result.status)}">${esc(status[result.status] || '')}</strong>
         <span>${esc(result.priority || row.priority || '')}</span>
@@ -558,6 +592,7 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
         <p>${esc(result.detail)}</p>
         ${result.evidence && result.evidence !== result.detail ? `<p><b>${t('依据', 'Evidence')}</b> ${esc(result.evidence)}</p>` : ''}
         ${result.suggestion ? `<p><b>${t('建议', 'Suggestion')}</b> ${esc(result.suggestion)}</p>` : ''}
+        ${followup.length ? `<p><b>${t('后续运行记录（反馈状态独立）', 'Subsequent activity (issue status unchanged)')}</b><br>${followup.map((line) => esc(line)).join('<br>')}</p>` : ''}
         ${pictures ? '<div class="fbShots">' + pictures + '</div>' : ''}
         ${result.tags?.length || result.links?.length ? `<p>${metaLine([...(result.tags || []).map((x) => '#' + x), ...(result.links || [])])}</p>` : ''}
         </div></div>
@@ -717,8 +752,8 @@ export function installFeedback({ toolbar, ic, esc, post, previewImage, view, to
       if (oldPage !== pageIndex) results.scrollTop = 0
       if (changed || reveal)
         results.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
-      if (!changed && detailStamp === stamp(row)) return
       const editor = detail.querySelector('.fbForm')
+      if (!changed && detailStamp === stamp(row) && (editor || !reveal || row.source !== 'doctor')) return
       if (!changed && editor) {
         markStale(editor)
         return

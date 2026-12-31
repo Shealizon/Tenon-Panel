@@ -1,6 +1,7 @@
 import { t as tr } from './i18n.js'
 import {
   currentOutcome,
+  runElapsed,
   refutationEvent,
   registrationIssue,
   isManager,
@@ -254,6 +255,10 @@ function journalEvent(event, frame) {
   if (outcome === 'success') {
     if (Number.isSafeInteger(d.revision) && d.revision > 0) data.revision = d.revision
     if (typeof d.ok === 'boolean') data.ok = d.ok
+    if (d.diagnostic_stage && d.ok === false) data.diagnostic_stage = true
+    for (const key of ['lean_queue_ms', 'lean_hold_ms', 'writer_wait_ms']) {
+      if (Number.isSafeInteger(d[key]) && d[key] >= 0) data[key] = d[key]
+    }
   }
   if (outcome === 'failed' && d.error_type === 'DraftChanged') data.error_type = d.error_type
   return { ...event, data }
@@ -350,14 +355,56 @@ const planner = (e) =>
 
 export function taskDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '—'
-  if (ms < 600000) return (Math.floor(ms / 100) / 10).toFixed(1)
+  if (ms < 600000) return (Math.floor(ms / 100) / 10).toFixed(1) + tr(' 秒', ' s')
   const s = Math.floor(ms / 1000),
     pad = (n) => String(n).padStart(2, '0')
-  return (
-    (s < 3600 ? Math.floor(s / 60) : Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60)) +
-    ':' +
-    pad(s % 60)
-  )
+  const hours = s >= 3600 ? Math.floor(s / 3600) + tr('时', 'h') : ''
+  return hours + Math.floor((s / 60) % 60) + tr('分', 'm') + pad(s % 60) + tr('秒', 's')
+}
+
+// Counters are computed across the journal, including pages not loaded yet.
+// Suppress every head-only measurement in a historical frame.
+export function activityLines(run, f, now = Date.now()) {
+  const local = run.run_segment
+  if (f.historical || f.integrity || !local) return []
+  const lines = []
+  const measured = (n) => Number.isSafeInteger(n) && n >= 0
+  const read = (title, count, clock) => {
+    if (!measured(count)) return
+    const value = runElapsed({ clock, active: f.active }, now)
+    lines.push(
+      [
+        title,
+        tr(`模型请求 ${count} 次`, `${count} model requests`),
+        value === '--:--:--' ? tr('计时不完整', 'Incomplete timing') : tr('运行 ', 'Active ') + value,
+      ].join(' · '),
+    )
+  }
+  if (['copy', 'restored'].includes(local.origin) && measured(local.through_event)) {
+    read(
+      local.origin === 'copy' ? tr('本副本', 'This copy') : tr('恢复后', 'Since restore'),
+      local.model_calls,
+      local.clock,
+    )
+    read(tr('含继承记录', 'Including history'), run.model_calls, run.run_clock)
+  } else if (['revision', 'original'].includes(local.origin)) {
+    read(
+      local.origin === 'revision' ? tr('当前委托', 'This revision') : tr('本运行', 'This run'),
+      local.model_calls,
+      local.clock,
+    )
+  } else {
+    return [tr('记录不完整，无法区分本次与继承用量', 'Incomplete history. Local usage is unknown.')]
+  }
+  if (measured(local.resumed_pause_ms) && local.resumed_pause_ms)
+    lines.push(
+      tr('本次已结束的暂停 ', 'Closed pauses here ') + runElapsed({ clock: { ms: local.resumed_pause_ms } }),
+    )
+  if (local.through_event > 0 && ['copy', 'restored'].includes(local.origin))
+    lines.push(
+      tr(`E${local.through_event} 及之前为继承记录`, `History inherited through E${local.through_event}`),
+    )
+  return lines
 }
 
 // elapsedMs ends at the last event, not at the time the browser received it.
@@ -813,7 +860,7 @@ export function* flowSteps(run, f, batch = Infinity) {
           'user',
           d.recheck
             ? tr('请求重验已有成果', 'Request recheck of existing results')
-            : tr('恢复检查点', 'Resume from checkpoint'),
+            : tr('继续原运行', 'Resume existing run'),
           d.recheck ? tr('本地重验无需新增请求', 'Local recheck needs no new requests') : '',
         )
       }
@@ -1494,7 +1541,7 @@ export function* flowSteps(run, f, batch = Infinity) {
         e,
         'system',
         k === 'restored'
-          ? tr('从检查点恢复', 'Restore from checkpoint')
+          ? tr('从检查点另建运行', 'Created a new run from a checkpoint')
           : tr('检查并修复运行数据', 'Check and repair run data'),
       )
     } else if (k === 'model_result' || k === 'turn_interrupted') {
@@ -1577,13 +1624,18 @@ export function* flowSteps(run, f, batch = Infinity) {
         }
         if (task.status === 'running') task.status = 'completed'
       }
-      const action = d.preflight
-        ? d.preflight === 'error'
-          ? tr('声明预检未通过', 'Declaration precheck failed')
-          : tr('声明预检', 'Declaration precheck')
-        : d.tool === 'proof.edit' && d.outcome === 'success' && d.ok === false
-          ? tr('已存草稿 试检未通过', 'Draft saved trial check failed')
-          : label + (failed ? tr('未通过', ' Failed') : '')
+      const action =
+        d.diagnostic_stage && d.outcome !== 'denied'
+          ? d.tool === 'proof.edit' && d.outcome === 'success'
+            ? tr('已存草稿', 'Draft saved')
+            : label
+          : d.preflight
+            ? d.preflight === 'error'
+              ? tr('声明预检未通过', 'Declaration precheck failed')
+              : tr('声明预检', 'Declaration precheck')
+            : d.tool === 'proof.edit' && d.outcome === 'success' && d.ok === false
+              ? tr('已存草稿 试检未通过', 'Draft saved trial check failed')
+              : label + (failed ? tr('未通过', ' Failed') : '')
       // Older logs sent the reason only to the parent Manager.
       const block = d.tool === 'task.block' && d.outcome === 'success'
       const issue =
@@ -2006,6 +2058,7 @@ function draftState(edit, inline = false) {
   const saved = inline
     ? tr('已保存', 'Saved')
     : tr(version ? `草稿${version} 已保存` : '草稿已保存', `Draft${version} saved`)
+  if (d.diagnostic_stage) return saved + tr('，诊断超时，未取得结论', ', diagnostic timeout, no result')
   if (d.ok === false) return saved + tr('，试检未通过', ', trial check failed')
   if (d.ok === true) return inline ? saved + tr('，试检通过', ', trial check passed') : saved
   return trial ? saved + tr('，试检结果待确认', ', trial result unconfirmed') : saved
@@ -2030,6 +2083,8 @@ export function stepOutcome(e) {
     return e.modelSuccess ? tr('已响应', 'Response received') : tr('请求失败', 'Request failed')
   if (e.kind === 'tool_call') {
     if (d.tool === 'proof.edit') return draftState(e, true)
+    if (d.diagnostic_stage && d.outcome !== 'denied')
+      return tr('诊断超时，未取得结论', 'Diagnostic timeout, no result')
     if (d.tool === 'task.refute')
       return d.outcome === 'success' && d.ok !== false
         ? tr('已登记，待检验', 'Registered, check pending')

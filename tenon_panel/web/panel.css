@@ -3079,6 +3079,20 @@ body[data-sleeping] *::after {
   min-height: 38px;
   border-bottom: 1px solid var(--line);
 }
+.journalActivity {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.journalActivity::first-line {
+  color: var(--ink);
+  font-weight: 560;
+}
 .journalBrief strong {
   color: var(--ink);
   font-weight: 600;
