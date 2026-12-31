@@ -1,6 +1,6 @@
 # Tenon Panel · Server
 
-This branch adds a single-account HTTPS entry point for a personal Tenon workspace. The panel stays on loopback. A separate service handles sign-in and sign-out. Registration is disabled. The desktop wheel and the panel's own model credentials are unchanged.
+This branch adds a single-account HTTPS entry point for a personal Tenon workspace. The panel stays on loopback. A separate service handles sign-in and sign-out. Registration is disabled. Server builds pair the panel with the corresponding Tenon core. The gateway does not store the panel's model credentials.
 
 ## 工作方式
 
@@ -45,6 +45,14 @@ py="$release/venv/bin/python"
 "$py" -m pip check
 (cd "$release" && "$py" -B -m unittest discover -s tests)
 ```
+
+#### 分支版运行时与 Linux 审计
+
+上面的 PyPI 安装命令取得公开正式版。要部署分支修复，请在构建机分别检出 Tenon 和 Tenon-Panel 两个仓库的 `server` 分支，记录提交号。使用本仓库的 `scripts/build_packages.py --core <内核源码目录> --output <空目录>` 同时构建两个 wheel。在新目录中核对 `wheels/SHA256SUMS`，从同一批产物离线安装，并按 `tenon_panel/installers.json` 核对内核摘要。使用托管内核时，还需按面板的安装流程解出并校验相同内核，确认服务实际加载的目录与清单一致。相同版本号可能对应不同构建。
+
+公理清单来自交付时的 Lean 记录。路径追踪会先校验已保存的路径。需要现场提取时，分支版在 Linux x86-64 上要求普通服务账号、锁定的 Lean 工具链、可用的无特权用户命名空间，以及系统提供的 [bubblewrap](https://github.com/containers/bubblewrap)、`prlimit` 和 `libseccomp.so.2`。部署前用相同账号和隔离设置在内核仓库执行 `TENON_TEST_ISOLATION=1 python3 -B -m unittest tests.test_server_trace`，核对 Linux 用例有实际执行。保持 `NoNewPrivileges=yes`。若系统禁止相应隔离操作，保留已验证的清单与 JSON 导出，停止现场提取。此功能仅用于按需追踪公理路径。
+
+自动并发会读取 [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) 的内存、进程可用的 CPU 和[压力信号](https://docs.kernel.org/accounting/psi.html)。信号缺失时保持保守额度。资源详情中的排队分位数只覆盖最近 128 次以内的本地 Lean 名额申请，内存值来自采样。二者都不能用来推算累计核验耗时。
 
 ### 2. 生成站点配置
 
