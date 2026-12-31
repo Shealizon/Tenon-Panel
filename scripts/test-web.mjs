@@ -11,7 +11,7 @@ if (args.length > 1 || ![undefined, '--unit', '--browser'].includes(args[0])) {
   process.exit(2)
 }
 
-const unit = ['entities', 'flow', 'library', 'paths', 'reader', 'setup', 'timeline'].map(
+const unit = ['audit_capability', 'entities', 'flow', 'library', 'paths', 'reader', 'setup', 'timeline'].map(
   (name) => 'monitor_' + name + '.mjs',
 )
 const browser = readdirSync(join(root, 'tests'))

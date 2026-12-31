@@ -4,6 +4,20 @@ import { t, metaLine } from './i18n.js'
 import { deliveryFields } from './flow.js'
 import { presetOrigin } from './library.js'
 
+export function auditCapability(report) {
+  const capabilities = report.path_capabilities
+  if (!capabilities) return ''
+  if (!capabilities.live)
+    return t(
+      '可核对已存的引用路径。当前环境无法实时提取路径。',
+      'Saved paths can be checked. Live tracing is unavailable.',
+    )
+  return t(
+    '点击公理查看路径。优先核对已存记录，需要时隔离提取。',
+    'Select an axiom to check its saved path or trace it in isolation.',
+  )
+}
+
 export function installDelivery({ ic, esc, post, poll, view, toast }) {
   const dialog = document.createElement('dialog')
   dialog.id = 'deliveryDialog'
@@ -289,7 +303,10 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
       : result.unavailable === 'mathlib'
         ? t(result.message || '需要匹配的 Mathlib 预设', 'Matching Mathlib preset required')
         : result.unavailable === 'sandbox'
-          ? t('当前系统不支持隔离执行 Lean', 'Lean isolation is unavailable on this system')
+          ? t(
+              '当前环境无法隔离提取路径，已保存的公理清单仍可查看和导出。',
+              'Live isolation is unavailable. The saved axiom list can still be viewed and exported.',
+            )
           : result.unavailable === 'unpinned'
             ? t('工程未锁定 Lean 正式版本', 'The project needs a pinned Lean release')
             : result.message
@@ -373,7 +390,8 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
       `<div class="dtOutcome${flagged || !complete ? ' dtWarning' : ''}">
       ${ic(flagged || !complete ? 'alert' : 'tick', 18)}<strong>${heading}</strong><span>${checked} / ${total}</span></div>
       <div class="dtSource">${t('依据已保存的 Lean 核验记录。', 'Based on saved Lean verification records.')}
-      ${flagged ? t('路径末步包含间接依赖。', 'The last step may include indirect dependencies.') : ''}</div>
+      ${flagged ? t('路径末步包含间接依赖。', 'The last step may include indirect dependencies.') : ''}
+      ${auditCapability(report)}</div>
       <ul tabindex="0">${items.map(entry).join('')}</ul>
       <div class="dtFoot"><button class="secondary" data-dt="export">${ic('download', 16)}${t('导出 JSON 报告', 'Export JSON')}</button></div>`,
     )
@@ -432,8 +450,15 @@ export function installDelivery({ ic, esc, post, poll, view, toast }) {
           !current(report)
         )
           return auditError(changed)
-        if (result.unavailable) unavailable(target, result, (local) => inspect(chip, local || !!rebuild))
-        else {
+        if (result.unavailable) {
+          item.traces = (item.traces || []).filter((p) => p.axiom !== axiom)
+          item.path_status = [
+            ...(item.path_status || []).filter((p) => p.axiom !== axiom),
+            { axiom, unavailable: result.unavailable },
+          ]
+          unavailable(target, result, (local) => inspect(chip, local || !!rebuild))
+        } else {
+          if (item.path_status) item.path_status = item.path_status.filter((p) => p.axiom !== axiom)
           item.traces = [...(item.traces || []).filter((p) => p.axiom !== axiom), result]
           target.innerHTML = traceHTML(result)
         }
